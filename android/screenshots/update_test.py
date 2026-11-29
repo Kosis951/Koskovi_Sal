@@ -56,10 +56,13 @@ def nodes():
 def tap(*texts, tries=10):
     for _ in range(tries):
         for node in nodes():
-            if (node.get("text") or "") in texts and node.get("text"):
+            # "… isn't responding": wait and look again.
+            if (node.get("text") or "") in (*texts, "Wait") and node.get("text"):
                 x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
                 adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
                 print("tap", node.get("text"), flush=True)
+                if node.get("text") not in texts:
+                    break
                 return True
         time.sleep(2)
     print("not found", texts, [n.get("text") for n in nodes() if n.get("text")], flush=True)
@@ -89,6 +92,9 @@ def check(name, ok):
         sys.exit(1)
 
 
+# The emulator's own "isn't responding" windows would be in the way.
+adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
+time.sleep(30)
 print(adb("install", "-r", f"{folder}/v900.apk"))
 check("v900 installed", installed() == 900)
 
