@@ -3,6 +3,7 @@
 import { Plus, UserPlus } from "lucide-react";
 import { useState } from "react";
 import { AdminBookingsList } from "@/components/admin/admin-bookings-list";
+import { AdminCamps } from "@/components/admin/admin-camps";
 import { AdminHistory } from "@/components/admin/admin-history";
 import { AdminHolidays } from "@/components/admin/admin-holidays";
 import { AdminLayout } from "@/components/admin/admin-layout";
@@ -76,6 +77,18 @@ export function AdminSchedulePage() {
       title="Rozpis externího trenéra"
     >
       <AdminSchedule />
+    </AdminLayout>
+  );
+}
+
+export function AdminCampsPage() {
+  return (
+    <AdminLayout
+      description="Soustředění, jejich dny, trenéři a cena – a přihlášky, které na ně lidé poslali."
+      section="camps"
+      title="Soustředění"
+    >
+      <AdminCamps />
     </AdminLayout>
   );
 }

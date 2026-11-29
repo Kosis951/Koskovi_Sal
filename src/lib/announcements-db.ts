@@ -9,6 +9,8 @@ import {
   type InfoOverview,
 } from "@/lib/announcements";
 import { getBookings, isScheduleBookingId } from "@/lib/bookings-db";
+import { sortedDays } from "@/lib/camps";
+import { getActiveCamps } from "@/lib/camps-db";
 import { getDb } from "@/lib/db";
 import { addDaysToKey, parseSchedule } from "@/lib/public-schedule";
 import { getPublicSchedule } from "@/lib/public-schedule-db";
@@ -129,6 +131,11 @@ export async function getInfoOverview(viewer: { canEdit: boolean; isSignedIn: bo
 
   return {
     announcements: getAnnouncements(viewer.isSignedIn),
+    camps: getActiveCamps().map((camp) => {
+      const days = sortedDays(camp);
+
+      return { from: days[0].date, id: camp.id, title: camp.title, to: days[days.length - 1].date };
+    }),
     canEdit: viewer.canEdit,
     schedule: scheduleNow(todayKey),
     today: await getTodayItems(todayKey),

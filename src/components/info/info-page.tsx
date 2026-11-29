@@ -98,7 +98,7 @@ export function InfoPage({
   const [isDeleting, setIsDeleting] = useState(false);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const canEdit = overview.canEdit && Boolean(session);
-  const isQuiet = !overview.schedule && overview.today.length === 0 && overview.upcoming.length === 0;
+  const isQuiet = !overview.schedule && overview.camps.length === 0 && overview.today.length === 0 && overview.upcoming.length === 0;
 
   async function logout() {
     await logoutAdmin();
@@ -154,6 +154,15 @@ export function InfoPage({
           ) : null}
 
           <section className="grid gap-2.5" aria-label="Právě teď">
+            {overview.camps.map((camp) => (
+              <NowCard
+                href={`/soustredeni/${camp.id}`}
+                icon={Tent}
+                key={camp.id}
+                text={`Přihlášky jsou spuštěné · ${formatRange(camp.from, camp.to)}`}
+                title={camp.title}
+              />
+            ))}
             {overview.schedule ? (
               <NowCard
                 href="/rozpis"
@@ -329,7 +338,7 @@ function AnnouncementCard({ actions, item }: { actions: ReactNode; item: Announc
       ) : null}
       {href !== "/info" ? (
         <Link className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-accent hover:underline" href={href}>
-          {item.kind === "schedule" ? "Otevřít rozpis" : item.kind === "lessons" ? "Otevřít lekce" : "Otevřít kalendář"}
+          {item.kind === "schedule" ? "Otevřít rozpis" : item.kind === "lessons" ? "Otevřít lekce" : item.kind === "camp" ? "Přihlášky na soustředění" : "Otevřít kalendář"}
           <ChevronRight size={15} />
         </Link>
       ) : null}

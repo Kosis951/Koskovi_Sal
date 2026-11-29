@@ -16,6 +16,8 @@ export type Permissions = {
   schedule: "view" | "edit";
   // Announcements in Info (and the notifications about them).
   news: "view" | "edit";
+  // Training camps and the registrations for them.
+  camps: "none" | "manage";
   // Accounts: their sections, approving trainers, passwords.
   users: "none" | "manage";
   // The overview and the history of changes in Správa.
@@ -65,6 +67,14 @@ export const permissionSections: Array<{
     ],
   },
   {
+    key: "camps",
+    label: "Soustředění",
+    options: [
+      { label: "Nespravuje", value: "none" },
+      { label: "Spravuje přihlášky", value: "manage" },
+    ],
+  },
+  {
     key: "users",
     label: "Uživatelé",
     options: [
@@ -83,10 +93,10 @@ export const permissionSections: Array<{
 ];
 
 const presets: Record<PermissionRole, Permissions> = {
-  admin: { hall: "all", lessons: "all", news: "edit", schedule: "edit", stats: "view", users: "manage" },
-  manager: { hall: "all", lessons: "view", news: "edit", schedule: "edit", stats: "view", users: "none" },
-  trainer: { hall: "own", lessons: "trainer", news: "view", schedule: "view", stats: "none", users: "none" },
-  viewer: { hall: "view", lessons: "view", news: "view", schedule: "view", stats: "none", users: "none" },
+  admin: { camps: "manage", hall: "all", lessons: "all", news: "edit", schedule: "edit", stats: "view", users: "manage" },
+  manager: { camps: "manage", hall: "all", lessons: "view", news: "edit", schedule: "edit", stats: "view", users: "none" },
+  trainer: { camps: "none", hall: "own", lessons: "trainer", news: "view", schedule: "view", stats: "none", users: "none" },
+  viewer: { camps: "none", hall: "view", lessons: "view", news: "view", schedule: "view", stats: "none", users: "none" },
 };
 
 export function rolePermissions(role: PermissionRole | null | undefined): Permissions {
@@ -135,6 +145,7 @@ export const can = {
   haveLessonCalendar: (holder: Holder) => Boolean(holder) && of(holder).lessons === "trainer",
   manageAllLessons: (holder: Holder) => Boolean(holder) && of(holder).lessons === "all",
   editSchedule: (holder: Holder) => Boolean(holder) && of(holder).schedule === "edit",
+  manageCamps: (holder: Holder) => Boolean(holder) && of(holder).camps === "manage",
   editNews: (holder: Holder) => Boolean(holder) && of(holder).news === "edit",
   manageUsers: (holder: Holder) => Boolean(holder) && of(holder).users === "manage",
   seeStats: (holder: Holder) => Boolean(holder) && of(holder).stats === "view",
@@ -143,6 +154,7 @@ export const can = {
     Boolean(holder) &&
     (of(holder).hall === "all" ||
       of(holder).schedule === "edit" ||
+      of(holder).camps === "manage" ||
       of(holder).users === "manage" ||
       of(holder).stats === "view"),
 };

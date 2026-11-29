@@ -48,6 +48,11 @@ export function requireScheduleEditor() {
   return requirePermission(can.editSchedule, "Tento účet nemůže upravovat rozpis.");
 }
 
+// Training camps and their registrations.
+export function requireCampManager() {
+  return requirePermission(can.manageCamps, "Tento účet nemůže spravovat soustředění.");
+}
+
 // Announcements in Info.
 export function requireNewsEditor() {
   return requirePermission(can.editNews, "Tento účet nemůže přidávat oznámení.");

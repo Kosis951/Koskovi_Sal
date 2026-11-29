@@ -1,0 +1,792 @@
+"use client";
+
+import { Download, ExternalLink, Pencil, Plus, Trash2, Users } from "lucide-react";
+import Link from "next/link";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { buttonDanger, buttonPrimary, buttonSecondary, chipClass, noticeTone } from "@/components/ui/styles";
+import {
+  campStyles,
+  dayProgram,
+  formatCampDay,
+  formatCampRange,
+  formatCzk,
+  maxCampDays,
+  maxCampTextLength,
+  maxCampTitleLength,
+  plural,
+  sortedDays,
+  trainerLessons,
+  type Camp,
+  type CampRegistration,
+  type CampTrainer,
+} from "@/lib/camps";
+
+type ListedCamp = Camp & { paidCount: number; registrationCount: number };
+type Notice = { ok: boolean; text: string } | null;
+
+function emptyCamp(account: string): Camp {
+  return {
+    account,
+    days: [],
+    description: "",
+    id: "",
+    isOpen: false,
+    place: "",
+    pricePer: "person",
+    pricePerDay: 0,
+    style: "ten",
+    title: "",
+    trainers: [],
+  };
+}
+
+function nextDay(key: string) {
+  const date = new Date(`${key}T12:00:00Z`);
+
+  date.setUTCDate(date.getUTCDate() + 1);
+
+  return date.toISOString().slice(0, 10);
+}
+
+// Správa → Soustředění: the camps, their settings and who is registered.
+export function AdminCamps() {
+  const [camps, setCamps] = useState<ListedCamp[] | null>(null);
+  const [editing, setEditing] = useState<Camp | null>(null);
+  const [openId, setOpenId] = useState("");
+  const [notice, setNotice] = useState<Notice>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const response = await fetch("/api/soustredeni?vse=1", { cache: "no-store" });
+      const data = (await response.json()) as { camps?: ListedCamp[]; message?: string };
+
+      if (response.ok) {
+        setCamps(data.camps ?? []);
+      } else {
+        setNotice({ ok: false, text: data.message ?? "Soustředění se nepodařilo načíst." });
+      }
+    } catch {
+      setNotice({ ok: false, text: "Soustředění se nepodařilo načíst." });
+    }
+  }, []);
+
+  useEffect(() => {
+    const timeout = window.setTimeout(() => void load(), 0);
+
+    return () => window.clearTimeout(timeout);
+  }, [load]);
+
+  if (editing) {
+    return (
+      <CampEditor
+        initial={editing}
+        onClose={() => setEditing(null)}
+        onSaved={(text) => {
+          setEditing(null);
+          setNotice({ ok: true, text });
+          void load();
+        }}
+      />
+    );
+  }
+
+  return (
+    <div className="grid grid-cols-1 gap-4">
+      {notice ? (
+        <p className={`rounded-lg border px-3 py-2 text-sm font-semibold ${notice.ok ? noticeTone.success : noticeTone.error}`}>
+          {notice.text}
+        </p>
+      ) : null}
+      <div>
+        <button
+          className={buttonPrimary}
+          onClick={() => setEditing(emptyCamp(camps?.find((camp) => camp.account)?.account ?? ""))}
+          type="button"
+        >
+          <Plus size={16} />
+          Nové soustředění
+        </button>
+      </div>
+      {!camps ? (
+        <p className="text-sm text-ink-muted">Načítám…</p>
+      ) : camps.length === 0 ? (
+        <p className="rounded-xl border border-dashed border-line-strong px-4 py-8 text-center text-sm text-ink-muted">
+          Zatím žádné soustředění.
+        </p>
+      ) : (
+        camps.map((camp) => (
+          <section className="rounded-xl border border-line bg-surface p-4 sm:p-5" key={camp.id}>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="text-lg font-black">{camp.title}</h2>
+                <p className="text-sm text-ink-muted">
+                  {formatCampRange(camp)} · {campStyles.find((style) => style.value === camp.style)?.label}
+                  {camp.place ? ` · ${camp.place}` : ""}
+                </p>
+                <p className="mt-1 text-sm font-semibold">
+                  {camp.registrationCount} {plural(camp.registrationCount, "přihláška", "přihlášky", "přihlášek")}, zaplaceno{" "}
+                  {camp.paidCount}
+                </p>
+              </div>
+              <span
+                className={`rounded-full border px-3 py-1 text-xs font-semibold ${camp.isOpen ? noticeTone.success : noticeTone.info}`}
+              >
+                {camp.isOpen ? "Přihlášky spuštěné" : "Přihlášky vypnuté"}
+              </span>
+            </div>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <button
+                className={buttonSecondary}
+                onClick={() => setOpenId((current) => (current === camp.id ? "" : camp.id))}
+                type="button"
+              >
+                <Users size={15} />
+                Přihlášky
+              </button>
+              <button className={buttonSecondary} onClick={() => setEditing(camp)} type="button">
+                <Pencil size={15} />
+                Upravit
+              </button>
+              <Link className={buttonSecondary} href={`/soustredeni/${camp.id}`}>
+                <ExternalLink size={15} />
+                Stránka přihlášky
+              </Link>
+            </div>
+            {openId === camp.id ? <CampRegistrations camp={camp} onChange={() => void load()} /> : null}
+          </section>
+        ))
+      )}
+    </div>
+  );
+}
+
+// --- Settings of a camp ---
+
+function CampEditor({
+  initial,
+  onClose,
+  onSaved,
+}: {
+  initial: Camp;
+  onClose: () => void;
+  onSaved: (message: string) => void;
+}) {
+  const [camp, setCamp] = useState(initial);
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [error, setError] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const set = (change: Partial<Camp>) => setCamp((current) => ({ ...current, ...change }));
+  const days = sortedDays(camp);
+
+  function addDays() {
+    const last = to && to >= from ? to : from;
+    const added: string[] = [];
+
+    for (let key = from; key && key <= last && added.length < maxCampDays; key = nextDay(key)) {
+      if (!camp.days.some((day) => day.date === key)) {
+        added.push(key);
+      }
+    }
+
+    // New days start like the last one.
+    const pattern = days.at(-1);
+
+    set({
+      days: [
+        ...camp.days,
+        ...added.map((date) => ({ date, lessons: pattern?.lessons ?? 6, seminars: pattern?.seminars ?? 2 })),
+      ],
+      // Trainers teach the new days too, unless said otherwise.
+      trainers: camp.trainers.map((trainer) => ({ ...trainer, days: [...trainer.days, ...added] })),
+    });
+    setFrom("");
+    setTo("");
+  }
+
+  function setTrainer(id: string, change: Partial<CampTrainer>) {
+    set({ trainers: camp.trainers.map((trainer) => (trainer.id === id ? { ...trainer, ...change } : trainer)) });
+  }
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setIsSaving(true);
+    setError("");
+
+    try {
+      const response = await fetch(camp.id ? `/api/soustredeni/${camp.id}` : "/api/soustredeni", {
+        body: JSON.stringify(camp),
+        headers: { "Content-Type": "application/json" },
+        method: camp.id ? "PUT" : "POST",
+      });
+      const data = (await response.json().catch(() => ({}))) as { message?: string };
+
+      if (response.ok) {
+        onSaved(data.message ?? "Uloženo.");
+      } else {
+        setError(data.message ?? "Uložení se nepodařilo.");
+      }
+    } catch {
+      setError("Nepodařilo se spojit se serverem.");
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  async function remove() {
+    const response = await fetch(`/api/soustredeni/${camp.id}`, { method: "DELETE" });
+    const data = (await response.json().catch(() => ({}))) as { message?: string };
+
+    setIsDeleting(false);
+
+    if (response.ok) {
+      onSaved(data.message ?? "Smazáno.");
+    } else {
+      setError(data.message ?? "Smazání se nepodařilo.");
+    }
+  }
+
+  const cardClass = "grid gap-3 rounded-xl border border-line bg-surface p-4 sm:p-5";
+
+  return (
+    <form className="grid max-w-3xl grid-cols-1 gap-4" onSubmit={save}>
+      <section className={cardClass}>
+        <h2 className="text-lg font-black">{initial.id ? "Upravit soustředění" : "Nové soustředění"}</h2>
+        <label className="field-label">
+          Název
+          <input
+            className="field-input mt-1"
+            maxLength={maxCampTitleLength}
+            onChange={(event) => set({ title: event.target.value })}
+            placeholder="Zimní soustředění"
+            required
+            value={camp.title}
+          />
+        </label>
+        <div className="flex flex-wrap gap-2">
+          {campStyles.map((style) => (
+            <button
+              aria-pressed={camp.style === style.value}
+              className={chipClass(camp.style === style.value)}
+              key={style.value}
+              onClick={() => set({ style: style.value })}
+              type="button"
+            >
+              {style.label}
+            </button>
+          ))}
+        </div>
+        <label className="field-label">
+          Místo (nepovinné)
+          <input
+            className="field-input mt-1"
+            maxLength={120}
+            onChange={(event) => set({ place: event.target.value })}
+            placeholder="Taneční sál Koškovi"
+            value={camp.place}
+          />
+        </label>
+        <label className="field-label">
+          Popis (nepovinné)
+          <textarea
+            className="field-input mt-1"
+            maxLength={maxCampTextLength}
+            onChange={(event) => set({ description: event.target.value })}
+            rows={4}
+            value={camp.description}
+          />
+        </label>
+      </section>
+
+      <section className={cardClass}>
+        <h2 className="text-lg font-black">Dny a harmonogram</h2>
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="field-label">
+            Od
+            <input className="field-input mt-1" onChange={(event) => setFrom(event.target.value)} type="date" value={from} />
+          </label>
+          <label className="field-label">
+            Do
+            <input className="field-input mt-1" min={from} onChange={(event) => setTo(event.target.value)} type="date" value={to} />
+          </label>
+          <button className={buttonSecondary} disabled={!from} onClick={addDays} type="button">
+            <Plus size={15} />
+            Přidat dny
+          </button>
+        </div>
+        {days.length === 0 ? (
+          <p className="text-sm text-ink-muted">Zatím žádné dny.</p>
+        ) : (
+          <ul className="divide-y divide-line">
+            {days.map((day) => {
+              const setDay = (change: Partial<typeof day>) =>
+                set({ days: camp.days.map((other) => (other.date === day.date ? { ...other, ...change } : other)) });
+
+              return (
+                <li className="grid gap-2 py-3" key={day.date}>
+                  <div className="flex flex-wrap items-end gap-3">
+                    <p className="min-w-20 flex-1 self-center font-semibold capitalize">{formatCampDay(day.date)}</p>
+                    <NumberField label="Semináře" max={20} onChange={(seminars) => setDay({ seminars })} value={day.seminars} />
+                    <NumberField label="Lekce na trenéra" max={30} onChange={(lessons) => setDay({ lessons })} value={day.lessons} />
+                    <button
+                      aria-label={`Odebrat ${formatCampDay(day.date)}`}
+                      className="inline-flex h-11 w-11 items-center justify-center rounded-full text-ink-muted transition hover:bg-busy hover:text-busy-ink"
+                      onClick={() =>
+                        set({
+                          days: camp.days.filter((other) => other.date !== day.date),
+                          trainers: camp.trainers.map((trainer) => ({
+                            ...trainer,
+                            days: trainer.days.filter((date) => date !== day.date),
+                          })),
+                        })
+                      }
+                      type="button"
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
+                  <input
+                    aria-label={`Poznámka ke dni ${formatCampDay(day.date)}`}
+                    className="field-input text-sm"
+                    maxLength={200}
+                    onChange={(event) => setDay({ note: event.target.value })}
+                    placeholder="poznámka, např. začátek v 10:00"
+                    value={day.note ?? ""}
+                  />
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {days.length > 1 ? (
+          <button
+            className={`${buttonSecondary} justify-self-start`}
+            onClick={() => set({ days: camp.days.map((day) => ({ ...day, lessons: days[0].lessons, seminars: days[0].seminars })) })}
+            type="button"
+          >
+            Všem dnům stejně jako prvnímu
+          </button>
+        ) : null}
+      </section>
+
+      <section className={cardClass}>
+        <h2 className="text-lg font-black">Trenéři</h2>
+        {camp.trainers.map((trainer) => (
+          <div className="grid gap-3 rounded-lg border border-line p-3" key={trainer.id}>
+            <div className="flex flex-wrap items-end gap-3">
+              <label className="field-label min-w-40 flex-1">
+                Jméno
+                <input
+                  className="field-input mt-1"
+                  maxLength={80}
+                  onChange={(event) => setTrainer(trainer.id, { name: event.target.value })}
+                  required
+                  value={trainer.name}
+                />
+              </label>
+              <NumberField label="Lekce (Kč)" max={100000} onChange={(price) => setTrainer(trainer.id, { price })} value={trainer.price} wide />
+              <button
+                aria-label={`Odebrat ${trainer.name}`}
+                className="inline-flex h-11 w-11 items-center justify-center rounded-full text-ink-muted transition hover:bg-busy hover:text-busy-ink"
+                onClick={() => set({ trainers: camp.trainers.filter((other) => other.id !== trainer.id) })}
+                type="button"
+              >
+                <Trash2 size={16} />
+              </button>
+            </div>
+            <div className="grid gap-1.5">
+              <p className="field-label">Učí ve dnech</p>
+              <div className="flex flex-wrap gap-2">
+                {days.map((day) => {
+                  const isOn = trainer.days.includes(day.date);
+
+                  return (
+                    <button
+                      aria-pressed={isOn}
+                      className={chipClass(isOn)}
+                      key={day.date}
+                      onClick={() =>
+                        setTrainer(trainer.id, {
+                          days: isOn ? trainer.days.filter((date) => date !== day.date) : [...trainer.days, day.date],
+                        })
+                      }
+                      type="button"
+                    >
+                      {formatCampDay(day.date)}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-xs text-ink-soft">Celkem {trainerLessons(camp, trainer)} lekcí za soustředění.</p>
+            </div>
+          </div>
+        ))}
+        <button
+          className={`${buttonSecondary} justify-self-start`}
+          onClick={() =>
+            set({
+              trainers: [
+                ...camp.trainers,
+                {
+                  days: days.map((day) => day.date),
+                  id: `t${Date.now().toString(36)}`,
+                  name: "",
+                  price: camp.trainers.at(-1)?.price ?? 0,
+                },
+              ],
+            })
+          }
+          type="button"
+        >
+          <Plus size={15} />
+          Přidat trenéra
+        </button>
+      </section>
+
+      <section className={cardClass}>
+        <h2 className="text-lg font-black">Cena a platba</h2>
+        <div className="flex flex-wrap items-end gap-3">
+          <NumberField label="Cena za den (Kč)" max={100000} onChange={(pricePerDay) => set({ pricePerDay })} value={camp.pricePerDay} wide />
+          <div className="flex flex-wrap gap-2 pb-1">
+            {(["person", "couple"] as const).map((per) => (
+              <button
+                aria-pressed={camp.pricePer === per}
+                className={chipClass(camp.pricePer === per)}
+                key={per}
+                onClick={() => set({ pricePer: per })}
+                type="button"
+              >
+                {per === "person" ? "za osobu" : "za pár"}
+              </button>
+            ))}
+          </div>
+        </div>
+        <p className="text-xs text-ink-muted">
+          QR kód je jen na soustředění. Lekce se doplácejí na místě, v přihlášce se ukážou informativně.
+        </p>
+        <label className="field-label">
+          Číslo účtu klubu
+          <input
+            className="field-input mt-1"
+            maxLength={40}
+            onChange={(event) => set({ account: event.target.value })}
+            placeholder="123456789/0100"
+            value={camp.account}
+          />
+        </label>
+      </section>
+
+      <section className={cardClass}>
+        <h2 className="text-lg font-black">Přihlášky</h2>
+        <label className="field-label max-w-xs">
+          Uzávěrka (nepovinné)
+          <input
+            className="field-input mt-1"
+            onChange={(event) => set({ deadline: event.target.value || undefined })}
+            type="date"
+            value={camp.deadline ?? ""}
+          />
+        </label>
+        <label className="flex items-start gap-3 rounded-lg border border-line bg-subtle p-3 text-sm font-semibold">
+          <input
+            checked={camp.isOpen}
+            className="mt-0.5 h-4 w-4 accent-[var(--k-brand)]"
+            onChange={(event) => set({ isOpen: event.target.checked })}
+            type="checkbox"
+          />
+          <span>
+            Spustit přihlášky
+            <span className="mt-0.5 block text-xs font-normal text-ink-muted">
+              Soustředění se ukáže v Info a v Lekcích, přihlásit se půjde i bez účtu. Po uzávěrce a po skončení zmizí samo.
+            </span>
+          </span>
+        </label>
+      </section>
+
+      {error ? <p className={`rounded-lg border px-3 py-2 text-sm ${noticeTone.error}`}>{error}</p> : null}
+      <div className="flex flex-wrap gap-2">
+        <button className={buttonPrimary} disabled={isSaving} type="submit">
+          {isSaving ? "Ukládám…" : "Uložit"}
+        </button>
+        <button className={buttonSecondary} onClick={onClose} type="button">
+          Zpět
+        </button>
+        {initial.id ? (
+          <button className={`${buttonDanger} ml-auto`} onClick={() => setIsDeleting(true)} type="button">
+            <Trash2 size={15} />
+            Smazat soustředění
+          </button>
+        ) : null}
+      </div>
+      <ConfirmDialog
+        confirmLabel="Smazat"
+        onCancel={() => setIsDeleting(false)}
+        onConfirm={() => void remove()}
+        open={isDeleting}
+        title="Smazat soustředění?"
+      >
+        Smažou se i všechny přihlášky. Nejde to vrátit.
+      </ConfirmDialog>
+    </form>
+  );
+}
+
+function NumberField({
+  label,
+  max,
+  onChange,
+  value,
+  wide = false,
+}: {
+  label: string;
+  max: number;
+  onChange: (value: number) => void;
+  value: number;
+  wide?: boolean;
+}) {
+  return (
+    <label className={`field-label ${wide ? "w-36" : "w-28"}`}>
+      {label}
+      <input
+        className="field-input mt-1"
+        inputMode="numeric"
+        max={max}
+        min={0}
+        onChange={(event) => onChange(Math.min(Math.max(Math.round(Number(event.target.value)) || 0, 0), max))}
+        type="number"
+        value={value === 0 ? "" : value}
+        placeholder="0"
+      />
+    </label>
+  );
+}
+
+// --- Who is registered ---
+
+function CampRegistrations({ camp, onChange }: { camp: Camp; onChange: () => void }) {
+  const [registrations, setRegistrations] = useState<CampRegistration[] | null>(null);
+  const [deleting, setDeleting] = useState<CampRegistration | null>(null);
+  const [error, setError] = useState("");
+
+  const load = useCallback(async () => {
+    const response = await fetch(`/api/soustredeni/${camp.id}/prihlasky`, { cache: "no-store" });
+    const data = (await response.json().catch(() => ({}))) as { registrations?: CampRegistration[] };
+
+    if (response.ok) {
+      setRegistrations(data.registrations ?? []);
+    } else {
+      setError("Přihlášky se nepodařilo načíst.");
+    }
+  }, [camp.id]);
+
+  useEffect(() => {
+    const timeout = window.setTimeout(() => void load(), 0);
+
+    return () => window.clearTimeout(timeout);
+  }, [load]);
+
+  async function send(registration: CampRegistration, method: "DELETE" | "PATCH", body?: object) {
+    const response = await fetch(`/api/soustredeni/${camp.id}/prihlasky/${registration.id}`, {
+      body: body ? JSON.stringify(body) : undefined,
+      headers: { "Content-Type": "application/json" },
+      method,
+    });
+
+    setError(response.ok ? "" : "Změna se neuložila.");
+    setDeleting(null);
+    await load();
+    onChange();
+  }
+
+  if (!registrations) {
+    return <p className="mt-4 text-sm text-ink-muted">{error || "Načítám…"}</p>;
+  }
+
+  const active = registrations.filter((registration) => !registration.cancelledAt);
+  const total = active.reduce((sum, registration) => sum + registration.amount, 0);
+  const paid = active.filter((registration) => registration.paidAt).reduce((sum, registration) => sum + registration.amount, 0);
+
+  return (
+    <div className="mt-4 grid gap-4 border-t border-line pt-4">
+      {error ? <p className={`rounded-lg border px-3 py-2 text-sm ${noticeTone.error}`}>{error}</p> : null}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm">
+          Zaplaceno <strong>{formatCzk(paid)}</strong> z {formatCzk(total)}
+        </p>
+        <button
+          className={buttonSecondary}
+          disabled={registrations.length === 0}
+          onClick={() => downloadCsv(camp, registrations)}
+          type="button"
+        >
+          <Download size={15} />
+          Stáhnout tabulku
+        </button>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="rounded-lg border border-line p-3">
+          <p className="text-sm font-semibold">Kolik lidí který den</p>
+          <ul className="mt-1 text-sm text-ink-muted">
+            {sortedDays(camp).map((day) => {
+              const people = active
+                .filter((registration) => registration.days.includes(day.date))
+                .reduce((sum, registration) => sum + (registration.isCouple ? 2 : 1), 0);
+
+              return (
+                <li className="flex justify-between gap-3" key={day.date}>
+                  <span>
+                    <span className="inline-block capitalize">{formatCampDay(day.date)}</span>{" "}
+                    <span className="text-ink-soft">{dayProgram(day)}</span>
+                  </span>
+                  <strong className="text-ink">{people}</strong>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+        <div className="rounded-lg border border-line p-3">
+          <p className="text-sm font-semibold">Zájem o lekce</p>
+          <ul className="mt-1 text-sm text-ink-muted">
+            {camp.trainers.map((trainer) => {
+              const wanted = active.reduce(
+                (sum, registration) => sum + (registration.lessons.find((lesson) => lesson.trainerId === trainer.id)?.count ?? 0),
+                0,
+              );
+              const capacity = trainerLessons(camp, trainer);
+
+              return (
+                <li className="flex justify-between gap-3" key={trainer.id}>
+                  <span>{trainer.name}</span>
+                  <strong className={wanted > capacity ? "text-busy-ink" : "text-ink"}>
+                    {wanted} z {capacity}
+                  </strong>
+                </li>
+              );
+            })}
+            {camp.trainers.length === 0 ? <li>Žádní trenéři.</li> : null}
+          </ul>
+        </div>
+      </div>
+
+      {registrations.length === 0 ? (
+        <p className="text-sm text-ink-muted">Zatím se nikdo nepřihlásil.</p>
+      ) : (
+        <ul className="divide-y divide-line">
+          {registrations.map((registration) => (
+            <li className={`grid gap-2 py-3 ${registration.cancelledAt ? "opacity-50" : ""}`} key={registration.id}>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="font-semibold">
+                    {registration.firstName} {registration.lastName}
+                    {registration.isCouple ? ` a ${registration.partnerName}` : ""}
+                    {registration.club ? <span className="font-normal text-ink-muted"> · {registration.club}</span> : null}
+                  </p>
+                  <p className="text-sm text-ink-muted [overflow-wrap:anywhere]">
+                    {registration.email}
+                    {registration.phone ? ` · ${registration.phone}` : ""}
+                  </p>
+                  <p className="text-sm text-ink-muted">
+                    {registration.days.map((date) => formatCampDay(date)).join(", ")}
+                    {registration.lessons.length > 0
+                      ? ` · ${registration.lessons.map((lesson) => `${lesson.name} ${lesson.count}×`).join(", ")}`
+                      : ""}
+                  </p>
+                  {registration.note ? <p className="text-sm text-ink-muted">„{registration.note}“</p> : null}
+                </div>
+                <div className="text-right">
+                  <p className="font-bold">{formatCzk(registration.amount)}</p>
+                  <p className="text-xs text-ink-soft">VS {registration.variableSymbol}</p>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {registration.cancelledAt ? null : (
+                  <button
+                    aria-pressed={Boolean(registration.paidAt)}
+                    className={chipClass(Boolean(registration.paidAt))}
+                    onClick={() => void send(registration, "PATCH", { paid: !registration.paidAt })}
+                    type="button"
+                  >
+                    {registration.paidAt ? "Zaplaceno" : "Označit zaplacené"}
+                  </button>
+                )}
+                <button
+                  className={chipClass(false)}
+                  onClick={() => void send(registration, "PATCH", { cancelled: !registration.cancelledAt })}
+                  type="button"
+                >
+                  {registration.cancelledAt ? "Obnovit" : "Zrušit přihlášku"}
+                </button>
+                {registration.cancelledAt ? (
+                  <button className={chipClass(false)} onClick={() => setDeleting(registration)} type="button">
+                    Smazat
+                  </button>
+                ) : null}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      <ConfirmDialog
+        confirmLabel="Smazat"
+        onCancel={() => setDeleting(null)}
+        onConfirm={() => deleting && void send(deleting, "DELETE")}
+        open={deleting !== null}
+        title="Smazat přihlášku?"
+      >
+        {deleting ? `${deleting.firstName} ${deleting.lastName} – smažou se i údaje. Nejde to vrátit.` : null}
+      </ConfirmDialog>
+    </div>
+  );
+}
+
+// A table for Excel (semicolons, UTF-8 with a mark).
+function downloadCsv(camp: Camp, registrations: CampRegistration[]) {
+  // A cell starting like a formula would be run by Excel.
+  const cell = (value: number | string) => `"${String(value).replace(/^([=+\-@\t])/, "'$1").replaceAll('"', '""')}"`;
+  const rows: Array<Array<number | string>> = [
+    [
+      "Jméno",
+      "Příjmení",
+      "Partner/ka",
+      "Klub",
+      "E-mail",
+      "Telefon",
+      ...sortedDays(camp).map((day) => formatCampDay(day.date)),
+      ...camp.trainers.map((trainer) => `Lekce ${trainer.name}`),
+      "Částka",
+      "VS",
+      "Zaplaceno",
+      "Zrušeno",
+      "Poznámka",
+    ],
+    ...registrations.map((registration) => [
+      registration.firstName,
+      registration.lastName,
+      registration.isCouple ? registration.partnerName : "",
+      registration.club,
+      registration.email,
+      registration.phone,
+      ...sortedDays(camp).map((day) => (registration.days.includes(day.date) ? "ano" : "")),
+      ...camp.trainers.map(
+        (trainer) => registration.lessons.find((lesson) => lesson.trainerId === trainer.id)?.count ?? "",
+      ),
+      registration.amount,
+      registration.variableSymbol,
+      registration.paidAt ? "ano" : "",
+      registration.cancelledAt ? "ano" : "",
+      registration.note,
+    ]),
+  ];
+  const url = URL.createObjectURL(
+    new Blob([`﻿${rows.map((row) => row.map(cell).join(";")).join("\r\n")}`], { type: "text/csv;charset=utf-8" }),
+  );
+  const link = document.createElement("a");
+
+  link.href = url;
+  link.download = `${camp.title.replace(/[^\p{L}\p{N} -]+/gu, "").trim() || "soustredeni"}.csv`;
+  link.click();
+  URL.revokeObjectURL(url);
+}

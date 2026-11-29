@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   Palmtree,
   Repeat,
+  Tent,
   ShieldAlert,
   Users,
   type LucideIcon,
@@ -39,6 +40,7 @@ export type AdminSection =
   | "trainings"
   | "holidays"
   | "schedule"
+  | "camps"
   | "users"
   | "history";
 
@@ -47,6 +49,7 @@ type AdminAccess = { permissions: Permissions; role: AdminRole; username: string
 // Which sections of Správa an account sees (permissions.ts).
 const sectionAllowed: Record<AdminSection, (access: AdminAccess) => boolean> = {
   bookings: can.manageHall,
+  camps: can.manageCamps,
   history: can.seeStats,
   holidays: can.manageHall,
   overview: can.seeStats,
@@ -78,6 +81,7 @@ const navItems: Array<{
   { href: "/admin/treninky", icon: Repeat, label: "Tréninky", section: "trainings" },
   { href: "/admin/prazdniny", icon: Palmtree, label: "Prázdniny", section: "holidays" },
   { href: "/admin/rozpis", icon: ClipboardList, label: "Rozpis", section: "schedule" },
+  { href: "/admin/soustredeni", icon: Tent, label: "Soustředění", section: "camps" },
   { href: "/admin/users", icon: Users, label: "Uživatelé", section: "users" },
   { href: "/admin/historie", icon: History, label: "Historie", section: "history" },
 ];

@@ -17,7 +17,7 @@ export type Database = {
   transaction: <T extends (...args: never[]) => unknown>(fn: T) => T;
 };
 
-const schemaVersion = 20;
+const schemaVersion = 21;
 
 // Regular trainings that existed before they became editable. `weekday` is
 // ISO (1 = Monday … 7 = Sunday); `alternate_title` is used every other week.
@@ -153,6 +153,10 @@ function migrate(db: Database) {
       migrateToV20(db);
     }
 
+    if (version < 21) {
+      migrateToV21(db);
+    }
+
     db.pragma(`user_version = ${schemaVersion}`);
   })();
 }
@@ -160,6 +164,43 @@ function migrate(db: Database) {
 // Devices with the native app that receive notifications: iPhones by their
 // APNs token (platform "ios"), Android phones by their Firebase token
 // ("android"); topics as in push_subscriptions.
+// Training camps (their settings as JSON, see camps.ts) and the registrations
+// for them; `token` is the secret address of somebody's own registration.
+function migrateToV21(db: Database) {
+  db.exec(`
+    CREATE TABLE camps (
+      id TEXT PRIMARY KEY,
+      data TEXT NOT NULL,
+      is_open INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      updated_by TEXT NOT NULL
+    );
+    CREATE TABLE camp_registrations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      camp_id TEXT NOT NULL,
+      token TEXT NOT NULL UNIQUE,
+      username TEXT,
+      first_name TEXT NOT NULL,
+      last_name TEXT NOT NULL,
+      email TEXT NOT NULL,
+      phone TEXT NOT NULL,
+      club TEXT NOT NULL,
+      partner_name TEXT NOT NULL,
+      is_couple INTEGER NOT NULL,
+      days TEXT NOT NULL,
+      lessons TEXT NOT NULL,
+      note TEXT NOT NULL,
+      amount INTEGER NOT NULL,
+      variable_symbol TEXT NOT NULL,
+      paid_at TEXT,
+      cancelled_at TEXT,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX camp_registrations_camp ON camp_registrations (camp_id);
+  `);
+}
+
 // Announcements in Info; whoever already has notifications on gets the new
 // topic "news" too (it can be switched off like the others).
 function migrateToV20(db: Database) {

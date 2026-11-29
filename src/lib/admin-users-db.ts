@@ -506,6 +506,16 @@ function removeAccountData(key: string, name: string) {
     }
   }
 
+  // A registration for a camp stays with the organizer, linked to nobody.
+  for (const row of db.prepare("SELECT id, username FROM camp_registrations WHERE username IS NOT NULL").all() as {
+    id: number;
+    username: string;
+  }[]) {
+    if (isTheirs(row.username)) {
+      db.prepare("UPDATE camp_registrations SET username = NULL WHERE id = ?").run(row.id);
+    }
+  }
+
   // Events in the hall stay; only hall managers may change them then.
   for (const row of db.prepare("SELECT id, created_by FROM bookings WHERE created_by IS NOT NULL").all() as {
     created_by: string;
