@@ -245,9 +245,6 @@ final class CampModel {
     private(set) var isLoaded = false
     var error: String?
 
-    // The third part of Lekce shows only while there is something in it.
-    var isVisible: Bool { !camps.isEmpty || !mine.isEmpty }
-
     func load() async {
         if Demo.isOn {
             camps = [Demo.camp]

@@ -3,8 +3,8 @@
 import { CalendarDays, MapPin, Music } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
+import { BackToInfo } from "@/components/camps/back-to-info";
 import { CampForm, type CampPerson } from "@/components/camps/camp-form";
-import { LessonsSubnav } from "@/components/lessons/lessons-subnav";
 import { AppHeader, type HeaderSession } from "@/components/ui/app-header";
 import { eyebrow, noticeTone, pageContainer } from "@/components/ui/styles";
 import { logoutAdmin } from "@/lib/admin-auth-client";
@@ -35,10 +35,10 @@ export function CampPage({
 
   return (
     <div className="min-h-screen bg-page text-ink">
-      <AppHeader activeTab="lessons" onLogout={logout} session={session} />
+      <AppHeader activeTab="info" onLogout={logout} session={session} />
       <main className={`${pageContainer} py-5 lg:py-8`}>
         <div className="mx-auto grid max-w-5xl grid-cols-1 gap-5">
-          <LessonsSubnav active="camps" session={session} />
+          <BackToInfo />
           <div>
             <div className="flex items-center gap-3">
               <p className={eyebrow}>Přihláška na soustředění</p>

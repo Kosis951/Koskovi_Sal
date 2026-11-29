@@ -679,7 +679,7 @@ function CampEditor({
           <span>
             Spustit přihlášky
             <span className="mt-0.5 block text-xs font-normal text-ink-muted">
-              Soustředění se vybraným lidem ukáže v Info a v Lekcích. Po uzávěrce a po skončení zmizí samo.
+              Soustředění se vybraným lidem ukáže v Info a otevře se jim přihláška. Po uzávěrce a po skončení zmizí samo.
             </span>
           </span>
         </label>

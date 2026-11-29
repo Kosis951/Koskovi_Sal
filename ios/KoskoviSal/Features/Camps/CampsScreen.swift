@@ -1,71 +1,22 @@
 import SwiftUI
 
-// Lekce → Soustředění: one's own registrations and the camps to register for.
-struct CampsScreen: View {
-    @Environment(SessionModel.self) private var session
-    @Environment(\.refreshApp) private var refreshApp
+// The registration for a camp and one's own registrations open over the
+// screen (Info), as their own windows.
+private struct CampSheets: ViewModifier {
     @State private var registering: Camp?
     @State private var sentToken: String?
     @State private var paying: CampToken?
-    private var model: CampModel { CampModel.shared }
+    private var navigation: AppNavigation { AppNavigation.shared }
 
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 14) {
-                    if let error = model.error {
-                        ErrorBanner(text: error)
-                    }
-
-                    if !model.mine.isEmpty {
-                        SectionTitle(text: "Moje přihlášky", systemImage: "checkmark.seal")
-                        ForEach(model.mine) { item in
-                            Button { paying = CampToken(id: item.token) } label: { MyCampRow(item: item) }
-                                .buttonStyle(.plain)
-                        }
-                    }
-
-                    if !model.camps.isEmpty {
-                        SectionTitle(text: "Otevřené přihlášky", systemImage: "tent")
-                            .padding(.top, model.mine.isEmpty ? 0 : 6)
-                        ForEach(model.camps) { camp in
-                            CampCard(camp: camp) { registering = camp }
-                        }
-                    } else if model.mine.isEmpty {
-                        EmptyCard(
-                            icon: "tent",
-                            title: "Teď se nikam přihlásit nejde",
-                            text: "Až spustíme přihlášky na další soustředění, najdeš je tady."
-                        )
-                    }
-
-                    if !session.isSignedIn {
-                        FieldNote(text: "Některá soustředění jsou nejdřív jen pro členy TK Koškovi nebo pro přihlášené. Přihlásíš se v Účtu.")
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 14)
-            }
-            .pageBackground()
-            .safeAreaInset(edge: .top, spacing: 0) {
-                VStack(spacing: 0) {
-                    BrandHeader(title: "Lekce", subtitle: "Soustředění")
-                    LessonsSwitcher()
-                }
-            }
-            .toolbar(.hidden, for: .navigationBar)
-            .refreshable {
-                async let camps: Void = model.load()
-                async let app: Void = refreshApp()
-                _ = await (camps, app)
-            }
+    func body(content: Content) -> some View {
+        content
             .task {
-                await model.load()
-                openPending()
-                if Demo.opens == "register" { registering = model.camps.first }
+                open()
+                if Demo.opens == "register" { registering = Demo.camp }
                 if Demo.opens == "payment" { paying = CampToken(id: "ukazka") }
             }
-            .onChange(of: AppNavigation.shared.pendingCamp) { openPending() }
+            .onChange(of: navigation.pendingCamp) { open() }
+            .onChange(of: navigation.pendingRegistration) { open() }
             .sheet(item: $registering, onDismiss: {
                 if let token = sentToken {
                     sentToken = nil
@@ -74,23 +25,40 @@ struct CampsScreen: View {
             }) { camp in
                 CampRegisterView(camp: camp) { sentToken = $0 }
             }
-            .sheet(item: $paying) { token in
+            .sheet(item: $paying, onDismiss: {
+                Task {
+                    await CampModel.shared.load()
+                    await InfoModel.shared.load()
+                }
+            }) { token in
                 CampPaymentView(token: token.id)
             }
-        }
     }
 
-    // A camp opened from Info.
-    private func openPending() {
-        guard let id = AppNavigation.shared.pendingCamp else { return }
-        AppNavigation.shared.pendingCamp = nil
-        if let camp = model.camps.first(where: { $0.id == id }) {
+    private func open() {
+        if let token = navigation.pendingRegistration {
+            navigation.pendingRegistration = nil
+            paying = CampToken(id: token)
+        }
+        guard let id = navigation.pendingCamp else { return }
+        navigation.pendingCamp = nil
+        if let camp = CampModel.shared.camps.first(where: { $0.id == id }) {
             registering = camp
+        } else {
+            // Not loaded yet, or just opened.
+            Task {
+                await CampModel.shared.load()
+                registering = CampModel.shared.camps.first { $0.id == id }
+            }
         }
     }
 }
 
-private struct MyCampRow: View {
+extension View {
+    func campSheets() -> some View { modifier(CampSheets()) }
+}
+
+struct MyCampRow: View {
     let item: MyCamp
 
     var body: some View {
@@ -113,56 +81,11 @@ private struct MyCampRow: View {
     }
 }
 
-private struct CampCard: View {
-    let camp: Camp
-    let onRegister: () -> Void
-
-    private var left: Int? { camp.free(on: camp.days.map(\.date)) }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 14) {
-                Image(systemName: "tent")
-                    .font(.headline)
-                    .foregroundStyle(.white)
-                    .frame(width: 44, height: 44)
-                    .background(RoundedRectangle(cornerRadius: 13).fill(Theme.gradient))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(camp.title).font(.headline).foregroundStyle(Theme.ink)
-                    Text(camp.range).font(.subheadline).foregroundStyle(Theme.inkMuted)
-                }
-                Spacer(minLength: 4)
-            }
-            VStack(spacing: 8) {
-                if !camp.place.isEmpty { InfoLine(label: "Místo", value: camp.place) }
-                InfoLine(label: "Tance", value: camp.styleLabel)
-                InfoLine(label: "Cena", value: "\(Camp.czk(camp.pricePerDay)) za den a \(camp.pricePerLabel)")
-                if !camp.trainers.isEmpty {
-                    InfoLine(label: "Trenéři", value: camp.trainers.map(\.name).joined(separator: ", "))
-                }
-                if let deadline = camp.deadline { InfoLine(label: "Přihlášky do", value: Dates.shortDay(deadline)) }
-            }
-            if let left {
-                Text(left > 0
-                    ? "Ubytování: \(left) \(Camp.plural(left, "volné místo", "volná místa", "volných míst")) na celé soustředění"
-                    : camp.ownAccommodation == "never"
-                        ? "Ubytování na celé soustředění je obsazené."
-                        : "Ubytování je obsazené, možnost soustředění s vlastním ubytováním.")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(left > 0 ? Theme.free.ink : Theme.busy.ink)
-            }
-            Button("Přihláška", action: onRegister)
-                .buttonStyle(PrimaryButtonStyle())
-        }
-        .card()
-    }
-}
-
 // A day or a meal that can be switched on and off.
 struct ChoiceChip: View {
     let title: String
     var detail: String?
-    var detailIsWarning = false
+    var warning: String?
     let isOn: Bool
     let action: () -> Void
 
@@ -175,9 +98,10 @@ struct ChoiceChip: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                     if let detail, !detail.isEmpty {
-                        Text(detail)
-                            .font(.caption.weight(detailIsWarning ? .semibold : .regular))
-                            .foregroundStyle(detailIsWarning ? Theme.busy.ink : Theme.inkMuted)
+                        Text(detail).font(.caption).foregroundStyle(Theme.inkMuted)
+                    }
+                    if let warning {
+                        Text(warning).font(.caption.weight(.semibold)).foregroundStyle(Theme.busy.ink)
                     }
                 }
                 .multilineTextAlignment(.leading)
@@ -268,13 +192,18 @@ struct CampRegisterView: View {
             isWorking: isSending,
             onPrimary: { Task { await send() } }
         ) {
-            if !camp.description.isEmpty {
-                Text(camp.description)
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.inkMuted)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .card()
+            VStack(alignment: .leading, spacing: 8) {
+                if !camp.description.isEmpty {
+                    Text(camp.description).font(.subheadline).foregroundStyle(Theme.inkMuted)
+                }
+                if !camp.place.isEmpty { InfoLine(label: "Místo", value: camp.place) }
+                InfoLine(label: "Tance", value: camp.styleLabel)
+                if !camp.trainers.isEmpty {
+                    InfoLine(label: "Trenéři", value: camp.trainers.map(\.name).joined(separator: ", "))
+                }
+                if let deadline = camp.deadline { InfoLine(label: "Přihlášky do", value: Dates.shortDay(deadline)) }
             }
+            .card()
             if isFull { fullNotice }
             daysCard
             if choices.count > 1 { accommodationCard }
@@ -324,18 +253,16 @@ struct CampRegisterView: View {
             ForEach(camp.sortedDays) { day in
                 let free = camp.freePlaces?[day.date]
 
-                VStack(spacing: 0) {
-                    ChoiceChip(
-                        title: Dates.shortDay(day.date),
-                        detail: [
-                            [day.program, day.note ?? ""].filter { !$0.isEmpty }.joined(separator: " · "),
-                            free.map { $0 > 0 ? "ubytování: \($0) \(Camp.plural($0, "volné místo", "volná místa", "volných míst"))" : "ubytování je obsazené" } ?? "",
-                        ].filter { !$0.isEmpty }.joined(separator: "\n"),
-                        detailIsWarning: (free ?? 1) <= 0,
-                        isOn: chosen.contains(day.date)
-                    ) {
-                        if chosen.remove(day.date) == nil { chosen.insert(day.date) }
-                    }
+                ChoiceChip(
+                    title: Dates.shortDay(day.date),
+                    detail: [
+                        [day.program, day.note ?? ""].filter { !$0.isEmpty }.joined(separator: " · "),
+                        free.map { $0 > 0 ? "ubytování: \($0) \(Camp.plural($0, "volné místo", "volná místa", "volných míst"))" : "" } ?? "",
+                    ].filter { !$0.isEmpty }.joined(separator: "\n"),
+                    warning: (free ?? 1) <= 0 ? "ubytování je obsazené" : nil,
+                    isOn: chosen.contains(day.date)
+                ) {
+                    if chosen.remove(day.date) == nil { chosen.insert(day.date) }
                 }
             }
         }

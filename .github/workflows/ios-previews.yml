@@ -95,10 +95,9 @@ jobs:
           }
           shot 01-info -tab info
           shot 02-lekce -tab lessons
-          shot 03-soustredeni -tab camps
-          shot 04-prihlaska -tab camps -open register
-          shot 05-obsazeno -tab camps -open register -full
-          shot 06-platba -tab camps -open payment
+          shot 04-prihlaska -tab info -open register
+          shot 05-obsazeno -tab info -open register -full
+          shot 06-platba -tab info -open payment
           shot 07-sprava -tab admin
           shot 08-sprava-soustredeni -tab admin -open admin-camps
           shot 09-prihlasky -tab admin -open admin-registrations

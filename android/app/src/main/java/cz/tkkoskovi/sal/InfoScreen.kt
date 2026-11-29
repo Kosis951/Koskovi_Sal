@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.EventNote
+import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material.icons.rounded.EmojiPeople
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -230,6 +231,10 @@ fun InfoScreen(model: InfoModel, session: SessionModel) {
                 if (overview.schedule == null && overview.today.isEmpty()) {
                     EmptyCard(Icons.Rounded.CheckCircleOutline, "Dnes nic mimořádného", "Žádný externí trenér se teď nechystá.")
                 }
+                if (!Tour.isActive && Camps.mine.isNotEmpty()) {
+                    SectionTitle("Moje přihlášky", Icons.Rounded.TaskAlt)
+                    Camps.mine.forEach { mine -> MyCampRow(mine) { Camps.pendingRegistration = mine.token } }
+                }
                 if (overview.plannedItems.isNotEmpty()) SectionTitle("Plánované akce", Icons.Rounded.EventNote)
                 overview.plannedItems.forEach { event ->
                     NowCard(
@@ -241,6 +246,10 @@ fun InfoScreen(model: InfoModel, session: SessionModel) {
                     )
                 }
             }
+        }
+
+        if (!session.isSignedIn) {
+            item { FieldNote("Některá soustředění jsou nejdřív jen pro členy TK Koškovi nebo pro přihlášené. Přihlásíš se v Účtu.") }
         }
 
         item { SectionTitle("Oznámení", Icons.Rounded.Campaign) }
@@ -270,6 +279,8 @@ fun InfoScreen(model: InfoModel, session: SessionModel) {
             item { NewsPushCard() }
         }
     }
+
+    CampSheets(session)
 
     editing?.let { draft ->
         AnnouncementSheet(draft, onDismiss = { editing = null }) { message ->
@@ -363,7 +374,8 @@ private fun AnnouncementCard(item: Announcement, onEdit: (() -> Unit)?, onDelete
         val link = when (item.kind) {
             "schedule" -> "Otevřít rozpis" to "/rozpis"
             "lessons" -> "Otevřít lekce" to "/lekce"
-            "camp" -> if (Camps.isVisible) "Přihlášky na soustředění" to "/soustredeni" else null
+            // Several camps are right above, among the planned events.
+            "camp" -> Camps.camps.singleOrNull()?.let { "Přihláška na soustředění" to "/soustredeni/${it.id}" }
             "hall" -> "Otevřít kalendář" to "/"
             else -> null
         }

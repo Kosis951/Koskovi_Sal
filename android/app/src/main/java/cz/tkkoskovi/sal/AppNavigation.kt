@@ -11,12 +11,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
-// Lekce holds the club's trainers, the visiting trainer's schedule and, when
-// there are some, the training camps.
+// Lekce holds the club's trainers and the visiting trainer's schedule.
 enum class LessonsSection(val title: String) {
     Trainers("Trenéři"),
     Schedule("Externí trenér"),
-    Camps("Soustředění"),
 }
 
 // Lets notifications and links inside the app open a screen by its web
@@ -36,9 +34,11 @@ object AppNavigation {
         when {
             path.startsWith("/rozpis") -> lessonsSection = LessonsSection.Schedule
             path.startsWith("/lekce") -> lessonsSection = LessonsSection.Trainers
+            // "/soustredeni/<id>" or "/soustredeni/platba/<token>"
             path.startsWith("/soustredeni") -> {
-                lessonsSection = LessonsSection.Camps
-                Camps.pending = path.removePrefix("/soustredeni").trim('/').takeIf { it.isNotEmpty() && '/' !in it }
+                val parts = path.trim('/').split("/")
+                if (parts.size == 2) Camps.pending = parts[1]
+                if (parts.size == 3 && parts[1] == "platba") Camps.pendingRegistration = parts[2]
             }
         }
         pending = path
@@ -51,7 +51,6 @@ object AppNavigation {
     fun lessonsSections(session: SessionModel): List<LessonsSection> = listOfNotNull(
         LessonsSection.Trainers.takeIf { session.seesLessons },
         LessonsSection.Schedule,
-        LessonsSection.Camps.takeIf { Camps.isVisible },
     )
 
     fun lessonsSection(session: SessionModel): LessonsSection =

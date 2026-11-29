@@ -68,7 +68,7 @@ struct CampPaymentView: View {
             ForEach(registration.lessons, id: \.trainerId) { lesson in
                 InfoLine(label: "Lekce · \(lesson.name)", value: "\(lesson.count) × \(Camp.czk(lesson.price))")
             }
-            FieldNote(text: "Přihlášku najdeš v Lekcích → Soustředění. Potřebuješ něco změnit? Ozvi se organizátorovi.")
+            FieldNote(text: "Přihlášku najdeš v Info v Moje přihlášky. Potřebuješ něco změnit? Ozvi se organizátorovi.")
         }
         .card()
     }

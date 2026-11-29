@@ -5,11 +5,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { LoginForm } from "@/components/dashboard/login-form";
-import { LessonsSubnav } from "@/components/lessons/lessons-subnav";
+import { BackToInfo } from "@/components/camps/back-to-info";
+import { MyCampLink } from "@/components/camps/my-camp-link";
 import { AppHeader, type HeaderSession } from "@/components/ui/app-header";
 import { buttonSecondary, eyebrow, pageContainer } from "@/components/ui/styles";
 import { loginAdmin, logoutAdmin } from "@/lib/admin-auth-client";
-import { campStyles, formatCampDay, formatCampRange, formatCzk, type MyCamp, type PublicCamp } from "@/lib/camps";
+import { campStyles, formatCampRange, type MyCamp, type PublicCamp } from "@/lib/camps";
 
 // /soustredeni: the camps to register for (or that there is none).
 export function CampList({
@@ -45,10 +46,10 @@ export function CampList({
 
   return (
     <div className="min-h-screen bg-page text-ink">
-      <AppHeader activeTab="lessons" onLogout={logout} session={session} />
+      <AppHeader activeTab="info" onLogout={logout} session={session} />
       <main className={`${pageContainer} py-5 lg:py-8`}>
         <div className="mx-auto grid max-w-3xl grid-cols-1 gap-5">
-          <LessonsSubnav active="camps" session={session} />
+          <BackToInfo />
           <div>
             <p className={eyebrow}>Přihlášky</p>
             <h1 className="mt-1 text-2xl font-black sm:text-3xl">Soustředění</h1>
@@ -57,30 +58,7 @@ export function CampList({
             <section className="grid gap-3">
               <h2 className="text-lg font-black">Moje přihlášky</h2>
               {mine.map((item) => (
-                <Link
-                  className="flex items-center gap-3 rounded-xl border border-line bg-surface p-4 transition hover:border-accent"
-                  href={`/soustredeni/platba/${item.token}`}
-                  key={item.token}
-                >
-                  <span className="min-w-0 flex-1">
-                    <span className="block font-semibold">{item.title}</span>
-                    <span className="block text-sm text-ink-muted">
-                      {formatCampDay(item.from)} – {formatCampDay(item.to)}
-                    </span>
-                  </span>
-                  <span className={`text-right text-sm font-semibold ${item.paidAt ? "text-free-ink" : "text-ink-muted"}`}>
-                    {item.cancelledAt
-                      ? "Zrušená"
-                      : item.paidAt
-                        ? "Zaplaceno"
-                        : item.isAmountOpen
-                          ? "Částka dohodou"
-                          : item.amount > 0
-                            ? `K zaplacení ${formatCzk(item.amount)}`
-                            : "Přihlášeno"}
-                  </span>
-                  <ChevronRight className="shrink-0 text-ink-soft" size={18} />
-                </Link>
+                <MyCampLink item={item} key={item.token} />
               ))}
             </section>
           ) : null}

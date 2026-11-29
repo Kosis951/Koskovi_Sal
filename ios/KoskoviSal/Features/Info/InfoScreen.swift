@@ -152,6 +152,14 @@ struct InfoScreen: View {
                     if let overview = model.overview {
                         VStack(spacing: 14) {
                             nowCards(overview)
+                            if !TourModel.shared.isActive && !CampModel.shared.mine.isEmpty {
+                                SectionTitle(text: "Moje přihlášky", systemImage: "checkmark.seal")
+                                    .padding(.top, 4)
+                                ForEach(CampModel.shared.mine) { item in
+                                    Button { AppNavigation.shared.pendingRegistration = item.token } label: { MyCampRow(item: item) }
+                                        .buttonStyle(.plain)
+                                }
+                            }
                             if !overview.plannedItems.isEmpty {
                                 SectionTitle(text: "Plánované akce", systemImage: "calendar.badge.clock")
                                     .padding(.top, 4)
@@ -167,6 +175,10 @@ struct InfoScreen: View {
                             }
                         }
                         .tourTarget(.info)
+
+                        if !session.isSignedIn {
+                            FieldNote(text: "Některá soustředění jsou nejdřív jen pro členy TK Koškovi nebo pro přihlášené. Přihlásíš se v Účtu.")
+                        }
 
                         SectionTitle(text: "Oznámení", systemImage: "megaphone")
                             .padding(.top, 4)
@@ -215,6 +227,7 @@ struct InfoScreen: View {
                 model.markSeen()
             }
             .onDisappear { model.markSeen() }
+            .campSheets()
             .sheet(item: $editing) { draft in
                 AnnouncementEditView(draft: draft) { message in
                     notice = message
@@ -349,7 +362,10 @@ private struct AnnouncementCard: View {
         switch item.kind {
         case "schedule": return ("Otevřít rozpis", { AppNavigation.shared.openLessons(.schedule) })
         case "lessons": return ("Otevřít lekce", { AppNavigation.shared.openLessons(.trainers) })
-        case "camp": return CampModel.shared.isVisible ? ("Přihlášky na soustředění", { AppNavigation.shared.openLessons(.camps) }) : nil
+        case "camp":
+            // Several camps are right above, among the planned events.
+            guard CampModel.shared.camps.count == 1, let camp = CampModel.shared.camps.first else { return nil }
+            return ("Přihláška na soustředění", { AppNavigation.shared.pendingCamp = camp.id })
         case "hall": return ("Otevřít kalendář", { AppNavigation.shared.tab = .calendar })
         default: return nil
         }

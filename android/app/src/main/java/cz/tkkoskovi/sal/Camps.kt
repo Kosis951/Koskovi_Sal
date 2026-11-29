@@ -25,11 +25,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.EventNote
 import androidx.compose.material.icons.rounded.Hotel
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.SaveAlt
-import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -44,8 +42,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -255,11 +251,10 @@ object Camps {
     var error by mutableStateOf<String?>(null)
         private set
 
-    // The camp to open once the camps are on the screen (from Info).
+    // The camp whose registration Info should open, or one's own registration
+    // (by its token).
     var pending by mutableStateOf<String?>(null)
-
-    // The third part of Lekce shows only while there is something in it.
-    val isVisible get() = camps.isNotEmpty() || mine.isNotEmpty()
+    var pendingRegistration by mutableStateOf<String?>(null)
 
     fun init(context: Context) {
         prefs = context.getSharedPreferences("camps", Context.MODE_PRIVATE)
@@ -306,54 +301,23 @@ object Camps {
         }
 }
 
-// Lekce → Soustředění: one's own registrations and the camps to register for.
+// The registration for a camp and one's own registrations open over the screen
+// (Info), as their own windows.
 @Composable
-fun CampsScreen(session: SessionModel) {
+fun CampSheets(session: SessionModel) {
     var registering by remember { mutableStateOf<Camp?>(null) }
     var paying by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(Unit) { Camps.load() }
-    LaunchedEffect(Camps.pending, Camps.camps) {
+    LaunchedEffect(Camps.pending) {
         val id = Camps.pending ?: return@LaunchedEffect
-        val camp = Camps.camps.firstOrNull { it.id == id } ?: return@LaunchedEffect
+        // Not loaded yet, or just opened.
+        if (Camps.camps.none { it.id == id }) Camps.load()
+        registering = Camps.camps.firstOrNull { it.id == id }
         Camps.pending = null
-        registering = camp
     }
-
-    ScreenScaffold(
-        header = {
-            BrandHeader("Lekce", "Soustředění")
-            LessonsSwitcher(session)
-        },
-        onRefresh = { Camps.load() },
-    ) {
-        Camps.error?.let { item { ErrorBanner(it) } }
-
-        if (Camps.mine.isNotEmpty()) {
-            item { SectionTitle("Moje přihlášky", Icons.Rounded.TaskAlt) }
-            Camps.mine.forEach { mine ->
-                item(key = mine.token) { MyCampRow(mine) { paying = mine.token } }
-            }
-        }
-
-        if (Camps.camps.isNotEmpty()) {
-            item { SectionTitle("Otevřené přihlášky", Icons.Rounded.EventNote) }
-            Camps.camps.forEach { camp ->
-                item(key = camp.id) { CampCard(camp) { registering = camp } }
-            }
-        } else if (Camps.mine.isEmpty()) {
-            item {
-                EmptyCard(
-                    Icons.Rounded.EventNote,
-                    "Teď se nikam přihlásit nejde",
-                    "Až spustíme přihlášky na další soustředění, najdeš je tady.",
-                )
-            }
-        }
-
-        if (!session.isSignedIn) {
-            item { FieldNote("Některá soustředění jsou nejdřív jen pro členy TK Koškovi nebo pro přihlášené. Přihlásíš se v Účtu.") }
-        }
+    LaunchedEffect(Camps.pendingRegistration) {
+        paying = Camps.pendingRegistration ?: return@LaunchedEffect
+        Camps.pendingRegistration = null
     }
 
     registering?.let { camp ->
@@ -366,7 +330,7 @@ fun CampsScreen(session: SessionModel) {
 }
 
 @Composable
-private fun MyCampRow(item: MyCamp, onClick: () -> Unit) {
+fun MyCampRow(item: MyCamp, onClick: () -> Unit) {
     Card(Modifier.clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick), padding = 14) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -377,44 +341,6 @@ private fun MyCampRow(item: MyCamp, onClick: () -> Unit) {
             Badge(item.state, if (item.cancelledAt != null) P.closed else if (item.paidAt != null) P.free else P.cleanup)
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = P.inkSoft)
         }
-    }
-}
-
-@Composable
-private fun CampCard(camp: Camp, onRegister: () -> Unit) {
-    Card {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(44.dp).clip(RoundedCornerShape(13.dp)).background(Brush.linearGradient(P.gradient)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Rounded.EventNote, contentDescription = null, tint = Color.White, modifier = Modifier.size(23.dp))
-            }
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(camp.title, color = P.ink, fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold)
-                Muted(camp.range)
-            }
-        }
-        if (camp.place.isNotBlank()) InfoLine("Místo", camp.place)
-        InfoLine("Tance", camp.styleLabel)
-        InfoLine("Cena", "${czk(camp.pricePerDay)} za den a ${camp.pricePerLabel}")
-        if (camp.trainers.isNotEmpty()) InfoLine("Trenéři", camp.trainers.joinToString(", ") { it.name })
-        camp.deadline?.let { InfoLine("Přihlášky do", Dates.shortDay(it)) }
-        camp.free(camp.days.map { it.date })?.let { left ->
-            Text(
-                when {
-                    left > 0 -> "Ubytování: ${freePlacesText(left)} na celé soustředění"
-                    camp.ownAccommodation == "never" -> "Ubytování na celé soustředění je obsazené."
-                    else -> "Ubytování je obsazené, možnost soustředění s vlastním ubytováním."
-                },
-                color = if (left > 0) P.free.ink else P.busy.ink,
-                fontSize = 13.sp,
-                lineHeight = 18.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
-        PrimaryButton("Přihláška", onClick = onRegister)
     }
 }
 
@@ -577,7 +503,13 @@ private fun CampRegisterSheet(initial: Camp, session: SessionModel, onDismiss: (
             }
         },
     ) {
-        if (camp.description.isNotBlank()) Card { Muted(camp.description, 15) }
+        Card {
+            if (camp.description.isNotBlank()) Muted(camp.description, 15)
+            if (camp.place.isNotBlank()) InfoLine("Místo", camp.place)
+            InfoLine("Tance", camp.styleLabel)
+            if (camp.trainers.isNotEmpty()) InfoLine("Trenéři", camp.trainers.joinToString(", ") { it.name })
+            camp.deadline?.let { InfoLine("Přihlášky do", Dates.shortDay(it)) }
+        }
 
         if (isFull) FullNotice(camp, left ?: 0)
 
@@ -792,7 +724,7 @@ private fun CampPaymentSheet(token: String, onDismiss: () -> Unit) {
                 InfoLine("Jídlo", registration.meals.joinToString(", ") { it.name }.ifEmpty { "bez jídla" })
             }
             registration.lessons.forEach { InfoLine("Lekce · ${it.name}", "${it.count} × ${czk(it.price)}") }
-            FieldNote("Přihlášku najdeš v Lekcích → Soustředění. Potřebuješ něco změnit? Ozvi se organizátorovi.")
+            FieldNote("Přihlášku najdeš v Info v Moje přihlášky. Potřebuješ něco změnit? Ozvi se organizátorovi.")
         }
     }
 }

@@ -150,6 +150,7 @@ export async function getInfoOverview(access: AdminAccess | null): Promise<InfoO
     canEdit: can.editNews(access),
     schedule: scheduleNow(todayKey),
     today: await getTodayItems(todayKey),
+    mine: access ? getMyCamps(access.username) : [],
     planned: plannedItems(access, upcoming),
     upcoming,
   };
@@ -185,7 +186,7 @@ function plannedItems(access: AdminAccess | null, upcoming: InfoOverview["upcomi
           : camp.isOpen
             ? "Přihlášky skončily"
             : "Přihlášky teď nejsou spuštěné",
-      link: isMine ? "/soustredeni" : camp.isActive ? `/soustredeni/${camp.id}` : null,
+      link: camp.isActive ? `/soustredeni/${camp.id}` : null,
       title: camp.title,
       to: days[days.length - 1].date,
     };

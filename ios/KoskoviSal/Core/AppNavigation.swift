@@ -5,16 +5,14 @@ enum AppTab: Hashable {
     case calendar, lessons, info, admin, account
 }
 
-// Lekce holds the club's trainers, the visiting trainer's schedule and, when
-// there are some, the training camps.
+// Lekce holds the club's trainers and the visiting trainer's schedule.
 enum LessonsSection: String {
-    case trainers, schedule, camps
+    case trainers, schedule
 
     var label: String {
         switch self {
         case .trainers: return "Trenéři"
         case .schedule: return "Externí trenér"
-        case .camps: return "Soustředění"
         }
     }
 }
@@ -30,8 +28,10 @@ final class AppNavigation {
     // public schedule for the others.
     var lessonsSection: LessonsSection? = Demo.lessonsSection
 
-    // The camp to open once the camps are on the screen.
+    // The camp whose registration Info should open, or one's own registration
+    // (by its token).
     var pendingCamp: String?
+    var pendingRegistration: String?
 
     func openLessons(_ section: LessonsSection) {
         lessonsSection = section
@@ -45,9 +45,11 @@ final class AppNavigation {
         } else if path.hasPrefix("/lekce") {
             openLessons(.trainers)
         } else if path.hasPrefix("/soustredeni") {
-            let rest = path.dropFirst("/soustredeni".count).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-            pendingCamp = rest.isEmpty || rest.contains("/") ? nil : rest
-            openLessons(.camps)
+            // "/soustredeni/<id>" or "/soustredeni/platba/<token>"
+            let parts = path.split(separator: "/").map(String.init)
+            if parts.count == 2 { pendingCamp = parts[1] }
+            if parts.count == 3, parts[1] == "platba" { pendingRegistration = parts[2] }
+            tab = .info
         } else if path.hasPrefix("/info") {
             tab = .info
         } else if path.hasPrefix("/profil") {
@@ -67,7 +69,6 @@ struct LessonsHub: View {
         switch LessonsSwitcher.current(for: session) {
         case .trainers: LessonsScreen()
         case .schedule: ScheduleScreen(model: schedule)
-        case .camps: CampsScreen()
         }
     }
 }
@@ -78,7 +79,7 @@ struct LessonsSwitcher: View {
     @Environment(SessionModel.self) private var session
 
     static func sections(for session: SessionModel) -> [LessonsSection] {
-        (session.seesLessons ? [.trainers] : []) + [.schedule] + (CampModel.shared.isVisible ? [.camps] : [])
+        (session.seesLessons ? [.trainers] : []) + [.schedule]
     }
 
     static func current(for session: SessionModel) -> LessonsSection {

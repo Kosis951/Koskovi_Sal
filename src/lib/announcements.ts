@@ -1,5 +1,7 @@
 // Announcements in Info, shared by the server and the pages.
 
+import type { MyCamp } from "@/lib/camps";
+
 export const announcementKinds = [
   { href: "/info", label: "Oznámení", value: "info" },
   { href: "/rozpis", label: "Rozpis", value: "schedule" },
@@ -42,6 +44,8 @@ export type InfoOverview = {
   // Full: the accommodation is taken (every day).
   camps: Array<{ from: string; id: string; isFull: boolean; title: string; to: string }>;
   canEdit: boolean;
+  // The person's own registrations for camps.
+  mine: MyCamp[];
   // Everything that is coming, by date (`camps` and `upcoming` together; those
   // two are for the apps that do not know this).
   planned: PlannedItem[];

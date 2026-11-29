@@ -603,7 +603,7 @@ struct AdminCampEditView: View {
             .disabled(camp.isOpen)
             ToggleCard(
                 title: "Spustit přihlášky",
-                detail: "Soustředění se vybraným lidem ukáže v Info a v Lekcích. Po uzávěrce a po skončení zmizí samo.",
+                detail: "Soustředění se vybraným lidem ukáže v Info a otevře se jim přihláška. Po uzávěrce a po skončení zmizí samo.",
                 isOn: $camp.isOpen
             )
         }

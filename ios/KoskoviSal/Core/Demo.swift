@@ -11,7 +11,7 @@ enum Demo {
         guard let index = arguments.firstIndex(of: "-tab"), index + 1 < arguments.count else { return nil }
         switch arguments[index + 1] {
         case "lessons": return .lessons
-        case "schedule", "camps": return .lessons
+        case "schedule": return .lessons
         case "admin": return .admin
         case "info": return .info
         case "account": return .account
@@ -20,11 +20,7 @@ enum Demo {
     }
 
     static var lessonsSection: LessonsSection? {
-        switch value(of: "-tab") {
-        case "schedule": return .schedule
-        case "camps": return .camps
-        default: return nil
-        }
+        value(of: "-tab") == "schedule" ? .schedule : nil
     }
 
     // A window to open right away ("register", "payment", "admin-camps"…).

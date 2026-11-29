@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { BackToInfo } from "@/components/camps/back-to-info";
 import { CampPaymentContent } from "@/components/camps/camp-payment-content";
 import { AppHeader, type HeaderSession } from "@/components/ui/app-header";
 import { eyebrow, pageContainer } from "@/components/ui/styles";
@@ -28,9 +29,10 @@ export function CampPaymentPage({
 
   return (
     <div className="min-h-screen bg-page text-ink">
-      <AppHeader activeTab="lessons" onLogout={logout} session={session} />
+      <AppHeader activeTab="info" onLogout={logout} session={session} />
       <main className={`${pageContainer} py-5 lg:py-8`}>
         <div className="mx-auto grid max-w-3xl grid-cols-1 gap-5">
+          <BackToInfo />
           <div>
             <p className={eyebrow}>{camp.title}</p>
             <h1 className="mt-1 text-2xl font-black sm:text-3xl">
@@ -43,7 +45,7 @@ export function CampPaymentPage({
             camp={camp}
             hint={
               session
-                ? "Když ses přihlásil/a se svým účtem, najdeš ji i v Lekcích → Soustředění."
+                ? "Když ses přihlásil/a se svým účtem, najdeš ji i v Info v Moje přihlášky."
                 : "Stránku si ulož nebo vyfoť, najdeš ji jen na téhle adrese."
             }
             payment={payment}

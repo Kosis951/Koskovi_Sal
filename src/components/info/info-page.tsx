@@ -17,6 +17,7 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent, type ReactNode } from "react";
+import { MyCampLink } from "@/components/camps/my-camp-link";
 import { AppHeader, type HeaderSession } from "@/components/ui/app-header";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Sheet } from "@/components/ui/sheet";
@@ -178,6 +179,15 @@ export function InfoPage({
               </p>
             ) : null}
           </section>
+
+          {overview.mine.length > 0 ? (
+            <section className="grid gap-2.5">
+              <h2 className="text-lg font-black">Moje přihlášky</h2>
+              {overview.mine.map((item) => (
+                <MyCampLink item={item} key={item.token} />
+              ))}
+            </section>
+          ) : null}
 
           {overview.planned.length > 0 ? (
             <section className="grid gap-2.5">
