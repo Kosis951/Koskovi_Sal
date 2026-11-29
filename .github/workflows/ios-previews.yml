@@ -93,9 +93,19 @@ jobs:
             sleep 10
             xcrun simctl io "$DEVICE" screenshot "shots/$name.png"
           }
+          # What the app is doing, when it looks stuck.
+          state() {
+            pid=$(pgrep -f "KoskoviSal.app/KoskoviSal" | head -1)
+            ps -o pid,%cpu,time,command -p "$pid" | cut -c1-120
+            sample "$pid" 3 -file "shots/$1.txt" >/dev/null 2>&1 || true
+            sleep 15
+            xcrun simctl io "$DEVICE" screenshot "shots/$1-pozdeji.png"
+          }
           shot 01-info -tab info
+          state 01-info
           shot 02-lekce -tab lessons
           shot 04-prihlaska -tab info -open register
+          state 04-prihlaska
           shot 05-obsazeno -tab info -open register -full
           shot 06-platba -tab info -open payment
           shot 07-sprava -tab admin
