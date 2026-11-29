@@ -11,20 +11,34 @@ enum Demo {
         guard let index = arguments.firstIndex(of: "-tab"), index + 1 < arguments.count else { return nil }
         switch arguments[index + 1] {
         case "lessons": return .lessons
-        case "schedule": return .lessons
+        case "schedule", "camps": return .lessons
+        case "admin": return .admin
         case "info": return .info
         case "account": return .account
         default: return .calendar
         }
     }
 
-    static var opensSchedule: Bool {
-        let arguments = ProcessInfo.processInfo.arguments
-        guard let index = arguments.firstIndex(of: "-tab"), index + 1 < arguments.count else { return false }
-        return arguments[index + 1] == "schedule"
+    static var lessonsSection: LessonsSection? {
+        switch value(of: "-tab") {
+        case "schedule": return .schedule
+        case "camps": return .camps
+        default: return nil
+        }
     }
 
-    static let session = SessionInfo(authenticated: true, displayName: "Tereza Nováková", role: "viewer", username: "tereza", scheduleName: "Novák")
+    // A window to open right away ("register", "payment", "admin-camps"…).
+    static var opens: String? { isOn ? value(of: "-open") : nil }
+
+    private static func value(of name: String) -> String? {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let index = arguments.firstIndex(of: name), index + 1 < arguments.count else { return nil }
+        return arguments[index + 1]
+    }
+
+    static let session = value(of: "-tab") == "admin"
+        ? SessionInfo(authenticated: true, displayName: "Petr Správce", role: "admin", username: "spravce")
+        : SessionInfo(authenticated: true, displayName: "Tereza Nováková", role: "viewer", username: "tereza", scheduleName: "Novák")
 
     private static var today: String { Dates.todayKey() }
 
@@ -150,7 +164,8 @@ enum Demo {
             canEdit: false,
             schedule: InfoSchedule(title: "Externí trenér – Massimo", from: day(9), to: day(10)),
             today: [InfoToday(title: "Seminář LAT", kind: "block", start: "14:00", end: "16:00")],
-            upcoming: [InfoEvent(title: "Zimní soustředění", eventType: "soustredeni", from: day(20), to: day(22))]
+            upcoming: [InfoEvent(title: "Zimní soustředění", eventType: "soustredeni", from: day(20), to: day(22))],
+            camps: [InfoCamp(id: "zima", title: "Zimní soustředění", from: day(20), to: day(22), isFull: false)]
         )
     }
 
@@ -214,6 +229,79 @@ enum Demo {
             published: true,
             publishedAt: ISO8601DateFormatter().string(from: Date()),
             title: "Externí trenér – Massimo"
+        )
+    }
+
+    // --- Camps ---
+
+    static var camp: Camp {
+        let days = (20...22).map { CampDay(date: day($0), lessons: 6, seminars: 2, note: nil) }
+        let isFull = ProcessInfo.processInfo.arguments.contains("-full")
+        var camp = Camp(id: "zima", title: "Zimní soustředění", place: "Penzion U Lesa", description: "Tři dny s trenéry, večer společný trénink.")
+        camp.days = days
+        camp.trainers = [
+            CampTrainer(id: "t1", name: "Jirka Novák", price: 900, days: days.map(\.date)),
+            CampTrainer(id: "t2", name: "Marie Veselá", price: 1200, days: [days[1].date]),
+        ]
+        camp.meals = [CampMeal(id: "obedy", name: "Obědy"), CampMeal(id: "svaciny", name: "Svačiny"), CampMeal(id: "vecere", name: "Večeře")]
+        camp.pricePerDay = 1000
+        camp.places = 40
+        camp.isOpen = true
+        camp.deadline = day(10)
+        camp.account = "19-2000145399/0800"
+        camp.registrationCount = 3
+        camp.paidCount = 1
+        camp.freePlaces = Dictionary(uniqueKeysWithValues: zip(days.map(\.date), isFull ? [0, 0, 2] : [12, 9, 14]))
+        return camp
+    }
+
+    static var myCamps: [MyCamp] {
+        [MyCamp(token: "ukazka", title: camp.title, from: day(20), to: day(22), amount: 3000, isAmountOpen: false, paidAt: nil, cancelledAt: nil)]
+    }
+
+    static var campRegistrations: [CampRegistration] {
+        [
+            registration(1, "Tereza", "Nováková", amount: 3000),
+            registration(2, "Petr", "Malý", amount: 6000, partner: "Jana Bílá", paid: true),
+            registration(3, "Eva", "Žlutá", amount: 0, own: true),
+        ]
+    }
+
+    static var campPayment: CampPaymentResponse {
+        CampPaymentResponse(
+            camp: camp,
+            payment: CampPayment(
+                account: "19-2000145399/0800",
+                amount: 3000,
+                qrText: "SPD*1.0*ACC:CZ6508000000192000145399*AM:3000.00*CC:CZK*X-VS:26000001*MSG:Zimni soustredeni Tereza Novakova",
+                variableSymbol: "26000001"
+            ),
+            registration: campRegistrations[0]
+        )
+    }
+
+    private static func registration(
+        _ id: Int, _ first: String, _ last: String, amount: Int, partner: String = "", paid: Bool = false, own: Bool = false
+    ) -> CampRegistration {
+        CampRegistration(
+            id: id,
+            firstName: first,
+            lastName: last,
+            email: "\(first.lowercased())@example.cz",
+            phone: "",
+            club: "",
+            partnerName: partner,
+            isCouple: !partner.isEmpty,
+            days: camp.days.map(\.date),
+            lessons: [CampLesson(count: 3, name: "Jirka Novák", price: 900, trainerId: "t1")],
+            meals: Array(camp.meals.prefix(2)),
+            accommodation: own ? "own" : "camp",
+            note: own ? "Přijedu autem." : "",
+            amount: amount,
+            isAmountOpen: own,
+            variableSymbol: "2600000\(id)",
+            paidAt: paid ? day(0) : nil,
+            cancelledAt: nil
         )
     }
 }

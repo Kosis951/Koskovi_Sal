@@ -11,10 +11,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
-// Lekce holds the club's trainers and the visiting trainer's schedule.
+// Lekce holds the club's trainers, the visiting trainer's schedule and, when
+// there are some, the training camps.
 enum class LessonsSection(val title: String) {
     Trainers("Trenéři"),
     Schedule("Externí trenér"),
+    Camps("Soustředění"),
 }
 
 // Lets notifications and links inside the app open a screen by its web
@@ -34,6 +36,10 @@ object AppNavigation {
         when {
             path.startsWith("/rozpis") -> lessonsSection = LessonsSection.Schedule
             path.startsWith("/lekce") -> lessonsSection = LessonsSection.Trainers
+            path.startsWith("/soustredeni") -> {
+                lessonsSection = LessonsSection.Camps
+                Camps.pending = path.removePrefix("/soustredeni").trim('/').takeIf { it.isNotEmpty() && '/' !in it }
+            }
         }
         pending = path
     }
@@ -42,22 +48,26 @@ object AppNavigation {
         pending = null
     }
 
+    fun lessonsSections(session: SessionModel): List<LessonsSection> = listOfNotNull(
+        LessonsSection.Trainers.takeIf { session.seesLessons },
+        LessonsSection.Schedule,
+        LessonsSection.Camps.takeIf { Camps.isVisible },
+    )
+
     fun lessonsSection(session: SessionModel): LessonsSection =
-        if (!session.seesLessons) {
-            LessonsSection.Schedule
-        } else {
-            lessonsSection ?: if (session.isSignedIn) LessonsSection.Trainers else LessonsSection.Schedule
-        }
+        lessonsSection?.takeIf { it in lessonsSections(session) }
+            ?: if (session.isSignedIn && session.seesLessons) LessonsSection.Trainers else LessonsSection.Schedule
 }
 
-// Under the header of both parts of Lekce; an account without lessons has only
-// the schedule, so there is nothing to switch.
+// Under the header of the parts of Lekce, when there is something to switch
+// (an account without lessons does not have the trainers).
 @Composable
 fun LessonsSwitcher(session: SessionModel) {
-    if (!session.seesLessons) return
+    val sections = AppNavigation.lessonsSections(session)
+    if (sections.size < 2) return
     Box(Modifier.fillMaxWidth().background(P.page).padding(horizontal = 16.dp, vertical = 10.dp)) {
         ChoicePills(
-            LessonsSection.entries.map { it.name to it.title },
+            sections.map { it.name to it.title },
             AppNavigation.lessonsSection(session).name,
         ) { AppNavigation.lessonsSection = LessonsSection.valueOf(it) }
     }

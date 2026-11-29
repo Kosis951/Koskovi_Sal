@@ -301,7 +301,7 @@ struct AdminUserEditView: View {
                     "PATCH",
                     "/api/admin-users",
                     body: [
-                        "permissions": ["hall": permissions.hall, "lessons": permissions.lessons, "news": permissions.news, "schedule": permissions.schedule, "stats": permissions.stats, "users": permissions.users],
+                        "permissions": ["camps": permissions.camps, "hall": permissions.hall, "lessons": permissions.lessons, "news": permissions.news, "schedule": permissions.schedule, "stats": permissions.stats, "users": permissions.users],
                         "role": role,
                         "username": name,
                     ],

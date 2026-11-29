@@ -25,9 +25,10 @@ import {
   type CampTrainer,
   type CampViewer,
   type FreePlaces,
+  type MyCamp,
   type PublicCamp,
 } from "@/lib/camps";
-import { isClubMember, type AdminAccess } from "@/lib/auth";
+import { isClubMember, normalizeUsername, type AdminAccess } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { can } from "@/lib/permissions";
 
@@ -462,6 +463,37 @@ export function getRegistrationByToken(token: string) {
   const camp = row ? getCamp(row.camp_id) : null;
 
   return row && camp ? { camp, registration: toRegistration(row) } : null;
+}
+
+// The account's own registrations for camps that are not over yet.
+export function getMyCamps(username: string): MyCamp[] {
+  const key = normalizeUsername(username);
+  const today = campTodayKey();
+  const rows = getDb()
+    .prepare("SELECT * FROM camp_registrations WHERE username IS NOT NULL ORDER BY id DESC")
+    .all() as RegistrationRow[];
+
+  return rows
+    .filter((row) => normalizeUsername(row.username ?? "") === key)
+    .flatMap((row) => {
+      const camp = getCamp(row.camp_id);
+      const days = camp ? sortedDays(camp) : [];
+      const to = days.at(-1)?.date ?? "";
+
+      return camp && to >= today
+        ? {
+            amount: row.amount,
+            campId: camp.id,
+            cancelledAt: row.cancelled_at ?? undefined,
+            from: days[0].date,
+            isAmountOpen: row.amount_open === 1,
+            paidAt: row.paid_at ?? undefined,
+            title: camp.title,
+            to,
+            token: row.token,
+          }
+        : [];
+    });
 }
 
 export function getRegistrations(campId: string) {

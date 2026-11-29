@@ -53,6 +53,7 @@ struct RootView: View {
         }
         .task { await schedule.load() }
         .task { await info.load() }
+        .task { await CampModel.shared.load() }
         // Pulling any screen down also checks the account and whether the
         // visiting trainer's schedule was published.
         .environment(\.refreshApp, refreshApp)
@@ -61,8 +62,9 @@ struct RootView: View {
         // The phone's notifications follow the signed-in account (own lessons).
         .onChange(of: session.username) {
             Task { await push.accountChanged() }
-            // Announcements for members only.
+            // Announcements and camps for members only.
             Task { await info.load() }
+            Task { await CampModel.shared.load() }
         }
         // The guide switches the tabs as it goes.
         .onChange(of: TourModel.shared.index) {
@@ -85,6 +87,7 @@ struct RootView: View {
                 Keyboard.installTapToHide()
                 Task { await schedule.load() }
                 Task { await info.load() }
+                Task { await CampModel.shared.load() }
             }
         }
     }
@@ -93,7 +96,8 @@ struct RootView: View {
         async let account: Void = session.refresh()
         async let published: Void = schedule.load()
         async let news: Void = info.load()
-        _ = await (account, published, news)
+        async let camps: Void = CampModel.shared.load()
+        _ = await (account, published, news, camps)
     }
 }
 

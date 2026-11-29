@@ -18,6 +18,7 @@ enum Dates {
     private static let timeFormatter = formatter("HH:mm", posix: true)
     private static let dayFormatter = formatter("EEEE d. M.")
     private static let shortDayFormatter = formatter("EEEEEE")
+    private static let campDayFormatter = formatter("EEEEEE d. M.")
     private static let monthFormatter = formatter("LLLL yyyy")
     private static let dateTimeFormatter = formatter("EEE d. M. HH:mm")
 
@@ -89,6 +90,13 @@ enum Dates {
     static func dayTitle(_ key: String) -> String {
         guard let date = date(key) else { return key }
         return dayFormatter.string(from: date)
+    }
+
+    // "Čt 5. 11."
+    static func shortDay(_ key: String) -> String {
+        guard let date = date(key) else { return key }
+        let text = campDayFormatter.string(from: date)
+        return text.prefix(1).uppercased() + text.dropFirst()
     }
 
     // "Čt"

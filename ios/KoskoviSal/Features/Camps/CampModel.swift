@@ -1,0 +1,298 @@
+import Foundation
+import Observation
+
+// Training camps ("soustředění") as on the web (src/lib/camps.ts).
+
+struct CampDay: Decodable, Hashable, Identifiable {
+    var date: String
+    var lessons: Int
+    var seminars: Int
+    var note: String?
+
+    var id: String { date }
+
+    // "2 semináře a 6 lekcí"
+    var program: String {
+        [
+            seminars > 0 ? "\(seminars) \(Camp.plural(seminars, "seminář", "semináře", "seminářů"))" : "",
+            lessons > 0 ? "\(lessons) \(Camp.plural(lessons, "lekce", "lekce", "lekcí"))" : "",
+        ]
+        .filter { !$0.isEmpty }
+        .joined(separator: " a ")
+    }
+}
+
+struct CampTrainer: Decodable, Hashable, Identifiable {
+    var id: String
+    var name: String
+    var price: Int
+    var days: [String]
+}
+
+struct CampMeal: Decodable, Hashable, Identifiable {
+    var id: String
+    var name: String
+}
+
+struct Camp: Decodable, Identifiable, Hashable {
+    var id = ""
+    var title = ""
+    // "lat", "stt" or "ten".
+    var style = "ten"
+    var place = ""
+    var description = ""
+    var days: [CampDay] = []
+    var trainers: [CampTrainer] = []
+    var meals: [CampMeal] = []
+    var pricePerDay = 0
+    // "person" or "couple".
+    var pricePer = "person"
+    // Without the accommodation; nil: the amount is agreed.
+    var ownPricePerDay: Int?
+    // "full", "always" or "never".
+    var ownAccommodation = "full"
+    // Places to sleep; 0: no limit.
+    var places = 0
+    // "club", "members" or "all".
+    var audience = "club"
+    var deadline: String?
+    var isOpen = false
+    // Only for the camps' managers.
+    var account: String?
+    var registrationCount: Int?
+    var paidCount: Int?
+    // Places left on each day.
+    var freePlaces: [String: Int]?
+
+    static let styles = [("lat", "Latina"), ("stt", "Standard"), ("ten", "10 tanců")]
+    static let audiences = [("club", "Jen TK Koškovi"), ("members", "Všichni přihlášení"), ("all", "Úplně všichni")]
+    static let ownModes = [("full", "Až když dojdou místa"), ("always", "Kdykoli"), ("never", "Ne, pak už je plno")]
+
+    var sortedDays: [CampDay] { days.sorted { $0.date < $1.date } }
+    var styleLabel: String { Self.styles.first { $0.0 == style }?.1 ?? "" }
+    var audienceLabel: String { Self.audiences.first { $0.0 == audience }?.1 ?? "" }
+    var pricePerLabel: String { pricePer == "couple" ? "pár" : "osobu" }
+
+    var range: String {
+        guard let first = sortedDays.first, let last = sortedDays.last else { return "" }
+        return Self.range(first.date, last.date)
+    }
+
+    // The camp itself; lessons are paid on the spot. Nil: to be agreed.
+    func amount(days: Int, isCouple: Bool, accommodation: String) -> Int? {
+        guard let perDay = accommodation == "own" ? ownPricePerDay : pricePerDay else { return nil }
+        return perDay * days * (isCouple && pricePer == "person" ? 2 : 1)
+    }
+
+    // How many lessons a trainer gives (on the given days).
+    func lessons(of trainer: CampTrainer, on chosen: Set<String>? = nil) -> Int {
+        days
+            .filter { trainer.days.contains($0.date) && (chosen?.contains($0.date) ?? true) }
+            .reduce(0) { $0 + $1.lessons }
+    }
+
+    // Places left for the whole stay; nil: no limit.
+    func free(on chosen: [String]) -> Int? {
+        chosen.compactMap { freePlaces?[$0] }.min().map { max($0, 0) }
+    }
+
+    // How somebody may come: "camp" while there are places, "own" as the camp says.
+    func accommodations(on chosen: [String], people: Int) -> [String] {
+        let left = free(on: chosen)
+        let hasPlace = left == nil || left! >= people
+        let canOwn = ownAccommodation == "always" || (ownAccommodation == "full" && !hasPlace)
+        return (hasPlace ? ["camp"] : []) + (canOwn ? ["own"] : [])
+    }
+
+    // What the web's PUT and POST take.
+    var payload: [String: Any] {
+        var result: [String: Any] = [
+            "account": account ?? "",
+            "audience": audience,
+            "days": days.map { ["date": $0.date, "lessons": $0.lessons, "note": $0.note ?? "", "seminars": $0.seminars] as [String: Any] },
+            "description": description,
+            "isOpen": isOpen,
+            "meals": meals.map { ["id": $0.id, "name": $0.name] },
+            "ownAccommodation": ownAccommodation,
+            "place": place,
+            "places": places,
+            "pricePer": pricePer,
+            "pricePerDay": pricePerDay,
+            "style": style,
+            "title": title,
+            "trainers": trainers.map { ["days": $0.days, "id": $0.id, "name": $0.name, "price": $0.price] as [String: Any] },
+        ]
+        if let deadline { result["deadline"] = deadline }
+        if let ownPricePerDay { result["ownPricePerDay"] = ownPricePerDay }
+        return result
+    }
+
+    static func range(_ from: String, _ to: String) -> String {
+        from == to ? Dates.shortDay(from) : "\(Dates.shortDay(from)) – \(Dates.shortDay(to))"
+    }
+
+    static func plural(_ count: Int, _ one: String, _ few: String, _ many: String) -> String {
+        count == 1 ? one : (2...4).contains(count) ? few : many
+    }
+
+    static func czk(_ amount: Int) -> String {
+        let formatter = NumberFormatter()
+        formatter.locale = Dates.czech
+        formatter.numberStyle = .decimal
+        return "\(formatter.string(from: NSNumber(value: amount)) ?? String(amount)) Kč"
+    }
+}
+
+struct CampLesson: Decodable, Hashable {
+    let count: Int
+    let name: String
+    let price: Int
+    let trainerId: String
+}
+
+struct CampRegistration: Decodable, Identifiable, Hashable {
+    let id: Int
+    let firstName: String
+    let lastName: String
+    let email: String
+    let phone: String
+    let club: String
+    let partnerName: String
+    let isCouple: Bool
+    let days: [String]
+    let lessons: [CampLesson]
+    let meals: [CampMeal]
+    // "camp" or "own".
+    let accommodation: String
+    let note: String
+    let amount: Int
+    let isAmountOpen: Bool
+    let variableSymbol: String
+    let paidAt: String?
+    let cancelledAt: String?
+
+    var people: Int { isCouple ? 2 : 1 }
+    var name: String { isCouple ? "\(firstName) \(lastName) a \(partnerName)" : "\(firstName) \(lastName)" }
+}
+
+struct CampPayment: Decodable, Hashable {
+    let account: String
+    let amount: Int
+    let qrText: String
+    let variableSymbol: String
+}
+
+// One's own registration with its payment; the token is its secret address.
+struct CampPaymentResponse: Decodable {
+    let camp: Camp
+    let payment: CampPayment?
+    let registration: CampRegistration
+}
+
+struct MyCamp: Decodable, Identifiable, Hashable {
+    let token: String
+    let title: String
+    let from: String
+    let to: String
+    let amount: Int
+    let isAmountOpen: Bool
+    let paidAt: String?
+    let cancelledAt: String?
+
+    var id: String { token }
+
+    var state: String {
+        if cancelledAt != nil { return "Zrušená" }
+        if paidAt != nil { return "Zaplaceno" }
+        if isAmountOpen { return "Částka dohodou" }
+        return amount > 0 ? "K zaplacení \(Camp.czk(amount))" : "Přihlášeno"
+    }
+}
+
+struct CampsResponse: Decodable {
+    let camps: [Camp]
+    var mine: [MyCamp]?
+}
+
+struct CampResponse: Decodable {
+    let camp: Camp
+    let freePlaces: [String: Int]?
+}
+
+struct CampRegisterResponse: Decodable {
+    let message: String?
+    let token: String?
+}
+
+// A sheet about a registration, by its token.
+struct CampToken: Identifiable, Hashable {
+    let id: String
+}
+
+@MainActor
+@Observable
+final class CampModel {
+    static let shared = CampModel()
+
+    // Registrations sent without an account are found only by their tokens.
+    private static let tokensKey = "camps.tokens"
+
+    private(set) var camps: [Camp] = []
+    private(set) var mine: [MyCamp] = []
+    private(set) var isLoaded = false
+    var error: String?
+
+    // The third part of Lekce shows only while there is something in it.
+    var isVisible: Bool { !camps.isEmpty || !mine.isEmpty }
+
+    func load() async {
+        if Demo.isOn {
+            camps = [Demo.camp]
+            mine = Demo.myCamps
+            return
+        }
+        if TourModel.shared.isActive { return }
+
+        do {
+            let response = try await API.get("/api/soustredeni", as: CampsResponse.self)
+            camps = response.camps
+            mine = await withSaved(response.mine ?? [])
+            error = nil
+            isLoaded = true
+        } catch {
+            // A web without camps yet: nothing to show.
+            if !isLoaded { camps = [] }
+            self.error = error.localizedDescription
+        }
+    }
+
+    func remember(_ token: String) {
+        var tokens = UserDefaults.standard.stringArray(forKey: Self.tokensKey) ?? []
+        tokens.removeAll { $0 == token }
+        tokens.insert(token, at: 0)
+        UserDefaults.standard.set(Array(tokens.prefix(8)), forKey: Self.tokensKey)
+    }
+
+    private func withSaved(_ own: [MyCamp]) async -> [MyCamp] {
+        var result = own
+        let today = Dates.todayKey()
+
+        for token in UserDefaults.standard.stringArray(forKey: Self.tokensKey) ?? [] where !own.contains(where: { $0.token == token }) {
+            guard let found = try? await API.get("/api/soustredeni/platba/\(API.segment(token))", as: CampPaymentResponse.self),
+                  let first = found.camp.sortedDays.first, let last = found.camp.sortedDays.last, last.date >= today
+            else { continue }
+            result.append(MyCamp(
+                token: token,
+                title: found.camp.title,
+                from: first.date,
+                to: last.date,
+                amount: found.registration.amount,
+                isAmountOpen: found.registration.isAmountOpen,
+                paidAt: found.registration.paidAt,
+                cancelledAt: found.registration.cancelledAt
+            ))
+        }
+
+        return result
+    }
+}

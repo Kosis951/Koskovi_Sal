@@ -1,0 +1,876 @@
+package cz.tkkoskovi.sal
+
+import android.content.ContentValues
+import android.content.Context
+import android.content.SharedPreferences
+import android.graphics.Bitmap
+import android.os.Build
+import android.provider.MediaStore
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.EventNote
+import androidx.compose.material.icons.rounded.Hotel
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.SaveAlt
+import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.qrcode.QRCodeWriter
+import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import java.text.NumberFormat
+
+// Training camps ("soustředění") as on the web (src/lib/camps.ts).
+
+@Serializable
+data class CampDay(val date: String, val lessons: Int = 0, val seminars: Int = 0, val note: String? = null) {
+    // "2 semináře a 6 lekcí"
+    val program
+        get() = listOfNotNull(
+            "$seminars ${plural(seminars, "seminář", "semináře", "seminářů")}".takeIf { seminars > 0 },
+            "$lessons ${plural(lessons, "lekce", "lekce", "lekcí")}".takeIf { lessons > 0 },
+        ).joinToString(" a ")
+}
+
+@Serializable
+data class CampTrainer(val id: String, val name: String = "", val price: Int = 0, val days: List<String> = emptyList())
+
+@Serializable
+data class CampMeal(val id: String, val name: String = "")
+
+@Serializable
+data class Camp(
+    val id: String = "",
+    val title: String = "",
+    // "lat", "stt" or "ten".
+    val style: String = "ten",
+    val place: String = "",
+    val description: String = "",
+    val days: List<CampDay> = emptyList(),
+    val trainers: List<CampTrainer> = emptyList(),
+    val meals: List<CampMeal> = emptyList(),
+    val pricePerDay: Int = 0,
+    // "person" or "couple".
+    val pricePer: String = "person",
+    // Without the accommodation; null: the amount is agreed.
+    val ownPricePerDay: Int? = null,
+    // "full", "always" or "never".
+    val ownAccommodation: String = "full",
+    // Places to sleep; 0: no limit.
+    val places: Int = 0,
+    // "club", "members" or "all".
+    val audience: String = "club",
+    val deadline: String? = null,
+    val isOpen: Boolean = false,
+    // Only for the camps' managers.
+    val account: String? = null,
+    val registrationCount: Int = 0,
+    val paidCount: Int = 0,
+    // Places left on each day.
+    val freePlaces: Map<String, Int> = emptyMap(),
+) {
+    val sortedDays get() = days.sortedBy { it.date }
+    val styleLabel get() = styles.firstOrNull { it.first == style }?.second.orEmpty()
+    val audienceLabel get() = audiences.firstOrNull { it.first == audience }?.second.orEmpty()
+    val pricePerLabel get() = if (pricePer == "couple") "pár" else "osobu"
+    val range get() = if (days.isEmpty()) "" else campRange(sortedDays.first().date, sortedDays.last().date)
+
+    // The camp itself; lessons are paid on the spot. Null: to be agreed.
+    fun amount(days: Int, isCouple: Boolean, accommodation: String): Int? {
+        val perDay = (if (accommodation == "own") ownPricePerDay else pricePerDay) ?: return null
+        return perDay * days * (if (isCouple && pricePer == "person") 2 else 1)
+    }
+
+    // How many lessons a trainer gives (on the given days).
+    fun lessons(trainer: CampTrainer, on: Collection<String>? = null) =
+        days.filter { it.date in trainer.days && (on == null || it.date in on) }.sumOf { it.lessons }
+
+    // Places left for the whole stay; null: no limit.
+    fun free(on: List<String>): Int? = on.mapNotNull { freePlaces[it] }.minOrNull()?.coerceAtLeast(0)
+
+    // How somebody may come: "camp" while there are places, "own" as the camp says.
+    fun accommodations(on: List<String>, people: Int): List<String> {
+        val left = free(on)
+        val hasPlace = left == null || left >= people
+        val canOwn = ownAccommodation == "always" || (ownAccommodation == "full" && !hasPlace)
+        return listOfNotNull("camp".takeIf { hasPlace }, "own".takeIf { canOwn })
+    }
+
+    // What the web's PUT and POST take.
+    fun payload(): Map<String, Any?> = buildMap {
+        put("account", account.orEmpty())
+        put("audience", audience)
+        put("days", days.map { mapOf("date" to it.date, "lessons" to it.lessons, "note" to it.note.orEmpty(), "seminars" to it.seminars) })
+        put("description", description)
+        put("isOpen", isOpen)
+        put("meals", meals.map { mapOf("id" to it.id, "name" to it.name) })
+        put("ownAccommodation", ownAccommodation)
+        put("place", place)
+        put("places", places)
+        put("pricePer", pricePer)
+        put("pricePerDay", pricePerDay)
+        put("style", style)
+        put("title", title)
+        put("trainers", trainers.map { mapOf("days" to it.days, "id" to it.id, "name" to it.name, "price" to it.price) })
+        deadline?.let { put("deadline", it) }
+        ownPricePerDay?.let { put("ownPricePerDay", it) }
+    }
+
+    companion object {
+        val styles = listOf("lat" to "Latina", "stt" to "Standard", "ten" to "10 tanců")
+        val audiences = listOf("club" to "Jen TK Koškovi", "members" to "Všichni přihlášení", "all" to "Úplně všichni")
+        val ownModes = listOf("full" to "Až když dojdou místa", "always" to "Kdykoli", "never" to "Ne, pak už je plno")
+    }
+}
+
+@Serializable
+data class CampLesson(val count: Int = 0, val name: String = "", val price: Int = 0, val trainerId: String = "")
+
+@Serializable
+data class CampRegistration(
+    val id: Int = 0,
+    val firstName: String = "",
+    val lastName: String = "",
+    val email: String = "",
+    val phone: String = "",
+    val club: String = "",
+    val partnerName: String = "",
+    val isCouple: Boolean = false,
+    val days: List<String> = emptyList(),
+    val lessons: List<CampLesson> = emptyList(),
+    val meals: List<CampMeal> = emptyList(),
+    // "camp" or "own".
+    val accommodation: String = "camp",
+    val note: String = "",
+    val amount: Int = 0,
+    val isAmountOpen: Boolean = false,
+    val variableSymbol: String = "",
+    val paidAt: String? = null,
+    val cancelledAt: String? = null,
+) {
+    val people get() = if (isCouple) 2 else 1
+    val name get() = if (isCouple) "$firstName $lastName a $partnerName" else "$firstName $lastName"
+}
+
+@Serializable
+data class CampPayment(val account: String = "", val amount: Int = 0, val qrText: String = "", val variableSymbol: String = "")
+
+// One's own registration with its payment; the token is its secret address.
+@Serializable
+data class CampPaymentResponse(val camp: Camp, val payment: CampPayment? = null, val registration: CampRegistration)
+
+@Serializable
+data class MyCamp(
+    val token: String,
+    val title: String = "",
+    val from: String = "",
+    val to: String = "",
+    val amount: Int = 0,
+    val isAmountOpen: Boolean = false,
+    val paidAt: String? = null,
+    val cancelledAt: String? = null,
+) {
+    val state
+        get() = when {
+            cancelledAt != null -> "Zrušená"
+            paidAt != null -> "Zaplaceno"
+            isAmountOpen -> "Částka dohodou"
+            amount > 0 -> "K zaplacení ${czk(amount)}"
+            else -> "Přihlášeno"
+        }
+}
+
+@Serializable
+data class CampsResponse(val camps: List<Camp> = emptyList(), val mine: List<MyCamp> = emptyList())
+
+@Serializable
+data class CampResponse(val camp: Camp? = null, val freePlaces: Map<String, Int> = emptyMap())
+
+@Serializable
+data class CampRegisterResponse(val message: String? = null, val token: String? = null)
+
+fun plural(count: Int, one: String, few: String, many: String) = if (count == 1) one else if (count in 2..4) few else many
+
+fun czk(amount: Int): String = "${NumberFormat.getIntegerInstance(Dates.czech).format(amount)} Kč"
+
+fun campRange(from: String, to: String) = if (from == to) Dates.shortDay(from) else "${Dates.shortDay(from)} – ${Dates.shortDay(to)}"
+
+fun freePlacesText(count: Int) = "$count ${plural(count, "volné místo", "volná místa", "volných míst")}"
+
+object Camps {
+    private lateinit var prefs: SharedPreferences
+
+    var camps by mutableStateOf<List<Camp>>(emptyList())
+        private set
+    var mine by mutableStateOf<List<MyCamp>>(emptyList())
+        private set
+    var error by mutableStateOf<String?>(null)
+        private set
+
+    // The camp to open once the camps are on the screen (from Info).
+    var pending by mutableStateOf<String?>(null)
+
+    // The third part of Lekce shows only while there is something in it.
+    val isVisible get() = camps.isNotEmpty() || mine.isNotEmpty()
+
+    fun init(context: Context) {
+        prefs = context.getSharedPreferences("camps", Context.MODE_PRIVATE)
+    }
+
+    suspend fun load() {
+        if (Tour.isActive) return
+        runCatching { Api.get<CampsResponse>("/api/soustredeni") }
+            .onSuccess {
+                camps = it.camps
+                mine = it.mine + saved(it.mine)
+                error = null
+            }
+            // A web without camps yet: nothing to show.
+            .onFailure { error = it.message }
+    }
+
+    // Registrations sent without an account are found only by their tokens.
+    fun remember(token: String) {
+        val tokens = (listOf(token) + tokens()).distinct().take(8)
+        prefs.edit().putString("tokens", tokens.joinToString(" ")).apply()
+    }
+
+    private fun tokens() = prefs.getString("tokens", "").orEmpty().split(" ").filter { it.isNotEmpty() }
+
+    private suspend fun saved(own: List<MyCamp>): List<MyCamp> =
+        tokens().filter { token -> own.none { it.token == token } }.mapNotNull { token ->
+            val found = runCatching { Api.get<CampPaymentResponse>("/api/soustredeni/platba/${Api.segment(token)}") }.getOrNull()
+            val days = found?.camp?.sortedDays.orEmpty()
+            if (found == null || days.isEmpty() || days.last().date < Dates.todayKey()) {
+                null
+            } else {
+                MyCamp(
+                    token,
+                    found.camp.title,
+                    days.first().date,
+                    days.last().date,
+                    found.registration.amount,
+                    found.registration.isAmountOpen,
+                    found.registration.paidAt,
+                    found.registration.cancelledAt,
+                )
+            }
+        }
+}
+
+// Lekce → Soustředění: one's own registrations and the camps to register for.
+@Composable
+fun CampsScreen(session: SessionModel) {
+    var registering by remember { mutableStateOf<Camp?>(null) }
+    var paying by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) { Camps.load() }
+    LaunchedEffect(Camps.pending, Camps.camps) {
+        val id = Camps.pending ?: return@LaunchedEffect
+        val camp = Camps.camps.firstOrNull { it.id == id } ?: return@LaunchedEffect
+        Camps.pending = null
+        registering = camp
+    }
+
+    ScreenScaffold(
+        header = {
+            BrandHeader("Lekce", "Soustředění")
+            LessonsSwitcher(session)
+        },
+        onRefresh = { Camps.load() },
+    ) {
+        Camps.error?.let { item { ErrorBanner(it) } }
+
+        if (Camps.mine.isNotEmpty()) {
+            item { SectionTitle("Moje přihlášky", Icons.Rounded.TaskAlt) }
+            Camps.mine.forEach { mine ->
+                item(key = mine.token) { MyCampRow(mine) { paying = mine.token } }
+            }
+        }
+
+        if (Camps.camps.isNotEmpty()) {
+            item { SectionTitle("Otevřené přihlášky", Icons.Rounded.EventNote) }
+            Camps.camps.forEach { camp ->
+                item(key = camp.id) { CampCard(camp) { registering = camp } }
+            }
+        } else if (Camps.mine.isEmpty()) {
+            item {
+                EmptyCard(
+                    Icons.Rounded.EventNote,
+                    "Teď se nikam přihlásit nejde",
+                    "Až spustíme přihlášky na další soustředění, najdeš je tady.",
+                )
+            }
+        }
+
+        if (!session.isSignedIn) {
+            item { FieldNote("Některá soustředění jsou nejdřív jen pro členy TK Koškovi nebo pro přihlášené. Přihlásíš se v Účtu.") }
+        }
+    }
+
+    registering?.let { camp ->
+        CampRegisterSheet(camp, session, onDismiss = { registering = null }) { token ->
+            registering = null
+            paying = token
+        }
+    }
+    paying?.let { token -> CampPaymentSheet(token) { paying = null } }
+}
+
+@Composable
+private fun MyCampRow(item: MyCamp, onClick: () -> Unit) {
+    Card(Modifier.clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick), padding = 14) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(item.title, color = P.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Muted(campRange(item.from, item.to), 13)
+            }
+            Spacer(Modifier.width(8.dp))
+            Badge(item.state, if (item.cancelledAt != null) P.closed else if (item.paidAt != null) P.free else P.cleanup)
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = P.inkSoft)
+        }
+    }
+}
+
+@Composable
+private fun CampCard(camp: Camp, onRegister: () -> Unit) {
+    Card {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(44.dp).clip(RoundedCornerShape(13.dp)).background(Brush.linearGradient(P.gradient)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Rounded.EventNote, contentDescription = null, tint = Color.White, modifier = Modifier.size(23.dp))
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(camp.title, color = P.ink, fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold)
+                Muted(camp.range)
+            }
+        }
+        if (camp.place.isNotBlank()) InfoLine("Místo", camp.place)
+        InfoLine("Tance", camp.styleLabel)
+        InfoLine("Cena", "${czk(camp.pricePerDay)} za den a ${camp.pricePerLabel}")
+        if (camp.trainers.isNotEmpty()) InfoLine("Trenéři", camp.trainers.joinToString(", ") { it.name })
+        camp.deadline?.let { InfoLine("Přihlášky do", Dates.shortDay(it)) }
+        camp.free(camp.days.map { it.date })?.let { left ->
+            Text(
+                when {
+                    left > 0 -> "Ubytování: ${freePlacesText(left)} na celé soustředění"
+                    camp.ownAccommodation == "never" -> "Ubytování na celé soustředění je obsazené."
+                    else -> "Ubytování je obsazené, možnost soustředění s vlastním ubytováním."
+                },
+                color = if (left > 0) P.free.ink else P.busy.ink,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+        PrimaryButton("Přihláška", onClick = onRegister)
+    }
+}
+
+// A card's title with a note on the right.
+@Composable
+fun CardHead(title: String, note: String? = null) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, color = P.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        if (note != null) Text(note, color = P.accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+// A day or a meal that can be switched on and off.
+@Composable
+fun ChoiceChip(
+    title: String,
+    isOn: Boolean,
+    modifier: Modifier = Modifier,
+    detail: String = "",
+    warning: String? = null,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(13.dp)
+    Row(
+        modifier
+            .clip(shape)
+            .background(if (isOn) P.training.background else P.subtle)
+            .border(1.dp, if (isOn) P.training.line else P.line, shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            if (isOn) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+            contentDescription = if (isOn) "vybráno" else null,
+            tint = if (isOn) P.accent else P.inkSoft,
+            modifier = Modifier.size(22.dp),
+        )
+        Spacer(Modifier.width(10.dp))
+        Column {
+            Text(title, color = P.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            if (detail.isNotEmpty()) Muted(detail, 12)
+            if (warning != null) Text(warning, color = P.busy.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+// Two chips in a row.
+@Composable
+fun <T> ChipGrid(items: List<T>, chip: @Composable (T, Modifier) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        items.chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { chip(it, Modifier.weight(1f)) }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+// --- Registration ---
+
+@Composable
+private fun CampRegisterSheet(initial: Camp, session: SessionModel, onDismiss: () -> Unit, onSent: (String) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var camp by remember { mutableStateOf(initial) }
+    var chosen by remember { mutableStateOf(initial.days.map { it.date }.toSet()) }
+    var meals by remember { mutableStateOf(initial.meals.map { it.id }.toSet()) }
+    var lessons by remember { mutableStateOf(emptyMap<String, Int>()) }
+    var wanted by remember { mutableStateOf("camp") }
+    var isCouple by remember { mutableStateOf(false) }
+    var firstName by remember { mutableStateOf("") }
+    var lastName by remember { mutableStateOf("") }
+    var partnerName by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("") }
+    var club by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    var consent by remember { mutableStateOf(false) }
+    var sending by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    val days = camp.sortedDays.map { it.date }.filter { it in chosen }
+    val people = if (isCouple) 2 else 1
+    val choices = camp.accommodations(days, people)
+    val accommodation = if (wanted in choices) wanted else choices.firstOrNull()
+    val isOwn = accommodation == "own"
+    val left = camp.free(days)
+    val isFull = days.isNotEmpty() && left != null && left < people
+    val amount = camp.amount(days.size, isCouple, accommodation ?: "camp")
+    fun count(trainer: CampTrainer) = minOf(lessons[trainer.id] ?: 0, camp.lessons(trainer, days))
+    val lessonsAmount = camp.trainers.sumOf { count(it) * it.price }
+    val ready = days.isNotEmpty() && accommodation != null && consent && firstName.isNotBlank() && lastName.isNotBlank() &&
+        "@" in email && (!isCouple || partnerName.isNotBlank())
+
+    // The places left now.
+    suspend fun refreshCamp() {
+        runCatching { Api.get<CampResponse>("/api/soustredeni/${Api.segment(camp.id)}") }
+            .onSuccess { response -> response.camp?.let { camp = it.copy(freePlaces = response.freePlaces) } }
+    }
+
+    LaunchedEffect(Unit) {
+        refreshCamp()
+        if (!session.isSignedIn) return@LaunchedEffect
+        if (session.info?.clubMember == true && club.isEmpty()) club = "TK Koškovi"
+        runCatching { Api.get<ProfileResponse>("/api/account/profile").profile }.onSuccess {
+            if (firstName.isEmpty()) firstName = it.firstName.orEmpty()
+            if (lastName.isEmpty()) lastName = it.lastName.orEmpty()
+            if (email.isEmpty()) email = it.email.orEmpty()
+            if (partnerName.isEmpty()) partnerName = it.partnerName.orEmpty()
+        }
+    }
+
+    BrandSheet(
+        title = camp.title,
+        subtitle = camp.range,
+        onDismiss = onDismiss,
+        primaryTitle = if (accommodation == null) "Obsazeno" else if (isOwn) "Odeslat (vlastní ubytování)" else "Odeslat přihlášku",
+        primaryEnabled = ready,
+        working = sending,
+        onPrimary = {
+            sending = true
+            scope.launch {
+                runCatching {
+                    Api.send<CampRegisterResponse>(
+                        "POST",
+                        "/api/soustredeni/${Api.segment(camp.id)}/prihlasky",
+                        mapOf(
+                            "accommodation" to accommodation,
+                            "club" to club,
+                            "consent" to consent,
+                            "days" to days,
+                            "email" to email.trim(),
+                            "firstName" to firstName,
+                            "isCouple" to isCouple,
+                            "lastName" to lastName,
+                            "lessons" to camp.trainers.associate { it.id to count(it) },
+                            "meals" to camp.meals.map { it.id }.filter { it in meals },
+                            "note" to note,
+                            "partnerName" to partnerName,
+                            "phone" to phone,
+                        ),
+                    )
+                }
+                    .onSuccess { response ->
+                        val token = response.token
+                        if (token == null) {
+                            error = response.message
+                        } else {
+                            Camps.remember(token)
+                            Camps.load()
+                            onSent(token)
+                        }
+                    }
+                    .onFailure {
+                        error = it.message
+                        refreshCamp()
+                    }
+                sending = false
+            }
+        },
+    ) {
+        if (camp.description.isNotBlank()) Card { Muted(camp.description, 15) }
+
+        if (isFull) FullNotice(camp, left ?: 0)
+
+        Card {
+            val price = if (isOwn) camp.ownPricePerDay else camp.pricePerDay
+            CardHead("Které dny přijedeš", price?.let { "${czk(it)} za den a ${camp.pricePerLabel}" } ?: "cena dohodou")
+            camp.sortedDays.forEach { day ->
+                val free = camp.freePlaces[day.date]
+                ChoiceChip(
+                    Dates.shortDay(day.date),
+                    day.date in chosen,
+                    Modifier.fillMaxWidth(),
+                    detail = listOfNotNull(
+                        listOfNotNull(day.program, day.note).filter { it.isNotBlank() }.joinToString(" · ").takeIf { it.isNotEmpty() },
+                        free?.takeIf { it > 0 }?.let { "ubytování: ${freePlacesText(it)}" },
+                    ).joinToString("\n"),
+                    warning = if (free != null && free <= 0) "ubytování je obsazené" else null,
+                ) { chosen = if (day.date in chosen) chosen - day.date else chosen + day.date }
+            }
+        }
+
+        if (choices.size > 1) {
+            Card {
+                CardHead("Ubytování")
+                ChoicePills(choices.map { it to if (it == "own") "Vlastní" else "S ubytováním" }, accommodation.orEmpty()) { wanted = it }
+                FieldNote(
+                    when {
+                        !isOwn -> "Ubytování je v ceně."
+                        camp.ownPricePerDay == null -> "Částku bez ubytování s tebou domluví organizátor."
+                        else -> "Bez ubytování je to ${czk(camp.ownPricePerDay ?: 0)} za den."
+                    },
+                )
+            }
+        }
+
+        if (camp.meals.isNotEmpty()) {
+            Card {
+                CardHead("Jídlo a další", "v ceně")
+                FieldNote("Odškrtni, co nechceš, ať víme, kolik toho objednat.")
+                ChipGrid(camp.meals) { meal, modifier ->
+                    ChoiceChip(meal.name, meal.id in meals, modifier) {
+                        meals = if (meal.id in meals) meals - meal.id else meals + meal.id
+                    }
+                }
+            }
+        }
+
+        if (camp.trainers.isNotEmpty()) {
+            Card {
+                CardHead("Lekce s trenéry", "platí se na místě")
+                FieldNote("Kolik lekcí bys u koho chtěl/a. Je to předběžné, organizátor je potvrdí podle počtu přihlášek.")
+                camp.trainers.forEachIndexed { index, trainer ->
+                    if (index > 0) HorizontalDivider(color = P.line)
+                    val most = camp.lessons(trainer, days)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(trainer.name, color = P.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        Muted("${czk(trainer.price)} za lekci · učí ${trainer.days.sorted().joinToString(", ") { Dates.shortDay(it) }}", 12)
+                        if (most > 0) {
+                            CountStepper("Lekcí", count(trainer), 0..most) { lessons = lessons + (trainer.id to it) }
+                        } else {
+                            Text("Ve vybraných dnech neučí.", color = P.inkSoft, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+        }
+
+        Card {
+            CardHead("Kdo se hlásí")
+            ChoicePills(listOf("one" to "Jednotlivec", "couple" to "Pár"), if (isCouple) "couple" else "one") { isCouple = it == "couple" }
+            Field("Jméno", firstName, { firstName = it }, placeholder = "Jana")
+            Field("Příjmení", lastName, { lastName = it }, placeholder = "Nováková")
+            if (isCouple) Field("Partner/ka (jméno a příjmení)", partnerName, { partnerName = it }, placeholder = "jméno")
+            Field("E-mail", email, { email = it }, placeholder = "jana@seznam.cz", keyboard = KeyboardType.Email)
+            Field("Telefon (nepovinné)", phone, { phone = it }, placeholder = "777 123 456", keyboard = KeyboardType.Phone)
+            Field("Klub (nepovinné)", club, { club = it }, placeholder = "TK Koškovi")
+            Field(
+                "Poznámka (nepovinné)",
+                note,
+                { note = it },
+                placeholder = if (camp.meals.isEmpty()) "cokoli důležitého" else "např. vegetariánské jídlo, s kým na pokoj",
+                singleLine = false,
+                minLines = 2,
+            )
+        }
+
+        Card {
+            CardHead("Souhrn")
+            InfoLine(
+                "Soustředění, ${days.size} ${plural(days.size, "den", "dny", "dní")}${if (isCouple && camp.pricePer == "person") " × 2 osoby" else ""}",
+                amount?.let { czk(it) } ?: "dohodou",
+            )
+            if (camp.places > 0 || isOwn) InfoLine("Ubytování", if (isOwn) "vlastní" else if (accommodation == null) "obsazené" else "v ceně")
+            if (lessonsAmount > 0) InfoLine("Lekce (na místě)", czk(lessonsAmount))
+            HorizontalDivider(color = P.line)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (amount == null) "Cena" else "Zaplatíš teď",
+                    color = P.ink,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(amount?.let { czk(it) } ?: "dohodou", color = P.ink, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
+            }
+            FieldNote(
+                (if (amount == null) {
+                    "Částku bez ubytování s tebou domluví organizátor. QR kód k platbě pak najdeš u své přihlášky."
+                } else {
+                    "Po odeslání uvidíš QR kód k platbě."
+                }) + " Lekce se doplácejí na místě.",
+            )
+            ToggleRow("Souhlas", consent, "Souhlasím, aby klub použil tyhle údaje k pořádání soustředění.") { consent = it }
+        }
+        error?.let { ErrorBanner(it) }
+    }
+}
+
+// In red: the accommodation is taken, and what is still possible.
+@Composable
+private fun FullNotice(camp: Camp, left: Int) {
+    val shape = RoundedCornerShape(18.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(P.busy.background)
+            .border(1.5.dp, P.busy.line, shape)
+            .padding(16.dp),
+    ) {
+        Icon(Icons.Rounded.Hotel, contentDescription = null, tint = P.busy.ink, modifier = Modifier.size(24.dp))
+        Spacer(Modifier.width(12.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                if (left > 0) {
+                    "Ubytování: zbývá už jen $left ${plural(left, "místo", "místa", "míst")}, pro pár nestačí."
+                } else {
+                    "Ubytování na tyhle dny je obsazené."
+                },
+                color = P.busy.ink,
+                fontSize = 17.sp,
+                lineHeight = 22.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                when {
+                    camp.ownAccommodation == "never" ->
+                        "Zkus vybrat jiné dny, nebo se ozvi organizátorovi, kdyby se nějaké místo uvolnilo."
+                    camp.ownPricePerDay == null ->
+                        "Na soustředění můžeš přijet s vlastním ubytováním – upravenou částku bez ubytování s tebou domluvíme."
+                    else ->
+                        "Na soustředění můžeš přijet s vlastním ubytováním, cena bez ubytování je ${czk(camp.ownPricePerDay)} za den a ${camp.pricePerLabel}."
+                },
+                color = P.busy.ink,
+                fontSize = 14.sp,
+                lineHeight = 19.sp,
+                fontWeight = FontWeight.Medium,
+            )
+        }
+    }
+}
+
+// --- Payment ---
+
+// One's own registration: what to pay and how (QR code), and what it holds.
+@Composable
+private fun CampPaymentSheet(token: String, onDismiss: () -> Unit) {
+    var found by remember { mutableStateOf<CampPaymentResponse?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(token) {
+        runCatching { Api.get<CampPaymentResponse>("/api/soustredeni/platba/${Api.segment(token)}") }
+            .onSuccess { found = it }
+            .onFailure { error = it.message }
+    }
+
+    val data = found
+    BrandSheet(
+        title = if (data?.registration?.cancelledAt != null) "Přihláška je zrušená" else "Přihláška je odeslaná",
+        subtitle = data?.let { "${it.camp.title} · ${it.camp.range}" },
+        onDismiss = onDismiss,
+    ) {
+        error?.let { ErrorBanner(it) }
+        if (data == null) {
+            if (error == null) {
+                Box(Modifier.fillMaxWidth().padding(vertical = 40.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = P.accent)
+                }
+            }
+            return@BrandSheet
+        }
+
+        val registration = data.registration
+        when {
+            registration.cancelledAt != null -> Unit
+            registration.paidAt != null -> NoticeBanner("Platbu máme, děkujeme. Těšíme se na tebe!")
+            data.payment != null -> PaymentCard(data.payment)
+            registration.isAmountOpen ->
+                WarningBanner("Přijedeš s vlastním ubytováním. Částku s tebou domluví organizátor, QR kód k platbě se pak objeví tady.")
+            else -> NoticeBanner("Za soustředění se předem nic neplatí.")
+        }
+
+        Card {
+            CardHead("Tvoje přihláška")
+            InfoLine("Kdo", registration.name)
+            InfoLine("Dny", registration.days.joinToString(", ") { Dates.shortDay(it) })
+            if (data.camp.places > 0 || registration.accommodation == "own") {
+                InfoLine("Ubytování", if (registration.accommodation == "own") "vlastní" else "v ceně")
+            }
+            if (data.camp.meals.isNotEmpty()) {
+                InfoLine("Jídlo", registration.meals.joinToString(", ") { it.name }.ifEmpty { "bez jídla" })
+            }
+            registration.lessons.forEach { InfoLine("Lekce · ${it.name}", "${it.count} × ${czk(it.price)}") }
+            FieldNote("Přihlášku najdeš v Lekcích → Soustředění. Potřebuješ něco změnit? Ozvi se organizátorovi.")
+        }
+    }
+}
+
+@Composable
+private fun PaymentCard(payment: CampPayment) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val code = remember(payment.qrText) { qrBitmap(payment.qrText) }
+    var saved by remember { mutableStateOf<String?>(null) }
+
+    Card {
+        CardHead("Zaplať QR kódem", czk(payment.amount))
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Image(
+                code.asImageBitmap(),
+                contentDescription = "QR kód k platbě",
+                filterQuality = FilterQuality.None,
+                modifier = Modifier.size(230.dp).clip(RoundedCornerShape(12.dp)),
+            )
+        }
+        // Older phones would need a permission to write among the pictures.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            SecondaryButton("Uložit QR kód do galerie", icon = Icons.Rounded.SaveAlt) {
+                scope.launch {
+                    val done = withContext(Dispatchers.IO) { runCatching { saveToGallery(context, code, payment.variableSymbol) }.getOrDefault(false) }
+                    saved = if (done) "QR kód je v galerii (Obrázky)." else "Uložení se nepovedlo, zadej platbu ručně."
+                }
+            }
+            saved?.let { FieldNote(it) }
+        }
+        FieldNote("Platíš na tomhle telefonu? QR kód ulož a v bankovní aplikaci ho otevři z galerie, nebo zadej platbu ručně.")
+        CopyLine("Částka", czk(payment.amount), payment.amount.toString())
+        CopyLine("Číslo účtu", payment.account)
+        CopyLine("Variabilní symbol", payment.variableSymbol)
+    }
+}
+
+// A value to copy into the bank's app.
+@Composable
+private fun CopyLine(label: String, value: String, copied: String = value) {
+    val clipboard = LocalClipboardManager.current
+    var done by remember { mutableStateOf(false) }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 40.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClickLabel = "Kopírovat") {
+                clipboard.setText(AnnotatedString(copied))
+                done = true
+            },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, color = P.inkMuted, fontSize = 14.sp, modifier = Modifier.weight(1f))
+        Text(value, color = P.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.width(8.dp))
+        Icon(
+            if (done) Icons.Rounded.CheckCircle else Icons.Rounded.ContentCopy,
+            contentDescription = "Kopírovat",
+            tint = if (done) P.free.ink else P.accent,
+            modifier = Modifier.size(19.dp),
+        )
+    }
+}
+
+private fun qrBitmap(text: String): Bitmap {
+    val hints = mapOf(EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M, EncodeHintType.MARGIN to 3)
+    val code = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 900, 900, hints)
+    val pixels = IntArray(code.width * code.height) { index ->
+        if (code[index % code.width, index / code.width]) 0xFF003758.toInt() else 0xFFFFFFFF.toInt()
+    }
+    return Bitmap.createBitmap(pixels, code.width, code.height, Bitmap.Config.ARGB_8888)
+}
+
+private fun saveToGallery(context: Context, code: Bitmap, name: String): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
+    val values = ContentValues().apply {
+        put(MediaStore.Images.Media.DISPLAY_NAME, "QR platba $name.png")
+        put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+        put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/TK Koškovi")
+    }
+    val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return false
+    return context.contentResolver.openOutputStream(uri)?.use { code.compress(Bitmap.CompressFormat.PNG, 100, it) } ?: false
+}

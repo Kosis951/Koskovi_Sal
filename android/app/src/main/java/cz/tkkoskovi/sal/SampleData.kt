@@ -79,9 +79,39 @@ object SampleData {
         "schedule":{"title":"Externí trenér – Massimo","from":"${day(9)}","to":"${day(10)}"},
         "today":[{"title":"Seminář STT","kind":"block","start":"14:00","end":"16:30"},{"title":"Latino Ladies","kind":"cancelled","start":"20:30","end":"21:15"}],
         "upcoming":[{"title":"Zimní soustředění","eventType":"soustredeni","from":"${day(20)}","to":"${day(22)}"}],
+        "camps":[{"id":"zima","title":"Zimní soustředění","from":"${day(20)}","to":"${day(22)}","isFull":false}],
         "announcements":[
             {"id":"1","title":"Je tu rozpis externího trenéra","body":"Massimo přijede za týden. Podívej se, kdy máš lekci.","kind":"schedule","audience":"all","pinned":true,"createdAt":"${day(0)}T08:00:00.000Z"},
             {"id":"2","title":"Vánoční provoz sálu","body":"Mezi svátky je sál otevřený každý den od 10:30.","kind":"hall","audience":"all","pinned":false,"createdAt":"${day(-3)}T10:00:00.000Z"}]}"""
+
+    private fun camp(full: Boolean) = """{"id":"zima","title":"Zimní soustředění","style":"ten","place":"Penzion U Lesa",
+        "description":"Tři dny s trenéry, večer společný trénink.",
+        "days":[${(20L..22L).joinToString(",") { """{"date":"${day(it)}","seminars":2,"lessons":6}""" }}],
+        "trainers":[{"id":"t1","name":"Jirka Novák","price":900,"days":["${day(20)}","${day(21)}","${day(22)}"]},{"id":"t2","name":"Marie Veselá","price":1200,"days":["${day(21)}"]}],
+        "meals":[{"id":"obedy","name":"Obědy"},{"id":"svaciny","name":"Svačiny"},{"id":"vecere","name":"Večeře"}],
+        "pricePerDay":1000,"pricePer":"person","ownAccommodation":"full","places":40,"audience":"club","isOpen":true,"deadline":"${day(10)}",
+        "registrationCount":3,"paidCount":1,"account":"19-2000145399/0800",
+        "freePlaces":{"${day(20)}":${if (full) 0 else 12},"${day(21)}":${if (full) 0 else 9},"${day(22)}":${if (full) 2 else 14}}}"""
+
+    private val campMine = """{"token":"ukazka","title":"Zimní soustředění","from":"${day(20)}","to":"${day(22)}","amount":3000,"isAmountOpen":false}"""
+
+    private fun registration(id: Int, first: String, last: String, extra: String) =
+        """{"id":$id,"firstName":"$first","lastName":"$last","email":"${first.lowercase()}@example.cz","days":["${day(20)}","${day(21)}","${day(22)}"],
+            "lessons":[{"count":3,"name":"Jirka Novák","price":900,"trainerId":"t1"}],"meals":[{"id":"obedy","name":"Obědy"},{"id":"svaciny","name":"Svačiny"}],
+            "variableSymbol":"2600000$id","amount":3000$extra}"""
+
+    fun camps(full: Boolean) = """{"camps":[${camp(full)}],"mine":[$campMine]}"""
+
+    fun campDetail(full: Boolean) = """{"camp":${camp(full)},"freePlaces":{"${day(20)}":${if (full) 0 else 12},"${day(21)}":${if (full) 0 else 9},"${day(22)}":${if (full) 2 else 14}}}"""
+
+    fun campPayment() = """{"camp":${camp(false)},"registration":${registration(1, "Tereza", "Nováková", "")},
+        "payment":{"account":"19-2000145399/0800","amount":3000,"variableSymbol":"26000001",
+        "qrText":"SPD*1.0*ACC:CZ6508000000192000145399*AM:3000.00*CC:CZK*X-VS:26000001*MSG:Zimni soustredeni Tereza Novakova"}}"""
+
+    fun campRegistrations() = """{"registrations":[
+        ${registration(1, "Tereza", "Nováková", "")},
+        ${registration(2, "Petr", "Malý", ""","isCouple":true,"partnerName":"Jana Bílá","amount":6000,"paidAt":"2026-11-01T10:00:00.000Z"""")},
+        ${registration(3, "Eva", "Žlutá", ""","accommodation":"own","amount":0,"isAmountOpen":true,"note":"Přijedu autem."""")}]}"""
 
     const val PARTNERS = """{"partner":{"id":"p","name":"Martin Dvořák","username":"martin"},"incoming":[],"outgoing":[]}"""
 }

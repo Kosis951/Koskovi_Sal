@@ -62,6 +62,9 @@ object Dates {
     // "čtvrtek 5. 11."
     fun dayTitle(key: String): String = date(key)?.format(dayFormat) ?: key
 
+    // "Čt 5. 11."
+    fun shortDay(key: String): String = date(key)?.let { "${shortWeekday(key)} ${it.dayOfMonth}. ${it.monthValue}." } ?: key
+
     // "Čt"
     fun shortWeekday(key: String): String =
         date(key)?.format(shortDayFormat)?.trimEnd('.')?.replaceFirstChar { it.titlecase(czech) }.orEmpty()

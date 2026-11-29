@@ -101,6 +101,20 @@ export type CampRegistration = {
   variableSymbol: string;
 };
 
+// One of the signed-in person's own registrations.
+export type MyCamp = {
+  amount: number;
+  campId: string;
+  cancelledAt?: string;
+  from: string;
+  isAmountOpen: boolean;
+  paidAt?: string;
+  title: string;
+  to: string;
+  // The address of the payment.
+  token: string;
+};
+
 export const maxCampTitleLength = 80;
 export const maxCampTextLength = 3000;
 export const maxCampDays = 21;

@@ -64,7 +64,9 @@ export function CampPaymentPage({
                   <PayRow copy label="Variabilní symbol" value={payment.variableSymbol} />
                 </dl>
                 <p className="mt-3 text-xs text-ink-soft">
-                  Stránku si ulož nebo vyfoť, najdeš ji jen na téhle adrese.
+                  {session
+                    ? "Když ses přihlásil/a se svým účtem, najdeš ji i v Lekcích → Soustředění."
+                    : "Stránku si ulož nebo vyfoť, najdeš ji jen na téhle adrese."}
                 </p>
               </div>
             </section>

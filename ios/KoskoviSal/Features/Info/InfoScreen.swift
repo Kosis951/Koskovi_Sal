@@ -36,12 +36,23 @@ struct InfoEvent: Decodable, Hashable {
     let to: String
 }
 
+// A camp to register for now.
+struct InfoCamp: Decodable, Hashable {
+    let id: String
+    let title: String
+    let from: String
+    let to: String
+    // The accommodation is taken.
+    var isFull: Bool?
+}
+
 struct InfoOverview: Decodable {
     var announcements: [Announcement]
     var canEdit: Bool
     var schedule: InfoSchedule?
     var today: [InfoToday]
     var upcoming: [InfoEvent]
+    var camps: [InfoCamp]?
 }
 
 @MainActor
@@ -198,6 +209,16 @@ struct InfoScreen: View {
 
     @ViewBuilder
     private func nowCards(_ overview: InfoOverview) -> some View {
+        ForEach(overview.camps ?? [], id: \.id) { camp in
+            NowCard(
+                icon: "tent",
+                title: camp.title,
+                text: "\(camp.isFull == true ? "Ubytování je obsazené" : "Přihlášky jsou spuštěné") · \(Self.range(camp.from, camp.to))",
+                isWarning: camp.isFull == true
+            ) {
+                AppNavigation.shared.openCamp(camp.id)
+            }
+        }
         if let schedule = overview.schedule {
             NowCard(icon: "list.bullet.rectangle", title: schedule.title, text: Self.range(schedule.from, schedule.to)) {
                 AppNavigation.shared.openLessons(.schedule)
@@ -216,7 +237,7 @@ struct InfoScreen: View {
                 action: nil
             )
         }
-        if overview.schedule == nil && overview.today.isEmpty && overview.upcoming.isEmpty {
+        if overview.schedule == nil && overview.today.isEmpty && overview.upcoming.isEmpty && (overview.camps ?? []).isEmpty {
             EmptyCard(
                 icon: "checkmark.circle",
                 title: "Dnes nic mimořádného",
@@ -269,6 +290,7 @@ private struct NowCard: View {
     let icon: String
     let title: String
     let text: String
+    var isWarning = false
     let action: (() -> Void)?
 
     var body: some View {
@@ -289,7 +311,9 @@ private struct NowCard: View {
                 .background(RoundedRectangle(cornerRadius: 12).fill(Theme.gradient))
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
-                Text(text).font(.footnote).foregroundStyle(Theme.inkMuted)
+                Text(text)
+                    .font(.footnote.weight(isWarning ? .semibold : .regular))
+                    .foregroundStyle(isWarning ? Theme.busy.ink : Theme.inkMuted)
             }
             .multilineTextAlignment(.leading)
             Spacer(minLength: 4)
@@ -321,6 +345,7 @@ private struct AnnouncementCard: View {
         switch item.kind {
         case "schedule": return ("Otevřít rozpis", { AppNavigation.shared.openLessons(.schedule) })
         case "lessons": return ("Otevřít lekce", { AppNavigation.shared.openLessons(.trainers) })
+        case "camp": return CampModel.shared.isVisible ? ("Přihlášky na soustředění", { AppNavigation.shared.openLessons(.camps) }) : nil
         case "hall": return ("Otevřít kalendář", { AppNavigation.shared.tab = .calendar })
         default: return nil
         }

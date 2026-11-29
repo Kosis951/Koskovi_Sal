@@ -5,9 +5,18 @@ enum AppTab: Hashable {
     case calendar, lessons, info, admin, account
 }
 
-// Lekce holds the club's trainers and the visiting trainer's schedule.
+// Lekce holds the club's trainers, the visiting trainer's schedule and, when
+// there are some, the training camps.
 enum LessonsSection: String {
-    case trainers, schedule
+    case trainers, schedule, camps
+
+    var label: String {
+        switch self {
+        case .trainers: return "Trenéři"
+        case .schedule: return "Externí trenér"
+        case .camps: return "Soustředění"
+        }
+    }
 }
 
 // Which tab is open, so notifications and links inside the app can switch it.
@@ -19,7 +28,15 @@ final class AppNavigation {
     var tab: AppTab = Demo.tab ?? .calendar
     // nil until somebody chooses: the trainers for signed-in people, the
     // public schedule for the others.
-    var lessonsSection: LessonsSection? = Demo.opensSchedule ? .schedule : nil
+    var lessonsSection: LessonsSection? = Demo.lessonsSection
+
+    // The camp to open once the camps are on the screen.
+    var pendingCamp: String?
+
+    func openCamp(_ id: String) {
+        pendingCamp = id
+        openLessons(.camps)
+    }
 
     func openLessons(_ section: LessonsSection) {
         lessonsSection = section
@@ -32,6 +49,8 @@ final class AppNavigation {
             openLessons(.schedule)
         } else if path.hasPrefix("/lekce") {
             openLessons(.trainers)
+        } else if path.hasPrefix("/soustredeni") {
+            openLessons(.camps)
         } else if path.hasPrefix("/info") {
             tab = .info
         } else if path.hasPrefix("/profil") {
@@ -48,28 +67,35 @@ struct LessonsHub: View {
     @Environment(SessionModel.self) private var session
 
     var body: some View {
-        if LessonsSwitcher.current(for: session) == .trainers {
-            LessonsScreen()
-        } else {
-            ScheduleScreen(model: schedule)
+        switch LessonsSwitcher.current(for: session) {
+        case .trainers: LessonsScreen()
+        case .schedule: ScheduleScreen(model: schedule)
+        case .camps: CampsScreen()
         }
     }
 }
 
-// Under the header of both screens; an account without lessons has only the
-// schedule, so there is nothing to switch.
+// Under the header of these screens, when there is something to switch (an
+// account without lessons does not have the trainers).
 struct LessonsSwitcher: View {
     @Environment(SessionModel.self) private var session
 
+    static func sections(for session: SessionModel) -> [LessonsSection] {
+        (session.seesLessons ? [.trainers] : []) + [.schedule] + (CampModel.shared.isVisible ? [.camps] : [])
+    }
+
     static func current(for session: SessionModel) -> LessonsSection {
-        guard session.seesLessons else { return .schedule }
-        return AppNavigation.shared.lessonsSection ?? (session.isSignedIn ? .trainers : .schedule)
+        let sections = sections(for: session)
+        if let chosen = AppNavigation.shared.lessonsSection, sections.contains(chosen) { return chosen }
+        return session.isSignedIn && session.seesLessons ? .trainers : .schedule
     }
 
     var body: some View {
-        if session.seesLessons {
+        let sections = Self.sections(for: session)
+
+        if sections.count > 1 {
             ChoicePills(
-                options: [(LessonsSection.trainers.rawValue, "Trenéři"), (LessonsSection.schedule.rawValue, "Externí trenér")],
+                options: sections.map { ($0.rawValue, $0.label) },
                 selection: Binding(
                     get: { Self.current(for: session).rawValue },
                     set: { AppNavigation.shared.lessonsSection = LessonsSection(rawValue: $0) }

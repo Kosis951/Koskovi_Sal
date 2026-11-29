@@ -16,6 +16,8 @@ data class SessionInfo(
     val permissions: Permissions? = null,
     // "pending" while the trainer request from the registration waits.
     val trainerRequest: String? = null,
+    // Labelled "TK Koškovi": a member of the club.
+    val clubMember: Boolean? = null,
 )
 
 // What an account may do, section by section (as permissions.ts on the web).
@@ -28,6 +30,8 @@ data class Permissions(
     val news: String = "view",
     val users: String = "none",
     val stats: String = "none",
+    // Training camps and the registrations for them.
+    val camps: String = "none",
 ) {
     fun get(key: String) = when (key) {
         "hall" -> hall
@@ -35,6 +39,7 @@ data class Permissions(
         "schedule" -> schedule
         "news" -> news
         "users" -> users
+        "camps" -> camps
         else -> stats
     }
 
@@ -44,17 +49,18 @@ data class Permissions(
         "schedule" -> copy(schedule = value)
         "news" -> copy(news = value)
         "users" -> copy(users = value)
+        "camps" -> copy(camps = value)
         else -> copy(stats = value)
     }
 
-    fun asMap() = mapOf("hall" to hall, "lessons" to lessons, "news" to news, "schedule" to schedule, "stats" to stats, "users" to users)
+    fun asMap() = mapOf("camps" to camps, "hall" to hall, "lessons" to lessons, "news" to news, "schedule" to schedule, "stats" to stats, "users" to users)
 
     data class Section(val key: String, val label: String, val options: List<Pair<String, String>>)
 
     companion object {
         fun preset(role: Role?) = when (role) {
-            Role.admin -> Permissions("all", "all", "edit", "edit", "manage", "view")
-            Role.manager -> Permissions("all", "view", "edit", "edit", "none", "view")
+            Role.admin -> Permissions("all", "all", "edit", "edit", "manage", "view", "manage")
+            Role.manager -> Permissions("all", "view", "edit", "edit", "none", "view", "manage")
             Role.trainer -> Permissions("own", "trainer", "view", "view", "none", "none")
             else -> Permissions()
         }
@@ -64,6 +70,7 @@ data class Permissions(
             Section("lessons", "Lekce", listOf("none" to "Nevidí", "view" to "Vidí trenéry", "trainer" to "Vlastní kalendář", "all" to "Spravuje všechny")),
             Section("schedule", "Rozpis", listOf("view" to "Vidí", "edit" to "Upravuje")),
             Section("news", "Info (oznámení)", listOf("view" to "Vidí", "edit" to "Přidává a upravuje")),
+            Section("camps", "Soustředění", listOf("none" to "Nespravuje", "manage" to "Spravuje přihlášky")),
             Section("users", "Uživatelé", listOf("none" to "Nevidí", "manage" to "Spravuje")),
             Section("stats", "Přehled a historie", listOf("none" to "Nevidí", "view" to "Vidí")),
         )

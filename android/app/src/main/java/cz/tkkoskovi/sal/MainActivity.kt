@@ -73,6 +73,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Api.init(applicationContext)
+        Camps.init(applicationContext)
         Demo.start(intent)
         Push.init(applicationContext)
         Push.registerIfAllowed()
@@ -112,9 +113,10 @@ class SessionModel {
     val seesLessons get() = !isSignedIn || permissions.lessons != "none"
     val canEditSchedule get() = isSignedIn && permissions.schedule == "edit"
     val canEditNews get() = isSignedIn && permissions.news == "edit"
+    val canManageCamps get() = isSignedIn && permissions.camps == "manage"
     val canManageUsers get() = isSignedIn && permissions.users == "manage"
     val canSeeStats get() = isSignedIn && permissions.stats == "view"
-    val canAdminister get() = canManageHall || canEditSchedule || canManageUsers || canSeeStats
+    val canAdminister get() = canManageHall || canEditSchedule || canManageCamps || canManageUsers || canSeeStats
     val username get() = info?.username
     val displayName get() = info?.displayName ?: info?.username.orEmpty()
     val scheduleName get() = info?.scheduleName?.trim()?.takeIf { it.isNotEmpty() }
@@ -174,8 +176,9 @@ fun App() {
     // The phone's notifications follow the signed-in account (own lessons).
     LaunchedEffect(session.username) {
         Push.accountChanged()
-        // Announcements for members only.
+        // Announcements and camps for members only.
         info.load()
+        Camps.load()
     }
 
     // The guide shows made-up data, then the real ones again.
@@ -194,7 +197,7 @@ fun App() {
     LaunchedEffect(AppNavigation.pending) {
         val path = AppNavigation.pending ?: return@LaunchedEffect
         tab = when {
-            path.startsWith("/rozpis") || path.startsWith("/lekce") -> Tab.Lessons
+            path.startsWith("/rozpis") || path.startsWith("/lekce") || path.startsWith("/soustredeni") -> Tab.Lessons
             path.startsWith("/info") -> Tab.Info
             path.startsWith("/profil") -> Tab.Account
             else -> Tab.Calendar
@@ -208,6 +211,7 @@ fun App() {
             schedule.load()
             hall.load()
             info.load()
+            Camps.load()
             launch { Updates.check() }
             // The home screen widget shows the same fresh data.
             if (!Tour.isActive) runCatching { HallWidget().updateAll(context) }
@@ -230,6 +234,7 @@ fun App() {
             launch { session.refresh() }
             launch { schedule.load() }
             launch { info.load() }
+            launch { Camps.load() }
         }
     }
 
@@ -241,6 +246,7 @@ fun App() {
                     Tab.Lessons -> when (AppNavigation.lessonsSection(session)) {
                         LessonsSection.Trainers -> LessonsScreen(session, openAccount)
                         LessonsSection.Schedule -> ScheduleScreen(schedule, session, openAccount)
+                        LessonsSection.Camps -> CampsScreen(session)
                     }
                     Tab.Info -> InfoScreen(info, session)
                     Tab.Admin -> AdminScreen(session)

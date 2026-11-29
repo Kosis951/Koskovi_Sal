@@ -47,6 +47,8 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         KoskoviHost: $(KOSKOVI_HOST)
         ITSAppUsesNonExemptEncryption: false
+        # Saving the payment QR code of a camp from the share window.
+        NSPhotoLibraryAddUsageDescription: Uloží QR kód k platbě do tvých fotek, když si to vybereš.
         NSSupportsLiveActivities: true
         LSRequiresIPhoneOS: true
         UILaunchScreen:

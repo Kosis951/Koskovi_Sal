@@ -1,0 +1,567 @@
+package cz.tkkoskovi.sal
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+
+@Serializable
+private data class RegistrationsResponse(val registrations: List<CampRegistration> = emptyList())
+
+// Správa → Soustředění: the camps, their settings and who is registered.
+@Composable
+fun AdminCamps(onBack: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var camps by remember { mutableStateOf<List<Camp>>(emptyList()) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var notice by remember { mutableStateOf<String?>(null) }
+    var editing by remember { mutableStateOf<Camp?>(null) }
+    var opened by remember { mutableStateOf<String?>(null) }
+
+    suspend fun load() {
+        loading = true
+        runCatching { Api.get<CampsResponse>("/api/soustredeni?vse=1").camps }
+            .onSuccess {
+                camps = it
+                error = null
+            }
+            .onFailure { error = it.message }
+        loading = false
+    }
+
+    LaunchedEffect(Unit) { load() }
+
+    val shown = camps.firstOrNull { it.id == opened }
+    if (shown != null) {
+        BackHandler { opened = null }
+        AdminCampRegistrations(shown, onBack = { opened = null }) { scope.launch { load() } }
+        return
+    }
+
+    ScreenScaffold(
+        header = {
+            SubHeader(AdminPage.Camps.title, "Správa", onBack) {
+                HeaderButton(Icons.Rounded.Add, "Nové soustředění") {
+                    editing = Camp(
+                        account = camps.firstNotNullOfOrNull { camp -> camp.account?.takeIf { it.isNotEmpty() } },
+                        meals = listOf(CampMeal("obedy", "Obědy"), CampMeal("svaciny", "Svačiny")),
+                    )
+                }
+            }
+        },
+        onRefresh = { load() },
+    ) {
+        notice?.let { item { NoticeBanner(it) } }
+        item { ListState(loading, error, camps.isEmpty(), "Zatím žádné soustředění. Přidáš ho nahoře plusem.") }
+        camps.forEach { camp ->
+            item(key = camp.id) {
+                Card {
+                    Row(verticalAlignment = Alignment.Top) {
+                        Column(Modifier.weight(1f)) {
+                            Text(camp.title, color = P.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                            Muted(listOf(camp.range, camp.styleLabel, camp.place).filter { it.isNotBlank() }.joinToString(" · "), 13)
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Badge(if (camp.isOpen) "Spuštěné" else "Vypnuté", if (camp.isOpen) P.free else P.closed)
+                    }
+                    Text(
+                        "${camp.registrationCount} ${plural(camp.registrationCount, "přihláška", "přihlášky", "přihlášek")}, zaplaceno ${camp.paidCount}",
+                        color = P.ink,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    camp.freePlaces.values.minOrNull()?.let { free ->
+                        Text(
+                            when {
+                                free > 0 -> "Ubytování: volno $free z ${camp.places} míst"
+                                free == 0 -> "Ubytování je plné (${camp.places} míst)"
+                                else -> "Ubytování je přeplněné o ${-free} (${camp.places} míst)"
+                            },
+                            color = if (free > 0) P.inkMuted else P.busy.ink,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    Muted("Uvidí: ${camp.audienceLabel}", 13)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        SecondaryButton("Přihlášky", Modifier.weight(1f)) { opened = camp.id }
+                        SecondaryButton("Upravit", Modifier.weight(1f)) { editing = camp }
+                    }
+                }
+            }
+        }
+    }
+
+    editing?.let { camp ->
+        CampEditSheet(camp, onDismiss = { editing = null }) { message ->
+            notice = message
+            editing = null
+            scope.launch {
+                load()
+                Camps.load()
+            }
+        }
+    }
+}
+
+// --- Who is registered ---
+
+@Composable
+private fun AdminCampRegistrations(camp: Camp, onBack: () -> Unit, onChange: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var registrations by remember { mutableStateOf<List<CampRegistration>>(emptyList()) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var pricing by remember { mutableStateOf<CampRegistration?>(null) }
+    var deleting by remember { mutableStateOf<CampRegistration?>(null) }
+    val path = "/api/soustredeni/${Api.segment(camp.id)}/prihlasky"
+
+    suspend fun load() {
+        loading = true
+        runCatching { Api.get<RegistrationsResponse>(path).registrations }
+            .onSuccess {
+                registrations = it
+                error = null
+            }
+            .onFailure { error = it.message }
+        loading = false
+    }
+
+    fun send(method: String, registration: CampRegistration, body: Map<String, Any?>? = null) {
+        scope.launch {
+            runCatching { Api.send<MessageResponse>(method, "$path/${registration.id}", body) }
+                .onFailure { error = it.message }
+                .onSuccess {
+                    load()
+                    onChange()
+                }
+        }
+    }
+
+    LaunchedEffect(Unit) { load() }
+
+    val active = registrations.filter { it.cancelledAt == null }
+    ScreenScaffold(header = { SubHeader(camp.title, "Přihlášky", onBack) }, onRefresh = { load() }) {
+        item { ListState(loading, error, registrations.isEmpty(), "Zatím se nikdo nepřihlásil.") }
+        if (registrations.isNotEmpty()) {
+            item {
+                Card {
+                    InfoLine("Zaplaceno", "${czk(active.filter { it.paidAt != null }.sumOf { it.amount })} z ${czk(active.sumOf { it.amount })}")
+                    val open = active.count { it.isAmountOpen }
+                    if (open > 0) {
+                        Text("$open× částka k domluvení", color = P.busy.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+            item {
+                Card {
+                    CardHead("Kolik lidí který den")
+                    camp.sortedDays.forEachIndexed { index, day ->
+                        if (index > 0) HorizontalDivider(color = P.line)
+                        val there = active.filter { day.date in it.days }
+                        val beds = there.filter { it.accommodation == "camp" }.sumOf { it.people }
+                        InfoLine(
+                            Dates.shortDay(day.date),
+                            "${there.sumOf { it.people }}" + if (camp.places > 0) " (ubytování $beds z ${camp.places})" else "",
+                        )
+                        camp.meals.forEach { meal ->
+                            InfoLine("   ${meal.name}", "${there.filter { item -> item.meals.any { it.id == meal.id } }.sumOf { it.people }}")
+                        }
+                    }
+                }
+            }
+            if (camp.trainers.isNotEmpty()) {
+                item {
+                    Card {
+                        CardHead("Zájem o lekce")
+                        camp.trainers.forEach { trainer ->
+                            val wanted = active.flatMap { it.lessons }.filter { it.trainerId == trainer.id }.sumOf { it.count }
+                            InfoLine(trainer.name, "$wanted z ${camp.lessons(trainer)}")
+                        }
+                    }
+                }
+            }
+            registrations.forEach { registration ->
+                item(key = registration.id) {
+                    RegistrationCard(
+                        camp,
+                        registration,
+                        onAmount = { pricing = registration },
+                        onDelete = { deleting = registration },
+                        onChange = { send("PATCH", registration, it) },
+                    )
+                }
+            }
+        }
+    }
+
+    pricing?.let { registration ->
+        AmountDialog(registration, onDismiss = { pricing = null }) { amount ->
+            pricing = null
+            send("PATCH", registration, mapOf("amount" to amount))
+        }
+    }
+    deleting?.let { registration ->
+        ConfirmDialog(
+            title = "Smazat přihlášku?",
+            confirm = "Smazat",
+            text = "${registration.name} – smažou se i údaje. Nejde to vrátit.",
+            onDismiss = { deleting = null },
+        ) { send("DELETE", registration) }
+    }
+}
+
+@Composable
+private fun RegistrationCard(
+    camp: Camp,
+    item: CampRegistration,
+    onAmount: () -> Unit,
+    onDelete: () -> Unit,
+    onChange: (Map<String, Any?>) -> Unit,
+) {
+    var menu by remember { mutableStateOf(false) }
+    val cancelled = item.cancelledAt != null
+
+    Card(Modifier.alpha(if (cancelled) 0.6f else 1f), padding = 14) {
+        Row(verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(item.name, color = P.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                SelectionContainer { Muted(listOf(item.email, item.phone, item.club).filter { it.isNotBlank() }.joinToString(" · "), 12) }
+                Muted(item.days.joinToString(", ") { Dates.shortDay(it) }, 12)
+                if (item.accommodation == "own") {
+                    Text("vlastní ubytování", color = P.busy.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+                if (camp.meals.isNotEmpty()) Muted("jídlo: ${item.meals.joinToString(", ") { it.name }.ifEmpty { "nic" }}", 12)
+                if (item.lessons.isNotEmpty()) Muted("lekce: ${item.lessons.joinToString(", ") { "${it.name} ${it.count}×" }}", 12)
+                if (item.note.isNotBlank()) Muted("„${item.note}“", 12)
+            }
+            Spacer(Modifier.width(8.dp))
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    if (item.isAmountOpen) "dohodou" else czk(item.amount),
+                    color = if (item.isAmountOpen) P.busy.ink else P.ink,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text("VS ${item.variableSymbol}", color = P.inkSoft, fontSize = 11.sp)
+                if (cancelled) Badge("Zrušená", P.closed) else if (item.paidAt != null) Badge("Zaplaceno", P.free)
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (cancelled) {
+                SecondaryButton("Obnovit", Modifier.weight(1f)) { onChange(mapOf("cancelled" to false)) }
+            } else if (item.isAmountOpen) {
+                SecondaryButton("Zadat částku", Modifier.weight(1f), onClick = onAmount)
+            } else {
+                SecondaryButton(if (item.paidAt == null) "Označit zaplacené" else "Zrušit zaplacení", Modifier.weight(1f)) {
+                    onChange(mapOf("paid" to (item.paidAt == null)))
+                }
+            }
+            Spacer(Modifier.width(6.dp))
+            Box {
+                IconButton(onClick = { menu = true }) {
+                    Icon(Icons.Rounded.MoreHoriz, contentDescription = "Další možnosti", tint = P.accent)
+                }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = P.surface) {
+                    @Composable
+                    fun option(text: String, action: () -> Unit) = DropdownMenuItem(
+                        text = { Text(text, color = P.ink, fontSize = 16.sp) },
+                        onClick = {
+                            menu = false
+                            action()
+                        },
+                    )
+                    if (!cancelled && item.paidAt == null) {
+                        option(if (item.isAmountOpen) "Zadat částku" else "Změnit částku", onAmount)
+                        if (camp.places > 0 || item.accommodation == "own") {
+                            val own = item.accommodation == "own"
+                            option(if (own) "Dát s ubytováním" else "Dát bez ubytování") {
+                                onChange(mapOf("accommodation" to if (own) "camp" else "own"))
+                            }
+                        }
+                    }
+                    if (cancelled) option("Smazat", onDelete) else option("Zrušit přihlášku") { onChange(mapOf("cancelled" to true)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AmountDialog(registration: CampRegistration, onDismiss: () -> Unit, onSave: (Int) -> Unit) {
+    var text by remember { mutableStateOf(if (registration.isAmountOpen) "" else registration.amount.toString()) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Částka", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("${registration.name} – na stránce přihlášky se podle ní ukáže QR kód.")
+                Field("Kč", text, { text = it.filter(Char::isDigit).take(7) }, keyboard = KeyboardType.Number)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { text.toIntOrNull()?.let(onSave) }, enabled = text.isNotEmpty()) {
+                Text("Uložit", color = P.accent, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Zpět") } },
+        containerColor = P.surface,
+        titleContentColor = P.ink,
+        textContentColor = P.inkMuted,
+    )
+}
+
+// --- Settings ---
+
+// A number typed on the number keyboard.
+@Composable
+private fun NumberField(label: String, value: Int, onChange: (Int) -> Unit) {
+    Field(
+        label,
+        if (value == 0) "" else value.toString(),
+        { text -> onChange((text.filter(Char::isDigit).take(6).toIntOrNull() ?: 0).coerceAtMost(100_000)) },
+        placeholder = "0",
+        keyboard = KeyboardType.Number,
+    )
+}
+
+@Composable
+private fun RemoveButton(label: String, onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.size(40.dp)) {
+        Icon(Icons.Rounded.Delete, contentDescription = label, tint = P.busy.ink)
+    }
+}
+
+@Composable
+private fun CampEditSheet(initial: Camp, onDismiss: () -> Unit, onDone: (String) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var camp by remember { mutableStateOf(initial) }
+    val next = initial.sortedDays.lastOrNull()?.let { Dates.addDays(1, it.date) } ?: Dates.todayKey()
+    var from by remember { mutableStateOf(next) }
+    var to by remember { mutableStateOf(next) }
+    var saving by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val isNew = initial.id.isEmpty()
+
+    fun setDay(date: String, change: (CampDay) -> CampDay) {
+        camp = camp.copy(days = camp.days.map { if (it.date == date) change(it) else it })
+    }
+
+    fun setTrainer(id: String, change: (CampTrainer) -> CampTrainer) {
+        camp = camp.copy(trainers = camp.trainers.map { if (it.id == id) change(it) else it })
+    }
+
+    fun addDays() {
+        val last = maxOf(from, to)
+        val pattern = camp.sortedDays.lastOrNull()
+        val added = mutableListOf<String>()
+        var key = from
+        while (key <= last && camp.days.size + added.size < 21) {
+            if (camp.days.none { it.date == key }) added += key
+            key = Dates.addDays(1, key)
+        }
+        camp = camp.copy(
+            days = camp.days + added.map { CampDay(it, pattern?.lessons ?: 6, pattern?.seminars ?: 2) },
+            // Trainers teach the new days too, unless said otherwise.
+            trainers = camp.trainers.map { it.copy(days = it.days + added) },
+        )
+        from = key
+        to = key
+    }
+
+    BrandSheet(
+        title = if (isNew) "Nové soustředění" else "Upravit soustředění",
+        subtitle = camp.range,
+        onDismiss = onDismiss,
+        primaryTitle = "Uložit",
+        primaryEnabled = camp.title.isNotBlank() && camp.days.isNotEmpty(),
+        working = saving,
+        onPrimary = {
+            saving = true
+            scope.launch {
+                runCatching {
+                    Api.send<MessageResponse>(
+                        if (isNew) "POST" else "PUT",
+                        if (isNew) "/api/soustredeni" else "/api/soustredeni/${Api.segment(camp.id)}",
+                        camp.payload(),
+                    )
+                }
+                    .onSuccess { onDone(it.message ?: "Uloženo.") }
+                    .onFailure { error = it.message }
+                saving = false
+            }
+        },
+    ) {
+        Card {
+            Field("Název", camp.title, { camp = camp.copy(title = it) }, placeholder = "Zimní soustředění")
+            ChoicePills(Camp.styles, camp.style) { camp = camp.copy(style = it) }
+            Field("Místo (nepovinné)", camp.place, { camp = camp.copy(place = it) }, placeholder = "Taneční sál Koškovi")
+            Field("Popis (nepovinné)", camp.description, { camp = camp.copy(description = it) }, singleLine = false, minLines = 3)
+        }
+
+        Card {
+            CardHead("Dny a harmonogram")
+            DateField("Od", from) {
+                from = it
+                if (to < it) to = it
+            }
+            DateField("Do", to) { to = it }
+            SecondaryButton("Přidat dny", icon = Icons.Rounded.Add) { addDays() }
+            camp.sortedDays.forEach { day ->
+                HorizontalDivider(color = P.line)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(Dates.shortDay(day.date), color = P.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    RemoveButton("Odebrat ${Dates.shortDay(day.date)}") {
+                        camp = camp.copy(
+                            days = camp.days.filter { it.date != day.date },
+                            trainers = camp.trainers.map { it.copy(days = it.days - day.date) },
+                        )
+                    }
+                }
+                CountStepper("Semináře", day.seminars, 0..20) { value -> setDay(day.date) { it.copy(seminars = value) } }
+                CountStepper("Lekce na trenéra", day.lessons, 0..30) { value -> setDay(day.date) { it.copy(lessons = value) } }
+                Field("Poznámka", day.note.orEmpty(), { value -> setDay(day.date) { it.copy(note = value) } }, placeholder = "např. začátek v 10:00")
+            }
+        }
+
+        Card {
+            CardHead("Trenéři")
+            camp.trainers.forEach { trainer ->
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Column(Modifier.weight(1f)) {
+                        Field("Jméno", trainer.name, { value -> setTrainer(trainer.id) { it.copy(name = value) } }, placeholder = "jméno")
+                    }
+                    RemoveButton("Odebrat trenéra") { camp = camp.copy(trainers = camp.trainers.filter { it.id != trainer.id }) }
+                }
+                NumberField("Lekce (Kč)", trainer.price) { value -> setTrainer(trainer.id) { it.copy(price = value) } }
+                Muted("Učí ve dnech · celkem ${camp.lessons(trainer)} lekcí", 12)
+                ChipGrid(camp.sortedDays) { day, modifier ->
+                    val on = day.date in trainer.days
+                    ChoiceChip(Dates.shortDay(day.date), on, modifier) {
+                        setTrainer(trainer.id) { it.copy(days = if (on) it.days - day.date else it.days + day.date) }
+                    }
+                }
+                HorizontalDivider(color = P.line)
+            }
+            SecondaryButton("Přidat trenéra", icon = Icons.Rounded.Add) {
+                camp = camp.copy(
+                    trainers = camp.trainers + CampTrainer(
+                        "t${System.currentTimeMillis()}",
+                        "",
+                        camp.trainers.lastOrNull()?.price ?: 0,
+                        camp.days.map { it.date },
+                    ),
+                )
+            }
+        }
+
+        Card {
+            CardHead("Ubytování")
+            NumberField("Počet míst (osob, 0 = bez omezení)", camp.places) { camp = camp.copy(places = it) }
+            MenuField("Jde přijet s vlastním ubytováním?", Camp.ownModes, camp.ownAccommodation) { camp = camp.copy(ownAccommodation = it) }
+            if (camp.ownAccommodation != "never") {
+                val price = camp.ownPricePerDay
+                ChoicePills(listOf("agreed" to "Částka dohodou", "fixed" to "Pevná cena"), if (price == null) "agreed" else "fixed") {
+                    camp = camp.copy(ownPricePerDay = if (it == "agreed") null else price ?: camp.pricePerDay)
+                }
+                if (price != null) NumberField("Bez ubytování za den (Kč)", price) { camp = camp.copy(ownPricePerDay = it) }
+                FieldNote("Když místa dojdou, v přihlášce se červeně ukáže možnost vlastního ubytování. Částku dohodou doplníš v přihlášce a QR kód se pak danému člověku objeví.")
+            }
+        }
+
+        Card {
+            CardHead("Jídlo a další v ceně")
+            camp.meals.forEachIndexed { index, meal ->
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Column(Modifier.weight(1f)) {
+                        Field("Položka ${index + 1}", meal.name, { value ->
+                            camp = camp.copy(meals = camp.meals.map { if (it.id == meal.id) it.copy(name = value) else it })
+                        }, placeholder = "např. Večeře")
+                    }
+                    RemoveButton("Odebrat položku") { camp = camp.copy(meals = camp.meals.filter { it.id != meal.id }) }
+                }
+            }
+            if (camp.meals.size < 12) {
+                SecondaryButton("Přidat položku", icon = Icons.Rounded.Add) {
+                    camp = camp.copy(meals = camp.meals + CampMeal("m${System.currentTimeMillis()}"))
+                }
+            }
+            FieldNote("Lidé mají všechno zaškrtnuté a můžou odebrat, co nechtějí. Cena se tím nemění.")
+        }
+
+        Card {
+            CardHead("Cena a platba")
+            NumberField("Cena za den (Kč)", camp.pricePerDay) { camp = camp.copy(pricePerDay = it) }
+            ChoicePills(listOf("person" to "Za osobu", "couple" to "Za pár"), camp.pricePer) { camp = camp.copy(pricePer = it) }
+            Field("Číslo účtu klubu", camp.account.orEmpty(), { camp = camp.copy(account = it) }, placeholder = "123456789/0100")
+            FieldNote("QR kód je jen na soustředění. Lekce se doplácejí na místě.")
+        }
+
+        Card {
+            CardHead("Přihlášky")
+            MenuField("Kdo soustředění uvidí a může se přihlásit", Camp.audiences, camp.audience) { camp = camp.copy(audience = it) }
+            ToggleRow("Uzávěrka", camp.deadline != null) { on ->
+                camp = camp.copy(deadline = if (on) camp.sortedDays.firstOrNull()?.date ?: Dates.todayKey() else null)
+            }
+            camp.deadline?.let { deadline -> DateField("Přihlášky do", deadline) { camp = camp.copy(deadline = it) } }
+            ToggleRow(
+                "Spustit přihlášky",
+                camp.isOpen,
+                "Soustředění se vybraným lidem ukáže v Info a v Lekcích. Po uzávěrce a po skončení zmizí samo.",
+            ) { camp = camp.copy(isOpen = it) }
+        }
+
+        error?.let { ErrorBanner(it) }
+        if (!isNew) DangerButton("Smazat soustředění", icon = Icons.Rounded.Delete) { deleting = true }
+    }
+
+    if (deleting) {
+        ConfirmDialog(
+            title = "Smazat soustředění?",
+            confirm = "Smazat",
+            text = "Smažou se i všechny přihlášky. Nejde to vrátit.",
+            onDismiss = { deleting = false },
+        ) {
+            scope.launch {
+                runCatching { Api.send<MessageResponse>("DELETE", "/api/soustredeni/${Api.segment(camp.id)}") }
+                    .onSuccess { onDone(it.message ?: "Smazáno.") }
+                    .onFailure { error = it.message }
+            }
+        }
+    }
+}

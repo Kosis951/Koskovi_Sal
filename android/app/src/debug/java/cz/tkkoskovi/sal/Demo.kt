@@ -9,8 +9,12 @@ object Demo {
     private var account: String? = null
     private var offersUpdate = false
 
+    // The camp's accommodation is taken.
+    private var isFull = false
+
     fun start(intent: Intent?) {
         intent?.getStringExtra("demo")?.let { account = it }
+        isFull = intent?.getStringExtra("full") != null
         offersUpdate = intent?.getStringExtra("update") != null
     }
 
@@ -31,6 +35,10 @@ object Demo {
                 """{"people":[{"name":"Martin Dvořák","username":"martin"},{"name":"Kateřina Dvořáková","username":"kata"}]}"""
             path == "/api/account/profile" ->
                 """{"profile":{"displayName":"Tereza Nováková","firstName":"Tereza","lastName":"Nováková","email":"tereza@example.cz"}}"""
+            path.startsWith("/api/soustredeni/platba/") -> SampleData.campPayment()
+            path.endsWith("/prihlasky") -> SampleData.campRegistrations()
+            path.startsWith("/api/soustredeni/") -> SampleData.campDetail(full = isFull)
+            path.startsWith("/api/soustredeni") -> SampleData.camps(full = isFull)
             path == "/api/admin-users" -> users()
             path == "/api/recurring-trainings" -> """{"trainings":[{"key":"a","title":"Děti","weekday":1,"start":"15:15","end":"17:00","trainer":"Šárka"},{"key":"b","title":"Junioři","weekday":2,"start":"16:30","end":"17:15"}]}"""
             else -> "{}"
@@ -56,7 +64,7 @@ object Demo {
     }
 
     private fun users() = """{"trainerRequests":[{"username":"petr","firstName":"Petr","lastName":"Trenér","email":"petr@example.cz"}],"users":[
-        {"username":"tereza","role":"viewer","displayName":"Tereza Nováková","email":"tereza@example.cz","preset":"viewer","permissions":{"hall":"view","lessons":"view","schedule":"view","news":"view","users":"none","stats":"none"}},
-        {"username":"jirka","role":"trainer","displayName":"Jirka Trenér","email":"jirka@example.cz","preset":"trainer","permissions":{"hall":"own","lessons":"trainer","schedule":"view","news":"view","users":"none","stats":"none"}},
-        {"username":"sarka","role":"manager","displayName":"Šárka","preset":null,"permissions":{"hall":"all","lessons":"view","schedule":"view","news":"edit","users":"none","stats":"view"}}]}"""
+        {"username":"tereza","role":"viewer","clubMember":true,"displayName":"Tereza Nováková","email":"tereza@example.cz","preset":"viewer","permissions":{"hall":"view","lessons":"view","schedule":"view","news":"view","users":"none","stats":"none"}},
+        {"username":"jirka","role":"trainer","clubMember":false,"displayName":"Jirka Trenér","email":"jirka@example.cz","preset":"trainer","permissions":{"hall":"own","lessons":"trainer","schedule":"view","news":"view","users":"none","stats":"none"}},
+        {"username":"sarka","role":"manager","clubMember":true,"displayName":"Šárka","preset":null,"permissions":{"hall":"all","lessons":"view","schedule":"view","news":"edit","users":"none","stats":"view"}}]}"""
 }

@@ -517,10 +517,12 @@ fun FieldNote(text: String) {
 @Composable
 fun ChoicePills(options: List<Pair<String, String>>, selected: String, modifier: Modifier = Modifier, onSelect: (String) -> Unit) {
     val isRow = options.size <= 3 || options.all { it.second.length <= 3 }
+    // Three long names side by side.
+    val isTight = options.size == 3 && options.any { it.second.length > 12 }
     if (isRow) {
         Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (options.size > 4) 5.dp else 8.dp)) {
             options.forEach { (value, label) ->
-                Pill(label, value == selected, Modifier.weight(1f)) { onSelect(value) }
+                Pill(label, value == selected, Modifier.weight(1f), isTight) { onSelect(value) }
             }
         }
     } else {
@@ -530,14 +532,14 @@ fun ChoicePills(options: List<Pair<String, String>>, selected: String, modifier:
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             options.forEach { (value, label) ->
-                Pill(label, value == selected, Modifier) { onSelect(value) }
+                Pill(label, value == selected, Modifier, false) { onSelect(value) }
             }
         }
     }
 }
 
 @Composable
-private fun Pill(label: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun Pill(label: String, on: Boolean, modifier: Modifier, isTight: Boolean, onClick: () -> Unit) {
     Box(
         modifier
             .heightIn(min = 40.dp)
@@ -550,13 +552,13 @@ private fun Pill(label: String, on: Boolean, modifier: Modifier, onClick: () -> 
                 },
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = if (isTight) 4.dp else 12.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             label,
             color = if (on) Color.White else P.ink,
-            fontSize = 15.sp,
+            fontSize = if (isTight) 13.5.sp else 15.sp,
             lineHeight = 19.sp,
             fontWeight = FontWeight.SemiBold,
             textAlign = TextAlign.Center,

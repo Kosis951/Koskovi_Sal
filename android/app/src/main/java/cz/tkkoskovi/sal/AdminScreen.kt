@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.BeachAccess
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.EventNote
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.ManageAccounts
@@ -76,6 +77,7 @@ enum class AdminPage(val title: String) {
     Holidays("Prázdniny"),
     Schedule("Rozpis"),
     Requests("Žádosti z rozpisu"),
+    Camps("Soustředění"),
     Users("Uživatelé"),
     History("Historie změn"),
 }
@@ -94,6 +96,7 @@ fun AdminScreen(session: SessionModel) {
         AdminPage.Holidays -> AdminHolidays(back)
         AdminPage.Schedule -> AdminSchedule(session, back)
         AdminPage.Requests -> AdminRequests(back)
+        AdminPage.Camps -> AdminCamps(back)
         AdminPage.Users -> AdminUsers(back)
         AdminPage.History -> AdminHistory(back)
     }
@@ -122,6 +125,14 @@ private fun AdminHome(session: SessionModel, open: (AdminPage) -> Unit) {
                     AdminDivider()
                     AdminLink(Icons.Rounded.Inbox, "Žádosti o zrušení a přesun", "Z veřejného rozpisu") { open(AdminPage.Requests) }
                 } }
+            }
+        }
+        if (session.canManageCamps) {
+            item { SectionTitle("Soustředění", Icons.Rounded.EventNote) }
+            item {
+                Card(padding = 6) {
+                    AdminLink(Icons.Rounded.EventNote, "Soustředění", "Dny, ceny, přihlášky a platby") { open(AdminPage.Camps) }
+                }
             }
         }
         if (session.canManageUsers || session.canSeeStats) {

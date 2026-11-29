@@ -84,6 +84,10 @@ data class InfoToday(val title: String = "", val kind: String = "", val start: S
 @Serializable
 data class InfoEvent(val title: String = "", val eventType: String = "", val from: String = "", val to: String = "")
 
+// A camp to register for now; isFull: the accommodation is taken.
+@Serializable
+data class InfoCamp(val id: String, val title: String = "", val from: String = "", val to: String = "", val isFull: Boolean = false)
+
 @Serializable
 data class InfoOverview(
     val announcements: List<Announcement> = emptyList(),
@@ -91,6 +95,7 @@ data class InfoOverview(
     val schedule: InfoSchedule? = null,
     val today: List<InfoToday> = emptyList(),
     val upcoming: List<InfoEvent> = emptyList(),
+    val camps: List<InfoCamp> = emptyList(),
 )
 
 class InfoModel(context: Context) {
@@ -196,6 +201,14 @@ fun InfoScreen(model: InfoModel, session: SessionModel) {
 
         item {
             Column(Modifier.tourTarget(TourTarget.Info), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                overview.camps.forEach { camp ->
+                    NowCard(
+                        kindIcon("camp"),
+                        camp.title,
+                        "${if (camp.isFull) "Ubytování je obsazené" else "Přihlášky jsou spuštěné"} · ${range(camp.from, camp.to)}",
+                        warning = camp.isFull,
+                    ) { AppNavigation.open("/soustredeni/${camp.id}") }
+                }
                 overview.schedule?.let { schedule ->
                     NowCard(kindIcon("schedule"), schedule.title, range(schedule.from, schedule.to)) { AppNavigation.open("/rozpis") }
                 }
@@ -210,9 +223,9 @@ fun InfoScreen(model: InfoModel, session: SessionModel) {
                 }
                 overview.upcoming.forEach { event ->
                     val type = if (event.eventType == "seminar") "Seminář" else "Soustředění"
-                    NowCard(kindIcon("camp"), event.title, "$type · ${range(event.from, event.to)}", null)
+                    NowCard(kindIcon("camp"), event.title, "$type · ${range(event.from, event.to)}", onClick = null)
                 }
-                if (overview.schedule == null && overview.today.isEmpty() && overview.upcoming.isEmpty()) {
+                if (overview.schedule == null && overview.today.isEmpty() && overview.upcoming.isEmpty() && overview.camps.isEmpty()) {
                     EmptyCard(Icons.Rounded.CheckCircleOutline, "Dnes nic mimořádného", "Žádný externí trenér ani soustředění se teď nechystá.")
                 }
             }
@@ -273,7 +286,7 @@ fun InfoScreen(model: InfoModel, session: SessionModel) {
 
 // One thing that goes on now; tapping it opens where it belongs.
 @Composable
-private fun NowCard(icon: ImageVector, title: String, text: String, onClick: (() -> Unit)?) {
+private fun NowCard(icon: ImageVector, title: String, text: String, warning: Boolean = false, onClick: (() -> Unit)?) {
     Card(
         modifier = if (onClick != null) Modifier.clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick) else Modifier,
         padding = 14,
@@ -288,7 +301,11 @@ private fun NowCard(icon: ImageVector, title: String, text: String, onClick: (()
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(title, color = P.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                Muted(text, 13)
+                if (warning) {
+                    Text(text, color = P.busy.ink, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold)
+                } else {
+                    Muted(text, 13)
+                }
             }
             if (onClick != null) {
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = P.inkSoft)
@@ -334,6 +351,7 @@ private fun AnnouncementCard(item: Announcement, onEdit: (() -> Unit)?, onDelete
         val link = when (item.kind) {
             "schedule" -> "Otevřít rozpis" to "/rozpis"
             "lessons" -> "Otevřít lekce" to "/lekce"
+            "camp" -> if (Camps.isVisible) "Přihlášky na soustředění" to "/soustredeni" else null
             "hall" -> "Otevřít kalendář" to "/"
             else -> null
         }

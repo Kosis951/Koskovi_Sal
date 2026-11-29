@@ -13,7 +13,9 @@ let campsRequest: Promise<boolean> | null = null;
 function hasCamps() {
   campsRequest ??= fetch("/api/soustredeni")
     .then((response) => (response.ok ? response.json() : null))
-    .then((data: { camps?: unknown[] } | null) => (data?.camps?.length ?? 0) > 0)
+    .then((data: { camps?: unknown[]; mine?: unknown[] } | null) =>
+      (data?.camps?.length ?? 0) + (data?.mine?.length ?? 0) > 0,
+    )
     .catch(() => false);
 
   return campsRequest;

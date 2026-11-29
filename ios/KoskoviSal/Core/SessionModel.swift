@@ -18,9 +18,10 @@ final class SessionModel {
     var seesLessons: Bool { !isSignedIn || permissions.lessons != "none" }
     var canEditSchedule: Bool { isSignedIn && permissions.schedule == "edit" }
     var canEditNews: Bool { isSignedIn && permissions.news == "edit" }
+    var canManageCamps: Bool { isSignedIn && permissions.camps == "manage" }
     var canManageUsers: Bool { isSignedIn && permissions.users == "manage" }
     var canSeeStats: Bool { isSignedIn && permissions.stats == "view" }
-    var canAdminister: Bool { canManageHall || canEditSchedule || canManageUsers || canSeeStats }
+    var canAdminister: Bool { canManageHall || canEditSchedule || canManageCamps || canManageUsers || canSeeStats }
     var username: String? { info?.username }
     var displayName: String { info?.displayName ?? info?.username ?? "" }
     var scheduleName: String? {

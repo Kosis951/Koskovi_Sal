@@ -32,6 +32,14 @@ struct AdminScreen: View {
                     .card(padding: 6)
                     }
 
+                    if session.canManageCamps {
+                    SectionTitle(text: "Soustředění", systemImage: "tent")
+                    VStack(spacing: 0) {
+                        AdminLink(icon: "tent", title: "Soustředění", detail: "Dny, ceny, přihlášky a platby") { AdminCampsView() }
+                    }
+                    .card(padding: 6)
+                    }
+
                     if session.canManageUsers || session.canSeeStats {
                     SectionTitle(text: "Lidé a historie", systemImage: "person.2")
                     VStack(spacing: 0) {
@@ -57,6 +65,14 @@ struct AdminScreen: View {
             }
             .toolbar(.hidden, for: .navigationBar)
             .refreshable { await refreshApp() }
+            // Only for pictures of these screens (Demo).
+            .navigationDestination(isPresented: .constant(Demo.opens?.hasPrefix("admin-") == true)) {
+                if Demo.opens == "admin-registrations" {
+                    AdminCampRegistrationsView(camp: Demo.camp) {}.toolbar(.visible, for: .navigationBar)
+                } else {
+                    AdminCampsView().toolbar(.visible, for: .navigationBar)
+                }
+            }
         }
     }
 }

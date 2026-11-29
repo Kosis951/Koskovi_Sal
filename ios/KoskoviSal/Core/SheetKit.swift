@@ -107,6 +107,9 @@ struct ChoicePills: View {
                 } label: {
                     Text(option.1)
                         .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .padding(.horizontal, 6)
                         .foregroundStyle(isSelected ? Color.white : Theme.ink)
                         .frame(maxWidth: .infinity, minHeight: 40)
                         .background(

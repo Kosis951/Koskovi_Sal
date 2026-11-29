@@ -13,6 +13,8 @@ struct SessionInfo: Decodable {
     var permissions: Permissions?
     // "pending" while the trainer request from the registration waits.
     var trainerRequest: String?
+    // Labelled "TK Koškovi": a member of the club.
+    var clubMember: Bool?
 }
 
 // What an account may do, section by section (as permissions.ts on the web).
@@ -24,15 +26,17 @@ struct Permissions: Codable, Hashable {
     var news: String
     var users: String
     var stats: String
+    // Training camps and the registrations for them.
+    var camps = "none"
 
     enum CodingKeys: String, CodingKey {
-        case hall, lessons, schedule, news, users, stats
+        case hall, lessons, schedule, news, users, stats, camps
     }
 
     static func preset(_ role: Role?) -> Permissions {
         switch role {
-        case .admin: return Permissions(hall: "all", lessons: "all", schedule: "edit", news: "edit", users: "manage", stats: "view")
-        case .manager: return Permissions(hall: "all", lessons: "view", schedule: "edit", news: "edit", users: "none", stats: "view")
+        case .admin: return Permissions(hall: "all", lessons: "all", schedule: "edit", news: "edit", users: "manage", stats: "view", camps: "manage")
+        case .manager: return Permissions(hall: "all", lessons: "view", schedule: "edit", news: "edit", users: "none", stats: "view", camps: "manage")
         case .trainer: return Permissions(hall: "own", lessons: "trainer", schedule: "view", news: "view", users: "none", stats: "none")
         default: return Permissions(hall: "view", lessons: "view", schedule: "view", news: "view", users: "none", stats: "none")
         }
@@ -50,6 +54,7 @@ struct Permissions: Codable, Hashable {
         Section(key: \.lessons, label: "Lekce", options: [("none", "Nevidí"), ("view", "Vidí trenéry"), ("trainer", "Vlastní kalendář"), ("all", "Spravuje všechny")]),
         Section(key: \.schedule, label: "Rozpis", options: [("view", "Vidí"), ("edit", "Upravuje")]),
         Section(key: \.news, label: "Info (oznámení)", options: [("view", "Vidí"), ("edit", "Přidává a upravuje")]),
+        Section(key: \.camps, label: "Soustředění", options: [("none", "Nespravuje"), ("manage", "Spravuje přihlášky")]),
         Section(key: \.users, label: "Uživatelé", options: [("none", "Nevidí"), ("manage", "Spravuje")]),
         Section(key: \.stats, label: "Přehled a historie", options: [("none", "Nevidí"), ("view", "Vidí")]),
     ]
@@ -65,7 +70,8 @@ extension Permissions {
             schedule: try values.decode(String.self, forKey: .schedule),
             news: try values.decodeIfPresent(String.self, forKey: .news) ?? "view",
             users: try values.decode(String.self, forKey: .users),
-            stats: try values.decode(String.self, forKey: .stats)
+            stats: try values.decode(String.self, forKey: .stats),
+            camps: try values.decodeIfPresent(String.self, forKey: .camps) ?? "none"
         )
     }
 }

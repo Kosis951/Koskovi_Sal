@@ -1,0 +1,115 @@
+# Pictures of the iPhone app on made-up data, to look at a change before it
+# goes out: pushing to the branch "ios-test" puts them into the branch
+# "ios-previews". Nothing goes to App Store Connect (ios-screenshots.yml).
+name: iOS náhledy
+
+on:
+  push:
+    branches: [ios-test]
+
+concurrency:
+  group: ios-previews
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  previews:
+    name: Náhledy
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Xcode a projekt
+        working-directory: ios
+        run: |
+          xcode=$(ls -d /Applications/Xcode_[0-9]*.app 2>/dev/null | grep -vi beta | sort -V | tail -1)
+          if [ -n "$xcode" ]; then sudo xcode-select -s "$xcode"; fi
+          xcodebuild -version
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Simulátor
+        run: |
+          device=$(xcrun simctl list devices available -j | python3 -c '
+          import json, re, sys
+          data = json.load(sys.stdin)["devices"]
+          found = []
+          for runtime, devices in data.items():
+              if "iOS" not in runtime:
+                  continue
+              version = [int(x) for x in re.findall(r"\d+", runtime.split("iOS")[-1])]
+              for d in devices:
+                  if "Pro Max" in d["name"]:
+                      found.append((version, d["name"], d["udid"]))
+          found.sort()
+          print(found[-1][2])
+          ')
+          echo "DEVICE=$device" >> "$GITHUB_ENV"
+          xcrun simctl list devices | grep "$device"
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b
+          # Czech system language, light appearance, a tidy status bar.
+          xcrun simctl spawn "$device" defaults write .GlobalPreferences AppleLanguages -array cs
+          xcrun simctl spawn "$device" defaults write .GlobalPreferences AppleLocale cs_CZ
+          xcrun simctl shutdown "$device"
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl ui "$device" appearance light
+          xcrun simctl status_bar "$device" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 \
+            --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
+
+      - name: Sestavení
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild build -project KoskoviSal.xcodeproj -scheme KoskoviSal -configuration Debug \
+            -destination "id=$DEVICE" -derivedDataPath build CODE_SIGNING_ALLOWED=NO 2>&1 \
+            | tee build.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
+          test -d build/Build/Products/Debug-iphonesimulator/KoskoviSal.app
+          xcrun simctl install "$DEVICE" build/Build/Products/Debug-iphonesimulator/KoskoviSal.app
+
+      - name: Chyby překladu
+        if: failure()
+        working-directory: ios
+        run: |
+          grep -E "^/.+:[0-9]+:[0-9]+: error: " build.log | sort -u | head -40 | while IFS= read -r line; do
+            file=$(echo "$line" | cut -d: -f1 | sed "s|^$GITHUB_WORKSPACE/||")
+            row=$(echo "$line" | cut -d: -f2)
+            echo "::error file=$file,line=$row::$(echo "$line" | cut -d: -f5-)"
+          done || true
+
+      - name: Snímky
+        run: |
+          mkdir -p shots
+          xcrun simctl launch "$DEVICE" cz.tkkoskovi.sal -demo -tab calendar
+          sleep 30
+          shot() {
+            name=$1
+            shift
+            xcrun simctl launch --terminate-running-process "$DEVICE" cz.tkkoskovi.sal -demo "$@"
+            sleep 10
+            xcrun simctl io "$DEVICE" screenshot "shots/$name.png"
+          }
+          shot 01-info -tab info
+          shot 02-lekce -tab lessons
+          shot 03-soustredeni -tab camps
+          shot 04-prihlaska -tab camps -open register
+          shot 05-obsazeno -tab camps -open register -full
+          shot 06-platba -tab camps -open payment
+          shot 07-sprava -tab admin
+          shot 08-sprava-soustredeni -tab admin -open admin-camps
+          shot 09-prihlasky -tab admin -open admin-registrations
+          shot 10-upravit -tab admin -open admin-edit
+
+      - name: Uložení do větve ios-previews
+        run: |
+          for f in shots/*.png; do sips --resampleWidth 540 "$f" >/dev/null; done
+          cd shots
+          git init -q -b ios-previews
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add . && git commit -q -m "Náhledy z $GITHUB_SHA"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ios-previews
