@@ -31,7 +31,7 @@ fun TrainerWindowCard(window: TrainerWindow, onDelete: () -> Unit) {
     Card {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(windowTitle(window), color = P.ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text(windowTitle(window), color = P.ink, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
                 Muted("${window.start}–${window.end} · lekce ${window.lessonMinutes} min")
                 val validity = listOfNotNull(
                     window.validFrom?.let { "od ${Dates.dayTitle(it)}" },

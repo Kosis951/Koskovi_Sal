@@ -3,19 +3,34 @@ package cz.tkkoskovi.sal
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.Campaign
-import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Campaign
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -29,9 +44,6 @@ import kotlinx.coroutines.coroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.glance.appwidget.updateAll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -57,9 +69,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Api.init(applicationContext)
+        Demo.start(intent)
         Push.init(applicationContext)
         Push.registerIfAllowed()
-        enableEdgeToEdge()
+        // White icons in the status bar: there is always the dark header under it.
+        enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         // Not again after the phone is turned.
         if (savedInstanceState == null) openFrom(intent)
         setContent {
@@ -132,11 +146,11 @@ class SessionModel {
 }
 
 private enum class Tab(val title: String, val icon: ImageVector) {
-    Calendar("Kalendář", Icons.Filled.CalendarMonth),
-    Lessons("Lekce", Icons.Filled.Groups),
-    Info("Info", Icons.Filled.Campaign),
-    Admin("Správa", Icons.Filled.Tune),
-    Account("Účet", Icons.Filled.AccountCircle),
+    Calendar("Kalendář", Icons.Rounded.CalendarMonth),
+    Lessons("Lekce", Icons.Rounded.Groups),
+    Info("Info", Icons.Rounded.Campaign),
+    Admin("Správa", Icons.Rounded.Tune),
+    Account("Účet", Icons.Rounded.AccountCircle),
 }
 
 @Composable
@@ -190,7 +204,7 @@ fun App() {
         }
     }
     if (tab !in tabs) tab = Tab.Calendar
-    val openAccount = { tab = Tab.Account }
+    val openAccount = { AppNavigation.signingIn = true }
 
     // Pulling any screen down also checks the account and whether the visiting
     // trainer's schedule was published.
@@ -217,29 +231,45 @@ fun App() {
                 }
             }
         }
-        NavigationBar(containerColor = P.surface) {
+        TabBar(tabs, tab, info.unread) { tab = it }
+    }
+
+    if (AppNavigation.signingIn && !session.isSignedIn) {
+        LoginScreen(session) { AppNavigation.signingIn = false }
+    }
+}
+
+// The bottom bar as on the iPhone: icon and name, the open one in colour.
+@Composable
+private fun TabBar(tabs: List<Tab>, selected: Tab, unread: Int, onSelect: (Tab) -> Unit) {
+    Column(Modifier.fillMaxWidth().background(P.surface)) {
+        HorizontalDivider(color = P.line, thickness = 0.5.dp)
+        Row(Modifier.fillMaxWidth().navigationBarsPadding().height(56.dp)) {
             tabs.forEach { item ->
-                NavigationBarItem(
-                    selected = item == tab,
-                    onClick = { tab = item },
-                    icon = {
-                        BadgedBox(badge = {
-                            if (item == Tab.Info && info.unread > 0) {
-                                androidx.compose.material3.Badge { Text("${info.unread}") }
-                            }
-                        }) {
-                            Icon(item.icon, contentDescription = null)
+                val color = if (item == selected) P.accent else P.inkSoft
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .selectable(
+                            selected = item == selected,
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            role = androidx.compose.ui.semantics.Role.Tab,
+                        ) { onSelect(item) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    BadgedBox(badge = {
+                        if (item == Tab.Info && unread > 0) {
+                            androidx.compose.material3.Badge(containerColor = P.now, contentColor = Color.White) { Text("$unread") }
                         }
-                    },
-                    label = { Text(item.title) },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = P.brand,
-                        selectedTextColor = P.brand,
-                        indicatorColor = P.accentSoft.copy(alpha = 0.5f),
-                        unselectedIconColor = P.inkSoft,
-                        unselectedTextColor = P.inkSoft,
-                    ),
-                )
+                    }) {
+                        Icon(item.icon, contentDescription = null, tint = color, modifier = Modifier.size(25.dp))
+                    }
+                    Spacer(Modifier.height(2.dp))
+                    Text(item.title, color = color, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                }
             }
         }
     }
@@ -293,8 +323,8 @@ fun ScreenScaffold(
                             keyboard?.hide()
                         }
                     },
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
                 content = content,
             )
         }

@@ -1,5 +1,25 @@
 package cz.tkkoskovi.sal
 
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.draw.shadow
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.border
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.PrivacyTip
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.HelpOutline
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Badge
+import androidx.compose.material.icons.rounded.ArrowOutward
+import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.activity.compose.BackHandler
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -23,13 +43,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Logout
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PrivacyTip
-import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.Support
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -57,100 +70,109 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun AccountScreen(session: SessionModel) {
-    if (!session.isSignedIn) {
-        LoginScreen(session)
-        return
-    }
-
     val scope = rememberCoroutineScope()
     val uri = LocalUriHandler.current
     var notice by remember { mutableStateOf<String?>(null) }
     var editingProfile by remember { mutableStateOf(false) }
     var changingPassword by remember { mutableStateOf(false) }
     var deletingAccount by remember { mutableStateOf(false) }
+    var signingOut by remember { mutableStateOf(false) }
 
-    ScreenScaffold(header = { BrandHeader("Účet", session.displayName) }) {
+    ScreenScaffold(header = { BrandHeader("Účet", if (session.isSignedIn) session.displayName else "Nepřihlášen/a") }) {
         notice?.let { item { NoticeBanner(it) } }
 
-        item {
-            Card {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier.size(56.dp).clip(CircleShape).background(Brush.linearGradient(P.gradient)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            session.displayName.take(1).uppercase(),
-                            color = Color.White,
-                            fontSize = 24.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                        )
+        if (session.isSignedIn) {
+            item {
+                Card {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier.size(58.dp).clip(CircleShape).background(brandBrush),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                session.displayName.take(1).uppercase(),
+                                color = Color.White,
+                                fontSize = 26.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                            )
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(session.displayName, color = P.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            Muted(listOfNotNull(session.username, session.role?.label).joinToString(" · "), 15)
+                            session.scheduleName?.let { Muted("V rozpisu: $it", 13) }
+                        }
                     }
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(session.displayName, color = P.ink, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
-                        Muted("@${session.username.orEmpty()} · ${session.role?.label ?: ""}")
-                        session.scheduleName?.let { Muted("V rozpisu: $it", 13) }
+                    if (session.hasTrainerRequest) {
+                        WarningBanner("Žádost o trenérský účet čeká na schválení správcem. Do té doby máš účet tanečníka.")
+                    }
+                    Column {
+                        AccountRow(Icons.Rounded.Badge, "Můj profil", "Jméno, příjmení, e-mail, telefon") { editingProfile = true }
+                        RowDivider()
+                        AccountRow(Icons.Rounded.Key, "Změnit heslo", null) { changingPassword = true }
+                        RowDivider()
+                        AccountRow(Icons.AutoMirrored.Rounded.Logout, "Odhlásit se", null, P.busy.ink) { signingOut = true }
                     }
                 }
-                if (session.hasTrainerRequest) {
-                    Text(
-                        "Žádost o trenérský účet čeká na schválení správcem. Do té doby máš účet tanečníka.",
-                        color = P.cleanup.ink,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(P.cleanup.background, androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
-                            .padding(12.dp),
-                    )
-                }
+            }
+
+            item { PartnerCard() }
+        } else {
+            item {
+                SignInPrompt(
+                    Icons.Rounded.AccountCircle,
+                    "Přihlášení",
+                    "Stejný účet jako na webu. Bez přihlášení vidíš kalendář sálu a rozpis, s účtem i své lekce.",
+                ) { AppNavigation.signingIn = true }
             }
         }
-
-        item {
-            Card(padding = 6) {
-                LinkRow(Icons.Filled.Person, "Upravit profil") { editingProfile = true }
-                LinkRow(Icons.Filled.Lock, "Změnit heslo") { changingPassword = true }
-            }
-        }
-
-        item { PartnerCard() }
 
         item { NotificationsCard(session) }
 
         item {
-            Card(padding = 6) {
-                LinkRow(Icons.Filled.Public, "Web sálu") { uri.openUri(Api.web("/")) }
-                LinkRow(Icons.Filled.Support, "Podpora") { uri.openUri("https://app.tkkoskovi.cz/support") }
-                LinkRow(Icons.Filled.PrivacyTip, "Ochrana soukromí") { uri.openUri("https://app.tkkoskovi.cz/privacy") }
+            Card(padding = 8) {
+                Column {
+                    LinkRow(Icons.Rounded.Public, "Web sal.tkkoskovi.cz") { uri.openUri(Api.web("/")) }
+                    RowDivider()
+                    LinkRow(Icons.Rounded.HelpOutline, "Podpora") { uri.openUri("https://app.tkkoskovi.cz/support") }
+                    RowDivider()
+                    LinkRow(Icons.Rounded.PrivacyTip, "Ochrana soukromí") { uri.openUri("https://app.tkkoskovi.cz/privacy") }
+                }
             }
         }
 
+        // Out of the way at the very bottom, so nobody taps it by chance.
         item {
-            DangerButton("Odhlásit se") { scope.launch { session.signOut() } }
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (session.isSignedIn) {
+                    Row(
+                        Modifier
+                            .clip(CapsuleShape)
+                            .clickable { deletingAccount = true }
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Rounded.Delete, contentDescription = null, tint = P.busy.ink, modifier = Modifier.size(17.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Smazat účet", color = P.busy.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
+                Text(
+                    "TK Koškovi ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                    color = P.inkSoft,
+                    fontSize = 13.sp,
+                )
+            }
         }
+    }
 
-        item {
-            Text(
-                "Smazat účet",
-                color = P.busy.ink,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().clickable { deletingAccount = true }.padding(10.dp),
-            )
-        }
-
-        item {
-            Text(
-                "TK Koškovi ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
-                color = P.inkSoft,
-                fontSize = 12.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
+    if (signingOut) {
+        ConfirmDialog(
+            title = "Odhlásit se?",
+            confirm = "Odhlásit se",
+            onDismiss = { signingOut = false },
+        ) { scope.launch { session.signOut() } }
     }
 
     if (editingProfile) {
@@ -202,7 +224,7 @@ private fun DeleteAccountSheet(onDismiss: () -> Unit, onDeleted: () -> Unit) {
         },
     ) {
         Card {
-            Muted("Smažeme tvůj profil (jméno, příjmení, e-mail, telefon, partnera) i propojení s partnery a rozpisem. Telefon ti přestane posílat připomínky lekcí. Lekce, které už máš objednané, zůstanou trenérovi v kalendáři.")
+            Muted("Smažeme tvůj profil (jméno, příjmení, e-mail, telefon, partnera) i propojení s partnery a rozpisem. Telefon ti přestane posílat připomínky lekcí. Potvrzené lekce, které tě čekají, zůstanou trenérovi v kalendáři se jménem, nevyřízené žádosti se zruší.")
             Field("Heslo pro potvrzení", password, { password = it }, password = true)
         }
         error?.let { ErrorBanner(it) }
@@ -226,7 +248,7 @@ private fun NotificationsCard(session: SessionModel) {
     }
 
     Card {
-        SectionTitle("Upozornění")
+        CardTitle("Upozornění", Icons.Rounded.NotificationsActive)
         if (!Push.isAvailable) {
             Muted("Upozornění v této verzi aplikace nejsou zapnutá.")
         } else {
@@ -260,88 +282,177 @@ private fun NotificationsCard(session: SessionModel) {
 }
 
 @Composable
+private fun RowDivider() {
+    HorizontalDivider(color = P.line, modifier = Modifier.padding(start = 44.dp))
+}
+
+@Composable
+private fun AccountRow(icon: ImageVector, title: String, detail: String?, tint: Color? = null, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(32.dp)) {
+            Icon(icon, contentDescription = null, tint = tint ?: P.accent, modifier = Modifier.size(23.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = tint ?: P.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            if (detail != null) Muted(detail, 12)
+        }
+        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = P.inkSoft, modifier = Modifier.size(20.dp))
+    }
+}
+
+@Composable
 private fun LinkRow(icon: ImageVector, title: String, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
             .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 12.dp),
+            .padding(horizontal = 8.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = null, tint = P.accent)
+        Box(Modifier.width(30.dp)) {
+            Icon(icon, contentDescription = null, tint = P.accent, modifier = Modifier.size(22.dp))
+        }
         Spacer(Modifier.width(12.dp))
-        Text(title, color = P.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = P.inkSoft)
+        Text(title, color = P.ink, fontSize = 17.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+        Icon(Icons.Rounded.ArrowOutward, contentDescription = null, tint = P.inkSoft, modifier = Modifier.size(18.dp))
     }
 }
 
-// Full-screen sign-in on the club's gradient.
+// Full-screen sign-in in the club's colours.
 @Composable
-private fun LoginScreen(session: SessionModel) {
+fun LoginScreen(session: SessionModel, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
-    val uri = LocalUriHandler.current
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var working by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var registering by remember { mutableStateOf(false) }
 
-    Column(
+    BackHandler(onBack = onClose)
+
+    Box(
         Modifier
             .fillMaxSize()
-            .background(Brush.linearGradient(P.gradient))
-            .statusBarsPadding()
-            .imePadding()
-            .verticalScroll(rememberScrollState())
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+            .background(brandBrush)
+            // Nothing under the sign-in can be tapped.
+            .pointerInput(Unit) { detectTapGestures {} },
     ) {
-        Spacer(Modifier.height(28.dp))
-        Icon(
-            painter = painterResource(R.drawable.logo_mark),
-            contentDescription = null,
-            tint = Color.Unspecified,
-            modifier = Modifier.size(width = 86.dp, height = 76.dp),
-        )
-        Text("TK Koškovi", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
-        Text("Taneční sál · lekce · rozpis", color = P.accentSoft, fontSize = 15.sp)
-        Spacer(Modifier.height(10.dp))
-
-        Card(padding = 18) {
-            Text("Přihlášení", color = P.ink, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
-            Field("Uživatelské jméno", username, { username = it })
-            Field("Heslo", password, { password = it }, password = true)
-            error?.let { ErrorBanner(it) }
-            PrimaryButton("Přihlásit se", enabled = username.isNotBlank() && password.isNotEmpty(), working = working) {
-                working = true
-                scope.launch {
-                    runCatching { session.signIn(username.trim(), password) }
-                        .onSuccess { error = null }
-                        .onFailure { error = it.message }
-                    working = false
+        Column(
+            Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(start = 20.dp, end = 20.dp, bottom = 30.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Spacer(Modifier.height(52.dp))
+            Icon(
+                painter = painterResource(R.drawable.logo_mark),
+                contentDescription = null,
+                tint = Color.Unspecified,
+                modifier = Modifier.size(width = 92.dp, height = 82.dp),
+            )
+            Spacer(Modifier.height(14.dp))
+            Text(
+                "Vítej v TK Koškovi",
+                color = Color.White,
+                fontSize = 32.sp,
+                lineHeight = 38.sp,
+                fontWeight = FontWeight.ExtraBold,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "Přihlas se stejným účtem jako na webu sal.tkkoskovi.cz.",
+                color = P.accentSoft,
+                fontSize = 16.sp,
+                lineHeight = 22.sp,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(26.dp))
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .shadow(16.dp, androidx.compose.foundation.shape.RoundedCornerShape(26.dp))
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(26.dp))
+                    .background(P.surface)
+                    .padding(22.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Field("Přihlašovací jméno", username, { username = it }, placeholder = "jméno")
+                Field("Heslo", password, { password = it }, password = true)
+                error?.let { ErrorBanner(it) }
+                PrimaryButton("Přihlásit se", enabled = username.isNotBlank() && password.isNotEmpty(), working = working) {
+                    working = true
+                    scope.launch {
+                        runCatching { session.signIn(username.trim(), password) }
+                            .onSuccess {
+                                error = null
+                                onClose()
+                            }
+                            .onFailure { error = it.message }
+                        working = false
+                    }
                 }
             }
+            Spacer(Modifier.height(26.dp))
+            Text("Nemáš účet?", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(10.dp))
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp)
+                    .heightIn(min = 48.dp)
+                    .clip(CapsuleShape)
+                    .border(1.5.dp, Color.White.copy(alpha = 0.7f), CapsuleShape)
+                    .clickable { registering = true },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("Zaregistrovat se", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "Kalendář sálu a rozpis vidíš i bez přihlášení.",
+                color = P.accentSoft,
+                fontSize = 13.sp,
+                textAlign = TextAlign.Center,
+            )
         }
-
-        Text("Ještě nemáš účet?", color = Color.White.copy(alpha = 0.8f), fontSize = 14.sp)
-        SecondaryButton("Zaregistrovat se") { registering = true }
-        Text(
-            "Ochrana soukromí",
-            color = P.accentSoft,
-            fontSize = 13.sp,
-            modifier = Modifier.clickable { uri.openUri("https://app.tkkoskovi.cz/privacy") }.padding(8.dp),
-        )
+        Box(
+            Modifier
+                .align(Alignment.TopEnd)
+                .statusBarsPadding()
+                .padding(16.dp)
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.18f))
+                .clickable(onClick = onClose),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Rounded.Close, contentDescription = "Zavřít", tint = Color.White, modifier = Modifier.size(20.dp))
+        }
     }
 
     if (registering) {
-        RegisterSheet(session, onDismiss = { registering = false })
+        RegisterSheet(session, onDismiss = { registering = false }) {
+            registering = false
+            onClose()
+        }
     }
 }
 
 @Composable
-private fun RegisterSheet(session: SessionModel, onDismiss: () -> Unit) {
+private fun RegisterSheet(session: SessionModel, onDismiss: () -> Unit, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
     var firstName by remember { mutableStateOf("") }
     var lastName by remember { mutableStateOf("") }
@@ -381,7 +492,7 @@ private fun RegisterSheet(session: SessionModel, onDismiss: () -> Unit) {
                         )
                         session.refresh()
                     }
-                        .onSuccess { onDismiss() }
+                        .onSuccess { onDone() }
                         .onFailure { error = it.message }
                     working = false
                 }
@@ -395,8 +506,8 @@ private fun RegisterSheet(session: SessionModel, onDismiss: () -> Unit) {
             Field("E-mail", email, { email = it }, keyboard = KeyboardType.Email)
         }
         Card {
-            Field("Uživatelské jméno", username, { username = it })
-            FieldNote("Malá písmena, číslice, tečka, pomlčka.")
+            Field("Přihlašovací jméno", username, { username = it }, placeholder = "jméno")
+            FieldNote("3 až 40 znaků: písmena, číslice, mezera, tečka, pomlčka.")
             Field("Heslo", password, { password = it }, password = true)
             Field("Heslo znovu", passwordAgain, { passwordAgain = it }, password = true)
         }

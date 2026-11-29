@@ -1,5 +1,9 @@
 package cz.tkkoskovi.sal
 
+import androidx.compose.foundation.border
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.CheckCircleOutline
+import androidx.compose.material.icons.rounded.Campaign
 import android.Manifest
 import android.content.Context
 import android.os.Build
@@ -19,13 +23,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.Campaign
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.EditNote
-import androidx.compose.material.icons.filled.Festival
-import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.Festival
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -152,11 +155,11 @@ private val announcementKinds = listOf(
 )
 
 private fun kindIcon(kind: String): ImageVector = when (kind) {
-    "schedule" -> Icons.Filled.EditNote
-    "lessons" -> Icons.Filled.Groups
-    "hall" -> Icons.Filled.CalendarMonth
-    "camp" -> Icons.Filled.Festival
-    else -> Icons.Filled.Campaign
+    "schedule" -> Icons.Rounded.EditNote
+    "lessons" -> Icons.Rounded.Groups
+    "hall" -> Icons.Rounded.CalendarMonth
+    "camp" -> Icons.Rounded.Festival
+    else -> Icons.Rounded.Campaign
 }
 
 private fun range(from: String, to: String) =
@@ -179,7 +182,7 @@ fun InfoScreen(model: InfoModel, session: SessionModel) {
     ScreenScaffold(
         header = {
             BrandHeader("Info", "Co se děje v klubu") {
-                if (canEdit) HeaderButton(Icons.Filled.Add, "Přidat oznámení") { editing = AnnouncementDraft() }
+                if (canEdit) HeaderButton(Icons.Rounded.Add, "Přidat oznámení") { editing = AnnouncementDraft() }
             }
         },
         onRefresh = { model.load() },
@@ -210,12 +213,12 @@ fun InfoScreen(model: InfoModel, session: SessionModel) {
             }
         }
         if (overview.schedule == null && overview.today.isEmpty() && overview.upcoming.isEmpty()) {
-            item { EmptyCard("Dnes v sále nic mimořádného, žádný externí trenér ani soustředění se teď nechystá.") }
+            item { EmptyCard(Icons.Rounded.CheckCircleOutline, "Dnes nic mimořádného", "Žádný externí trenér ani soustředění se teď nechystá.") }
         }
 
-        item { SectionTitle("Oznámení") }
+        item { SectionTitle("Oznámení", Icons.Rounded.Campaign) }
         if (overview.announcements.isEmpty()) {
-            item { EmptyCard("Zatím nic. Až správce klubu něco oznámí, najdeš to tady.") }
+            item { EmptyCard(Icons.Rounded.Campaign, "Zatím nic", "Až správce klubu něco oznámí, najdeš to tady.") }
         }
         overview.announcements.forEach { announcement ->
             item(key = announcement.id) {
@@ -294,12 +297,14 @@ private fun NowCard(icon: ImageVector, title: String, text: String, onClick: (()
 
 @Composable
 private fun AnnouncementCard(item: Announcement, onEdit: (() -> Unit)?, onDelete: (() -> Unit)?) {
-    Card {
+    Card(
+        if (item.pinned) Modifier.border(1.5.dp, P.accent, RoundedCornerShape(18.dp)) else Modifier,
+    ) {
         Row(verticalAlignment = Alignment.Top) {
             Icon(kindIcon(item.kind), contentDescription = null, tint = P.accent, modifier = Modifier.size(22.dp))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(item.title, color = P.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text(item.title, color = P.ink, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
                 Text(
                     listOfNotNull(
                         Dates.dateTime(item.createdAt),
@@ -312,17 +317,17 @@ private fun AnnouncementCard(item: Announcement, onEdit: (() -> Unit)?, onDelete
             }
             if (onEdit != null) {
                 IconButton(onClick = onEdit, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Filled.EditNote, contentDescription = "Upravit oznámení", tint = P.inkMuted)
+                    Icon(Icons.Rounded.EditNote, contentDescription = "Upravit oznámení", tint = P.inkMuted)
                 }
             }
             if (onDelete != null) {
                 IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Filled.Delete, contentDescription = "Smazat oznámení", tint = P.inkMuted)
+                    Icon(Icons.Rounded.Delete, contentDescription = "Smazat oznámení", tint = P.inkMuted)
                 }
             }
         }
         if (item.body.isNotEmpty()) {
-            Text(withLinks(item.body, P.accent), color = P.inkMuted, fontSize = 15.sp)
+            Text(withLinks(item.body, P.accent), color = P.inkMuted, fontSize = 15.sp, lineHeight = 21.sp)
         }
         val link = when (item.kind) {
             "schedule" -> "Otevřít rozpis" to "/rozpis"
@@ -370,7 +375,7 @@ private fun NewsPushCard() {
     }
 
     Card {
-        SectionTitle("Chceš to vědět hned?")
+        CardTitle("Chceš to vědět hned?", Icons.Rounded.NotificationsActive)
         Muted("Zapni si oznámení klubu a nový rozpis nebo důležitá zpráva ti přijde do telefonu.")
         SecondaryButton("Zapnout oznámení", enabled = !Push.busy) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !Push.hasPermission(context)) {
@@ -429,13 +434,12 @@ fun AnnouncementSheet(draft: AnnouncementDraft, onDismiss: () -> Unit, onDone: (
         },
     ) {
         Card {
-            FieldNote("Čeho se týká")
-            ChoicePills(announcementKinds, kind) { kind = it }
+            MenuField("Čeho se týká", announcementKinds, kind) { kind = it }
             Field("Nadpis", title, { title = it }, placeholder = "Je tu rozpis externího trenéra")
-            Field("Text (nepovinné)", body, { body = it }, singleLine = false, minLines = 4)
+            Field("Text (nepovinné)", body, { body = it }, placeholder = "co mají lidé vědět", singleLine = false, minLines = 4)
         }
         Card {
-            FieldNote("Kdo ho uvidí")
+            Text("Kdo ho uvidí", color = P.inkMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             ChoicePills(listOf("all" to "Všichni", "members" to "Jen přihlášení"), audience) { audience = it }
             ToggleRow("Připnout nahoru", pinned) { pinned = it }
             if (isNew) {

@@ -1,0 +1,123 @@
+"""Screenshots of the Android app on made-up data (src/debug/.../Demo.kt), taken
+in an emulator by .github/workflows/android-screenshots.yml:
+    python3 android/screenshots/run.py <folder for the pictures>
+"""
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+
+out = sys.argv[1]
+app = "cz.tkkoskovi.sal"
+
+
+def adb(*args, **kwargs):
+    return subprocess.run(["adb", *args], check=False, capture_output=True, **kwargs).stdout
+
+
+def start(account, url="/"):
+    adb("shell", "am", "force-stop", app)
+    adb("shell", "am", "start", "-W", "-n", f"{app}/.MainActivity", "--es", "demo", account, "--es", "url", url)
+    time.sleep(6)
+
+
+def shot(name):
+    time.sleep(1.5)
+    with open(f"{out}/{name}.png", "wb") as file:
+        file.write(adb("exec-out", "screencap", "-p"))
+    print("shot", name, flush=True)
+
+
+def tap(text, contains=False):
+    """Taps the first thing with this text (or description)."""
+    for _ in range(3):
+        adb("shell", "uiautomator", "dump", "/sdcard/ui.xml")
+        xml = adb("exec-out", "cat", "/sdcard/ui.xml").decode("utf-8", "replace")
+        try:
+            root = ET.fromstring(xml[xml.index("<?xml"):])
+        except (ValueError, ET.ParseError):
+            time.sleep(1)
+            continue
+        for node in root.iter("node"):
+            for value in (node.get("text") or "", node.get("content-desc") or ""):
+                if value == text or (contains and text in value):
+                    x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
+                    adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
+                    time.sleep(2)
+                    return True
+        time.sleep(1)
+    print("not found:", text, flush=True)
+    return False
+
+
+def scroll():
+    adb("shell", "input", "swipe", "540", "1800", "540", "500", "400")
+    time.sleep(1)
+
+
+for setting in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
+    adb("shell", "settings", "put", "global", setting, "0")
+adb("shell", "cmd", "uimode", "night", "no")
+# Warm up: the first start is slow.
+start("dancer")
+time.sleep(10)
+
+start("dancer")
+shot("01-kalendar")
+scroll()
+shot("02-kalendar-den")
+start("dancer")
+tap("Měsíc")
+shot("03-mesic")
+tap("Týden")
+scroll()
+tap("Soustředění juniorů")
+shot("04-akce")
+
+start("dancer", "/lekce")
+shot("05-lekce")
+tap("16:00–16:45")
+shot("06-objednat")
+
+start("dancer", "/rozpis")
+shot("07-rozpis")
+scroll()
+shot("08-rozpis-dole")
+
+start("dancer", "/info")
+shot("09-info")
+
+start("dancer", "/profil")
+shot("10-ucet")
+scroll()
+shot("11-ucet-dole")
+
+start("anonymous", "/profil")
+shot("12-neprihlaseny")
+tap("Přihlásit se")
+shot("13-prihlaseni")
+tap("Zaregistrovat se")
+shot("14-registrace")
+
+start("admin", "/info")
+tap("Přidat oznámení")
+shot("15-oznameni")
+start("admin", "/lekce")
+shot("16-lekce-spravce")
+start("admin")
+tap("Správa")
+shot("17-sprava")
+tap("Uživatelé")
+shot("18-uzivatele")
+tap("Šárka")
+shot("19-prava")
+start("admin")
+tap("Přidat akci")
+shot("20-nova-akce")
+
+adb("shell", "cmd", "uimode", "night", "yes")
+start("dancer")
+shot("21-tmavy-kalendar")
+start("dancer", "/info")
+shot("22-tmavy-info")

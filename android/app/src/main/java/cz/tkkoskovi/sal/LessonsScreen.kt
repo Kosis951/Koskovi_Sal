@@ -1,20 +1,28 @@
 package cz.tkkoskovi.sal
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.PersonOff
+import androidx.compose.material.icons.rounded.Inbox
+import androidx.compose.material.icons.rounded.HourglassEmpty
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.EventAvailable
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Add
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,7 +40,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LessonsScreen(session: SessionModel, onSignIn: () -> Unit) {
     val scope = rememberCoroutineScope()
@@ -93,19 +100,15 @@ fun LessonsScreen(session: SessionModel, onSignIn: () -> Unit) {
     LaunchedEffect(session.isSignedIn) { loadTrainers() }
 
     ScreenScaffold(header = {
-        BrandHeader("Lekce", calendar?.trainerName?.takeIf { it.isNotBlank() } ?: "S trenéry") {
-            if (session.isSignedIn) {
-                HeaderButton(Icons.Filled.Refresh, "Obnovit") { scope.launch { loadTrainers() } }
-            }
-        }
+        BrandHeader("Lekce", calendar?.trainerName?.takeIf { it.isNotBlank() })
         LessonsSwitcher(session)
     }, onRefresh = { if (trainers.isEmpty()) loadTrainers() else loadCalendar() }) {
         if (!session.isSignedIn) {
             item {
                 SignInPrompt(
-                    Icons.Filled.Groups,
-                    "Lekce s trenéry",
-                    "Po přihlášení si tu zarezervuješ volný čas u svého trenéra a uvidíš své lekce.",
+                    Icons.Rounded.Groups,
+                    "Lekce u trenérů",
+                    "Přihlas se a uvidíš volné termíny svého trenéra, objednáš lekci a budeš mít přehled o svých lekcích.",
                     onSignIn,
                 )
             }
@@ -126,18 +129,18 @@ fun LessonsScreen(session: SessionModel, onSignIn: () -> Unit) {
         }
 
         if (!loading && trainers.isEmpty() && error == null) {
-            item { EmptyCard("Zatím tu není žádný trenér s lekcemi.") }
+            item { EmptyCard(Icons.Rounded.PersonOff, "Žádný trenér", "Zatím tu žádný trenér nemá kalendář lekcí.") }
         }
 
         val data = calendar ?: return@ScreenScaffold
 
         if (data.canManage && data.requests.isNotEmpty()) {
-            item { SectionTitle("Žádosti o lekci") }
+            item { SectionTitle("Žádosti o lekci (${data.requests.size})", Icons.Rounded.Inbox) }
             data.requests.forEach { lesson ->
                 item(key = "request-${lesson.id}") {
                     LessonCard(lesson, showRequester = true) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            DangerButton("Odmítnout", Modifier.weight(1f)) { change(lesson, "decline") }
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            SecondaryButton("Odmítnout", Modifier.weight(1f)) { change(lesson, "decline") }
                             PrimaryButton("Potvrdit", Modifier.weight(1f)) { change(lesson, "confirm") }
                         }
                     }
@@ -147,10 +150,12 @@ fun LessonsScreen(session: SessionModel, onSignIn: () -> Unit) {
 
         // When the trainer teaches; dancers then see the free slots.
         if (data.canManage) {
-            item { SectionTitle("Časy výuky") }
-            item { PrimaryButton("Přidat čas výuky") { addingWindow = true } }
+            item { SectionTitle("Časy výuky", Icons.Rounded.Schedule) }
+            item { PrimaryButton("Přidat čas výuky", icon = Icons.Rounded.Add) { addingWindow = true } }
             if (data.windows.isEmpty()) {
-                item { EmptyCard("Zatím žádné časy. Přidej, kdy učíš – tanečníci pak uvidí volné lekce a objednají si je.") }
+                item {
+                    EmptyCard(Icons.Rounded.Schedule, "Zatím žádné časy", "Přidej, kdy učíš – tanečníci pak uvidí volné lekce a objednají si je.")
+                }
             }
             data.windows.forEach { window ->
                 item(key = "window-${window.id}") { TrainerWindowCard(window) { deletingWindow = window } }
@@ -160,12 +165,10 @@ fun LessonsScreen(session: SessionModel, onSignIn: () -> Unit) {
         if (data.canManage) {
             val upcoming = data.lessons.filter { it.status == "confirmed" && it.date >= Dates.todayKey() }
             if (upcoming.isNotEmpty()) {
-                item { SectionTitle("Potvrzené lekce") }
+                item { SectionTitle("Potvrzené lekce", Icons.Rounded.CalendarMonth) }
                 upcoming.forEach { lesson ->
                     item(key = "lesson-${lesson.id}") {
-                        LessonCard(lesson, showRequester = true) {
-                            DangerButton("Zrušit lekci") { change(lesson, "cancel") }
-                        }
+                        LessonCard(lesson, showRequester = true) { CancelLesson(lesson) { change(lesson, "cancel") } }
                     }
                 }
             }
@@ -176,40 +179,50 @@ fun LessonsScreen(session: SessionModel, onSignIn: () -> Unit) {
         if (data.canManage && data.isOwnCalendar != false) return@ScreenScaffold
 
         val mine = data.mine.filter { it.date >= Dates.todayKey() && (it.status == "confirmed" || it.status == "pending") }
-        item { SectionTitle("Moje lekce") }
+        item { SectionTitle("Moje lekce", Icons.Rounded.EventAvailable) }
         if (mine.isEmpty()) {
-            item { EmptyCard("Zatím nemáš žádnou lekci. Vyber si volný čas níže.") }
+            item { EmptyCard(Icons.Rounded.EventAvailable, "Zatím žádná lekce", "Vyber si volný termín níže.") }
         }
         mine.forEach { lesson ->
             item(key = "mine-${lesson.id}") {
-                LessonCard(lesson, showRequester = false) {
-                    DangerButton("Zrušit lekci") { change(lesson, "cancel") }
-                }
+                LessonCard(lesson, showRequester = false) { CancelLesson(lesson) { change(lesson, "cancel") } }
             }
         }
 
         val free = data.slots.filter { it.state == "free" && it.date >= Dates.todayKey() }.groupBy { it.date }
-        item { SectionTitle("Volné časy") }
+        item { SectionTitle("Volné termíny", Icons.Rounded.Schedule) }
         if (free.isEmpty()) {
-            item { EmptyCard("Trenér teď nemá vypsané žádné volné časy.") }
+            item { EmptyCard(Icons.Rounded.HourglassEmpty, "Teď nic volného", "Trenér zatím nemá volný termín. Zkus to později.") }
         }
         free.toSortedMap().forEach { (date, slots) ->
             item(key = "free-$date") {
                 Card {
-                    Text(Dates.dayTitle(date).replaceFirstChar { it.titlecase(Dates.czech) }, color = P.ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        slots.sortedBy { it.start }.forEach { slot ->
-                            Text(
-                                "${slot.start}–${slot.end}",
-                                color = P.free.ink,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(P.free.background)
-                                    .border(1.dp, P.free.line, RoundedCornerShape(12.dp))
-                                    .clickable { requesting = slot }
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                            )
+                    Text(dayTitleCapital(date), color = P.ink, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        slots.sortedBy { it.start }.chunked(3).forEach { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                row.forEach { slot ->
+                                    Box(
+                                        Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 40.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(P.free.background)
+                                            .border(1.dp, P.free.line, RoundedCornerShape(12.dp))
+                                            .clickable { requesting = slot },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            "${slot.start}–${slot.end}",
+                                            color = P.free.ink,
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
+                                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                            }
                         }
                     }
                 }
@@ -263,22 +276,44 @@ private fun LessonCard(lesson: TrainerLesson, showRequester: Boolean, actions: @
         else -> P.closed
     }
     Card {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(Dates.dayTitle(lesson.date).replaceFirstChar { it.titlecase(Dates.czech) }, color = P.ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                Muted("${lesson.start}–${lesson.end}")
+        Row {
+            DayBox(lesson.date)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("${lesson.start}–${lesson.end}", color = P.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                val partner = lesson.partner?.takeIf { it.isNotBlank() }
+                if (showRequester) {
+                    Text(
+                        lesson.guest?.takeIf { it.isNotBlank() } ?: lesson.requester,
+                        color = P.ink,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                } else if (partner != null) {
+                    Muted("s partnerem/kou $partner", 15)
+                }
+                lesson.phone?.takeIf { showRequester && it.isNotBlank() }?.let { Muted("Tel. $it", 13) }
+                lesson.note?.takeIf { it.isNotBlank() }?.let { Muted(it, 13) }
             }
+            Spacer(Modifier.width(4.dp))
             Badge(lesson.statusLabel, style)
         }
-        if (showRequester) {
-            val who = listOfNotNull(lesson.guest?.takeIf { it.isNotBlank() } ?: lesson.requester, lesson.partner?.takeIf { it.isNotBlank() })
-            InfoLine("Kdo", who.joinToString(" + "))
-            lesson.phone?.takeIf { it.isNotBlank() }?.let { InfoLine("Telefon", it) }
-        } else {
-            lesson.partner?.takeIf { it.isNotBlank() }?.let { InfoLine("Partner/ka", it) }
-        }
-        lesson.note?.takeIf { it.isNotBlank() }?.let { Muted(it) }
         if (lesson.status == "confirmed" || lesson.status == "pending") actions()
+    }
+}
+
+// Asks before the lesson is cancelled.
+@Composable
+private fun CancelLesson(lesson: TrainerLesson, onCancel: () -> Unit) {
+    var confirming by remember { mutableStateOf(false) }
+    DangerButton("Zrušit lekci") { confirming = true }
+    if (confirming) {
+        ConfirmDialog(
+            title = "Zrušit lekci ${Dates.dayTitle(lesson.date)} ${lesson.start}?",
+            confirm = "Zrušit lekci",
+            onDismiss = { confirming = false },
+            onConfirm = onCancel,
+        )
     }
 }
 
@@ -291,10 +326,10 @@ private fun LessonRequestSheet(slot: LessonSlot, calendar: TrainerCalendar, onDi
     var error by remember { mutableStateOf<String?>(null) }
 
     BrandSheet(
-        title = "Rezervovat lekci",
-        subtitle = "${calendar.trainerName} · ${Dates.dayTitle(slot.date)}, ${slot.start}–${slot.end}",
+        title = "Objednat lekci",
+        subtitle = calendar.trainerName,
         onDismiss = onDismiss,
-        primaryTitle = "Poslat žádost",
+        primaryTitle = "Objednat lekci",
         working = working,
         onPrimary = {
             working = true
@@ -318,11 +353,12 @@ private fun LessonRequestSheet(slot: LessonSlot, calendar: TrainerCalendar, onDi
             }
         },
     ) {
+        HeroCard(P.free, "Volný termín", "${slot.start}–${slot.end}", dayTitleCapital(slot.date))
         Card {
-            Field("Partner/ka", partner, { partner = it }, placeholder = "nepovinné")
-            Field("Poznámka pro trenéra", note, { note = it }, singleLine = false, minLines = 2)
-            FieldNote("Trenér žádost potvrdí nebo odmítne, dáme ti vědět.")
+            Field("Partner/ka (prázdné = sólo)", partner, { partner = it }, placeholder = "jméno")
+            Field("Poznámka pro trenéra", note, { note = it }, placeholder = "na čem chcete pracovat", singleLine = false, minLines = 2)
         }
+        FieldNote("Lekce platí, až ji trenér potvrdí.")
         error?.let { ErrorBanner(it) }
     }
 }

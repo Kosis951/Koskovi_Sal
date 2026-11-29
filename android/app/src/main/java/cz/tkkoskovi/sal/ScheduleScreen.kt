@@ -1,5 +1,17 @@
 package cz.tkkoskovi.sal
 
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.PersonSearch
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.LocalCafe
+import androidx.compose.material.icons.rounded.HowToReg
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,7 +24,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -25,7 +36,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -89,9 +99,7 @@ fun ScheduleScreen(model: ScheduleModel, session: SessionModel, onSignIn: () -> 
     }
 
     ScreenScaffold(header = {
-        BrandHeader("Lekce", model.schedule?.title?.takeIf { model.isPublished && it.isNotBlank() } ?: "Externí trenér") {
-            HeaderButton(Icons.Filled.Refresh, "Obnovit") { scope.launch { model.load() } }
-        }
+        BrandHeader("Lekce", model.schedule?.title?.takeIf { model.isPublished && it.isNotBlank() } ?: "Externí trenér")
         LessonsSwitcher(session)
     }, onRefresh = { model.load() }) {
         model.error?.let { item { ErrorBanner(it) } }
@@ -99,10 +107,11 @@ fun ScheduleScreen(model: ScheduleModel, session: SessionModel, onSignIn: () -> 
 
         if (model.schedule != null && !model.isPublished) {
             item {
-                Card {
-                    SectionTitle("Není naplánován externí trenér")
-                    Muted("Až přijede, najdeš tu jeho rozpis a tvoje lekce se zvýrazní.")
-                }
+                EmptyCard(
+                    Icons.Rounded.CalendarMonth,
+                    "Není naplánován externí trenér",
+                    "Až přijede, najdeš tu jeho rozpis a tvoje lekce se zvýrazní.",
+                )
             }
             return@ScreenScaffold
         }
@@ -111,10 +120,10 @@ fun ScheduleScreen(model: ScheduleModel, session: SessionModel, onSignIn: () -> 
         model.schedule?.linkSuggestion?.takeIf { session.isSignedIn }?.let { suggestion ->
             item {
                 Card {
-                    SectionTitle("Tohle jsi ty?")
-                    Text(suggestion, color = P.accent, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    CardTitle("Tohle jsi ty?", Icons.Rounded.PersonSearch)
+                    Text(suggestion, color = P.accent, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                     Muted("V rozpisu jsme našli tvoje příjmení. Když potvrdíš, budeš tu mít své lekce (i partnerovy) a připomínky k nim.")
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         listOf(true to "Ano, to jsem já", false to "Nejsem").forEach { (confirm, label) ->
                             val action = {
                                 scope.launch {
@@ -138,7 +147,7 @@ fun ScheduleScreen(model: ScheduleModel, session: SessionModel, onSignIn: () -> 
         // The dancer's own lessons, found by their name in the schedule.
         item {
             Card {
-                SectionTitle("Moje lekce")
+                CardTitle("Moje lekce", Icons.Rounded.HowToReg)
                 if (!session.isSignedIn) {
                     Muted("Přihlas se a propoj účet se svým jménem v rozpisu – tvoje lekce se tu ukážou samy.")
                     SecondaryButton("Přihlásit se", onClick = onSignIn)
@@ -151,14 +160,22 @@ fun ScheduleScreen(model: ScheduleModel, session: SessionModel, onSignIn: () -> 
                         Muted("V rozpisu teď nejsi (hledáme „${name.orEmpty()}“).")
                     }
                     mine.forEach { ref ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(P.training.background)
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             Text(
                                 ref.day.dateKey?.let { Dates.dayTitle(it) } ?: "",
-                                color = P.inkMuted,
-                                fontSize = 14.sp,
+                                color = P.ink,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.weight(1f),
                             )
-                            Text("${ref.row.start}–${ref.row.end}", color = P.ink, fontWeight = FontWeight.Bold)
+                            Text("${ref.row.start}–${ref.row.end}", color = P.accent, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                     Text(
@@ -174,36 +191,49 @@ fun ScheduleScreen(model: ScheduleModel, session: SessionModel, onSignIn: () -> 
 
         if (model.days.isNotEmpty()) {
             item {
-                Card {
-                    Muted(
+                Card(padding = 14) {
+                    Row {
+                        Icon(Icons.Rounded.SwapHoriz, contentDescription = null, tint = P.accent, modifier = Modifier.size(24.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Box(Modifier.weight(1f)) {
+                        Muted(
                         (if (model.canCancel) {
                             "Nemůžeš na lekci? Klepni na svůj řádek: zrušit ji jde do ${model.cancelUntil?.let { Dates.dayTitle(it) }} (týden před příjezdem trenéra), "
                         } else {
                             "Zrušit lekci už přes rozpis nejde (šlo týden před příjezdem trenéra). "
                         }) + "o přesun můžeš požádat nejpozději 2 dny před lekcí – nemusí ale vyjít. Potom už jen po osobní domluvě s organizátorem.",
-                    )
+                            13,
+                        )
+                        }
+                    }
                 }
             }
         }
 
         model.days.forEachIndexed { index, day ->
             item(key = "day-$index") {
-                Card(padding = 12) {
-                    Text(
-                        day.dateKey?.let { Dates.dayTitle(it).replaceFirstChar { c -> c.titlecase(Dates.czech) } } ?: "Rozpis",
-                        color = P.ink,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                    )
+                Card {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            day.dateKey?.let { dayTitleCapital(it) } ?: "Rozpis",
+                            color = P.ink,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (day.dateKey == today) Badge("Dnes", P.free)
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     day.rows.forEach { row ->
                         val past = isPast(day, row)
                         val current = day.dateKey == today && row.start != null && row.end != null &&
                             Dates.minutes(row.start) <= now && now < Dates.minutes(row.end)
                         val canRequest = row.kind == RowKind.Lesson && !past && day.dateKey != null &&
                             (model.canCancel || model.canMove(day.dateKey))
-                        ScheduleRowView(row, past, current, isMine(day, row)) {
+                        ScheduleRowView(row, past, current, isMine(day, row), canRequest) {
                             if (canRequest) requesting = RowRef(day, row)
                         }
+                    }
                     }
                 }
             }
@@ -227,39 +257,78 @@ fun ScheduleScreen(model: ScheduleModel, session: SessionModel, onSignIn: () -> 
 }
 
 @Composable
-internal fun ScheduleRowView(row: ScheduleRow, past: Boolean, current: Boolean, mine: Boolean, onClick: () -> Unit) {
+internal fun ScheduleRowView(
+    row: ScheduleRow,
+    past: Boolean,
+    current: Boolean,
+    mine: Boolean,
+    canRequest: Boolean = false,
+    onClick: () -> Unit,
+) {
     if (row.kind == RowKind.Note) {
-        Muted(row.text)
+        Muted(row.text, 13)
         return
     }
     val style = when (row.kind) {
         RowKind.Pause -> P.closed
         RowKind.Group -> P.event
-        else -> if (current) P.training else KindStyle(P.subtle, P.ink, P.line)
+        else -> if (current) P.free else P.training
     }
+    val line = when {
+        mine -> P.accent
+        row.kind == RowKind.Lesson && !current -> Color.Transparent
+        else -> style.line
+    }
+    val shape = RoundedCornerShape(12.dp)
     Row(
         Modifier
             .fillMaxWidth()
-            .alpha(if (past) 0.5f else 1f)
-            .clip(RoundedCornerShape(12.dp))
+            .alpha(if (past) 0.45f else 1f)
+            .clip(shape)
             .background(style.background)
-            .border(if (mine) 2.dp else 1.dp, if (mine) P.accent else style.line, RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
+            .border(if (mine) 2.dp else 1.dp, line, shape)
+            .clickable(enabled = canRequest, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = if (row.kind == RowKind.Pause) 8.dp else 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("${row.start}–${row.end}", color = style.ink, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.width(100.dp))
+        TimeColumn(row.start.orEmpty(), row.end, style.ink)
+        val icon = when (row.kind) {
+            RowKind.Group -> Icons.Rounded.Groups
+            RowKind.Pause -> Icons.Rounded.LocalCafe
+            else -> null
+        }
+        if (icon != null) {
+            Icon(icon, contentDescription = null, tint = style.ink, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(7.dp))
+        }
         Text(
-            row.label,
+            row.label.ifBlank { "–" },
             color = style.ink,
-            fontSize = 15.sp,
-            fontWeight = if (row.kind == RowKind.Lesson) FontWeight.SemiBold else FontWeight.Normal,
-            textDecoration = if (past) TextDecoration.None else null,
+            fontSize = if (row.kind == RowKind.Pause) 15.sp else 17.sp,
+            lineHeight = 22.sp,
+            fontWeight = when (row.kind) {
+                RowKind.Group -> FontWeight.Bold
+                RowKind.Pause -> FontWeight.Normal
+                else -> FontWeight.SemiBold
+            },
+            fontStyle = if (row.kind == RowKind.Pause) FontStyle.Italic else FontStyle.Normal,
             modifier = Modifier.weight(1f),
         )
         if (mine) {
             Spacer(Modifier.width(6.dp))
-            Badge("Ty", P.training)
+            Badge("Ty", P.event)
+        }
+        if (current) {
+            Spacer(Modifier.width(6.dp))
+            Badge("Teď", P.free)
+        } else if (canRequest) {
+            Spacer(Modifier.width(6.dp))
+            Icon(
+                Icons.Rounded.MoreHoriz,
+                contentDescription = "Zrušit nebo přesunout",
+                tint = style.ink.copy(alpha = 0.6f),
+                modifier = Modifier.size(22.dp),
+            )
         }
     }
 }
@@ -284,10 +353,10 @@ private fun ScheduleRequestSheet(
     var error by remember { mutableStateOf<String?>(null) }
 
     BrandSheet(
-        title = "Změna lekce",
-        subtitle = "${ref.day.dateKey?.let { Dates.dayTitle(it) } ?: ""} · ${ref.row.start}–${ref.row.end} · ${ref.row.text}",
+        title = if (canCancel) "Zrušit nebo přesunout" else "Přesunout lekci",
+        subtitle = ref.row.text,
         onDismiss = onDismiss,
-        primaryTitle = "Poslat žádost",
+        primaryTitle = "Odeslat žádost",
         primaryEnabled = name.isNotBlank(),
         working = working,
         onPrimary = {
@@ -315,32 +384,30 @@ private fun ScheduleRequestSheet(
             }
         },
     ) {
+        HeroCard(
+            P.training,
+            "Lekce",
+            "${ref.row.start}–${ref.row.end}",
+            listOfNotNull(ref.day.dateKey?.let { dayTitleCapital(it) }, ref.row.text).joinToString(" · "),
+        )
         Card {
             if (kinds.size > 1) {
                 ChoicePills(kinds, kind) { kind = it }
             }
             if (!canCancel) {
-                Muted("Zrušit lekci už přes rozpis nejde (šlo týden před příjezdem trenéra) – jen po osobní domluvě s organizátorem.")
+                FieldNote("Zrušit lekci už přes rozpis nejde (šlo týden před příjezdem trenéra) – jen po osobní domluvě s organizátorem.")
             }
             if (kind == "move") {
-                Text(
-                    "Přesun nemusí jít – záleží na volných časech trenéra. Dokud ho nepotvrdíme, lekce platí.",
-                    color = P.cleanup.ink,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(P.cleanup.background, androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
-                        .padding(12.dp),
-                )
+                WarningBanner("Přesun nemusí jít – záleží na volných časech trenéra. Dokud ho nepotvrdíme, lekce platí.")
                 Field("Kdy by ti to šlo", preferred, { preferred = it }, placeholder = "např. po 16:00")
             }
         }
         Card {
             Field("Tvoje jméno", name, { name = it })
-            Field("Telefon", phone, { phone = it }, keyboard = androidx.compose.ui.text.input.KeyboardType.Phone, placeholder = "nepovinné")
-            Field("Poznámka", note, { note = it }, singleLine = false, minLines = 2)
+            Field("Telefon (nepovinné)", phone, { phone = it }, keyboard = androidx.compose.ui.text.input.KeyboardType.Phone, placeholder = "abychom se ozvali")
+            Field("Poznámka", note, { note = it }, placeholder = "nepovinné", singleLine = false, minLines = 2)
         }
+        FieldNote("Lekce platí, dokud ti zrušení nebo přesun nepotvrdíme.")
         error?.let { ErrorBanner(it) }
     }
 }

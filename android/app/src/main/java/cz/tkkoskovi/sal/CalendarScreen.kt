@@ -7,28 +7,23 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.unit.IntOffset
-import kotlin.math.abs
-import kotlin.math.roundToInt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -36,17 +31,28 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ChevronLeft
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircleOutline
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.Notes
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Today
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -54,14 +60,24 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @Composable
 fun CalendarScreen(hall: HallModel, session: SessionModel, onSignIn: () -> Unit) {
@@ -76,20 +92,18 @@ fun CalendarScreen(hall: HallModel, session: SessionModel, onSignIn: () -> Unit)
     var notice by remember { mutableStateOf<String?>(null) }
 
     ScreenScaffold(header = {
-        BrandHeader("Sál", "TK Koškovi") {
+        BrandHeader("Kalendář sálu", Dates.monthTitle(day)) {
             if (session.canAddHallEvents) {
-                HeaderButton(Icons.Filled.Add, "Přidat akci") { adding = true }
-                Spacer(Modifier.width(8.dp))
+                HeaderButton(Icons.Rounded.Add, "Přidat akci") { adding = true }
             }
-            HeaderButton(Icons.Filled.Refresh, "Obnovit") { scope.launch { hall.load() } }
         }
     }, onRefresh = { hall.load() }) {
-        hall.error?.let { item { ErrorBanner(it) } }
         notice?.let { item { NoticeBanner(it) } }
+        hall.error?.let { item { ErrorBanner(it) } }
 
         if (hall.hasLoaded) {
             item {
-                HallStatusCard(hall.status(), canClean = session.isSignedIn) { booking ->
+                HallStatusCard(hall, canClean = session.isSignedIn) { booking ->
                     scope.launch {
                         notice = runCatching { hall.markCleaned(booking) }.getOrElse { hall.error = it.message; null }
                     }
@@ -104,37 +118,15 @@ fun CalendarScreen(hall: HallModel, session: SessionModel, onSignIn: () -> Unit)
             }) { day = it }
         }
 
-        val hours = hall.hours(day)
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(Dates.dayTitle(day).replaceFirstChar { it.titlecase(Dates.czech) }, color = P.ink, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
-                    Muted(if (hours != null) "Otevřeno ${hours.start}–${hours.end} · volno ${formatHours(hall.freeHours(day))}" else "Sál je zavřený")
+            DayCard(hall, day, onDay = { day = it }) { entry ->
+                when (entry) {
+                    is DayItem.Reserved -> detail = entry.booking
+                    is DayItem.Cancelled -> cancelled = entry.notice
+                    is DayItem.Free -> if (session.canAddHallEvents) adding = true
                 }
             }
         }
-
-        if (hours != null) {
-            item { OccupancyBar(hall, day, hours) }
-        }
-
-        val items = hall.items(day)
-        if (hours == null && items.isEmpty()) {
-            item { EmptyCard("V tento den je sál zavřený.") }
-        }
-        items.forEach { entry ->
-            item(key = entry.key) {
-                DayItemRow(entry) {
-                    when (entry) {
-                        is DayItem.Reserved -> detail = entry.booking
-                        is DayItem.Cancelled -> cancelled = entry.notice
-                        is DayItem.Free -> if (session.canAddHallEvents) adding = true
-                    }
-                }
-            }
-        }
-
-        item { CalendarLegend() }
     }
 
     detail?.let { booking ->
@@ -146,24 +138,20 @@ fun CalendarScreen(hall: HallModel, session: SessionModel, onSignIn: () -> Unit)
 
     cancelled?.let { item ->
         BrandSheet(
-            title = "Zrušený trénink",
-            subtitle = "${Dates.dayTitle(item.date)}, ${item.start}–${item.end}",
+            title = item.title,
+            subtitle = "Trénink zrušen",
             onDismiss = { cancelled = null },
-        ) {
-            Card {
-                Text(item.title, color = P.ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                Muted("Tento pravidelný trénink v tento den odpadá.")
-            }
-            if (session.canManageHall) {
-                SecondaryButton("Vrátit trénink zpět") {
-                    scope.launch {
-                        runCatching { hall.reinstate(item) }
-                            .onSuccess { notice = "Trénink je zpět v kalendáři." }
-                            .onFailure { hall.error = it.message }
-                        cancelled = null
-                    }
+            primaryTitle = if (session.canManageHall) "Obnovit trénink" else null,
+            onPrimary = {
+                scope.launch {
+                    runCatching { hall.reinstate(item) }
+                        .onSuccess { notice = "Trénink je zpět v kalendáři." }
+                        .onFailure { hall.error = it.message }
+                    cancelled = null
                 }
-            }
+            },
+        ) {
+            HeroCard(P.closed, "Zrušeno", "${item.start}–${item.end}", dayTitleCapital(item.date), struck = true)
         }
     }
 
@@ -178,8 +166,21 @@ fun CalendarScreen(hall: HallModel, session: SessionModel, onSignIn: () -> Unit)
 private fun formatHours(hours: Double): String =
     if (hours % 1.0 == 0.0) "${hours.toInt()} h" else "${hours.toString().replace('.', ',')} h"
 
+// A small icon with a text in one colour.
 @Composable
-private fun HallStatusCard(status: HallStatus, canClean: Boolean, onClean: (Booking) -> Unit) {
+private fun IconText(icon: ImageVector, text: String, color: Color, size: Int = 13) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size((size + 3).dp))
+        Spacer(Modifier.width(5.dp))
+        Text(text, color = color, fontSize = size.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+// The answer to "can I use the hall right now?".
+@Composable
+private fun HallStatusCard(hall: HallModel, canClean: Boolean, onClean: (Booking) -> Unit) {
+    val status = hall.status()
+    val today = Dates.todayKey()
     val style = when (status.tone) {
         Tone.Free -> P.free
         Tone.Busy -> P.busy
@@ -193,18 +194,25 @@ private fun HallStatusCard(status: HallStatus, canClean: Boolean, onClean: (Book
             .background(style.background)
             .border(1.dp, style.line, RoundedCornerShape(18.dp))
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(10.dp).clip(CircleShape).background(style.ink))
-            Spacer(Modifier.width(8.dp))
-            Text("Právě teď", color = style.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Row {
+            Box(Modifier.padding(top = 5.dp).size(12.dp).clip(CircleShape).background(style.ink))
+            Spacer(Modifier.width(12.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(status.title, color = style.ink, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
+                Text(status.detail, color = style.ink.copy(alpha = 0.85f), fontSize = 15.sp, lineHeight = 20.sp)
+            }
         }
-        Text(status.title, color = style.ink, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
-        Text(status.detail, color = style.ink, fontSize = 14.sp)
+        hall.hours(today)?.let { hours ->
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                IconText(Icons.Rounded.Schedule, "Dnes ${hours.start}–${hours.end}", style.ink.copy(alpha = 0.9f))
+                IconText(Icons.Rounded.CheckCircleOutline, "Volno ${formatHours(hall.freeHours(today))}", style.ink.copy(alpha = 0.9f))
+            }
+        }
         val booking = status.cleanupBooking
         if (booking != null && canClean) {
-            PrimaryButton("Sál je uklizený") { onClean(booking) }
+            PrimaryButton("Uklidil jsem sál", icon = Icons.Rounded.Check) { onClean(booking) }
         }
     }
 }
@@ -226,39 +234,36 @@ private fun CalendarCard(hall: HallModel, selected: String, month: Boolean, onMo
         onSelect(if (month) Dates.addMonths(direction.toLong(), selected) else Dates.addDays(7L * direction, selected))
     }
 
-    Card {
+    Card(padding = 12) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { step(-1) }) {
-                Icon(Icons.Filled.ChevronLeft, contentDescription = "Předchozí", tint = P.ink)
-            }
+            ArrowButton(Icons.Rounded.ChevronLeft, if (month) "Předchozí měsíc" else "Předchozí týden") { step(-1) }
             Text(
-                Dates.monthTitle(selected),
+                if (month) Dates.monthTitle(selected) else weekTitle(selected),
                 color = P.ink,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.ExtraBold,
-                modifier = Modifier.weight(1f).clickable { onSelect(today) },
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
                 textAlign = TextAlign.Center,
             )
-            IconButton(onClick = { step(1) }) {
-                Icon(Icons.Filled.ChevronRight, contentDescription = "Další", tint = P.ink)
-            }
+            ArrowButton(Icons.Rounded.ChevronRight, if (month) "Další měsíc" else "Další týden") { step(1) }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Muted("Celý měsíc", 13)
-            Spacer(Modifier.width(8.dp))
-            Switch(
-                checked = month,
-                onCheckedChange = onMode,
-                colors = SwitchDefaults.colors(checkedTrackColor = P.brand),
-            )
-            Spacer(Modifier.weight(1f))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ChoicePills(listOf("week" to "Týden", "month" to "Měsíc"), if (month) "month" else "week", Modifier.weight(1f)) {
+                onMode(it == "month")
+            }
             if (selected != today) {
-                Text(
-                    "Dnes",
-                    color = P.accent,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clickable { onSelect(today) }.padding(8.dp),
-                )
+                Row(
+                    Modifier
+                        .heightIn(min = 40.dp)
+                        .clip(CapsuleShape)
+                        .background(P.accent.copy(alpha = 0.14f))
+                        .border(1.dp, P.accent.copy(alpha = 0.55f), CapsuleShape)
+                        .clickable { onSelect(today) }
+                        .padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconText(Icons.Rounded.Today, "Dnes", P.accent, 15)
+                }
             }
         }
 
@@ -288,10 +293,19 @@ private fun CalendarCard(hall: HallModel, selected: String, month: Boolean, onMo
         ) { (isMonth, shown) ->
             val anchor = if (isMonth) "$shown-01" else shown
             val days = if (isMonth) Dates.monthGrid(anchor) else Dates.week(anchor)
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(Modifier.fillMaxWidth()) {
-                    days.take(7).forEach {
-                        Text(Dates.shortWeekday(it), color = P.inkSoft, fontSize = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (isMonth) {
+                    Row(Modifier.fillMaxWidth().padding(bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        days.take(7).forEach {
+                            Text(
+                                Dates.shortWeekday(it),
+                                color = P.inkSoft,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                     }
                 }
                 days.chunked(7).forEach { week ->
@@ -301,8 +315,8 @@ private fun CalendarCard(hall: HallModel, selected: String, month: Boolean, onMo
                                 key = key,
                                 selected = key == selected,
                                 today = key == today,
-                                faded = isMonth && key.take(7) != shown,
-                                closed = hall.hasLoaded && hall.hours(key) == null,
+                                dimmed = isMonth && key.take(7) != shown,
+                                showsWeekday = !isMonth,
                                 kinds = hall.kinds(key),
                                 modifier = Modifier.weight(1f),
                             ) { onSelect(key) }
@@ -314,46 +328,75 @@ private fun CalendarCard(hall: HallModel, selected: String, month: Boolean, onMo
     }
 }
 
+// "23. – 29. 11."
+private fun weekTitle(day: String): String {
+    val week = Dates.week(Dates.weekStart(day))
+    return "${Dates.dayNumber(week.first())}. – ${Dates.dayTitle(week.last()).substringAfter(' ')}"
+}
+
+@Composable
+private fun ArrowButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Box(
+        Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = label, tint = P.accent, modifier = Modifier.size(27.dp))
+    }
+}
+
 @Composable
 private fun DayCell(
     key: String,
     selected: Boolean,
     today: Boolean,
-    faded: Boolean,
-    closed: Boolean,
+    dimmed: Boolean,
+    showsWeekday: Boolean,
     kinds: List<DayKind>,
     modifier: Modifier,
     onClick: () -> Unit,
 ) {
-    val background = when {
-        selected -> P.brand
-        today -> P.subtle
-        else -> Color.Transparent
-    }
-    val ink = when {
-        selected -> Color.White
-        faded || closed -> P.inkSoft
-        else -> P.ink
-    }
+    val shape = RoundedCornerShape(12.dp)
     Column(
         modifier
-            .aspectRatio(0.85f)
-            .clip(RoundedCornerShape(12.dp))
-            .background(background)
-            .border(1.dp, if (today && !selected) P.accent else Color.Transparent, RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick),
+            .alpha(if (dimmed) 0.35f else 1f)
+            .clip(shape)
+            .then(
+                when {
+                    selected -> Modifier.background(brandBrush)
+                    today -> Modifier.background(P.subtle)
+                    else -> Modifier
+                },
+            )
+            .clickable(onClick = onClick)
+            .padding(vertical = if (showsWeekday) 8.dp else 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text(Dates.dayNumber(key), color = ink, fontSize = 16.sp, fontWeight = if (today || selected) FontWeight.ExtraBold else FontWeight.SemiBold)
-        Spacer(Modifier.height(3.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.height(6.dp)) {
+        if (showsWeekday) {
+            Text(
+                Dates.shortWeekday(key),
+                color = if (selected) Color.White.copy(alpha = 0.85f) else P.inkSoft,
+                fontSize = 11.sp,
+                lineHeight = 14.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+        Text(
+            Dates.dayNumber(key),
+            color = if (selected) Color.White else if (today) P.accent else P.ink,
+            fontSize = if (showsWeekday) 17.sp else 15.sp,
+            lineHeight = 21.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.height(6.dp)) {
             kinds.forEach { kind ->
+                val style = kindStyle(kind)
                 Box(
                     Modifier
                         .size(6.dp)
                         .clip(CircleShape)
-                        .background(if (selected) Color.White else dotColor(kind)),
+                        .background(if (selected) Color.White else style.line)
+                        .border(0.5.dp, if (selected) Color.Transparent else style.ink.copy(alpha = 0.35f), CircleShape),
                 )
             }
         }
@@ -361,56 +404,113 @@ private fun DayCell(
 }
 
 @Composable
-private fun dotColor(kind: DayKind): Color = when (kind) {
-    DayKind.Training -> P.accent
-    DayKind.Event -> P.event.ink
-    DayKind.Busy -> P.busy.ink
-    DayKind.Cleanup -> P.cleanup.line
+private fun kindStyle(kind: DayKind): KindStyle = when (kind) {
+    DayKind.Training -> P.training
+    DayKind.Event -> P.event
+    DayKind.Busy -> P.busy
+    DayKind.Cleanup -> P.cleanup
 }
 
-// The opening hours as a strip, with bookings filled in.
+// The chosen day: hours, how full it is, what happens, and the legend.
+// Swiping it moves to the next or previous day.
+@Composable
+private fun DayCard(hall: HallModel, day: String, onDay: (String) -> Unit, onOpen: (DayItem) -> Unit) {
+    val hours = hall.hours(day)
+    val items = hall.items(day)
+    var drag by remember { mutableFloatStateOf(0f) }
+
+    Card(
+        Modifier.pointerInput(day) {
+            detectHorizontalDragGestures(
+                onDragStart = { drag = 0f },
+                onDragEnd = {
+                    if (abs(drag) > 60.dp.toPx()) onDay(Dates.addDays(if (drag < 0) 1L else -1L, day))
+                    drag = 0f
+                },
+                onDragCancel = { drag = 0f },
+            ) { change, amount ->
+                change.consume()
+                drag += amount
+            }
+        },
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                dayTitleCapital(day),
+                color = P.ink,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
+            )
+            if (hours != null) IconText(Icons.Rounded.Schedule, "${hours.start}–${hours.end}", P.inkMuted)
+        }
+
+        if (hours != null) OccupancyBar(hall, day, hours)
+
+        if (!hall.hasLoaded && hall.isLoading) {
+            Box(Modifier.fillMaxWidth().padding(vertical = 30.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = P.accent)
+            }
+        } else if (hours == null && items.isEmpty()) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(P.closed.background)
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.Bedtime, contentDescription = null, tint = P.closed.ink, modifier = Modifier.size(24.dp))
+                Spacer(Modifier.width(12.dp))
+                Text("Sál je tento den zavřený.", color = P.closed.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            }
+        } else if (items.isEmpty()) {
+            Muted("Žádné akce.", 15)
+        } else {
+            items.forEach { entry -> DayItemRow(entry) { onOpen(entry) } }
+        }
+
+        HorizontalDivider(color = P.line, modifier = Modifier.padding(top = 4.dp))
+        CalendarLegend()
+    }
+}
+
+// The day from opening to closing: occupied parts in their colour, the rest
+// free (green), with hour marks.
 @Composable
 private fun OccupancyBar(hall: HallModel, day: String, hours: OpeningHours) {
     val open = Dates.minutes(hours.start)
     val close = Dates.minutes(hours.end)
     val span = (close - open).coerceAtLeast(1).toFloat()
-    val today = day == Dates.todayKey()
     val now = Dates.minutes(Dates.nowTime())
-    val bookings = hall.bookings(day)
-    val trainingStyle = P.training
-    val eventStyle = P.event
-    val busyStyle = P.busy
+    val shape = RoundedCornerShape(6.dp)
 
-    Card(padding = 14) {
-        Text("Obsazenost", color = P.ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         BoxWithConstraints(
             Modifier
                 .fillMaxWidth()
-                .height(26.dp)
-                .clip(RoundedCornerShape(8.dp))
+                .height(18.dp)
+                .clip(shape)
                 .background(P.free.background)
-                .border(1.dp, P.free.line, RoundedCornerShape(8.dp)),
+                .border(1.dp, P.free.line, shape),
         ) {
             val width = maxWidth
-            bookings.forEach { booking ->
+            hall.bookings(day).forEach { booking ->
                 val start = (Dates.minutes(booking.start).coerceIn(open, close) - open) / span
                 val end = (Dates.minutes(booking.end).coerceIn(open, close) - open) / span
                 if (end > start) {
-                    val style = when {
-                        booking.isTraining -> trainingStyle
-                        booking.isBusy -> busyStyle
-                        else -> eventStyle
-                    }
+                    val style = if (booking.waitsForCleanup) P.cleanup else P.style(booking)
                     Box(
                         Modifier
                             .offset(x = width * start)
-                            .width(width * (end - start))
+                            .width(maxOf(width * (end - start), 3.dp))
                             .fillMaxHeight()
+                            .clip(RoundedCornerShape(4.dp))
                             .background(style.line),
                     )
                 }
             }
-            if (today && now in open..close) {
+            if (day == Dates.todayKey() && now > open && now < close) {
                 Box(
                     Modifier
                         .offset(x = width * ((now - open) / span))
@@ -420,99 +520,124 @@ private fun OccupancyBar(hall: HallModel, day: String, hours: OpeningHours) {
                 )
             }
         }
-        Row(Modifier.fillMaxWidth()) {
-            Text(hours.start, color = P.inkSoft, fontSize = 12.sp)
-            Spacer(Modifier.weight(1f))
-            Text(Dates.time((open + close) / 2 / 30 * 30), color = P.inkSoft, fontSize = 12.sp)
-            Spacer(Modifier.weight(1f))
-            Text(hours.end, color = P.inkSoft, fontSize = 12.sp)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            listOf(hours.start, Dates.time((open + close) / 2 / 60 * 60), hours.end).forEach {
+                Text(it, color = P.inkSoft, fontSize = 11.sp)
+            }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CalendarLegend() {
-    Card(padding = 14) {
-        Text("Legenda", color = P.ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-        LegendLine(P.accent, P.training, "Trénink")
-        LegendLine(P.event.ink, P.event, "Akce, seminář, soustředění")
-        LegendLine(P.busy.ink, P.busy, "Obsazeno")
-        LegendLine(P.cleanup.line, P.cleanup, "Čeká na úklid")
-        LegendLine(P.free.ink, P.free, "Volno")
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        listOf("Trénink" to P.training, "Akce" to P.event, "Obsazeno" to P.busy, "Úklid" to P.cleanup, "Volno" to P.free).forEach { (label, style) ->
+            LegendItem(
+                label,
+                Modifier
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(style.background)
+                    .border(1.5.dp, style.line, RoundedCornerShape(3.dp)),
+            )
+        }
+        LegendItem("Zrušeno", Modifier.dashedBorder(P.line, 3.dp, 1.5.dp))
     }
 }
 
 @Composable
-private fun LegendLine(dot: Color, style: KindStyle, label: String) {
+private fun LegendItem(label: String, mark: Modifier) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(10.dp).clip(CircleShape).background(dot))
-        Spacer(Modifier.width(8.dp))
-        Box(
-            Modifier
-                .size(width = 26.dp, height = 12.dp)
-                .clip(RoundedCornerShape(4.dp))
-                .background(style.background)
-                .border(1.dp, style.line, RoundedCornerShape(4.dp)),
-        )
-        Spacer(Modifier.width(10.dp))
-        Text(label, color = P.inkMuted, fontSize = 14.sp)
+        Box(mark.size(width = 16.dp, height = 12.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(label, color = P.inkMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
 @Composable
 internal fun DayItemRow(item: DayItem, onClick: () -> Unit) {
-    val style: KindStyle
-    val title: String
-    val time: String
-    val label: String
-    var cleanup = false
-    var struck = false
-
+    val shape = RoundedCornerShape(14.dp)
     when (item) {
         is DayItem.Reserved -> {
-            style = if (item.booking.waitsForCleanup) P.cleanup else P.style(item.booking)
-            title = item.booking.title
-            time = "${item.booking.start}–${item.booking.end}"
-            label = item.booking.kindLabel
-            cleanup = item.booking.waitsForCleanup
+            val booking = item.booking
+            val style = P.style(booking)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min)
+                    .clip(shape)
+                    .background(style.background)
+                    .clickable(onClick = onClick),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.width(5.dp).fillMaxHeight().background(style.line))
+                Spacer(Modifier.width(9.dp))
+                TimeColumn(booking.start, booking.end, style.ink)
+                Column(
+                    Modifier.weight(1f).padding(vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Text(booking.title, color = style.ink, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        listOfNotNull(booking.kindLabel, booking.trainer?.takeIf { it.isNotBlank() }).joinToString(" · "),
+                        color = style.ink.copy(alpha = 0.8f),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    if (booking.waitsForCleanup) Badge("Čeká na úklid", P.cleanup)
+                }
+                Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = style.ink.copy(alpha = 0.5f), modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+            }
         }
-        is DayItem.Cancelled -> {
-            style = P.closed
-            title = item.notice.title
-            time = "${item.notice.start}–${item.notice.end}"
-            label = "Zrušeno"
-            struck = true
+
+        is DayItem.Cancelled -> Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .dashedBorder(P.line, 14.dp, 1.5.dp)
+                .clickable(onClick = onClick)
+                .padding(start = 14.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TimeColumn(item.notice.start, null, P.inkSoft)
+            Column(Modifier.weight(1f)) {
+                Text(
+                    item.notice.title,
+                    color = P.inkSoft,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    textDecoration = TextDecoration.LineThrough,
+                )
+                Text("Trénink zrušen · ${item.notice.start}–${item.notice.end}", color = P.inkSoft, fontSize = 12.sp)
+            }
         }
-        is DayItem.Free -> {
-            style = P.free
-            title = "Volno"
-            time = "${item.start}–${item.end}"
-            label = "Volno"
+
+        is DayItem.Free -> Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(P.free.background)
+                .dashedBorder(P.free.line, 14.dp)
+                .clickable(onClick = onClick)
+                .padding(start = 14.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TimeColumn(item.start, null, P.free.ink)
+            IconText(Icons.Rounded.CheckCircleOutline, "Volno do ${item.end}", P.free.ink, 15)
         }
     }
+}
 
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(style.background)
-            .border(1.dp, style.line, RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(time, color = style.ink, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.width(96.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                title,
-                color = style.ink,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 15.sp,
-                textDecoration = if (struck) androidx.compose.ui.text.style.TextDecoration.LineThrough else null,
-            )
-            if (cleanup) Text("Čeká na úklid", color = style.ink, fontSize = 12.sp)
-        }
-        Badge(label, style)
+// The start, and the end under it in small.
+@Composable
+internal fun TimeColumn(start: String, end: String?, color: Color) {
+    Column(Modifier.width(62.dp)) {
+        Text(start, color = color, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold)
+        if (end != null) Text(end, color = color.copy(alpha = 0.75f), fontSize = 12.sp, lineHeight = 16.sp)
     }
 }
 
@@ -534,6 +659,7 @@ internal fun BookingDetailSheet(
     var end by remember { mutableStateOf(booking.end) }
     var confirmDelete by remember { mutableStateOf(false) }
     val canEdit = session.canEdit(booking)
+    val style = P.style(booking)
 
     fun perform(action: suspend () -> String) {
         working = true
@@ -546,10 +672,11 @@ internal fun BookingDetailSheet(
     }
 
     BrandSheet(
-        title = booking.title,
-        subtitle = "${booking.kindLabel} · ${Dates.dayTitle(booking.date)}",
+        title = if (editing) "Upravit akci" else booking.title,
+        subtitle = if (editing) Dates.dayTitle(booking.date) else booking.kindLabel,
         onDismiss = onDismiss,
-        primaryTitle = if (editing) "Uložit změny" else null,
+        primaryTitle = if (editing) "Uložit" else null,
+        primaryEnabled = title.isNotBlank(),
         working = working,
         onPrimary = {
             if (Dates.minutes(start) >= Dates.minutes(end)) {
@@ -563,22 +690,38 @@ internal fun BookingDetailSheet(
             }
         },
     ) {
-        Card {
-            InfoLine("Kdy", "${booking.start}–${booking.end}")
-            InfoLine("Typ", booking.kindLabel)
-            booking.organizer?.takeIf { it.isNotBlank() }?.let { InfoLine("Pořádá", it) }
-            booking.trainer?.takeIf { it.isNotBlank() }?.let { InfoLine("Trenér", it) }
-            booking.note?.takeIf { it.isNotBlank() }?.let {
-                Muted(it)
+        if (editing) {
+            Card {
+                Field("Název", title, { title = it })
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    TimePicker("Od", start, Modifier.weight(1f)) { start = it }
+                    TimePicker("Do", end, Modifier.weight(1f)) { end = it }
+                }
             }
-            if (booking.cleanupRequired == true) {
-                InfoLine("Úklid", if (booking.cleanedAt != null) "Uklizeno" else "Čeká na úklid")
-            }
+            error?.let { ErrorBanner(it) }
+            return@BrandSheet
         }
+
+        HeroCard(style, booking.kindLabel, "${booking.start}–${booking.end}", dayTitleCapital(booking.date))
+
+        val rows = buildList {
+            booking.organizer?.takeIf { it.isNotBlank() && it != booking.title }?.let { add(Triple(Icons.Rounded.Group, "Pořádá", it)) }
+            booking.trainer?.takeIf { it.isNotBlank() }?.let { add(Triple(Icons.Rounded.School, "Trenér", it)) }
+            if (booking.cleanupRequired == true) {
+                add(Triple(Icons.Rounded.AutoAwesome, "Úklid", if (booking.cleanedAt != null) "Uklizeno" else "Čeká na úklid"))
+            }
+            booking.note?.takeIf { it.isNotBlank() }?.let { add(Triple(Icons.Rounded.Notes, "Poznámka", it)) }
+            if (booking.isTraining) add(Triple(Icons.Rounded.Repeat, "Pravidelný trénink", "Každý týden ve stejný čas"))
+        }
+        if (rows.isNotEmpty()) {
+            Card { rows.forEach { (icon, label, value) -> DetailRow(icon, label, value) } }
+        }
+
+        error?.let { ErrorBanner(it) }
 
         if (booking.waitsForCleanup) {
             if (session.isSignedIn) {
-                SecondaryButton("Sál je uklizený") { perform { hall.markCleaned(booking) } }
+                PrimaryButton("Uklidil jsem sál", working = working, icon = Icons.Rounded.Check) { perform { hall.markCleaned(booking) } }
             } else {
                 SecondaryButton("Přihlas se a označ úklid") {
                     onDismiss()
@@ -588,31 +731,28 @@ internal fun BookingDetailSheet(
         }
 
         if (canEdit) {
-            if (editing) {
-                Card {
-                    Field("Název", title, { title = it })
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        TimePicker("Od", start, Modifier.weight(1f)) { start = it }
-                        TimePicker("Do", end, Modifier.weight(1f)) { end = it }
-                    }
-                }
-            } else {
-                SecondaryButton("Upravit") { editing = true }
-            }
-            if (confirmDelete) {
-                Muted("Opravdu smazat? Tohle nejde vrátit.")
-                DangerButton("Ano, smazat", working = working) {
-                    perform {
-                        hall.delete(booking)
-                        if (booking.isTraining) "Trénink v tento den odpadá." else "Smazáno."
-                    }
-                }
-            } else {
-                DangerButton(if (booking.isTraining) "Zrušit trénink v tento den" else "Smazat") { confirmDelete = true }
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SecondaryButton("Upravit název a čas", icon = Icons.Rounded.Edit) { editing = true }
+                DangerButton(
+                    if (booking.isTraining) "Zrušit tento trénink" else "Smazat akci",
+                    working = working,
+                    icon = Icons.Rounded.Delete,
+                ) { confirmDelete = true }
             }
         }
+    }
 
-        error?.let { ErrorBanner(it) }
+    if (confirmDelete) {
+        ConfirmDialog(
+            title = if (booking.isTraining) "Zrušit trénink ${booking.title}?" else "Smazat ${booking.title}?",
+            confirm = if (booking.isTraining) "Zrušit trénink" else "Smazat",
+            onDismiss = { confirmDelete = false },
+        ) {
+            perform {
+                hall.delete(booking)
+                if (booking.isTraining) "Trénink je zrušený." else "Akce je smazaná."
+            }
+        }
     }
 }
 
@@ -659,25 +799,15 @@ internal fun AddBookingSheet(hall: HallModel, date: String, onDismiss: () -> Uni
             if (eventType == "obsazeno") FieldNote("Pravidelné tréninky v té době odpadnou.")
         }
         Card {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { day = Dates.addDays(-1, day) }) { Icon(Icons.Filled.ChevronLeft, "Předchozí den", tint = P.ink) }
-                Text(Dates.dayTitle(day), color = P.ink, fontWeight = FontWeight.Bold, fontSize = 16.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-                IconButton(onClick = { day = Dates.addDays(1, day) }) { Icon(Icons.Filled.ChevronRight, "Další den", tint = P.ink) }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            DateField("Den", day) { day = it }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 TimePicker("Od", start, Modifier.weight(1f)) { start = it }
                 TimePicker("Do", end, Modifier.weight(1f)) { end = it }
             }
         }
         Card {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Po akci uklidit", color = P.ink, fontWeight = FontWeight.SemiBold)
-                    FieldNote("Sál se ukáže jako „čeká na úklid“.")
-                }
-                Switch(checked = cleanup, onCheckedChange = { cleanup = it }, colors = SwitchDefaults.colors(checkedTrackColor = P.brand))
-            }
-            Field("Poznámka", note, { note = it }, singleLine = false, minLines = 2)
+            ToggleRow("Po akci uklidit", cleanup, "Sál se ukáže jako „čeká na úklid“.") { cleanup = it }
+            Field("Poznámka", note, { note = it }, placeholder = "nepovinné", singleLine = false, minLines = 2)
         }
         error?.let { ErrorBanner(it) }
     }

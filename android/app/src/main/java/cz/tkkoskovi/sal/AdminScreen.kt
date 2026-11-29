@@ -1,5 +1,7 @@
 package cz.tkkoskovi.sal
 
+import androidx.compose.material.icons.rounded.Campaign
+import androidx.compose.material.icons.rounded.Search
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.Dialog
@@ -27,16 +29,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.BeachAccess
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.EditNote
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Inbox
-import androidx.compose.material.icons.filled.ManageAccounts
-import androidx.compose.material.icons.filled.PersonAdd
-import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.BeachAccess
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Inbox
+import androidx.compose.material.icons.rounded.ManageAccounts
+import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -100,33 +102,33 @@ fun AdminScreen(session: SessionModel) {
 private fun AdminHome(session: SessionModel, open: (AdminPage) -> Unit) {
     ScreenScaffold(header = { BrandHeader("Správa", session.role?.label) }) {
         if (session.canManageHall) {
-            item { SectionTitle("Sál") }
+            item { SectionTitle("Sál", Icons.Rounded.CalendarMonth) }
             item {
                 Card(padding = 6) {
-                    AdminLink(Icons.Filled.CalendarMonth, "Akce", "Nadcházející akce v sále") { open(AdminPage.Bookings) }
-                    AdminLink(Icons.Filled.Repeat, "Pravidelné tréninky", "Přidat, upravit, pozastavit") { open(AdminPage.Trainings) }
-                    AdminLink(Icons.Filled.BeachAccess, "Prázdniny", "Období bez tréninků") { open(AdminPage.Holidays) }
+                    AdminLink(Icons.Rounded.CalendarMonth, "Akce", "Nadcházející akce v sále") { open(AdminPage.Bookings) }
+                    AdminLink(Icons.Rounded.Repeat, "Pravidelné tréninky", "Přidat, upravit, pozastavit") { open(AdminPage.Trainings) }
+                    AdminLink(Icons.Rounded.BeachAccess, "Prázdniny", "Období bez tréninků") { open(AdminPage.Holidays) }
                 }
             }
         }
         if (session.canEditSchedule) {
-            item { SectionTitle("Externí trenér") }
+            item { SectionTitle("Externí trenér", Icons.Rounded.EditNote) }
             item {
                 Card(padding = 6) {
-                    AdminLink(Icons.Filled.EditNote, "Rozpis", "Text rozpisu a zveřejnění") { open(AdminPage.Schedule) }
-                    AdminLink(Icons.Filled.Inbox, "Žádosti o zrušení a přesun", "Z veřejného rozpisu") { open(AdminPage.Requests) }
+                    AdminLink(Icons.Rounded.EditNote, "Rozpis", "Text rozpisu a zveřejnění") { open(AdminPage.Schedule) }
+                    AdminLink(Icons.Rounded.Inbox, "Žádosti o zrušení a přesun", "Z veřejného rozpisu") { open(AdminPage.Requests) }
                 }
             }
         }
         if (session.canManageUsers || session.canSeeStats) {
-            item { SectionTitle("Lidé a historie") }
+            item { SectionTitle("Lidé a historie", Icons.Rounded.ManageAccounts) }
             item {
                 Card(padding = 6) {
                     if (session.canManageUsers) {
-                        AdminLink(Icons.Filled.ManageAccounts, "Uživatelé", "Práva, žádosti trenérů, hesla") { open(AdminPage.Users) }
+                        AdminLink(Icons.Rounded.ManageAccounts, "Uživatelé", "Práva, žádosti trenérů, hesla") { open(AdminPage.Users) }
                     }
                     if (session.canSeeStats) {
-                        AdminLink(Icons.Filled.History, "Historie změn", "Kdo co změnil, vrácení změny") { open(AdminPage.History) }
+                        AdminLink(Icons.Rounded.History, "Historie změn", "Kdo co změnil, vrácení změny") { open(AdminPage.History) }
                     }
                 }
             }
@@ -141,7 +143,7 @@ private fun AdminLink(icon: ImageVector, title: String, detail: String, onClick:
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 10.dp),
+            .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -177,7 +179,7 @@ private fun AdminBookings(session: SessionModel, onBack: () -> Unit) {
     ScreenScaffold(
         header = {
             SubHeader(AdminPage.Bookings.title, "Správa", onBack) {
-                HeaderButton(Icons.Filled.Add, "Přidat akci") { adding = true }
+                HeaderButton(Icons.Rounded.Add, "Přidat akci") { adding = true }
             }
         },
         onRefresh = { hall.load() },
@@ -187,17 +189,7 @@ private fun AdminBookings(session: SessionModel, onBack: () -> Unit) {
         upcoming.forEach { booking ->
             item(key = booking.id) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(
-                        Modifier
-                            .size(width = 48.dp, height = 54.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(P.subtle),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Text(Dates.shortWeekday(booking.date), color = P.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        Text(Dates.dayNumber(booking.date), color = P.accent, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
-                    }
+                    DayBox(booking.date)
                     Spacer(Modifier.width(12.dp))
                     Box(Modifier.weight(1f)) {
                         DayItemRow(DayItem.Reserved(booking)) { detail = booking }
@@ -250,7 +242,7 @@ private fun AdminTrainings(onBack: () -> Unit) {
     ScreenScaffold(
         header = {
             SubHeader(AdminPage.Trainings.title, "Správa", onBack) {
-                HeaderButton(Icons.Filled.Add, "Přidat trénink") { adding = true }
+                HeaderButton(Icons.Rounded.Add, "Přidat trénink") { adding = true }
             }
         },
         onRefresh = { load() },
@@ -398,7 +390,7 @@ private fun TrainingSheet(training: RecurringTraining?, onDismiss: () -> Unit, o
         }
         error?.let { ErrorBanner(it) }
         if (training != null) {
-            DangerButton("Smazat trénink") { confirmingDelete = true }
+            DangerButton("Smazat trénink", icon = Icons.Rounded.Delete) { confirmingDelete = true }
         }
     }
 
@@ -454,7 +446,7 @@ private fun AdminHolidays(onBack: () -> Unit) {
     ScreenScaffold(
         header = {
             SubHeader(AdminPage.Holidays.title, "Správa", onBack) {
-                HeaderButton(Icons.Filled.Add, "Přidat prázdniny") { adding = true }
+                HeaderButton(Icons.Rounded.Add, "Přidat prázdniny") { adding = true }
             }
         },
         onRefresh = { load() },
@@ -464,14 +456,14 @@ private fun AdminHolidays(onBack: () -> Unit) {
             item(key = holiday.id) {
                 Card(padding = 14) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.BeachAccess, contentDescription = null, tint = P.cleanup.ink)
+                        Icon(Icons.Rounded.BeachAccess, contentDescription = null, tint = P.cleanup.ink)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(holiday.label, color = P.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                             Muted("${Dates.dayTitle(holiday.start)} – ${Dates.dayTitle(holiday.end)}", 13)
                         }
                         IconButton(onClick = { deleting = holiday }) {
-                            Icon(Icons.Filled.Delete, contentDescription = "Smazat prázdniny", tint = P.busy.ink)
+                            Icon(Icons.Rounded.Delete, contentDescription = "Smazat prázdniny", tint = P.busy.ink)
                         }
                     }
                 }
@@ -642,7 +634,7 @@ private fun AdminSchedule(session: SessionModel, onBack: () -> Unit) {
         notice?.let { item { NoticeBanner(it) } }
         error?.let { item { ErrorBanner(it) } }
         if (saved?.published == true && session.canEditNews) {
-            item { SecondaryButton("Oznámit lidem v Info") { announcing = true } }
+            item { SecondaryButton("Oznámit lidem v Info", icon = Icons.Rounded.Campaign) { announcing = true } }
         }
         item {
             Card {
@@ -842,8 +834,8 @@ private fun AdminRequests(onBack: () -> Unit) {
                             Box(
                                 Modifier
                                     .weight(1f)
-                                    .height(48.dp)
-                                    .clip(RoundedCornerShape(14.dp))
+                                    .height(44.dp)
+                                    .clip(CapsuleShape)
                                     .background(Color(0xFF26AD61))
                                     .clickable { uri.openUri("https://wa.me/$phone") },
                                 contentAlignment = Alignment.Center,
@@ -905,13 +897,13 @@ private fun AdminUsers(onBack: () -> Unit) {
     ScreenScaffold(
         header = {
             SubHeader("${AdminPage.Users.title} (${users.size})", "Správa", onBack) {
-                HeaderButton(Icons.Filled.PersonAdd, "Přidat uživatele") { adding = true }
+                HeaderButton(Icons.Rounded.PersonAdd, "Přidat uživatele") { adding = true }
             }
         },
         onRefresh = { load() },
     ) {
         notice?.let { item { NoticeBanner(it) } }
-        item { Field("Hledat", search, { search = it }, placeholder = "jméno nebo e-mail") }
+        item { Field("Hledat", search, { search = it }, placeholder = "jméno nebo e-mail", icon = Icons.Rounded.Search) }
         item { ListState(loading, error, users.isEmpty(), "Zatím žádní uživatelé.") }
         if (requests.isNotEmpty()) {
             item { SectionTitle("Žádosti o trenérský účet (${requests.size})") }
@@ -1080,8 +1072,9 @@ private fun UserSheet(user: AdminUser?, onDismiss: () -> Unit, onDone: (String) 
                 if (user != null) {
                     Text("Práva po sekcích", color = P.inkMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     Permissions.sections.forEach { section ->
-                        Text(section.label, color = P.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        ChoicePills(section.options, permissions.get(section.key)) { permissions = permissions.with(section.key, it) }
+                        MenuField(section.label, section.options, permissions.get(section.key)) {
+                            permissions = permissions.with(section.key, it)
+                        }
                     }
                     FieldNote("Předvolba nastaví sekce, pak je můžeš upravit.")
                 }
@@ -1099,7 +1092,7 @@ private fun UserSheet(user: AdminUser?, onDismiss: () -> Unit, onDone: (String) 
         }
         error?.let { ErrorBanner(it) }
         if (user != null && !isMainAdmin) {
-            DangerButton("Smazat účet") { confirmingDelete = true }
+            DangerButton("Smazat účet", icon = Icons.Rounded.Delete) { confirmingDelete = true }
         }
     }
 

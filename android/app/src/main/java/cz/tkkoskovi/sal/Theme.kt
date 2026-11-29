@@ -1,9 +1,12 @@
 package cz.tkkoskovi.sal
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,8 +17,10 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -24,25 +29,28 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.UnfoldMore
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -53,14 +61,31 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -132,17 +157,47 @@ val P: Palette
 fun KoskoviTheme(content: @Composable () -> Unit) {
     val dark = isSystemInDarkTheme()
     val palette = if (dark) Dark else Light
-    val scheme = if (dark) {
-        darkColorScheme(primary = palette.accent, background = palette.page, surface = palette.surface, onSurface = palette.ink, onBackground = palette.ink)
-    } else {
-        lightColorScheme(primary = palette.brand, background = palette.page, surface = palette.surface, onSurface = palette.ink, onBackground = palette.ink)
-    }
+    // Menus, calendars and dialogs in the club's colours (not Material's own).
+    val scheme = (if (dark) darkColorScheme() else lightColorScheme()).copy(
+        primary = palette.accent,
+        onPrimary = Color.White,
+        primaryContainer = palette.training.background,
+        onPrimaryContainer = palette.training.ink,
+        secondary = palette.accent,
+        onSecondary = Color.White,
+        secondaryContainer = palette.training.background,
+        onSecondaryContainer = palette.training.ink,
+        tertiary = palette.accent,
+        background = palette.page,
+        onBackground = palette.ink,
+        surface = palette.surface,
+        onSurface = palette.ink,
+        surfaceVariant = palette.subtle,
+        onSurfaceVariant = palette.inkMuted,
+        surfaceTint = palette.surface,
+        surfaceBright = palette.surface,
+        surfaceDim = palette.subtle,
+        surfaceContainerLowest = palette.surface,
+        surfaceContainerLow = palette.surface,
+        surfaceContainer = palette.surface,
+        surfaceContainerHigh = palette.surface,
+        surfaceContainerHighest = palette.subtle,
+        outline = palette.line,
+        outlineVariant = palette.line,
+        error = palette.busy.ink,
+    )
     CompositionLocalProvider(LocalPalette provides palette) {
         MaterialTheme(colorScheme = scheme, content = content)
     }
 }
 
-// --- Shared pieces ---
+// --- Shared pieces (the counterparts of the iPhone app's Theme.swift and SheetKit.swift) ---
+
+val CapsuleShape = RoundedCornerShape(50)
+private val CardShape = RoundedCornerShape(18.dp)
+
+val brandBrush: Brush
+    @Composable get() = Brush.linearGradient(P.gradient)
 
 // The club's header: gradient, logo, title; reaches under the status bar.
 @Composable
@@ -150,9 +205,9 @@ fun BrandHeader(title: String, subtitle: String? = null, trailing: @Composable R
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Brush.linearGradient(P.gradient))
+            .background(brandBrush)
             .statusBarsPadding()
-            .padding(start = 18.dp, end = 12.dp, top = 10.dp, bottom = 18.dp),
+            .padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -163,9 +218,9 @@ fun BrandHeader(title: String, subtitle: String? = null, trailing: @Composable R
         )
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
-            if (subtitle != null) {
-                Text(subtitle, color = P.accentSoft, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Text(title, color = Color.White, fontSize = 22.sp, lineHeight = 27.sp, fontWeight = FontWeight.ExtraBold)
+            if (!subtitle.isNullOrBlank()) {
+                Text(subtitle, color = P.accentSoft, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
             }
         }
         trailing()
@@ -174,14 +229,15 @@ fun BrandHeader(title: String, subtitle: String? = null, trailing: @Composable R
 
 @Composable
 fun HeaderButton(icon: ImageVector, label: String, onClick: () -> Unit) {
-    IconButton(
-        onClick = onClick,
-        modifier = Modifier
-            .size(40.dp)
+    Box(
+        Modifier
+            .size(38.dp)
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.16f)),
+            .background(Color.White.copy(alpha = 0.16f))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = label, tint = Color.White)
+        Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(21.dp))
     }
 }
 
@@ -190,106 +246,200 @@ fun Card(modifier: Modifier = Modifier, padding: Int = 16, content: @Composable 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(CardShape)
             .background(P.surface)
-            .border(1.dp, P.line, RoundedCornerShape(18.dp))
+            .border(1.dp, P.line, CardShape)
             .padding(padding.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        content = content,
+    )
+}
+
+// The small heading above a group of cards.
+@Composable
+fun SectionTitle(text: String, icon: ImageVector? = null) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, tint = P.inkMuted, modifier = Modifier.size(17.dp))
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(text.uppercase(Dates.czech), color = P.inkMuted, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+// The heading inside a card.
+@Composable
+fun CardTitle(text: String, icon: ImageVector? = null) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, tint = P.ink, modifier = Modifier.size(21.dp))
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(text, color = P.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+fun Muted(text: String, size: Int = 14) {
+    Text(text, color = P.inkMuted, fontSize = size.sp, lineHeight = (size * 1.35f).sp)
+}
+
+// A capsule that gives way a little when pressed.
+@Composable
+private fun CapsuleButton(
+    modifier: Modifier,
+    enabled: Boolean,
+    height: Dp,
+    background: Color,
+    onClick: () -> Unit,
+    border: BorderStroke? = null,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.98f else 1f, label = "press")
+    Row(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = height)
+            .scale(scale)
+            .clip(CapsuleShape)
+            .background(background)
+            .then(if (border != null) Modifier.border(border, CapsuleShape) else Modifier)
+            .clickable(interactionSource = source, indication = ripple(), enabled = enabled, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
         content = content,
     )
 }
 
 @Composable
-fun SectionTitle(text: String) {
-    Text(text, color = P.ink, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+private fun ButtonLabel(text: String, icon: ImageVector?, color: Color, size: Int, weight: FontWeight) {
+    if (icon != null) {
+        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size((size + 4).dp))
+        Spacer(Modifier.width(7.dp))
+    }
+    Text(text, color = color, fontSize = size.sp, fontWeight = weight, textAlign = TextAlign.Center)
 }
 
 @Composable
-fun Muted(text: String, size: Int = 14) {
-    Text(text, color = P.inkMuted, fontSize = size.sp)
-}
-
-@Composable
-fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, working: Boolean = false, onClick: () -> Unit) {
-    Button(
-        onClick = onClick,
-        enabled = enabled && !working,
-        modifier = modifier.fillMaxWidth().height(50.dp),
-        shape = RoundedCornerShape(14.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = P.brand, contentColor = Color.White),
-    ) {
+fun PrimaryButton(
+    text: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    working: Boolean = false,
+    icon: ImageVector? = null,
+    onClick: () -> Unit,
+) {
+    CapsuleButton(modifier, enabled && !working, 50.dp, P.accent.copy(alpha = if (enabled) 1f else 0.45f), onClick) {
         if (working) {
             CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
         } else {
-            Text(text, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            ButtonLabel(text, icon, Color.White, 17, FontWeight.SemiBold)
         }
     }
 }
 
 @Composable
-fun SecondaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
-    OutlinedButton(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = modifier.fillMaxWidth().height(48.dp),
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, P.line),
-        colors = ButtonDefaults.outlinedButtonColors(containerColor = P.subtle, contentColor = P.ink),
-    ) {
-        Text(text, fontWeight = FontWeight.SemiBold)
+fun SecondaryButton(
+    text: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    icon: ImageVector? = null,
+    onClick: () -> Unit,
+) {
+    val color = P.accent.copy(alpha = if (enabled) 1f else 0.45f)
+    CapsuleButton(modifier, enabled, 44.dp, Color.Transparent, onClick, BorderStroke(1.5.dp, color)) {
+        ButtonLabel(text, icon, color, 15, FontWeight.SemiBold)
     }
 }
 
 @Composable
-fun DangerButton(text: String, modifier: Modifier = Modifier, working: Boolean = false, onClick: () -> Unit) {
-    OutlinedButton(
-        onClick = onClick,
-        enabled = !working,
-        modifier = modifier.fillMaxWidth().height(48.dp),
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, P.busy.line),
-        colors = ButtonDefaults.outlinedButtonColors(containerColor = P.busy.background, contentColor = P.busy.ink),
-    ) {
-        Text(text, fontWeight = FontWeight.SemiBold)
+fun DangerButton(
+    text: String,
+    modifier: Modifier = Modifier,
+    working: Boolean = false,
+    icon: ImageVector? = null,
+    onClick: () -> Unit,
+) {
+    CapsuleButton(modifier, !working, 46.dp, P.busy.background, onClick) {
+        ButtonLabel(text, icon, P.busy.ink, 15, FontWeight.SemiBold)
     }
 }
 
+// A small coloured label ("Čeká", "Potvrzená"…).
 @Composable
 fun Badge(text: String, style: KindStyle) {
     Text(
         text,
         color = style.ink,
         fontSize = 12.sp,
+        lineHeight = 16.sp,
         fontWeight = FontWeight.Bold,
+        maxLines = 1,
         modifier = Modifier
-            .clip(RoundedCornerShape(50))
+            .clip(CapsuleShape)
             .background(style.background)
-            .border(1.dp, style.line, RoundedCornerShape(50))
+            .border(1.dp, style.line, CapsuleShape)
             .padding(horizontal = 9.dp, vertical = 3.dp),
     )
 }
 
 @Composable
-private fun Banner(text: String, style: KindStyle) {
-    Text(
-        text,
-        color = style.ink,
-        fontSize = 14.sp,
-        fontWeight = FontWeight.Medium,
-        modifier = Modifier
+private fun Banner(text: String, style: KindStyle, icon: ImageVector) {
+    Row(
+        Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(style.background)
-            .border(1.dp, style.line, RoundedCornerShape(14.dp))
             .padding(12.dp),
-    )
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = style.ink, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(text, color = style.ink, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium)
+    }
 }
 
 @Composable
-fun ErrorBanner(text: String) = Banner(text, P.busy)
+fun ErrorBanner(text: String) = Banner(text, P.busy, Icons.Rounded.Warning)
 
 @Composable
-fun NoticeBanner(text: String) = Banner(text, P.free)
+fun NoticeBanner(text: String) = Banner(text, P.free, Icons.Rounded.CheckCircle)
+
+// A warning inside a form.
+@Composable
+fun WarningBanner(text: String) = Banner(text, P.cleanup, Icons.Rounded.Warning)
+
+// A labelled box the fields share.
+@Composable
+fun FieldBox(
+    label: String,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val shape = RoundedCornerShape(12.dp)
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(label, color = P.inkMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clip(shape)
+                .background(P.subtle)
+                .border(1.dp, P.line, shape)
+                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            content = content,
+        )
+    }
+}
 
 @Composable
 fun Field(
@@ -301,90 +451,171 @@ fun Field(
     password: Boolean = false,
     singleLine: Boolean = true,
     minLines: Int = 1,
+    icon: ImageVector? = null,
 ) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onChange,
-        label = { Text(label) },
-        placeholder = { if (placeholder.isNotEmpty()) Text(placeholder, color = P.inkSoft) },
-        singleLine = singleLine,
-        minLines = minLines,
-        keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else keyboard),
-        visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
-        shape = RoundedCornerShape(14.dp),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = P.accent,
-            unfocusedBorderColor = P.line,
-            focusedLabelColor = P.accent,
-            unfocusedLabelColor = P.inkMuted,
-            focusedTextColor = P.ink,
-            unfocusedTextColor = P.ink,
-            cursorColor = P.accent,
-            focusedContainerColor = P.surface,
-            unfocusedContainerColor = P.surface,
-        ),
-        modifier = Modifier.fillMaxWidth(),
-    )
-}
-
-@Composable
-fun FieldNote(text: String) {
-    Text(text, color = P.inkSoft, fontSize = 13.sp)
-}
-
-// A choice of a few options, as the web's pill buttons.
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun ChoicePills(options: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        options.forEach { (value, label) ->
-            val on = value == selected
-            Text(
-                label,
-                color = if (on) Color.White else P.ink,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 14.sp,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(if (on) P.brand else P.subtle)
-                    .border(1.dp, if (on) P.brand else P.line, RoundedCornerShape(50))
-                    .clickable { onSelect(value) }
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
+    var shown by remember { mutableStateOf(false) }
+    val hint = placeholder.ifEmpty { if (password) "heslo" else "" }
+    FieldBox(label) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, tint = P.inkSoft, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(10.dp))
+        }
+        BasicTextField(
+            value = value,
+            onValueChange = onChange,
+            singleLine = singleLine,
+            minLines = minLines,
+            textStyle = TextStyle(color = P.ink, fontSize = 17.sp, lineHeight = 23.sp),
+            cursorBrush = SolidColor(P.accent),
+            keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else keyboard),
+            visualTransformation = if (password && !shown) PasswordVisualTransformation() else VisualTransformation.None,
+            modifier = Modifier
+                .weight(1f)
+                .padding(vertical = 12.dp)
+                .semantics { contentDescription = label },
+            decorationBox = { inner ->
+                Box {
+                    if (value.isEmpty() && hint.isNotEmpty()) {
+                        Text(hint, color = P.inkSoft, fontSize = 17.sp, lineHeight = 23.sp)
+                    }
+                    inner()
+                }
+            },
+        )
+        if (password) {
+            Icon(
+                if (shown) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                contentDescription = if (shown) "Skrýt heslo" else "Zobrazit heslo",
+                tint = P.inkSoft,
+                modifier = Modifier.clip(CircleShape).clickable { shown = !shown }.padding(6.dp).size(21.dp),
             )
         }
     }
 }
 
-// A drop-down of times ("17:00", "17:15" …).
 @Composable
-fun TimePicker(label: String, value: String, modifier: Modifier = Modifier, onChange: (String) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    val times = if (value in Dates.quarterHours) Dates.quarterHours else (Dates.quarterHours + value).sorted()
-    Box(modifier) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(P.subtle)
-                .border(1.dp, P.line, RoundedCornerShape(14.dp))
-                .clickable { open = true }
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-        ) {
-            Text(label, color = P.inkMuted, fontSize = 12.sp)
-            Text(value, color = P.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+fun FieldNote(text: String) {
+    Text(
+        text,
+        color = P.inkMuted,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+    )
+}
+
+// A choice from a few options as pills ("Seminář | Soustředění | Obsazeno"):
+// side by side in equal parts, more of them in several rows.
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ChoicePills(options: List<Pair<String, String>>, selected: String, modifier: Modifier = Modifier, onSelect: (String) -> Unit) {
+    val isRow = options.size <= 3 || options.all { it.second.length <= 3 }
+    if (isRow) {
+        Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (options.size > 4) 5.dp else 8.dp)) {
+            options.forEach { (value, label) ->
+                Pill(label, value == selected, Modifier.weight(1f)) { onSelect(value) }
+            }
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            times.forEach { time ->
-                DropdownMenuItem(text = { Text(time) }, onClick = {
-                    onChange(time)
-                    open = false
-                })
+    } else {
+        FlowRow(
+            modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            options.forEach { (value, label) ->
+                Pill(label, value == selected, Modifier) { onSelect(value) }
             }
         }
     }
 }
 
-// The app's pop-up window: a bottom sheet with the brand header.
+@Composable
+private fun Pill(label: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Box(
+        modifier
+            .heightIn(min = 40.dp)
+            .clip(CapsuleShape)
+            .then(
+                if (on) {
+                    Modifier.background(brandBrush)
+                } else {
+                    Modifier.background(P.subtle).border(1.dp, P.line, CapsuleShape)
+                },
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            color = if (on) Color.White else P.ink,
+            fontSize = 15.sp,
+            lineHeight = 19.sp,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+// A drop-down in the field style: the name above, the chosen option in the box.
+@Composable
+fun MenuField(
+    label: String,
+    options: List<Pair<String, String>>,
+    selected: String,
+    modifier: Modifier = Modifier,
+    onSelect: (String) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        FieldBox(label, onClick = { open = true }) {
+            Text(
+                options.firstOrNull { it.first == selected }?.second ?: selected,
+                color = P.ink,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(Icons.Rounded.UnfoldMore, contentDescription = null, tint = P.inkSoft, modifier = Modifier.size(19.dp))
+        }
+        DropdownMenu(
+            expanded = open,
+            onDismissRequest = { open = false },
+            shape = RoundedCornerShape(14.dp),
+            containerColor = P.surface,
+        ) {
+            options.forEach { (value, text) ->
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text,
+                            color = if (value == selected) P.accent else P.ink,
+                            fontSize = 16.sp,
+                            fontWeight = if (value == selected) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                    },
+                    onClick = {
+                        open = false
+                        onSelect(value)
+                    },
+                )
+            }
+        }
+    }
+}
+
+// A time from a list (quarter hours) in the field style.
+@Composable
+fun TimePicker(label: String, value: String, modifier: Modifier = Modifier, onChange: (String) -> Unit) {
+    val times = if (value in Dates.quarterHours) Dates.quarterHours else (Dates.quarterHours + value).sorted()
+    MenuField(label, times.map { it to it }, value, modifier, onChange)
+}
+
+// The app's pop-up window: a bottom sheet with the brand header, a close
+// button, and the main action that stays at the bottom.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BrandSheet(
@@ -398,44 +629,115 @@ fun BrandSheet(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val keyboard = LocalSoftwareKeyboardController.current
+    val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.92f).dp
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = state,
+        shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
         containerColor = P.page,
         dragHandle = null,
+        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
     ) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .background(Brush.linearGradient(P.gradient))
-                .padding(horizontal = 20.dp, vertical = 18.dp),
-        ) {
+        Column(Modifier.heightIn(max = maxHeight).imePadding()) {
             Box(
                 Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .size(width = 40.dp, height = 5.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(Color.White.copy(alpha = 0.4f)),
+                    .fillMaxWidth()
+                    .background(brandBrush),
+            ) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 7.dp)
+                        .size(width = 36.dp, height = 5.dp)
+                        .clip(CapsuleShape)
+                        .background(Color.White.copy(alpha = 0.4f)),
+                )
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 22.dp, bottom = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(title, color = Color.White, fontSize = 20.sp, lineHeight = 25.sp, fontWeight = FontWeight.ExtraBold)
+                        if (!subtitle.isNullOrBlank()) {
+                            Text(subtitle, color = P.accentSoft, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
+                        }
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.18f))
+                            .clickable(onClick = onDismiss),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Zavřít", tint = Color.White, modifier = Modifier.size(19.dp))
+                    }
+                }
+            }
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp)
+                    .then(if (primaryTitle == null) Modifier.navigationBarsPadding() else Modifier),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                content = content,
             )
-            Spacer(Modifier.height(12.dp))
-            Text(title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
-            if (subtitle != null) {
-                Text(subtitle, color = P.accentSoft, fontSize = 14.sp)
+            if (primaryTitle != null) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(P.page)
+                        .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 10.dp)
+                        .navigationBarsPadding(),
+                ) {
+                    PrimaryButton(primaryTitle, enabled = primaryEnabled, working = working) {
+                        keyboard?.hide()
+                        onPrimary()
+                    }
+                }
             }
         }
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp)
-                .navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            content()
-            if (primaryTitle != null) {
-                PrimaryButton(primaryTitle, enabled = primaryEnabled, working = working, onClick = onPrimary)
-            }
-            Spacer(Modifier.height(8.dp))
+    }
+}
+
+// The big coloured card at the top of a detail: label, time and day.
+@Composable
+fun HeroCard(style: KindStyle, label: String, time: String, day: String, struck: Boolean = false) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(CardShape)
+            .background(style.background)
+            .border(1.dp, style.line, CardShape)
+            .padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        Badge(label, style)
+        Text(
+            time,
+            color = style.ink,
+            fontSize = 34.sp,
+            lineHeight = 40.sp,
+            fontWeight = FontWeight.ExtraBold,
+            textDecoration = if (struck) TextDecoration.LineThrough else null,
+        )
+        Text(day, color = style.ink.copy(alpha = 0.85f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+// One line of a detail card.
+@Composable
+fun DetailRow(icon: ImageVector, label: String, value: String) {
+    Row(Modifier.fillMaxWidth()) {
+        Icon(icon, contentDescription = null, tint = P.accent, modifier = Modifier.padding(top = 2.dp).size(21.dp))
+        Spacer(Modifier.width(12.dp))
+        Column {
+            Text(label, color = P.inkMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text(value, color = P.ink, fontSize = 16.sp, lineHeight = 22.sp)
         }
     }
 }
@@ -443,10 +745,33 @@ fun BrandSheet(
 // Label and value in a sheet ("Kdy" – "čtvrtek 5. 11., 17:00–18:30").
 @Composable
 fun InfoLine(label: String, value: String) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, color = P.inkMuted, fontSize = 14.sp)
+    Row(Modifier.fillMaxWidth()) {
+        Text(label, color = P.inkMuted, fontSize = 15.sp)
         Spacer(Modifier.width(12.dp))
-        Text(value, color = P.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Text(
+            value,
+            color = P.ink,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.End,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+// The square with the weekday and the day of a lesson or an event.
+@Composable
+fun DayBox(date: String) {
+    Column(
+        Modifier
+            .size(width = 48.dp, height = 54.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(P.subtle),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(Dates.shortWeekday(date), color = P.accent, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold)
+        Text(Dates.dayNumber(date), color = P.accent, fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.ExtraBold)
     }
 }
 
@@ -454,16 +779,21 @@ fun InfoLine(label: String, value: String) {
 @Composable
 fun SignInPrompt(icon: ImageVector, title: String, text: String, onSignIn: () -> Unit) {
     Card(padding = 22) {
-        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(
+            Modifier.fillMaxWidth().padding(vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
             Box(
                 Modifier.size(84.dp).clip(CircleShape).background(P.subtle),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(icon, contentDescription = null, tint = P.accent, modifier = Modifier.size(40.dp))
+                Icon(icon, contentDescription = null, tint = P.accent, modifier = Modifier.size(42.dp))
             }
-            Text(title, color = P.ink, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
-            Text(text, color = P.inkMuted, fontSize = 15.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Text(title, color = P.ink, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
+            Text(text, color = P.inkMuted, fontSize = 16.sp, lineHeight = 22.sp, textAlign = TextAlign.Center)
             PrimaryButton("Přihlásit se", onClick = onSignIn)
+            Text("Nemáš účet? Založíš si ho v přihlášení.", color = P.inkSoft, fontSize = 13.sp, textAlign = TextAlign.Center)
         }
     }
 }
@@ -472,3 +802,33 @@ fun SignInPrompt(icon: ImageVector, title: String, text: String, onSignIn: () ->
 fun EmptyCard(text: String) {
     Card { Muted(text) }
 }
+
+@Composable
+fun EmptyCard(icon: ImageVector, title: String, text: String) {
+    Card {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, contentDescription = null, tint = P.inkSoft, modifier = Modifier.size(26.dp))
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, color = P.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Muted(text, 13)
+            }
+        }
+    }
+}
+
+// A dashed outline (free time, cancelled trainings).
+fun Modifier.dashedBorder(color: Color, radius: Dp, width: Dp = 1.dp): Modifier = drawWithContent {
+    drawContent()
+    val stroke = width.toPx()
+    drawRoundRect(
+        color = color,
+        topLeft = Offset(stroke / 2, stroke / 2),
+        size = Size(size.width - stroke, size.height - stroke),
+        cornerRadius = CornerRadius(radius.toPx()),
+        style = Stroke(stroke, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))),
+    )
+}
+
+// "čtvrtek 5. 11." with a capital letter.
+fun dayTitleCapital(date: String) = Dates.dayTitle(date).replaceFirstChar { it.titlecase(Dates.czech) }

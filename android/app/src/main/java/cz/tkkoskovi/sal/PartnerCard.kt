@@ -1,5 +1,9 @@
 package cz.tkkoskovi.sal
 
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.PersonOff
+import androidx.compose.material.icons.rounded.People
+import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -79,7 +83,7 @@ fun PartnerCard() {
     LaunchedEffect(Unit) { load() }
 
     Card {
-        SectionTitle("Partner/ka")
+        CardTitle("Partner/ka", Icons.Rounded.People)
         val partner = state?.partner
         if (partner != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -105,7 +109,7 @@ fun PartnerCard() {
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text("${person.name} tě žádá o partnerství", color = P.ink, fontWeight = FontWeight.SemiBold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         PrimaryButton("Přijmout", Modifier.weight(1f)) { respond(person.id, "accept") }
                         SecondaryButton("Odmítnout", Modifier.weight(1f)) { respond(person.id, "decline") }
                     }
@@ -184,11 +188,11 @@ private fun PartnerSearchSheet(onDismiss: () -> Unit, onSent: (String) -> Unit) 
         onDismiss = onDismiss,
     ) {
         Card {
-            Field("Jméno nebo příjmení", query, { query = it }, placeholder = "např. Dvořáková")
+            Field("Jméno nebo příjmení", query, { query = it }, placeholder = "např. Dvořáková", icon = Icons.Rounded.Search)
             FieldNote("Na velikosti písmen ani háčcích a čárkách nezáleží.")
         }
         if (searched && people.isEmpty()) {
-            EmptyCard("Nikoho jsme nenašli. Partner/ka si musí v profilu vyplnit jméno a příjmení.")
+            EmptyCard(Icons.Rounded.PersonOff, "Nikoho jsme nenašli", "Partner/ka si musí v profilu vyplnit jméno a příjmení.")
         }
         if (people.isNotEmpty()) {
             Card(padding = 14) {
