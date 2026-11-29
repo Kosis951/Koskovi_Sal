@@ -23,6 +23,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Sheet } from "@/components/ui/sheet";
 import { buttonPrimary, chipClass, eyebrow, noticeTone, pageContainer } from "@/components/ui/styles";
 import { logoutAdmin } from "@/lib/admin-auth-client";
+import { campsSiteUrl } from "@/lib/app-site";
 import {
   announcementHref,
   announcementKinds,
@@ -194,7 +195,8 @@ export function InfoPage({
               <h2 className="text-lg font-black">Plánované akce</h2>
               {overview.planned.map((item, index) => (
                 <NowCard
-                  href={item.link ?? undefined}
+                  // People without an account register on the camps' own site.
+                  href={!item.link ? undefined : session || !item.campId ? item.link : `${campsSiteUrl}/#/akce/${item.campId}`}
                   icon={Tent}
                   isWarning={item.isWarning}
                   key={index}

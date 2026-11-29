@@ -1,10 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { appSiteUrl } from "@/lib/app-site";
+import { appSiteUrl, campsSiteUrl } from "@/lib/app-site";
 
-// The camps' own site (soustredeni.tkkoskovi.cz, on the NAS): the public camps
-// and the registrations for them, mainly for people outside the club. It reads
-// the web's data without any cookie, so it is always "nobody signed in".
-export const campsSiteUrl = process.env.NEXT_PUBLIC_CAMPS_SITE_URL || "https://soustredeni.tkkoskovi.cz";
+// The camps' site reads the web's data without any cookie, so it is always
+// "nobody signed in".
 
 function corsHeaders(request: Request): Record<string, string> {
   const origin = request.headers.get("origin") ?? "";

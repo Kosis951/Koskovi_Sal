@@ -3,6 +3,10 @@
 // with the web's cookie: the two share the site tkkoskovi.cz.
 export const appSiteUrl = process.env.NEXT_PUBLIC_APP_SITE_URL || "https://app.tkkoskovi.cz";
 
+// The camps' own site (on the NAS): the public camps and the registrations for
+// them, mainly for people outside the club.
+export const campsSiteUrl = process.env.NEXT_PUBLIC_CAMPS_SITE_URL || "https://soustredeni.tkkoskovi.cz";
+
 // The iPhone app in the App Store.
 export const appStoreUrl = "https://apps.apple.com/cz/app/id6839238048";
 
