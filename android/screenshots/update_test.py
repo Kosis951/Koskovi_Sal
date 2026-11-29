@@ -113,7 +113,11 @@ check("a file that does not match is refused", installed() == 900 and any("nepod
 publish(901)
 start()
 check("bar offers 901", tap("Aktualizovat"))
-check("Android asks", tap("Update", "Install", "Aktualizovat aplikaci", tries=25))
+# Android may not ask when an app updates itself.
+silent = wait_for(901, 45)
+print("901 without asking:", silent, flush=True)
+if not silent:
+    tap("Update", "Install", tries=10)
 check("updated to 901", wait_for(901))
 
 publish(902)

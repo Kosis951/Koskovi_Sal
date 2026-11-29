@@ -87,7 +87,7 @@ jobs:
       - name: Výsledek
         if: always()
         run: |
-          grep -E '^(OK|FAIL|902|not found|LOG|tap)' update.log | cut -c1-600 | while IFS= read -r line; do echo "::notice::$line"; done || true
+          grep -E '^(OK|FAIL|901|902|not found|LOG|tap)' update.log | cut -c1-600 | while IFS= read -r line; do echo "::notice::$line"; done || true
           grep -A3 -E '^FAIL' update.log | head -8 | while IFS= read -r line; do echo "::error::$line"; done || true
 
       - name: Úklid
