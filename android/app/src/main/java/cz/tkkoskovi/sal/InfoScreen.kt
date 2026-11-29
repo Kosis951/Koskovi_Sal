@@ -27,8 +27,8 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.EditNote
-import androidx.compose.material.icons.rounded.Festival
-import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.EventNote
+import androidx.compose.material.icons.rounded.EmojiPeople
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -156,9 +156,9 @@ private val announcementKinds = listOf(
 
 private fun kindIcon(kind: String): ImageVector = when (kind) {
     "schedule" -> Icons.Rounded.EditNote
-    "lessons" -> Icons.Rounded.Groups
+    "lessons" -> Icons.Rounded.EmojiPeople
     "hall" -> Icons.Rounded.CalendarMonth
-    "camp" -> Icons.Rounded.Festival
+    "camp" -> Icons.Rounded.EventNote
     else -> Icons.Rounded.Campaign
 }
 

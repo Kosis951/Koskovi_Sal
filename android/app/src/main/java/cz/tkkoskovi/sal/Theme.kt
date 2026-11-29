@@ -187,7 +187,12 @@ fun KoskoviTheme(content: @Composable () -> Unit) {
         error = palette.busy.ink,
     )
     CompositionLocalProvider(LocalPalette provides palette) {
-        MaterialTheme(colorScheme = scheme, content = content)
+        // Material's own text style spreads the letters and lines; every text
+        // here says its size itself.
+        val plain = TextStyle(fontSize = 16.sp)
+        MaterialTheme(colorScheme = scheme, typography = MaterialTheme.typography.copy(bodyLarge = plain)) {
+            content()
+        }
     }
 }
 

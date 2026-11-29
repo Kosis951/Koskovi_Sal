@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.ManageAccounts
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -104,36 +105,45 @@ private fun AdminHome(session: SessionModel, open: (AdminPage) -> Unit) {
         if (session.canManageHall) {
             item { SectionTitle("Sál", Icons.Rounded.CalendarMonth) }
             item {
-                Card(padding = 6) {
+                Card(padding = 6) { Column {
                     AdminLink(Icons.Rounded.CalendarMonth, "Akce", "Nadcházející akce v sále") { open(AdminPage.Bookings) }
+                    AdminDivider()
                     AdminLink(Icons.Rounded.Repeat, "Pravidelné tréninky", "Přidat, upravit, pozastavit") { open(AdminPage.Trainings) }
+                    AdminDivider()
                     AdminLink(Icons.Rounded.BeachAccess, "Prázdniny", "Období bez tréninků") { open(AdminPage.Holidays) }
-                }
+                } }
             }
         }
         if (session.canEditSchedule) {
             item { SectionTitle("Externí trenér", Icons.Rounded.EditNote) }
             item {
-                Card(padding = 6) {
+                Card(padding = 6) { Column {
                     AdminLink(Icons.Rounded.EditNote, "Rozpis", "Text rozpisu a zveřejnění") { open(AdminPage.Schedule) }
+                    AdminDivider()
                     AdminLink(Icons.Rounded.Inbox, "Žádosti o zrušení a přesun", "Z veřejného rozpisu") { open(AdminPage.Requests) }
-                }
+                } }
             }
         }
         if (session.canManageUsers || session.canSeeStats) {
             item { SectionTitle("Lidé a historie", Icons.Rounded.ManageAccounts) }
             item {
-                Card(padding = 6) {
+                Card(padding = 6) { Column {
                     if (session.canManageUsers) {
                         AdminLink(Icons.Rounded.ManageAccounts, "Uživatelé", "Práva, žádosti trenérů, hesla") { open(AdminPage.Users) }
                     }
+                    if (session.canManageUsers && session.canSeeStats) AdminDivider()
                     if (session.canSeeStats) {
                         AdminLink(Icons.Rounded.History, "Historie změn", "Kdo co změnil, vrácení změny") { open(AdminPage.History) }
                     }
-                }
+                } }
             }
         }
     }
+}
+
+@Composable
+private fun AdminDivider() {
+    HorizontalDivider(color = P.line, modifier = Modifier.padding(start = 58.dp))
 }
 
 @Composable

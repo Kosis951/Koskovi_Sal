@@ -29,7 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Campaign
-import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.EmojiPeople
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -147,7 +147,7 @@ class SessionModel {
 
 private enum class Tab(val title: String, val icon: ImageVector) {
     Calendar("Kalendář", Icons.Rounded.CalendarMonth),
-    Lessons("Lekce", Icons.Rounded.Groups),
+    Lessons("Lekce", Icons.Rounded.EmojiPeople),
     Info("Info", Icons.Rounded.Campaign),
     Admin("Správa", Icons.Rounded.Tune),
     Account("Účet", Icons.Rounded.AccountCircle),

@@ -8,7 +8,7 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.PersonOff
 import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.HourglassEmpty
-import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.EmojiPeople
 import androidx.compose.material.icons.rounded.EventAvailable
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Add
@@ -106,7 +106,7 @@ fun LessonsScreen(session: SessionModel, onSignIn: () -> Unit) {
         if (!session.isSignedIn) {
             item {
                 SignInPrompt(
-                    Icons.Rounded.Groups,
+                    Icons.Rounded.EmojiPeople,
                     "Lekce u trenérů",
                     "Přihlas se a uvidíš volné termíny svého trenéra, objednáš lekci a budeš mít přehled o svých lekcích.",
                     onSignIn,
