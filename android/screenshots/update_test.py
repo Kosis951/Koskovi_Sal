@@ -69,6 +69,14 @@ def tap(*texts, tries=10):
     return False
 
 
+def sees(text, tries=15):
+    for _ in range(tries):
+        if any(text in (node.get("text") or "") for node in nodes()):
+            return True
+        time.sleep(2)
+    return False
+
+
 def start():
     adb("shell", "am", "force-stop", app)
     adb("shell", "am", "start", "-W", "-n", f"{app}/.MainActivity")
@@ -102,8 +110,7 @@ publish(901, broken=True)
 adb("shell", "appops", "set", app, "REQUEST_INSTALL_PACKAGES", "deny")
 start()
 check("bar offers the update", tap("Aktualizovat"))
-time.sleep(3)
-check("asks for the permission in Settings", "settings" in adb("shell", "dumpsys", "window").split("mCurrentFocus", 1)[-1][:200].lower())
+check("asks for the permission in Settings", sees("Install unknown apps"))
 # As a person does it: the switch, and back to the app.
 check("permission given", tap("Allow from this source"))
 for _ in range(2):
@@ -113,8 +120,7 @@ adb("shell", "appops", "set", app, "REQUEST_INSTALL_PACKAGES", "allow")
 adb("shell", "input", "keyevent", "HOME")
 start()
 check("bar again", tap("Aktualizovat"))
-time.sleep(25)
-check("a file that does not match is refused", installed() == 900 and any("nepodařilo" in (n.get("text") or "") for n in nodes()))
+check("a file that does not match is refused", sees("nepodařilo", tries=40) and installed() == 900)
 
 publish(901)
 start()
@@ -136,5 +142,7 @@ if not silent:
     tap("Update", "Install", tries=10)
 check("updated to 902", wait_for(902))
 start()
+time.sleep(10)
+check("the app runs", sees("Kalendář"))
 check("nothing more to update", not any(n.get("text") == "Aktualizovat" for n in nodes()))
 print("ALL OK")
