@@ -6,7 +6,8 @@
 //
 // Page contents are in nas/push-relay/site-src/*.html (first lines:
 // <!-- title: … --> and optionally <!-- tab: app -->); icons are written as
-// <i data-icon="Download" data-size="18"></i> (lucide). The result goes to
+// <i data-icon="Download" data-size="18"></i> (lucide), QR codes as
+// <i data-qr="https://…"></i>. The result goes to
 // nas/push-relay/site/. Run again after changing the header or the pages,
 // then point nas/push-relay/compose.yaml at the new commit.
 import { copyFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -14,6 +15,7 @@ import path from "node:path";
 import tailwind from "@tailwindcss/postcss";
 import * as icons from "lucide-react";
 import postcss from "postcss";
+import QRCode from "qrcode";
 import { createElement, type ComponentType } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -126,11 +128,26 @@ function header(tab: Tab) {
 // in the evening.
 const themeScript = `try{var s=localStorage.getItem("koskovi-theme");var h=Number(new Intl.DateTimeFormat("cs-CZ",{hour:"numeric",hour12:false,timeZone:"Europe/Prague"}).formatToParts(new Date()).find(function(p){return p.type==="hour"}).value||"12");var d=s?s==="dark":h<6||h>=17;document.documentElement.classList.toggle("dark",d);document.documentElement.dataset.theme=d?"dark":"light"}catch(_){}`;
 
-function page(file: string) {
+async function page(file: string) {
   const raw = readFileSync(path.join(source, file), "utf8");
   const title = /<!-- title: (.*?) -->/.exec(raw)?.[1] ?? "Koškovi";
   const tab = (/<!-- tab: (\w+) -->/.exec(raw)?.[1] ?? "none") as Tab;
+  const codes = new Map<string, string>();
+
+  for (const [, url] of raw.matchAll(/<i data-qr="([^"]+)"><\/i>/g)) {
+    codes.set(
+      url,
+      await QRCode.toString(url, {
+        color: { dark: "#003758", light: "#ffffff" },
+        errorCorrectionLevel: "M",
+        margin: 1,
+        type: "svg",
+      }),
+    );
+  }
+
   const body = raw
+    .replace(/<i data-qr="([^"]+)"><\/i>/g, (_, url: string) => codes.get(url)!)
     .replace(/<!--[^]*?-->\n?/g, "")
     .replace(/<i data-icon="(\w+)"(?: data-size="(\d+)")?><\/i>/g, (_, name: string, size?: string) =>
       icon(name, size ? Number(size) : 16),
@@ -143,6 +160,7 @@ function page(file: string) {
 <meta charset="utf-8">
 <meta content="width=device-width, initial-scale=1, viewport-fit=cover" name="viewport">
 <meta content="#003758" name="theme-color">
+<meta content="app-id=6839238048" name="apple-itunes-app">
 <title>${title}</title>
 <meta content="Aplikace TK Koškovi: kalendář tanečního sálu, lekce u trenérů a rozpis externích trenérů. Pro iPhone a Android." name="description">
 <link href="/icon.png" rel="icon">
@@ -182,6 +200,8 @@ ${[
   )
   .join("\n")}
 .doc { max-width: 56rem; margin-inline: auto; display: grid; gap: 1.25rem; }
+.doc .eyebrow { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.25rem; font-size: 11px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--k-accent); }
+.doc .eyebrow .brand-stripes { width: 5rem; }
 .doc .hero h1 { font-size: 1.875rem; font-weight: 900; line-height: 1.1; }
 .doc .hero p { margin-top: 0.5rem; color: var(--k-ink-muted); }
 .doc section { border: 1px solid var(--k-line); background: var(--k-surface); border-radius: 0.75rem; padding: 1.25rem; }
@@ -203,7 +223,7 @@ mkdirSync(path.join(out, "fonts"), { recursive: true });
 mkdirSync(path.join(out, "brand"), { recursive: true });
 
 for (const file of readdirSync(source).filter((name) => name.endsWith(".html"))) {
-  writeFileSync(path.join(out, file), page(file));
+  writeFileSync(path.join(out, file), await page(file));
 }
 
 for (const name of ["regular", "medium", "semibold", "bold", "black"]) {

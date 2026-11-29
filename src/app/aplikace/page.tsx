@@ -8,7 +8,9 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Aplikace | Koškovi",
-  description: "Kalendář sálu Koškovi jako aplikace v telefonu – zdarma, bez obchodu s aplikacemi.",
+  description: "Aplikace TK Koškovi zdarma pro iPhone (App Store) i Android.",
+  // Safari on an iPhone offers the app itself.
+  itunes: { appId: "6839238048" },
 };
 
 export default async function AplikacePage() {

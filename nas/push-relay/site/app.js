@@ -83,12 +83,17 @@
     .then((session) => {
       if (!session?.username) return;
       const name = session.displayName || session.username;
-      const canManage = session.role === "admin" || session.role === "manager";
+      // As can.administer and can.manageUsers on the web.
+      const rights = session.permissions;
+      const canManage = rights
+        ? rights.hall === "all" || rights.schedule === "edit" || rights.users === "manage" || rights.stats === "view"
+        : session.role === "admin" || session.role === "manager";
+      const canManageUsers = rights ? rights.users === "manage" : session.role === "admin";
 
       show("[data-signed-in]", true);
       show("[data-signed-out]", false);
       show("[data-manager]", canManage);
-      show("[data-admin]", session.role === "admin");
+      show("[data-admin]", canManageUsers);
       for (const element of document.querySelectorAll("[data-user-initial]")) element.textContent = name.slice(0, 1);
       for (const element of document.querySelectorAll("[data-user-name]")) element.textContent = name;
       for (const element of document.querySelectorAll("[data-user-role]")) element.textContent = roles[session.role] ?? "Jen čtení";

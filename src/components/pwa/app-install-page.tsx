@@ -18,10 +18,11 @@ import { useInstallApp, type InstallPlatform } from "@/components/pwa/use-instal
 import { AppHeader, type HeaderSession } from "@/components/ui/app-header";
 import { eyebrow, pageContainer } from "@/components/ui/styles";
 import { logoutAdmin } from "@/lib/admin-auth-client";
+import { appStoreUrl } from "@/lib/app-site";
 
-// /aplikace: the club's apps (Android now, iPhone in preparation) and, until
-// then, the web added to the home screen. The device's own instructions come
-// first; a computer gets a QR code instead.
+// /aplikace: the club's apps (App Store, Android APK) and the web added to the
+// home screen. The device's own instructions come first; a computer gets a QR
+// code instead.
 export function AppInstallPage({
   initialSession,
   qrSvg,
@@ -65,7 +66,7 @@ export function AppInstallPage({
               </h1>
               <p className="mt-3 max-w-xl text-accent-soft">
                 Kalendář sálu, lekce i rozpis v telefonu, s upozorněním, když se v sále něco
-                změní. Aplikace pro Android je ke stažení, pro iPhone ji připravujeme.
+                změní. Pro iPhone v App Storu, pro Android ke stažení tady.
               </p>
               <div className="mt-5 min-h-11">
                 <HeroAction
@@ -88,7 +89,7 @@ export function AppInstallPage({
               Kalendář i aplikace se aktualizují samy.
             </Benefit>
             <Benefit icon={Smartphone} title="iPhone i Android">
-              Zdarma, bez registrace a bez obchodu.
+              Zdarma, kalendář i bez registrace.
             </Benefit>
           </ul>
 
@@ -135,17 +136,29 @@ const apkUrl = process.env.NEXT_PUBLIC_APK_URL || "https://app.tkkoskovi.cz/app/
 
 function NativeApps({ platform }: { platform: InstallPlatform | null }) {
   const iphone = (
-    <section className="rounded-xl border border-line bg-surface p-5" key="ios">
+    <section
+      className={`rounded-xl border bg-surface p-5 ${platform === "ios" ? "border-accent ring-1 ring-accent" : "border-line"}`}
+      key="ios"
+    >
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-lg font-black">Aplikace pro iPhone</h2>
-        <span className="rounded-full border border-dashed border-ink-soft px-2.5 py-0.5 text-[11px] font-semibold text-ink-muted">
-          Připravujeme
-        </span>
+        {platform === "ios" ? (
+          <span className="rounded-full bg-accent px-2.5 py-0.5 text-[11px] font-semibold text-white">
+            Vaše zařízení
+          </span>
+        ) : null}
       </div>
       <p className="mt-2 text-sm text-ink-muted">
-        Brzy bude v App Storu. Do té doby si přidejte web na plochu (návod níže) – funguje
-        jako aplikace, i s upozorněním.
+        TK Koškovi v App Storu. Aktualizuje se sama, potřebuje iOS 17 nebo novější.
       </p>
+      <a
+        className="mt-4 inline-flex h-11 items-center gap-2 rounded-full bg-accent px-5 text-sm font-semibold text-white transition hover:bg-brand"
+        href={appStoreUrl}
+        rel="noopener"
+      >
+        <Download size={18} />
+        Stáhnout v App Storu
+      </a>
     </section>
   );
   const android = (
@@ -233,9 +246,9 @@ function HeroAction({
 
   if (platform === "ios") {
     return (
-      <a className={lightButton} href="#iphone">
+      <a className={lightButton} href={appStoreUrl} rel="noopener">
         <Download size={18} />
-        Jak nainstalovat na iPhone
+        Stáhnout v App Storu
       </a>
     );
   }

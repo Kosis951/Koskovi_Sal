@@ -152,7 +152,15 @@ export function AppHeader({
               <LogIn size={16} />
               <span className="hidden sm:inline">Přihlásit</span>
             </button>
-          ) : null}
+          ) : (
+            <Link
+              className="inline-flex h-9 items-center gap-2 rounded-full border border-accent-soft/70 px-3.5 text-sm font-medium text-accent-soft transition hover:bg-white/10 hover:text-white"
+              href="/profil"
+            >
+              <LogIn size={16} />
+              <span className="hidden sm:inline">Přihlásit</span>
+            </Link>
+          )}
         </div>
       </div>
     </header>

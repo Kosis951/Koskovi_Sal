@@ -3,6 +3,9 @@
 // with the web's cookie: the two share the site tkkoskovi.cz.
 export const appSiteUrl = process.env.NEXT_PUBLIC_APP_SITE_URL || "https://app.tkkoskovi.cz";
 
+// The iPhone app in the App Store.
+export const appStoreUrl = "https://apps.apple.com/cz/app/id6839238048";
+
 // CORS headers for a request from the apps' site, none for anyone else.
 export function appSiteCors(request: Request): Record<string, string> {
   const origin = new URL(appSiteUrl).origin;
