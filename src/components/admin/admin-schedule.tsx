@@ -1,11 +1,13 @@
 "use client";
 
-import { ExternalLink, Save } from "lucide-react";
+import { ExternalLink, Megaphone, Save } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useAdminAccess } from "@/components/admin/admin-layout";
 import { ScheduleRequests, ScheduleWhatsApp } from "@/components/admin/admin-schedule-messages";
 import { ScheduleView } from "@/components/schedule/schedule-view";
 import { buttonPrimary, buttonSecondary, noticeTone } from "@/components/ui/styles";
+import { can } from "@/lib/permissions";
 import {
   cancelUntilKey,
   formatDayKey,
@@ -44,6 +46,9 @@ export function AdminSchedule() {
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [published, setPublished] = useState(false);
+  // As stored: a published schedule can be announced in Info.
+  const [savedPublished, setSavedPublished] = useState(false);
+  const canAnnounce = can.editNews(useAdminAccess());
   const [cancelTrainings, setCancelTrainings] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -62,6 +67,7 @@ export function AdminSchedule() {
           setTitle(data.title ?? "");
           setBody(data.body ?? "");
           setPublished(data.published === true);
+          setSavedPublished(data.published === true);
           setCancelTrainings(data.cancelTrainings === true);
           setIsLoaded(true);
         }
@@ -92,6 +98,10 @@ export function AdminSchedule() {
         message?: string;
         skipped?: number;
       };
+
+      if (response.ok) {
+        setSavedPublished(published);
+      }
 
       setNotice({
         text: data.message ?? (response.ok ? "Uloženo." : "Uložení se nepodařilo."),
@@ -156,7 +166,7 @@ export function AdminSchedule() {
           <span>
             Zveřejnit
             <span className="mt-0.5 block text-xs font-normal text-ink-muted">
-              Rozpis uvidí všichni i bez přihlášení a v hlavičce se objeví „Externí trenér“.{" "}
+              Rozpis uvidí všichni i bez přihlášení a najdou ho v Lekcích pod „Externí trenér“.{" "}
               {requestInfo(days)}
             </span>
           </span>
@@ -204,6 +214,12 @@ export function AdminSchedule() {
             <ExternalLink size={15} />
             Veřejná stránka
           </Link>
+          {savedPublished && canAnnounce ? (
+            <Link className={buttonSecondary} href="/info?nove=schedule">
+              <Megaphone size={15} />
+              Oznámit lidem
+            </Link>
+          ) : null}
         </div>
       </form>
 

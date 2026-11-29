@@ -7,14 +7,16 @@ import UserNotifications
 // What the device is subscribed to, as on the web: "hall" (the hall is taken
 // today, trainings cancelled), "cleanup" (the hall waits for cleanup) and
 // "lessons" (an hour before the account's own lesson in the schedule, with a
-// countdown on the lock screen and in the Dynamic Island).
+// countdown on the lock screen and in the Dynamic Island), "news" (the club's
+// announcements in Info).
 enum PushTopic: String, CaseIterable, Identifiable {
-    case lessons, hall, cleanup
+    case news, lessons, hall, cleanup
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
+        case .news: return "Oznámení klubu"
         case .lessons: return "Moje lekce z rozpisu (hodinu předem)"
         case .hall: return "Obsazený sál a zrušené tréninky"
         case .cleanup: return "Sál čeká na úklid"
@@ -34,6 +36,7 @@ final class PushModel {
     }
 
     private static let topicsKey = "push.topics"
+    private static let newsAddedKey = "push.newsAdded"
 
     private(set) var token: String?
     // Apple's token for starting the lesson countdown from the server.
@@ -47,7 +50,19 @@ final class PushModel {
 
     private init() {
         let saved = UserDefaults.standard.stringArray(forKey: Self.topicsKey) ?? []
-        topics = Demo.isOn ? [.hall] : Set(saved.compactMap(PushTopic.init(rawValue:)))
+        var chosen = Set(saved.compactMap(PushTopic.init(rawValue:)))
+
+        // Whoever had notifications on before announcements existed gets them
+        // too (once; they can be switched off).
+        if !UserDefaults.standard.bool(forKey: Self.newsAddedKey) {
+            if !chosen.isEmpty && !Demo.isOn {
+                chosen.insert(.news)
+                UserDefaults.standard.set(chosen.map(\.rawValue).sorted(), forKey: Self.topicsKey)
+            }
+            UserDefaults.standard.set(true, forKey: Self.newsAddedKey)
+        }
+
+        topics = Demo.isOn ? [.hall] : chosen
     }
 
     // On launch: when notifications are allowed, get a fresh token (Apple may
@@ -136,6 +151,7 @@ final class PushModel {
         defer { isBusy = false }
 
         var body: [String: Any] = [
+            "known": PushTopic.allCases.map(\.rawValue),
             "platform": "ios",
             "test": test,
             "token": token,

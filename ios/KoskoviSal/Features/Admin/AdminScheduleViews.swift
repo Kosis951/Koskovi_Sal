@@ -19,8 +19,10 @@ struct AdminScheduleView: View {
     @State private var isSaving = false
     @State private var isEditingText = false
     @State private var showsPreview = false
+    @State private var announcing: AnnouncementDraft?
     @State private var error: String?
     @State private var notice: String?
+    @Environment(SessionModel.self) private var session
 
     private var isLoaded: Bool { saved != nil }
     private var current: ScheduleDraftState {
@@ -35,6 +37,15 @@ struct AdminScheduleView: View {
             VStack(spacing: 14) {
                 if let notice { NoticeBanner(text: notice) }
                 if let error { ErrorBanner(text: error) }
+
+                if saved?.published == true, session.canEditNews {
+                    Button {
+                        announcing = .schedule(title: title.trimmingCharacters(in: .whitespaces))
+                    } label: {
+                        Label("Oznámit lidem v Info", systemImage: "megaphone")
+                    }
+                    .buttonStyle(SecondaryButtonStyle())
+                }
 
                 VStack(spacing: 12) {
                     FieldBox(label: "Nadpis") {
@@ -94,6 +105,9 @@ struct AdminScheduleView: View {
         .navigationTitle("Rozpis")
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
+        .sheet(item: $announcing) { draft in
+            AnnouncementEditView(draft: draft) { notice = $0 }
+        }
         .sheet(isPresented: $isEditingText) {
             ScheduleTextEditor(text: $text)
         }

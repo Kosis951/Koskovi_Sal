@@ -21,7 +21,9 @@ export const dynamic = "force-dynamic";
 //        { platform: "android", token, topics } (Firebase) – subscribe or change
 //        topics (no topics = unsubscribe); `test: true` sends a test;
 //        `liveToken` (iPhone) starts the lesson countdown. The signed-in
-//        account is remembered for reminders of its own lessons.
+//        account is remembered for reminders of its own lessons. `known`: the
+//        topics the app offers; an older app does not know "news" and gets it
+//        with the others.
 //   PUT { token } – which topics this device receives.
 
 function deviceKey(body: Record<string, unknown> | null) {
@@ -53,6 +55,10 @@ export async function POST(request: NextRequest) {
   }
 
   const topics = parseTopics(body?.topics);
+
+  if (topics.length > 0 && !parseTopics(body?.known).includes("news") && !topics.includes("news")) {
+    topics.push("news");
+  }
 
   if (topics.length === 0) {
     console.info(`[push] aplikace ${device.platform} …${device.token.slice(-6)}: odhlášeno`);

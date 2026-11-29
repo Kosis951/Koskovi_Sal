@@ -20,15 +20,21 @@ struct Permissions: Codable, Hashable {
     var hall: String
     var lessons: String
     var schedule: String
+    // Announcements in Info.
+    var news: String
     var users: String
     var stats: String
 
+    enum CodingKeys: String, CodingKey {
+        case hall, lessons, schedule, news, users, stats
+    }
+
     static func preset(_ role: Role?) -> Permissions {
         switch role {
-        case .admin: return Permissions(hall: "all", lessons: "all", schedule: "edit", users: "manage", stats: "view")
-        case .manager: return Permissions(hall: "all", lessons: "view", schedule: "edit", users: "none", stats: "view")
-        case .trainer: return Permissions(hall: "own", lessons: "trainer", schedule: "view", users: "none", stats: "none")
-        default: return Permissions(hall: "view", lessons: "view", schedule: "view", users: "none", stats: "none")
+        case .admin: return Permissions(hall: "all", lessons: "all", schedule: "edit", news: "edit", users: "manage", stats: "view")
+        case .manager: return Permissions(hall: "all", lessons: "view", schedule: "edit", news: "edit", users: "none", stats: "view")
+        case .trainer: return Permissions(hall: "own", lessons: "trainer", schedule: "view", news: "view", users: "none", stats: "none")
+        default: return Permissions(hall: "view", lessons: "view", schedule: "view", news: "view", users: "none", stats: "none")
         }
     }
 
@@ -43,9 +49,25 @@ struct Permissions: Codable, Hashable {
         Section(key: \.hall, label: "Kalendář sálu", options: [("view", "Vidí"), ("own", "Přidává své akce"), ("all", "Upravuje vše")]),
         Section(key: \.lessons, label: "Lekce", options: [("none", "Nevidí"), ("view", "Vidí trenéry"), ("trainer", "Vlastní kalendář"), ("all", "Spravuje všechny")]),
         Section(key: \.schedule, label: "Rozpis", options: [("view", "Vidí"), ("edit", "Upravuje")]),
+        Section(key: \.news, label: "Info (oznámení)", options: [("view", "Vidí"), ("edit", "Přidává a upravuje")]),
         Section(key: \.users, label: "Uživatelé", options: [("none", "Nevidí"), ("manage", "Spravuje")]),
         Section(key: \.stats, label: "Přehled a historie", options: [("none", "Nevidí"), ("view", "Vidí")]),
     ]
+}
+
+extension Permissions {
+    // An older web does not send every section.
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            hall: try values.decode(String.self, forKey: .hall),
+            lessons: try values.decode(String.self, forKey: .lessons),
+            schedule: try values.decode(String.self, forKey: .schedule),
+            news: try values.decodeIfPresent(String.self, forKey: .news) ?? "view",
+            users: try values.decode(String.self, forKey: .users),
+            stats: try values.decode(String.self, forKey: .stats)
+        )
+    }
 }
 
 enum Role: String {

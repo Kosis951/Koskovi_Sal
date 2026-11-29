@@ -5,8 +5,9 @@ import { getRelayUrl, sendThroughRelay, type NativePlatform } from "@/lib/push-r
 // What a device can subscribe to: "hall" = the hall is taken today (other
 // than trainings) and cancelled trainings; "cleanup" = hall waits for cleanup;
 // "lessons" = an hour before the dancer's own lesson in the visiting
-// trainer's schedule (apps only, needs a signed-in account with its name).
-export const pushTopics = ["hall", "cleanup", "lessons"] as const;
+// trainer's schedule (apps only, needs a signed-in account with its name);
+// "news" = announcements in Info.
+export const pushTopics = ["hall", "cleanup", "lessons", "news"] as const;
 export type PushTopic = (typeof pushTopics)[number];
 
 export type PushPayload = {
@@ -174,15 +175,17 @@ export function getSubscriptionTopics(endpoint: string): PushTopic[] | null {
   return row ? parseTopics(row.topics.split(",")) : null;
 }
 
-export async function sendToTopic(topic: PushTopic, payload: PushPayload) {
-  const rows = isPushConfigured()
+// `membersOnly`: only phones with a signed-in account (browsers are not linked
+// to accounts).
+export async function sendToTopic(topic: PushTopic, payload: PushPayload, { membersOnly = false } = {}) {
+  const rows = isPushConfigured() && !membersOnly
     ? (getDb().prepare("SELECT * FROM push_subscriptions").all() as SubscriptionRow[]).filter((row) =>
         row.topics.split(",").includes(topic),
       )
     : [];
   const devices = getRelayUrl()
-    ? (getDb().prepare("SELECT * FROM native_push_devices").all() as NativeDeviceRow[]).filter((row) =>
-        row.topics.split(",").includes(topic),
+    ? (getDb().prepare("SELECT * FROM native_push_devices").all() as NativeDeviceRow[]).filter(
+        (row) => row.topics.split(",").includes(topic) && (!membersOnly || row.username),
       )
     : [];
   const toBrowsers = await sendToRows(rows, payload);

@@ -120,6 +120,38 @@ struct ChoicePills: View {
     }
 }
 
+// A drop-down in the field style: the name above, the chosen option in the box.
+struct MenuField: View {
+    let label: String
+    let options: [(String, String)]
+    @Binding var selection: String
+
+    var body: some View {
+        FieldBox(label: label) {
+            Menu {
+                Picker(label, selection: $selection) {
+                    ForEach(options, id: \.0) { option in
+                        Text(option.1).tag(option.0)
+                    }
+                }
+            } label: {
+                HStack {
+                    Text(options.first { $0.0 == selection }?.1 ?? selection)
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(Theme.ink)
+                        .lineLimit(1)
+                    Spacer()
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(Theme.inkSoft)
+                }
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .contentShape(Rectangle())
+            }
+        }
+    }
+}
+
 // A time from a list (quarter hours) in the field style.
 struct TimeField: View {
     let label: String

@@ -48,6 +48,11 @@ export function requireScheduleEditor() {
   return requirePermission(can.editSchedule, "Tento účet nemůže upravovat rozpis.");
 }
 
+// Announcements in Info.
+export function requireNewsEditor() {
+  return requirePermission(can.editNews, "Tento účet nemůže přidávat oznámení.");
+}
+
 // The overview and the history of changes.
 export function requireStatsViewer() {
   return requirePermission(can.seeStats, "Tento účet nemá přístup k historii změn.");

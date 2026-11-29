@@ -17,6 +17,7 @@ final class SessionModel {
     var canAddHallEvents: Bool { isSignedIn && permissions.hall != "view" }
     var seesLessons: Bool { !isSignedIn || permissions.lessons != "none" }
     var canEditSchedule: Bool { isSignedIn && permissions.schedule == "edit" }
+    var canEditNews: Bool { isSignedIn && permissions.news == "edit" }
     var canManageUsers: Bool { isSignedIn && permissions.users == "manage" }
     var canSeeStats: Bool { isSignedIn && permissions.stats == "view" }
     var canAdminister: Bool { canManageHall || canEditSchedule || canManageUsers || canSeeStats }

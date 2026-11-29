@@ -205,12 +205,20 @@ struct AdminUserEditView: View {
             if user?.roleValue != .admin {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Předvolba").font(.footnote.weight(.semibold)).foregroundStyle(Theme.inkMuted)
-                    ChoicePills(options: Self.roles, selection: $role)
+                    // Only choosing a preset sets the sections (not opening the
+                    // window, which would overwrite custom ones).
+                    ChoicePills(options: Self.roles, selection: Binding(
+                        get: { role },
+                        set: {
+                            role = $0
+                            permissions = Permissions.preset(Role(rawValue: $0))
+                        }
+                    ))
                     if user != nil {
                         Divider()
                         Text("Práva po sekcích").font(.footnote.weight(.semibold)).foregroundStyle(Theme.inkMuted)
                         ForEach(Permissions.sections) { section in
-                            PermissionMenu(section: section, selection: Binding(
+                            MenuField(label: section.label, options: section.options, selection: Binding(
                                 get: { permissions[keyPath: section.key] },
                                 set: { permissions[keyPath: section.key] = $0 }
                             ))
@@ -219,9 +227,6 @@ struct AdminUserEditView: View {
                     }
                 }
                 .card()
-                .onChange(of: role) {
-                    permissions = Permissions.preset(Role(rawValue: role))
-                }
             }
 
             VStack(spacing: 10) {
@@ -279,7 +284,7 @@ struct AdminUserEditView: View {
                     "PATCH",
                     "/api/admin-users",
                     body: [
-                        "permissions": ["hall": permissions.hall, "lessons": permissions.lessons, "schedule": permissions.schedule, "stats": permissions.stats, "users": permissions.users],
+                        "permissions": ["hall": permissions.hall, "lessons": permissions.lessons, "news": permissions.news, "schedule": permissions.schedule, "stats": permissions.stats, "users": permissions.users],
                         "role": role,
                         "username": name,
                     ],
@@ -312,42 +317,6 @@ struct AdminUserEditView: View {
             dismiss()
         } catch {
             self.error = error.localizedDescription
-        }
-    }
-}
-
-// One section's right as a drop-down in the field style: the name above,
-// the chosen option in the box.
-private struct PermissionMenu: View {
-    let section: Permissions.Section
-    @Binding var selection: String
-
-    private var current: String {
-        section.options.first { $0.0 == selection }?.1 ?? selection
-    }
-
-    var body: some View {
-        FieldBox(label: section.label) {
-            Menu {
-                Picker(section.label, selection: $selection) {
-                    ForEach(section.options, id: \.0) { option in
-                        Text(option.1).tag(option.0)
-                    }
-                }
-            } label: {
-                HStack {
-                    Text(current)
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(Theme.ink)
-                        .lineLimit(1)
-                    Spacer()
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(Theme.inkSoft)
-                }
-                .frame(maxWidth: .infinity, minHeight: 48)
-                .contentShape(Rectangle())
-            }
         }
     }
 }

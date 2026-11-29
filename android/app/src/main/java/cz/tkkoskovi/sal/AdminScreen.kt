@@ -89,7 +89,7 @@ fun AdminScreen(session: SessionModel) {
         AdminPage.Bookings -> AdminBookings(session, back)
         AdminPage.Trainings -> AdminTrainings(back)
         AdminPage.Holidays -> AdminHolidays(back)
-        AdminPage.Schedule -> AdminSchedule(back)
+        AdminPage.Schedule -> AdminSchedule(session, back)
         AdminPage.Requests -> AdminRequests(back)
         AdminPage.Users -> AdminUsers(back)
         AdminPage.History -> AdminHistory(back)
@@ -557,7 +557,7 @@ private data class ScheduleDraftState(val title: String, val text: String, val p
 // The text is edited in its own full-screen window, so the page never scrolls
 // inside the text; saving stays at the bottom of the screen.
 @Composable
-private fun AdminSchedule(onBack: () -> Unit) {
+private fun AdminSchedule(session: SessionModel, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var title by remember { mutableStateOf("") }
     var text by remember { mutableStateOf("") }
@@ -567,6 +567,7 @@ private fun AdminSchedule(onBack: () -> Unit) {
     var saving by remember { mutableStateOf(false) }
     var editingText by remember { mutableStateOf(false) }
     var preview by remember { mutableStateOf(false) }
+    var announcing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
     val days = remember(text) { ScheduleParser.parse(text, Dates.todayKey()) }
@@ -640,6 +641,9 @@ private fun AdminSchedule(onBack: () -> Unit) {
     ) {
         notice?.let { item { NoticeBanner(it) } }
         error?.let { item { ErrorBanner(it) } }
+        if (saved?.published == true && session.canEditNews) {
+            item { SecondaryButton("Oznámit lidem v Info") { announcing = true } }
+        }
         item {
             Card {
                 Field("Nadpis", title, { title = it }, placeholder = "Externí trenér")
@@ -703,6 +707,13 @@ private fun AdminSchedule(onBack: () -> Unit) {
                     }
                 }
             }
+        }
+    }
+
+    if (announcing) {
+        AnnouncementSheet(AnnouncementDraft.schedule(title), onDismiss = { announcing = false }) { message ->
+            notice = message
+            announcing = false
         }
     }
 

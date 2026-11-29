@@ -1,5 +1,6 @@
 package cz.tkkoskovi.sal
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -12,9 +13,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.ListAlt
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.CompositionLocalProvider
@@ -58,9 +60,21 @@ class MainActivity : ComponentActivity() {
         Push.init(applicationContext)
         Push.registerIfAllowed()
         enableEdgeToEdge()
+        // Not again after the phone is turned.
+        if (savedInstanceState == null) openFrom(intent)
         setContent {
             KoskoviTheme { App() }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openFrom(intent)
+    }
+
+    // A tapped notification says which screen it is about.
+    private fun openFrom(intent: Intent?) {
+        intent?.getStringExtra("url")?.takeIf { it.startsWith("/") }?.let { AppNavigation.open(it) }
     }
 }
 
@@ -79,6 +93,7 @@ class SessionModel {
     val canAddHallEvents get() = isSignedIn && permissions.hall != "view"
     val seesLessons get() = !isSignedIn || permissions.lessons != "none"
     val canEditSchedule get() = isSignedIn && permissions.schedule == "edit"
+    val canEditNews get() = isSignedIn && permissions.news == "edit"
     val canManageUsers get() = isSignedIn && permissions.users == "manage"
     val canSeeStats get() = isSignedIn && permissions.stats == "view"
     val canAdminister get() = canManageHall || canEditSchedule || canManageUsers || canSeeStats
@@ -119,7 +134,7 @@ class SessionModel {
 private enum class Tab(val title: String, val icon: ImageVector) {
     Calendar("Kalendář", Icons.Filled.CalendarMonth),
     Lessons("Lekce", Icons.Filled.Groups),
-    Schedule("Rozpis", Icons.Filled.ListAlt),
+    Info("Info", Icons.Filled.Campaign),
     Admin("Správa", Icons.Filled.Tune),
     Account("Účet", Icons.Filled.AccountCircle),
 }
@@ -129,6 +144,8 @@ fun App() {
     val session = remember { SessionModel() }
     val hall = remember { HallModel() }
     val schedule = remember { ScheduleModel() }
+    val context = LocalContext.current
+    val info = remember { InfoModel(context.applicationContext) }
     val scope = rememberCoroutineScope()
     var tab by rememberSaveable { mutableStateOf(Tab.Calendar) }
 
@@ -139,14 +156,28 @@ fun App() {
     // The phone's notifications follow the signed-in account (own lessons).
     LaunchedEffect(session.username) {
         Push.accountChanged()
+        // Announcements for members only.
+        info.load()
+    }
+
+    // A notification or a link inside the app opens its screen.
+    LaunchedEffect(AppNavigation.pending) {
+        val path = AppNavigation.pending ?: return@LaunchedEffect
+        tab = when {
+            path.startsWith("/rozpis") || path.startsWith("/lekce") -> Tab.Lessons
+            path.startsWith("/info") -> Tab.Info
+            path.startsWith("/profil") -> Tab.Account
+            else -> Tab.Calendar
+        }
+        AppNavigation.done()
     }
 
     // The visiting trainer's schedule is checked whenever the app comes back.
-    val context = LocalContext.current
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         scope.launch {
             schedule.load()
             hall.load()
+            info.load()
             // The home screen widget shows the same fresh data.
             runCatching { HallWidget().updateAll(context) }
         }
@@ -155,7 +186,6 @@ fun App() {
     val tabs = Tab.entries.filter {
         when (it) {
             Tab.Admin -> session.canAdminister
-            Tab.Lessons -> session.seesLessons
             else -> true
         }
     }
@@ -168,6 +198,7 @@ fun App() {
         coroutineScope {
             launch { session.refresh() }
             launch { schedule.load() }
+            launch { info.load() }
         }
     }
 
@@ -176,8 +207,11 @@ fun App() {
             CompositionLocalProvider(LocalRefreshApp provides refreshApp) {
                 when (tab) {
                     Tab.Calendar -> CalendarScreen(hall, session, openAccount)
-                    Tab.Lessons -> LessonsScreen(session, openAccount)
-                    Tab.Schedule -> ScheduleScreen(schedule, session, openAccount)
+                    Tab.Lessons -> when (AppNavigation.lessonsSection(session)) {
+                        LessonsSection.Trainers -> LessonsScreen(session, openAccount)
+                        LessonsSection.Schedule -> ScheduleScreen(schedule, session, openAccount)
+                    }
+                    Tab.Info -> InfoScreen(info, session)
                     Tab.Admin -> AdminScreen(session)
                     Tab.Account -> AccountScreen(session)
                 }
@@ -188,7 +222,15 @@ fun App() {
                 NavigationBarItem(
                     selected = item == tab,
                     onClick = { tab = item },
-                    icon = { Icon(item.icon, contentDescription = null) },
+                    icon = {
+                        BadgedBox(badge = {
+                            if (item == Tab.Info && info.unread > 0) {
+                                androidx.compose.material3.Badge { Text("${info.unread}") }
+                            }
+                        }) {
+                            Icon(item.icon, contentDescription = null)
+                        }
+                    },
                     label = { Text(item.title) },
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = P.brand,

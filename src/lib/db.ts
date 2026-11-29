@@ -17,7 +17,7 @@ export type Database = {
   transaction: <T extends (...args: never[]) => unknown>(fn: T) => T;
 };
 
-const schemaVersion = 19;
+const schemaVersion = 20;
 
 // Regular trainings that existed before they became editable. `weekday` is
 // ISO (1 = Monday … 7 = Sunday); `alternate_title` is used every other week.
@@ -149,6 +149,10 @@ function migrate(db: Database) {
       migrateToV19(db);
     }
 
+    if (version < 20) {
+      migrateToV20(db);
+    }
+
     db.pragma(`user_version = ${schemaVersion}`);
   })();
 }
@@ -156,6 +160,26 @@ function migrate(db: Database) {
 // Devices with the native app that receive notifications: iPhones by their
 // APNs token (platform "ios"), Android phones by their Firebase token
 // ("android"); topics as in push_subscriptions.
+// Announcements in Info; whoever already has notifications on gets the new
+// topic "news" too (it can be switched off like the others).
+function migrateToV20(db: Database) {
+  db.exec(`
+    CREATE TABLE announcements (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      body TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      audience TEXT NOT NULL,
+      pinned INTEGER NOT NULL DEFAULT 0,
+      created_by TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT
+    );
+    UPDATE push_subscriptions SET topics = topics || ',news' WHERE topics <> '';
+    UPDATE native_push_devices SET topics = topics || ',news' WHERE topics <> '';
+  `);
+}
+
 // What each account may do, section by section (see permissions.ts; empty:
 // the role's preset), and a trainer's request from the registration.
 function migrateToV19(db: Database) {

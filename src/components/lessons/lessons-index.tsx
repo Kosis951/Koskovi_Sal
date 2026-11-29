@@ -3,6 +3,7 @@
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { LessonsSubnav } from "@/components/lessons/lessons-subnav";
 import { LoginForm } from "@/components/dashboard/login-form";
 import { AppHeader, type HeaderSession } from "@/components/ui/app-header";
 import { eyebrow, pageContainer } from "@/components/ui/styles";
@@ -41,6 +42,7 @@ export function LessonsIndex({
       <AppHeader activeTab="lessons" onLogout={logout} session={initialSession} />
       <main className={`${pageContainer} py-5 lg:py-8`}>
         <div className="mx-auto grid max-w-xl gap-5">
+          <LessonsSubnav active="trainers" session={initialSession} />
           <div>
             <p className={eyebrow}>Individuální lekce</p>
             <h1 className="mt-1 text-2xl font-black sm:text-3xl">Lekce s trenéry</h1>

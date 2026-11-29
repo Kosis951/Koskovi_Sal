@@ -4,6 +4,7 @@ import { CalendarX2, Clock3, Pencil, Send } from "lucide-react";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { useNow } from "@/components/dashboard/use-now";
+import { LessonsSubnav } from "@/components/lessons/lessons-subnav";
 import { ScheduleView, type ScheduleLesson } from "@/components/schedule/schedule-view";
 import { AppHeader, type HeaderSession } from "@/components/ui/app-header";
 import { Sheet } from "@/components/ui/sheet";
@@ -61,10 +62,11 @@ export function PublicSchedulePage({
 
   return (
     <div className="min-h-screen bg-page text-ink">
-      <AppHeader activeTab="schedule" onLogout={logout} session={session} />
+      <AppHeader activeTab="lessons" onLogout={logout} session={session} />
 
       <main className={`${pageContainer} py-5 lg:py-8`}>
         <div className="mx-auto grid max-w-5xl grid-cols-1 gap-5">
+          <LessonsSubnav active="schedule" session={session} />
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
               <div className="flex items-center gap-3">

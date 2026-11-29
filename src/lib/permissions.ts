@@ -14,6 +14,8 @@ export type Permissions = {
   // The visiting trainer's schedule: "edit" writes and publishes it and
   // handles the dancers' requests.
   schedule: "view" | "edit";
+  // Announcements in Info (and the notifications about them).
+  news: "view" | "edit";
   // Accounts: their sections, approving trainers, passwords.
   users: "none" | "manage";
   // The overview and the history of changes in Správa.
@@ -55,6 +57,14 @@ export const permissionSections: Array<{
     ],
   },
   {
+    key: "news",
+    label: "Info (oznámení)",
+    options: [
+      { label: "Vidí", value: "view" },
+      { label: "Přidává a upravuje", value: "edit" },
+    ],
+  },
+  {
     key: "users",
     label: "Uživatelé",
     options: [
@@ -73,10 +83,10 @@ export const permissionSections: Array<{
 ];
 
 const presets: Record<PermissionRole, Permissions> = {
-  admin: { hall: "all", lessons: "all", schedule: "edit", stats: "view", users: "manage" },
-  manager: { hall: "all", lessons: "view", schedule: "edit", stats: "view", users: "none" },
-  trainer: { hall: "own", lessons: "trainer", schedule: "view", stats: "none", users: "none" },
-  viewer: { hall: "view", lessons: "view", schedule: "view", stats: "none", users: "none" },
+  admin: { hall: "all", lessons: "all", news: "edit", schedule: "edit", stats: "view", users: "manage" },
+  manager: { hall: "all", lessons: "view", news: "edit", schedule: "edit", stats: "view", users: "none" },
+  trainer: { hall: "own", lessons: "trainer", news: "view", schedule: "view", stats: "none", users: "none" },
+  viewer: { hall: "view", lessons: "view", news: "view", schedule: "view", stats: "none", users: "none" },
 };
 
 export function rolePermissions(role: PermissionRole | null | undefined): Permissions {
@@ -125,6 +135,7 @@ export const can = {
   haveLessonCalendar: (holder: Holder) => Boolean(holder) && of(holder).lessons === "trainer",
   manageAllLessons: (holder: Holder) => Boolean(holder) && of(holder).lessons === "all",
   editSchedule: (holder: Holder) => Boolean(holder) && of(holder).schedule === "edit",
+  editNews: (holder: Holder) => Boolean(holder) && of(holder).news === "edit",
   manageUsers: (holder: Holder) => Boolean(holder) && of(holder).users === "manage",
   seeStats: (holder: Holder) => Boolean(holder) && of(holder).stats === "view",
   // Any part of Správa.

@@ -89,9 +89,10 @@ fun ScheduleScreen(model: ScheduleModel, session: SessionModel, onSignIn: () -> 
     }
 
     ScreenScaffold(header = {
-        BrandHeader("Rozpis", model.schedule?.title?.takeIf { model.isPublished && it.isNotBlank() } ?: "Externí trenér") {
+        BrandHeader("Lekce", model.schedule?.title?.takeIf { model.isPublished && it.isNotBlank() } ?: "Externí trenér") {
             HeaderButton(Icons.Filled.Refresh, "Obnovit") { scope.launch { model.load() } }
         }
+        LessonsSwitcher(session)
     }, onRefresh = { model.load() }) {
         model.error?.let { item { ErrorBanner(it) } }
         notice?.let { item { NoticeBanner(it) } }

@@ -6,6 +6,7 @@ import Link from "next/link";
 import { LoginForm } from "@/components/dashboard/login-form";
 import { LessonsWeekGrid, type GridBlock } from "@/components/lessons/lessons-week-grid";
 import { useRefreshHandler } from "@/components/pwa/pull-to-refresh";
+import { LessonsSubnav } from "@/components/lessons/lessons-subnav";
 import { AppHeader, type HeaderSession } from "@/components/ui/app-header";
 import { Sheet } from "@/components/ui/sheet";
 import { WhatsAppButton } from "@/components/ui/whatsapp-button";
@@ -233,6 +234,7 @@ export function TrainerCalendarPage({
         {/* One column that may shrink: the week calendar scrolls sideways
             inside its card instead of widening the page on phones. */}
         <div className="mx-auto grid max-w-4xl grid-cols-1 gap-5">
+          <LessonsSubnav active="trainers" session={session} />
           <div>
             <p className={eyebrow}>Individuální lekce</p>
             <h1 className="mt-1 text-2xl font-black sm:text-3xl">Lekce · {calendar?.trainerName ?? trainer}</h1>

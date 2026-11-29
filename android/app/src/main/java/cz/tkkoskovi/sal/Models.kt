@@ -24,6 +24,8 @@ data class Permissions(
     val hall: String = "view",
     val lessons: String = "view",
     val schedule: String = "view",
+    // Announcements in Info.
+    val news: String = "view",
     val users: String = "none",
     val stats: String = "none",
 ) {
@@ -31,6 +33,7 @@ data class Permissions(
         "hall" -> hall
         "lessons" -> lessons
         "schedule" -> schedule
+        "news" -> news
         "users" -> users
         else -> stats
     }
@@ -39,19 +42,20 @@ data class Permissions(
         "hall" -> copy(hall = value)
         "lessons" -> copy(lessons = value)
         "schedule" -> copy(schedule = value)
+        "news" -> copy(news = value)
         "users" -> copy(users = value)
         else -> copy(stats = value)
     }
 
-    fun asMap() = mapOf("hall" to hall, "lessons" to lessons, "schedule" to schedule, "stats" to stats, "users" to users)
+    fun asMap() = mapOf("hall" to hall, "lessons" to lessons, "news" to news, "schedule" to schedule, "stats" to stats, "users" to users)
 
     data class Section(val key: String, val label: String, val options: List<Pair<String, String>>)
 
     companion object {
         fun preset(role: Role?) = when (role) {
-            Role.admin -> Permissions("all", "all", "edit", "manage", "view")
-            Role.manager -> Permissions("all", "view", "edit", "none", "view")
-            Role.trainer -> Permissions("own", "trainer", "view", "none", "none")
+            Role.admin -> Permissions("all", "all", "edit", "edit", "manage", "view")
+            Role.manager -> Permissions("all", "view", "edit", "edit", "none", "view")
+            Role.trainer -> Permissions("own", "trainer", "view", "view", "none", "none")
             else -> Permissions()
         }
 
@@ -59,6 +63,7 @@ data class Permissions(
             Section("hall", "Kalendář sálu", listOf("view" to "Vidí", "own" to "Přidává své", "all" to "Upravuje vše")),
             Section("lessons", "Lekce", listOf("none" to "Nevidí", "view" to "Vidí trenéry", "trainer" to "Vlastní kalendář", "all" to "Spravuje všechny")),
             Section("schedule", "Rozpis", listOf("view" to "Vidí", "edit" to "Upravuje")),
+            Section("news", "Info (oznámení)", listOf("view" to "Vidí", "edit" to "Přidává a upravuje")),
             Section("users", "Uživatelé", listOf("none" to "Nevidí", "manage" to "Spravuje")),
             Section("stats", "Přehled a historie", listOf("none" to "Nevidí", "view" to "Vidí")),
         )

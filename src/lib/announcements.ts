@@ -1,0 +1,42 @@
+// Announcements in Info, shared by the server and the pages.
+
+export const announcementKinds = [
+  { href: "/info", label: "Oznámení", value: "info" },
+  { href: "/rozpis", label: "Rozpis", value: "schedule" },
+  { href: "/lekce", label: "Lekce", value: "lessons" },
+  { href: "/", label: "Sál", value: "hall" },
+  { href: "/info", label: "Soustředění", value: "camp" },
+] as const;
+
+export type AnnouncementKind = (typeof announcementKinds)[number]["value"];
+// "members": only signed-in people.
+export type AnnouncementAudience = "all" | "members";
+
+export type Announcement = {
+  audience: AnnouncementAudience;
+  body: string;
+  createdAt: string;
+  id: string;
+  kind: AnnouncementKind;
+  pinned: boolean;
+  title: string;
+  updatedAt?: string;
+};
+
+export type InfoOverview = {
+  announcements: Announcement[];
+  canEdit: boolean;
+  // The visiting trainer's published schedule (until its last day).
+  schedule: { from: string; title: string; to: string } | null;
+  // Today in the hall besides the regular trainings.
+  today: Array<{ end: string; kind: "block" | "cancelled"; start: string; title: string }>;
+  // Camps and seminars in the next weeks.
+  upcoming: Array<{ eventType: string; from: string; title: string; to: string }>;
+};
+
+export const maxAnnouncementTitleLength = 80;
+export const maxAnnouncementBodyLength = 2000;
+
+export function announcementHref(kind: AnnouncementKind) {
+  return announcementKinds.find((item) => item.value === kind)?.href ?? "/info";
+}

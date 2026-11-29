@@ -1,0 +1,182 @@
+import { randomUUID } from "node:crypto";
+import {
+  announcementKinds,
+  maxAnnouncementBodyLength,
+  maxAnnouncementTitleLength,
+  type Announcement,
+  type AnnouncementAudience,
+  type AnnouncementKind,
+  type InfoOverview,
+} from "@/lib/announcements";
+import { getBookings, isScheduleBookingId } from "@/lib/bookings-db";
+import { getDb } from "@/lib/db";
+import { addDaysToKey, parseSchedule } from "@/lib/public-schedule";
+import { getPublicSchedule } from "@/lib/public-schedule-db";
+import { getTodayItems } from "@/lib/push-notifications";
+
+const maxListed = 50;
+const upcomingDays = 45;
+const pragueDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Prague" });
+
+type Row = {
+  audience: string;
+  body: string;
+  created_at: string;
+  id: string;
+  kind: string;
+  pinned: number;
+  title: string;
+  updated_at: string | null;
+};
+
+export type AnnouncementInput = {
+  audience: AnnouncementAudience;
+  body: string;
+  kind: AnnouncementKind;
+  pinned: boolean;
+  title: string;
+};
+
+function fromRow(row: Row): Announcement {
+  return {
+    audience: row.audience === "members" ? "members" : "all",
+    body: row.body,
+    createdAt: row.created_at,
+    id: row.id,
+    kind: announcementKinds.find((item) => item.value === row.kind)?.value ?? "info",
+    pinned: row.pinned === 1,
+    title: row.title,
+    updatedAt: row.updated_at ?? undefined,
+  };
+}
+
+// The sent announcement, checked; a string says what is wrong with it.
+export function parseAnnouncement(value: unknown): AnnouncementInput | string {
+  const input = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  const title = typeof input.title === "string" ? input.title.replace(/\s+/g, " ").trim() : "";
+  const body = typeof input.body === "string" ? input.body.replace(/\r\n?/g, "\n").trim() : "";
+
+  if (!title) {
+    return "Vyplň nadpis.";
+  }
+
+  if (title.length > maxAnnouncementTitleLength) {
+    return `Nadpis může mít nejvýš ${maxAnnouncementTitleLength} znaků.`;
+  }
+
+  if (body.length > maxAnnouncementBodyLength) {
+    return `Text může mít nejvýš ${maxAnnouncementBodyLength} znaků.`;
+  }
+
+  return {
+    audience: input.audience === "members" ? "members" : "all",
+    body,
+    kind: announcementKinds.find((item) => item.value === input.kind)?.value ?? "info",
+    pinned: input.pinned === true,
+    title,
+  };
+}
+
+function readAnnouncement(id: string) {
+  const row = getDb().prepare("SELECT * FROM announcements WHERE id = ?").get(id) as Row | undefined;
+
+  return row ? fromRow(row) : null;
+}
+
+// Pinned first, then the newest.
+export function getAnnouncements(isSignedIn: boolean) {
+  return (
+    getDb()
+      .prepare(
+        `SELECT * FROM announcements ${isSignedIn ? "" : "WHERE audience = 'all'"}
+         ORDER BY pinned DESC, created_at DESC LIMIT ?`,
+      )
+      .all(maxListed) as Row[]
+  ).map(fromRow);
+}
+
+export function addAnnouncement(input: AnnouncementInput, actor: string): Announcement {
+  const id = randomUUID();
+
+  getDb()
+    .prepare(
+      `INSERT INTO announcements (id, title, body, kind, audience, pinned, created_by, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .run(id, input.title, input.body, input.kind, input.audience, input.pinned ? 1 : 0, actor, new Date().toISOString());
+
+  return readAnnouncement(id)!;
+}
+
+export function updateAnnouncement(id: string, input: AnnouncementInput) {
+  getDb()
+    .prepare(
+      "UPDATE announcements SET title = ?, body = ?, kind = ?, audience = ?, pinned = ?, updated_at = ? WHERE id = ?",
+    )
+    .run(input.title, input.body, input.kind, input.audience, input.pinned ? 1 : 0, new Date().toISOString(), id);
+
+  return readAnnouncement(id);
+}
+
+export function deleteAnnouncement(id: string) {
+  return getDb().prepare("DELETE FROM announcements WHERE id = ?").run(id).changes > 0;
+}
+
+// Everything Info shows: what goes on today, the visiting trainer, what is
+// coming and the announcements.
+export async function getInfoOverview(viewer: { canEdit: boolean; isSignedIn: boolean }): Promise<InfoOverview> {
+  const todayKey = pragueDate.format(new Date());
+
+  return {
+    announcements: getAnnouncements(viewer.isSignedIn),
+    canEdit: viewer.canEdit,
+    schedule: scheduleNow(todayKey),
+    today: await getTodayItems(todayKey),
+    upcoming: await upcomingEvents(todayKey),
+  };
+}
+
+function scheduleNow(todayKey: string): InfoOverview["schedule"] {
+  const schedule = getPublicSchedule();
+
+  if (!schedule.published) {
+    return null;
+  }
+
+  const days = parseSchedule(schedule.body, todayKey)
+    .flatMap((day) => day.dateKey ?? [])
+    .sort();
+  const to = days.at(-1);
+
+  return to && to >= todayKey ? { from: days[0], title: schedule.title || "Externí trenér", to } : null;
+}
+
+// Camps and seminars, the days of one event together.
+async function upcomingEvents(todayKey: string): Promise<InfoOverview["upcoming"]> {
+  const until = addDaysToKey(todayKey, upcomingDays);
+  const events = (await getBookings())
+    .filter(
+      (booking) =>
+        (booking.eventType === "soustredeni" || booking.eventType === "seminar") &&
+        // The visiting trainer's seminars belong to the schedule.
+        !isScheduleBookingId(booking.id) &&
+        booking.date > todayKey &&
+        booking.date <= until,
+    )
+    .sort((left, right) => left.date.localeCompare(right.date));
+  const groups: InfoOverview["upcoming"] = [];
+
+  for (const booking of events) {
+    const last = groups.findLast(
+      (group) => group.title === booking.title && group.eventType === booking.eventType,
+    );
+
+    if (last && booking.date <= addDaysToKey(last.to, 1)) {
+      last.to = booking.date;
+    } else {
+      groups.push({ eventType: booking.eventType!, from: booking.date, title: booking.title, to: booking.date });
+    }
+  }
+
+  return groups.slice(0, 6);
+}

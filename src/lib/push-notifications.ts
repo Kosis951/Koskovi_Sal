@@ -255,6 +255,16 @@ function pragueEpoch(dateKey: string, time: string) {
   return Math.round((guess - (shown - guess)) / 1000);
 }
 
+// Today in the hall besides the regular trainings, for Info.
+export async function getTodayItems(dateKey: string) {
+  return (await readTodayItems(dateKey, await getBookings())).map(({ end, kind, start, title }) => ({
+    end,
+    kind,
+    start,
+    title,
+  }));
+}
+
 async function readTodayItems(dateKey: string, bookings: Booking[]): Promise<TodayItem[]> {
   const blocks = bookings
     .filter(

@@ -153,10 +153,13 @@ struct ScheduleScreen: View {
             }
             .pageBackground()
             .safeAreaInset(edge: .top, spacing: 0) {
-                BrandHeader(title: "Rozpis", subtitle: model.isPublished ? model.schedule?.title : "Externí trenér")
+                VStack(spacing: 0) {
+                    BrandHeader(title: "Lekce", subtitle: model.isPublished ? model.schedule?.title : "Externí trenér")
+                    LessonsSwitcher()
+                }
             }
             .toolbar(.hidden, for: .navigationBar)
-            .tourOverlay(.schedule)
+            .tourOverlay(.lessons)
             .refreshable { await model.load() }
             .sheet(isPresented: $isLinking) {
                 ScheduleNameView(current: session.scheduleName ?? "") {

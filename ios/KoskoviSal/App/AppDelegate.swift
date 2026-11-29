@@ -35,4 +35,18 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     ) {
         completionHandler([.banner, .list, .sound])
     }
+
+    // A tapped notification opens the screen it is about.
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        if let path = response.notification.request.content.userInfo["url"] as? String {
+            Task { @MainActor in
+                AppNavigation.shared.open(path)
+            }
+        }
+        completionHandler()
+    }
 }

@@ -1,13 +1,10 @@
 # App Store screenshots: the app runs in its demo mode (made-up data) in an
 # iPhone simulator, the screens are captured and uploaded to App Store
-# Connect. Run by hand (Actions → iOS snímky → Run workflow) or by changing
-# this file, ios/screenshots/ or the demo data.
+# Connect. Only by hand (Actions → iOS snímky → Run workflow), so a change in
+# the app never replaces the screenshots of a version under review.
 name: iOS snímky
 
 on:
-  push:
-    branches: [main]
-    paths: [".github/workflows/ios-screenshots.yml", "ios/screenshots/**", "ios/KoskoviSal/Core/Demo.swift"]
   workflow_dispatch:
 
 # Two runs would replace each other's screenshots.

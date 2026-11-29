@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { useInstallApp } from "@/components/pwa/use-install-app";
 import { buttonPrimary, buttonSecondary, eyebrow, noticeTone } from "@/components/ui/styles";
 
-type Topic = "hall" | "cleanup";
+type Topic = "hall" | "cleanup" | "news";
 
 const topicOptions: Array<{ description: string; label: string; topic: Topic }> = [
   {
@@ -18,6 +18,11 @@ const topicOptions: Array<{ description: string; label: string; topic: Topic }> 
     label: "Sál čeká na úklid",
     topic: "cleanup",
   },
+  {
+    description: "Když správce klubu přidá oznámení do Info, třeba nový rozpis externího trenéra.",
+    label: "Oznámení klubu",
+    topic: "news",
+  },
 ];
 
 // Why notifications cannot be switched on here (null = they can).
@@ -29,7 +34,7 @@ export function PushSettings() {
   const [blocker, setBlocker] = useState<Blocker>("checking");
   const [publicKey, setPublicKey] = useState<string | null>(null);
   const [subscription, setSubscription] = useState<PushSubscription | null>(null);
-  const [topics, setTopics] = useState<Topic[]>(["hall", "cleanup"]);
+  const [topics, setTopics] = useState<Topic[]>(["hall", "cleanup", "news"]);
   const [isSubscribed, setIsSubscribed] = useState(false);
   const [permission, setPermission] = useState<NotificationPermission>("default");
   const [isBusy, setIsBusy] = useState(false);

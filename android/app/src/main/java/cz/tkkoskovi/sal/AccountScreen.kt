@@ -230,7 +230,7 @@ private fun NotificationsCard(session: SessionModel) {
         if (!Push.isAvailable) {
             Muted("Upozornění v této verzi aplikace nejsou zapnutá.")
         } else {
-            Muted("Dáme ti vědět, když bude sál dnes obsazený, trénink odpadne nebo sál čeká na úklid.")
+            Muted("Dáme ti vědět o novinkách v klubu, obsazeném sálu, zrušeném tréninku nebo úklidu.")
             PushTopic.entries.forEach { topic ->
                 ToggleRow(topic.title, topic in Push.topics) { enabled ->
                     if (enabled && !Push.hasPermission(context) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

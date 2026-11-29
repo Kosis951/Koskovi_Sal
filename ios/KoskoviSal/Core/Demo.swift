@@ -1,7 +1,7 @@
 import Foundation
 
 // Demo mode for App Store screenshots: started with `-demo` (and `-tab
-// calendar|lessons|schedule|account`), the app shows made-up data instead of
+// calendar|lessons|schedule|info|account`), the app shows made-up data instead of
 // the server's, so no real names end up in the screenshots.
 enum Demo {
     static let isOn = ProcessInfo.processInfo.arguments.contains("-demo")
@@ -11,10 +11,17 @@ enum Demo {
         guard let index = arguments.firstIndex(of: "-tab"), index + 1 < arguments.count else { return nil }
         switch arguments[index + 1] {
         case "lessons": return .lessons
-        case "schedule": return .schedule
+        case "schedule": return .lessons
+        case "info": return .info
         case "account": return .account
         default: return .calendar
         }
+    }
+
+    static var opensSchedule: Bool {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let index = arguments.firstIndex(of: "-tab"), index + 1 < arguments.count else { return false }
+        return arguments[index + 1] == "schedule"
     }
 
     static let session = SessionInfo(authenticated: true, displayName: "Tereza Nováková", role: "viewer", username: "tereza", scheduleName: "Novák")
@@ -129,6 +136,22 @@ enum Demo {
         var result = schedule
         result.mine = ["\(day(9))|10:00", "\(day(9))|13:45"]
         return result
+    }
+
+    static var info: InfoOverview {
+        let formatter = ISO8601DateFormatter()
+        let posted = { (days: Double) in formatter.string(from: Date().addingTimeInterval(-days * 24 * 3600)) }
+
+        return InfoOverview(
+            announcements: [
+                Announcement(id: "a1", title: "Je tu rozpis externího trenéra", body: "Massimo přijede za týden. Podívej se, kdy máš lekci.", kind: "schedule", audience: "all", pinned: true, createdAt: posted(0.1)),
+                Announcement(id: "a2", title: "Vánoční provoz sálu", body: "Mezi svátky je sál otevřený každý den od 10:30.", kind: "hall", audience: "all", pinned: false, createdAt: posted(3)),
+            ],
+            canEdit: false,
+            schedule: InfoSchedule(title: "Externí trenér – Massimo", from: day(9), to: day(10)),
+            today: [InfoToday(title: "Seminář LAT", kind: "block", start: "14:00", end: "16:00")],
+            upcoming: [InfoEvent(title: "Zimní soustředění", eventType: "soustredeni", from: day(20), to: day(22))]
+        )
     }
 
     static let trainers = [TrainerInfo(name: "Jirka", trainer: "jirka")]

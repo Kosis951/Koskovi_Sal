@@ -4,12 +4,12 @@ import {
   Bell,
   CalendarDays,
   ChevronDown,
-  ClipboardList,
   GraduationCap,
   KeyRound,
   LayoutDashboard,
   LogIn,
   LogOut,
+  Megaphone,
   Smartphone,
   UserRound,
   Users,
@@ -42,14 +42,16 @@ export function AppHeader({
   session,
 }: {
   // "none": a page outside the tabs (the profile).
-  activeTab: "hall" | "admin" | "app" | "lessons" | "schedule" | "none";
+  activeTab: "hall" | "admin" | "app" | "info" | "lessons" | "none";
   onChangePassword?: () => void;
   onLogin?: () => void;
   onLogout: () => void;
   session: HeaderSession;
 }) {
   const canManage = Boolean(session?.username) && can.administer(session);
-  const seesLessons = Boolean(session?.username) && can.seeLessons(session);
+  // Lekce holds the trainers' calendars (for signed-in people) and the
+  // visiting trainer's public schedule.
+  const lessonsHref = session?.username && can.seeLessons(session) ? "/lekce" : "/rozpis";
   // From 640px the sections are tabs; phones get them as a dropdown.
   const tabClass = (isActive: boolean) =>
     `inline-flex h-9 shrink-0 items-center whitespace-nowrap rounded-full px-3.5 text-sm font-semibold transition ${
@@ -57,8 +59,8 @@ export function AppHeader({
     }`;
   const phoneSections = [
     { active: activeTab === "hall", href: "/", icon: CalendarDays, label: "Kalendář sálu" },
-    ...(seesLessons ? [{ active: activeTab === "lessons", href: "/lekce", icon: GraduationCap, label: "Lekce" }] : []),
-    { active: activeTab === "schedule", href: "/rozpis", icon: ClipboardList, label: "Externí trenér" },
+    { active: activeTab === "lessons", href: lessonsHref, icon: GraduationCap, label: "Lekce" },
+    { active: activeTab === "info", href: "/info", icon: Megaphone, label: "Info" },
     {
       active: activeTab === "app",
       // Not needed inside the installed app.
@@ -98,15 +100,11 @@ export function AppHeader({
           <Link className={tabClass(activeTab === "hall")} href="/">
             Kalendář sálu
           </Link>
-          {/* Trainers' lesson calendars are for signed-in people only. */}
-          {seesLessons ? (
-            <Link className={tabClass(activeTab === "lessons")} href="/lekce">
-              Lekce
-            </Link>
-          ) : null}
-          {/* A visiting trainer's public schedule (says so when none is planned). */}
-          <Link className={tabClass(activeTab === "schedule")} href="/rozpis">
-            Externí trenér
+          <Link className={tabClass(activeTab === "lessons")} href={lessonsHref}>
+            Lekce
+          </Link>
+          <Link className={tabClass(activeTab === "info")} href="/info">
+            Info
           </Link>
           {/* Not needed inside the installed app. */}
           <Link

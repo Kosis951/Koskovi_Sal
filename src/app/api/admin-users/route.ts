@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireUserManager } from "@/lib/api-auth";
-import { getAdminRole, isMainAdmin, normalizeUsername, sanitizeRole } from "@/lib/auth";
+import { getAdminRole, getPermissions, isMainAdmin, normalizeUsername, sanitizeRole } from "@/lib/auth";
 import {
   decideTrainerRequest,
   deleteAdminUser,
@@ -82,7 +82,10 @@ export async function PATCH(request: NextRequest) {
     return NextResponse.json({ message: "Neplatná role." }, { status: 400 });
   }
 
-  const permissions = sanitizePermissions(payload?.permissions, rolePermissions(role));
+  // An app that does not know a section yet leaves it out: it stays as it is
+  // (unless the account gets another role).
+  const fallback = getAdminRole(username) === role ? getPermissions(username) : rolePermissions(role);
+  const permissions = sanitizePermissions(payload?.permissions, fallback);
   const user = await setUserPermissions({ actor, permissions, role, username });
 
   return NextResponse.json({ message: "Práva jsou uložená.", user });

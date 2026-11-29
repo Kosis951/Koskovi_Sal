@@ -6,7 +6,7 @@ import SwiftUI
 // explains it.
 
 enum TourTarget: String, Hashable {
-    case hallStatus, calendarCard, dayCard, lessons, scheduleMine, notifications, partner
+    case hallStatus, calendarCard, dayCard, lessons, scheduleMine, info, notifications, partner
 }
 
 struct TourStep {
@@ -16,6 +16,8 @@ struct TourStep {
     let text: String
     // The made-up time of day the hall calendar shows (default 17:00).
     var hallTime: String? = nil
+    // Which part of Lekce the step is about.
+    var lessons: LessonsSection? = nil
 }
 
 @MainActor
@@ -104,11 +106,15 @@ final class TourModel {
         TourStep(tab: .calendar, target: .dayCard, title: "Program dne",
                  text: "Akce, tréninky i volné časy vybraného dne. Štítek „Čeká na úklid“ u akce neznamená obsazeno – po jejím konci je sál volný."),
         TourStep(tab: .lessons, target: .lessons, title: "Lekce u trenérů",
-                 text: "Volné termíny tvého trenéra. Klepni na termín, objednej si lekci a trenér ji potvrdí."),
-        TourStep(tab: .schedule, target: .scheduleMine, title: "Rozpis externího trenéra",
-                 text: "Když přijede externí trenér, najdeš tu jeho rozpis. Tvoje lekce najdeme podle příjmení, zvýrazní se a připomeneme ti je hodinu předem."),
+                 text: "Volné termíny tvého trenéra. Klepni na termín, objednej si lekci a trenér ji potvrdí.",
+                 lessons: .trainers),
+        TourStep(tab: .lessons, target: .scheduleMine, title: "Rozpis externího trenéra",
+                 text: "Když přijede externí trenér, přepni nahoře v Lekcích na jeho rozpis. Tvoje lekce najdeme podle příjmení, zvýrazní se a připomeneme ti je hodinu předem.",
+                 lessons: .schedule),
+        TourStep(tab: .info, target: .info, title: "Info z klubu",
+                 text: "Co se právě děje: externí trenér, akce v sále, soustředění a oznámení od klubu. Klepnutím se dostaneš rovnou tam."),
         TourStep(tab: .account, target: .notifications, title: "Upozornění",
-                 text: "Zapni si, co chceš vědět: obsazený sál, úklid, nebo připomínku své lekce s odpočtem."),
+                 text: "Zapni si, co chceš vědět: oznámení klubu, obsazený sál, úklid, nebo připomínku své lekce s odpočtem."),
         TourStep(tab: .account, target: .partner, title: "Partner/ka",
                  text: "Tančíte každý na svůj účet? Najdi partnera nebo partnerku a uvidíte lekce společně."),
         TourStep(tab: .account, target: nil, title: "Hotovo!",

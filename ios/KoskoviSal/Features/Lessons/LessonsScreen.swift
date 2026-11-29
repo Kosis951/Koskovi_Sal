@@ -39,21 +39,24 @@ struct LessonsScreen: View {
             }
             .pageBackground()
             .safeAreaInset(edge: .top, spacing: 0) {
-                BrandHeader(title: "Lekce", subtitle: calendar?.trainerName) {
-                    if trainers.count > 1 {
-                        Menu {
-                            Picker("Trenér", selection: Binding(get: { selected ?? "" }, set: { choose($0) })) {
-                                ForEach(trainers) { Text($0.name).tag($0.trainer) }
+                VStack(spacing: 0) {
+                    BrandHeader(title: "Lekce", subtitle: calendar?.trainerName) {
+                        if trainers.count > 1 {
+                            Menu {
+                                Picker("Trenér", selection: Binding(get: { selected ?? "" }, set: { choose($0) })) {
+                                    ForEach(trainers) { Text($0.name).tag($0.trainer) }
+                                }
+                            } label: {
+                                Image(systemName: "person.2.fill")
+                                    .font(.headline)
+                                    .foregroundStyle(.white)
+                                    .frame(width: 38, height: 38)
+                                    .background(Circle().fill(.white.opacity(0.16)))
                             }
-                        } label: {
-                            Image(systemName: "person.2.fill")
-                                .font(.headline)
-                                .foregroundStyle(.white)
-                                .frame(width: 38, height: 38)
-                                .background(Circle().fill(.white.opacity(0.16)))
+                            .accessibilityLabel("Vybrat trenéra")
                         }
-                        .accessibilityLabel("Vybrat trenéra")
                     }
+                    LessonsSwitcher()
                 }
             }
             .toolbar(.hidden, for: .navigationBar)

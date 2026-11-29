@@ -47,8 +47,8 @@ type Tab = "app" | "none";
 function header(tab: Tab) {
   const sections = [
     { href: `${web}/`, icon: "CalendarDays", label: "Kalendář sálu", short: "Kalendář sálu" },
-    { href: `${web}/lekce`, icon: "GraduationCap", label: "Lekce", short: "Lekce", show: "data-signed-in hidden" },
-    { href: `${web}/rozpis`, icon: "ClipboardList", label: "Externí trenér", short: "Externí trenér" },
+    { href: `${web}/lekce`, icon: "GraduationCap", label: "Lekce", short: "Lekce" },
+    { href: `${web}/info`, icon: "Megaphone", label: "Info", short: "Info" },
     { active: tab === "app", href: "/", icon: "Smartphone", label: "Aplikace do telefonu", short: "Aplikace" },
     { href: `${web}/admin`, icon: "LayoutDashboard", label: "Správa", short: "Správa", show: "data-manager hidden" },
   ];

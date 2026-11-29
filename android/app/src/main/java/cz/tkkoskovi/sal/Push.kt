@@ -29,8 +29,10 @@ import kotlin.coroutines.resume
 
 // What the phone is subscribed to, as on the web and in the iPhone app:
 // "lessons" (an hour before the account's own lesson in the schedule, with a
-// countdown), "hall" (the hall is taken today, trainings cancelled), "cleanup".
+// countdown), "hall" (the hall is taken today, trainings cancelled), "cleanup",
+// "news" (the club's announcements in Info).
 enum class PushTopic(val title: String) {
+    news("Oznámení klubu"),
     lessons("Moje lekce z rozpisu (hodinu předem)"),
     hall("Obsazený sál a zrušené tréninky"),
     cleanup("Sál čeká na úklid"),
@@ -62,6 +64,16 @@ object Push {
         topics = prefs.getStringSet("topics", emptySet()).orEmpty()
             .mapNotNull { name -> PushTopic.entries.firstOrNull { it.name == name } }
             .toSet()
+
+        // Whoever had notifications on before announcements existed gets them
+        // too (once; they can be switched off).
+        if (!prefs.getBoolean("newsAdded", false)) {
+            if (topics.isNotEmpty()) topics = topics + PushTopic.news
+            prefs.edit()
+                .putStringSet("topics", topics.map { it.name }.toSet())
+                .putBoolean("newsAdded", true)
+                .apply()
+        }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(CHANNEL, "Sál", NotificationManager.IMPORTANCE_HIGH).apply {
@@ -130,6 +142,7 @@ object Push {
                 "POST",
                 "/api/push/native",
                 mapOf(
+                    "known" to PushTopic.entries.map { it.name },
                     "platform" to "android",
                     "test" to test,
                     "token" to token,
@@ -150,12 +163,14 @@ object Push {
 
     // While the app is open Google hands the message to the app, which shows it.
     @SuppressLint("MissingPermission")
-    fun show(context: Context, title: String, body: String, tag: String?) {
+    fun show(context: Context, title: String, body: String, tag: String?, url: String? = null) {
         init(context)
         if (!hasPermission(context)) return
 
         val intent = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        val open = PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        url?.let { intent.putExtra("url", it) }
+        // Its own code, so each notification keeps its own address.
+        val open = PendingIntent.getActivity(context, 100 + (tag ?: title).hashCode(), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val notification = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(0xFF003758.toInt())
@@ -222,6 +237,6 @@ class PushService : FirebaseMessagingService() {
 
         val title = message.notification?.title ?: message.data["title"] ?: return
         val body = message.notification?.body ?: message.data["body"].orEmpty()
-        Push.show(applicationContext, title, body, message.notification?.tag)
+        Push.show(applicationContext, title, body, message.notification?.tag, message.data["url"])
     }
 }

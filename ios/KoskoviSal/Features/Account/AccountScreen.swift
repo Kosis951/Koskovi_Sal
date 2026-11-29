@@ -179,7 +179,7 @@ struct AccountScreen: View {
             } else if !push.isAvailable {
                 Text("Server zatím upozornění pro aplikaci nemá zapnutá.").font(.footnote).foregroundStyle(Theme.inkMuted)
             } else {
-                Text("Dáme vědět, když bude sál dnes obsazený, trénink odpadne nebo sál čeká na úklid.")
+                Text("Dáme vědět o novinkách v klubu, obsazeném sálu, zrušeném tréninku nebo úklidu.")
                     .font(.footnote)
                     .foregroundStyle(Theme.inkMuted)
             }
