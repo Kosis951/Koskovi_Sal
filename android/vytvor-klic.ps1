@@ -1,8 +1,10 @@
 ﻿# Vytvoří stálý podpisový klíč aplikace pro Android a provede tě uložením do
-# tajných hodnot na GitHubu. Spouští se jednou:
+# tajné hodnoty na GitHubu. Spouští se jednou:
 #   powershell -ExecutionPolicy Bypass -File android\vytvor-klic.ps1
 # Klíč zůstane jen u tebe (mimo repozitář) a na GitHubu. Zálohuj ho: bez něj
 # nepůjde vydat aktualizace a lidé by museli aplikaci přeinstalovat.
+#   (s -JenKlic klíč jen vytvoří a nic dalšího nedělá)
+param([switch]$JenKlic)
 $ErrorActionPreference = "Stop"
 $slozka = Join-Path ([Environment]::GetFolderPath("MyDocuments")) "koskovi-android-klic"
 $klic = Join-Path $slozka "koskovi-release.p12"
@@ -42,30 +44,16 @@ if (Test-Path $klic) {
     Write-Host "Klíč je vytvořený: $klic" -ForegroundColor Green
 }
 
-$hodnoty = @(
-    @{ Jmeno = "ANDROID_KEYSTORE_B64"; Hodnota = [Convert]::ToBase64String([IO.File]::ReadAllBytes($klic)) },
-    @{ Jmeno = "ANDROID_KEYSTORE_PASSWORD"; Hodnota = $heslo },
-    @{ Jmeno = "ANDROID_KEY_ALIAS"; Hodnota = $alias },
-    @{ Jmeno = "ANDROID_KEY_PASSWORD"; Hodnota = $heslo }
-)
+if ($JenKlic) { exit 0 }
 
+# Jedna tajná hodnota: heslo a za dvojtečkou soubor s klíčem (viz android.yml).
+Set-Clipboard -Value ($heslo + ":" + [Convert]::ToBase64String([IO.File]::ReadAllBytes($klic)))
 Write-Host ""
-Write-Host "Teď na GitHubu přidáš 4 tajné hodnoty. Hodnotu ti vždycky dám do schránky,"
-Write-Host "na stránce vyplníš Name, do Secret vložíš Ctrl+V a potvrdíš Add secret."
-Read-Host "Enter otevře stránku v prohlížeči"
+Write-Host "Na stránce, která se otevře, vyplň:"
+Write-Host "  Name:   ANDROID_SIGNING" -ForegroundColor Cyan
+Write-Host "  Secret: je ve schránce (Ctrl+V)"
+Write-Host "a potvrď Add secret."
 Start-Process $stranka
-
-$poradi = 0
-foreach ($polozka in $hodnoty) {
-    $poradi++
-    Set-Clipboard -Value $polozka.Hodnota
-    Write-Host ""
-    Write-Host "$poradi/4  Name:  $($polozka.Jmeno)" -ForegroundColor Cyan
-    Write-Host "      Secret: je ve schránce (Ctrl+V)"
-    Read-Host "Až bude uložená, Enter"
-    if ($poradi -lt 4) { Start-Process $stranka }
-}
-
+Read-Host "Až bude uložená, Enter (schránka se vymaže)"
 Set-Clipboard -Value " "
-Write-Host ""
 Write-Host "Hotovo. Složku $slozka si zálohuj na bezpečné místo a nikomu ji neposílej." -ForegroundColor Green

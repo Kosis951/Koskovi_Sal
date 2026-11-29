@@ -33,18 +33,26 @@ jobs:
         with:
           gradle-version: "8.11.1"
 
-      # The release key from the secrets; without it the APK is signed with
-      # the runner's debug key.
+      # The release key (android/vytvor-klic.ps1) from the secret
+      # ANDROID_SIGNING: its password, a colon and the PKCS12 file in base64.
+      # Without it the APK is signed with the runner's debug key.
       - name: Podpisový klíč
         env:
-          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          SIGNING: ${{ secrets.ANDROID_SIGNING }}
         run: |
-          if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
-            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+          if [ -n "$SIGNING" ]; then
+            password="${SIGNING%%:*}"
+            echo "::add-mask::$password"
+            printf '%s' "${SIGNING#*:}" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/release.keystore"
+            {
+              echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.keystore"
+              echo "ANDROID_KEYSTORE_PASSWORD=$password"
+              echo "ANDROID_KEY_PASSWORD=$password"
+              echo "ANDROID_KEY_ALIAS=koskovi"
+            } >> "$GITHUB_ENV"
             echo "Podepisuji vydávacím klíčem."
           else
-            echo "::warning::Chybí secret ANDROID_KEYSTORE_B64 – APK je podepsané ladicím klíčem (aktualizace bude chtít přeinstalovat)."
+            echo "::warning::Chybí secret ANDROID_SIGNING – APK je podepsané ladicím klíčem (aktualizace bude chtít přeinstalovat)."
           fi
 
       # The Firebase project's settings for notifications through Google.
@@ -65,9 +73,6 @@ jobs:
           KOSKOVI_HOST: ${{ vars.KOSKOVI_HOST || 'sal.tkkoskovi.cz' }}
           VERSION_CODE: ${{ github.run_number }}
           VERSION_NAME: "1.0.${{ github.run_number }}"
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -o pipefail
           gradle --no-daemon assembleRelease 2>&1 | tee "$RUNNER_TEMP/build.log"
@@ -83,7 +88,6 @@ jobs:
       - name: Vydání
         env:
           GH_TOKEN: ${{ github.token }}
-          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
         run: |
           cp android/app/build/outputs/apk/release/app-release.apk koskovi-sal.apk
           ls -l koskovi-sal.apk
@@ -98,7 +102,7 @@ jobs:
 
           # What the app's own update looks at (Updates.kt): only for builds
           # with the release key, others could not be installed over it.
-          if [ -n "$KEYSTORE_B64" ]; then
+          if [ -n "$ANDROID_KEYSTORE_PATH" ]; then
             # Its own file for every version, so the description and the file
             # always belong together; the last three stay.
             apk="koskovi-sal-${{ github.run_number }}.apk"
