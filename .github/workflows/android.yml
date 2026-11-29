@@ -99,16 +99,22 @@ jobs:
           # What the app's own update looks at (Updates.kt): only for builds
           # with the release key, others could not be installed over it.
           if [ -n "$KEYSTORE_B64" ]; then
+            # Its own file for every version, so the description and the file
+            # always belong together; the last three stay.
+            apk="koskovi-sal-${{ github.run_number }}.apk"
+            cp koskovi-sal.apk "$apk"
+            gh release upload android-latest "$apk" --clobber
             cat > version.json <<JSON
           {
             "versionCode": ${{ github.run_number }},
             "versionName": "1.0.${{ github.run_number }}",
-            "url": "https://github.com/$GITHUB_REPOSITORY/releases/download/android-latest/koskovi-sal.apk",
+            "url": "https://github.com/$GITHUB_REPOSITORY/releases/download/android-latest/$apk",
             "sha256": "$(sha256sum koskovi-sal.apk | cut -d' ' -f1)"
           }
           JSON
             cat version.json
             gh release upload android-latest version.json --clobber
+            gh release view android-latest --json assets --jq '.assets[].name' | grep -E '^koskovi-sal-[0-9]+\.apk$' | sort -t- -k3 -rV | tail -n +4               | while read -r old; do gh release delete-asset android-latest "$old" --yes; done || true
           else
             echo "::warning::Bez vydávacího klíče se aktualizace v aplikaci nenabízí."
           fi

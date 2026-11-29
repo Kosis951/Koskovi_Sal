@@ -8,6 +8,7 @@ import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.util.Log
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -86,6 +87,7 @@ object Updates {
     var needsReinstall by mutableStateOf(false)
         private set
 
+    private const val TAG = "KoskoviUpdate"
     private const val CHECK_EVERY_MS = 30 * 60 * 1000L
     private var checkedAt = 0L
     private var dismissed = 0
@@ -109,13 +111,7 @@ object Updates {
         if (BuildConfig.DEBUG || isBusy || now - checkedAt < CHECK_EVERY_MS) return
         checkedAt = now
 
-        runCatching {
-            withContext(Dispatchers.IO) {
-                client.newCall(Request.Builder().url(BuildConfig.UPDATE_URL).header("Cache-Control", "no-cache").build())
-                    .execute()
-                    .use { if (it.isSuccessful) Api.json.decodeFromString<AppUpdate>(it.body?.string().orEmpty()) else null }
-            }
-        }.getOrNull()?.let { found ->
+        latest()?.let { found ->
             val isNew = found.versionCode > BuildConfig.VERSION_CODE && found.versionCode != dismissed
             if (isNew && found.url.startsWith("https://") && found.sha256.length == 64) {
                 available = found
@@ -124,6 +120,18 @@ object Updates {
             }
         }
     }
+
+    private suspend fun latest(): AppUpdate? = runCatching {
+        withContext(Dispatchers.IO) {
+            val request = Request.Builder()
+                .url("${BuildConfig.UPDATE_URL}?t=${System.currentTimeMillis()}")
+                .header("Cache-Control", "no-cache")
+                .build()
+            client.newCall(request).execute().use {
+                if (it.isSuccessful) Api.json.decodeFromString<AppUpdate>(it.body?.string().orEmpty()) else null
+            }
+        }
+    }.onFailure { Log.w(TAG, "popis verze", it) }.getOrNull()
 
     // Until the app is started again (or a newer version comes).
     fun dismiss() {
@@ -149,12 +157,27 @@ object Updates {
         needsReinstall = false
         progress = 0f
         step = Step.Downloading
-        runCatching {
-            val file = download(app, update)
-            step = Step.Installing
-            withContext(Dispatchers.IO) { handOver(app, file, update) }
-        }.onFailure {
+        val file = runCatching { download(app, update) }
+            .recoverCatching { first ->
+                // A newer version may have come out meanwhile: once more by
+                // its fresh description.
+                Log.w(TAG, "stažení", first)
+                val fresh = latest()?.takeIf { it.versionCode >= update.versionCode && it != update } ?: throw first
+                available = fresh
+                download(app, fresh)
+            }
+            .onFailure { Log.w(TAG, "stažení", it) }
+            .getOrNull()
+
+        if (file == null) {
             fail("Aktualizaci se nepodařilo stáhnout. Zkontroluj připojení a zkus to znovu.")
+            return
+        }
+
+        step = Step.Installing
+        runCatching { withContext(Dispatchers.IO) { handOver(app, file, update) } }.onFailure {
+            Log.w(TAG, "instalace", it)
+            fail("Instalaci se nepodařilo spustit. Zkus to znovu.")
         }
     }
 
@@ -185,7 +208,7 @@ object Updates {
 
         // Exactly the file the workflow published.
         val sum = digest.digest().joinToString("") { "%02x".format(it) }
-        check(sum.equals(update.sha256, ignoreCase = true)) { "jiný soubor" }
+        check(sum.equals(update.sha256, ignoreCase = true)) { "jiný soubor: ${update.url} má $sum, čekal se ${update.sha256}" }
         file
     }
 
@@ -214,7 +237,9 @@ object Updates {
     }
 
     internal fun onResult(context: Context, intent: Intent) {
-        when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
+        val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+        Log.i(TAG, "instalátor: $status ${intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE).orEmpty()}")
+        when (status) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 @Suppress("DEPRECATION")
                 val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)

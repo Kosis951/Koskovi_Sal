@@ -84,7 +84,8 @@ def check(name, ok):
     print("OK  " if ok else "FAIL", name, flush=True)
     if not ok:
         print([n.get("text") for n in nodes() if n.get("text")], flush=True)
-        print(adb("logcat", "-d", "-t", "120"), flush=True)
+        for line in adb("logcat", "-d", "-s", "KoskoviUpdate").splitlines()[-25:]:
+            print("LOG", line, flush=True)
         sys.exit(1)
 
 
