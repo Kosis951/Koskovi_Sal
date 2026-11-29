@@ -97,7 +97,13 @@ start()
 check("bar offers the update", tap("Aktualizovat"))
 time.sleep(3)
 check("asks for the permission in Settings", "settings" in adb("shell", "dumpsys", "window").split("mCurrentFocus", 1)[-1][:200].lower())
+# As a person does it: the switch, and back to the app.
+check("permission given", tap("Allow from this source"))
+for _ in range(2):
+    adb("shell", "input", "keyevent", "BACK")
+    time.sleep(1)
 adb("shell", "appops", "set", app, "REQUEST_INSTALL_PACKAGES", "allow")
+adb("shell", "input", "keyevent", "HOME")
 start()
 check("bar again", tap("Aktualizovat"))
 time.sleep(25)
