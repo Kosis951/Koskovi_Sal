@@ -13,12 +13,14 @@ export type CampPayment = {
 
 // How to pay for a registration; null when there is nothing to pay.
 export async function paymentOf(camp: Camp, registration: CampRegistration): Promise<CampPayment | null> {
-  const message = `${camp.title} ${registration.firstName} ${registration.lastName}`;
+  // After cancelling it, only the fee.
+  const amount = registration.cancelledAt ? registration.cancelFee : registration.amount;
+  const message = `${registration.cancelledAt ? "Storno " : ""}${camp.title} ${registration.firstName} ${registration.lastName}`;
   const qrText =
-    registration.amount > 0 && !registration.isAmountOpen && !registration.cancelledAt
+    amount > 0 && !registration.isAmountOpen && !(registration.cancelledAt && registration.paidAt)
       ? paymentQrText({
           account: camp.account,
-          amount: registration.amount,
+          amount,
           message,
           variableSymbol: registration.variableSymbol,
         })
@@ -30,7 +32,7 @@ export async function paymentOf(camp: Camp, registration: CampRegistration): Pro
 
   return {
     account: camp.account,
-    amount: registration.amount,
+    amount,
     message,
     qrSvg: await QRCode.toString(qrText, {
       color: { dark: "#003758", light: "#ffffff" },

@@ -266,6 +266,9 @@ private fun RegistrationCard(
                 Text(item.name, color = P.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 SelectionContainer { Muted(listOf(item.email, item.phone, item.club).filter { it.isNotBlank() }.joinToString(" · "), 12) }
                 Muted(item.days.joinToString(", ") { Dates.shortDay(it) }, 12)
+                if (item.arrivalText.isNotEmpty()) {
+                    Text(item.arrivalText, color = P.inkMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
                 if (item.accommodation == "own") {
                     Text("vlastní ubytování", color = P.busy.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
@@ -282,6 +285,12 @@ private fun RegistrationCard(
                     fontWeight = FontWeight.Bold,
                 )
                 Text("VS ${item.variableSymbol}", color = P.inkSoft, fontSize = 11.sp)
+                item.cancelPercent?.let { percent ->
+                    Text("storno $percent % = ${czk(item.cancelFee)}", color = P.busy.ink, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    if (item.paidAt != null) {
+                        Text("vrátit ${czk(item.amount - item.cancelFee)}", color = P.busy.ink, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
                 if (cancelled) Badge("Zrušená", P.closed) else if (item.paidAt != null) Badge("Zaplaceno", P.free)
             }
         }
@@ -317,6 +326,9 @@ private fun RegistrationCard(
                                 onChange(mapOf("accommodation" to if (own) "camp" else "own"))
                             }
                         }
+                    }
+                    if (cancelled && item.cancelFee > 0) {
+                        option(if (item.paidAt == null) "Storno zaplaceno" else "Zrušit zaplacení") { onChange(mapOf("paid" to (item.paidAt == null))) }
                     }
                     if (cancelled) option("Smazat", onDelete) else option("Zrušit přihlášku") { onChange(mapOf("cancelled" to true)) }
                 }
@@ -534,6 +546,28 @@ private fun CampEditSheet(initial: Camp, onDismiss: () -> Unit, onDone: (String)
             ChoicePills(listOf("person" to "Za osobu", "couple" to "Za pár"), camp.pricePer) { camp = camp.copy(pricePer = it) }
             Field("Číslo účtu klubu", camp.account.orEmpty(), { camp = camp.copy(account = it) }, placeholder = "123456789/0100")
             FieldNote("QR kód je jen na soustředění. Lekce se doplácejí na místě.")
+        }
+
+        Card {
+            CardHead("Storno")
+            FieldNote("Lidé můžou přihlášku sami zrušit až do dne začátku. Kolik z ceny přitom zaplatí podle toho, kolik dní předem: např. 14 dní = 50 %, 1 den = 100 %. Bez pravidel je zrušení zdarma.")
+            camp.cancelFees.forEachIndexed { index, fee ->
+                fun set(value: CampCancelFee) {
+                    camp = camp.copy(cancelFees = camp.cancelFees.mapIndexed { position, other -> if (position == index) value else other })
+                }
+                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.weight(1f)) { NumberField("Dní předem", fee.daysBefore) { set(fee.copy(daysBefore = it.coerceAtMost(365))) } }
+                    Column(Modifier.weight(1f)) { NumberField("Storno (%)", fee.percent) { set(fee.copy(percent = it.coerceAtMost(100))) } }
+                    RemoveButton("Odebrat pravidlo") {
+                        camp = camp.copy(cancelFees = camp.cancelFees.filterIndexed { position, _ -> position != index })
+                    }
+                }
+            }
+            if (camp.cancelFees.size < 10) {
+                SecondaryButton("Přidat pravidlo", icon = Icons.Rounded.Add) {
+                    camp = camp.copy(cancelFees = camp.cancelFees + if (camp.cancelFees.isEmpty()) CampCancelFee(14, 50) else CampCancelFee(1, 100))
+                }
+            }
         }
 
         Card {

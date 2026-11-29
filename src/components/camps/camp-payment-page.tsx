@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { BackToInfo } from "@/components/camps/back-to-info";
 import { CampPaymentContent } from "@/components/camps/camp-payment-content";
@@ -7,20 +8,25 @@ import { AppHeader, type HeaderSession } from "@/components/ui/app-header";
 import { eyebrow, pageContainer } from "@/components/ui/styles";
 import { logoutAdmin } from "@/lib/admin-auth-client";
 import type { CampPayment } from "@/lib/camp-payment";
-import { formatCampRange, type CampRegistration, type PublicCamp } from "@/lib/camps";
+import { formatCampRange, type CampCancellation, type CampRegistration, type PublicCamp } from "@/lib/camps";
 
 // The registration is in: what to pay and how (QR code), what it holds.
 export function CampPaymentPage({
   camp,
+  cancellation,
   initialSession,
   payment,
   registration,
+  token,
 }: {
   camp: PublicCamp;
+  cancellation: CampCancellation | null;
   initialSession: HeaderSession;
   payment: CampPayment | null;
   registration: CampRegistration;
+  token: string;
 }) {
+  const router = useRouter();
   const [session, setSession] = useState(initialSession);
   async function logout() {
     await logoutAdmin();
@@ -43,13 +49,16 @@ export function CampPaymentPage({
 
           <CampPaymentContent
             camp={camp}
+            cancellation={cancellation}
             hint={
               session
                 ? "Když ses přihlásil/a se svým účtem, najdeš ji i v Info v Moje přihlášky."
                 : "Stránku si ulož nebo vyfoť, najdeš ji jen na téhle adrese."
             }
+            onCancelled={() => router.refresh()}
             payment={payment}
             registration={registration}
+            token={token}
           />
         </div>
       </main>

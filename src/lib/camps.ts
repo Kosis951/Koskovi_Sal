@@ -45,10 +45,31 @@ export type OwnAccommodation = (typeof ownAccommodationModes)[number]["value"];
 // A meal (or another thing) included in the price; people say what they want.
 export type CampMeal = { id: string; name: string };
 
+// Cancelling that many days before the camp (or later) costs that much of the
+// price.
+export type CampCancelFee = { daysBefore: number; percent: number };
+
+// Coming later on the first day, leaving earlier on the last one.
+export const campArrivals = [
+  { label: "Od začátku programu", value: "day" },
+  { label: "Až odpoledne", value: "afternoon" },
+  { label: "Až večer", value: "evening" },
+] as const;
+export const campDepartures = [
+  { label: "Po skončení programu", value: "day" },
+  { label: "Už večer", value: "evening" },
+  { label: "Už odpoledne", value: "afternoon" },
+  { label: "Už dopoledne", value: "morning" },
+] as const;
+
+export type CampArrival = (typeof campArrivals)[number]["value"];
+export type CampDeparture = (typeof campDepartures)[number]["value"];
+
 export type Camp = {
   // The club's account for the payments ("19-2000145399/0800" or an IBAN).
   account: string;
   audience: CampAudience;
+  cancelFees: CampCancelFee[];
   days: CampDay[];
   // The last day to register.
   deadline?: string;
@@ -82,10 +103,15 @@ export type Accommodation = "camp" | "own";
 export type CampRegistration = {
   accommodation: Accommodation;
   amount: number;
+  arrival: CampArrival;
+  // What the person pays after cancelling it themselves.
+  cancelFee: number;
+  cancelPercent?: number;
   cancelledAt?: string;
   club: string;
   createdAt: string;
   days: string[];
+  departure: CampDeparture;
   email: string;
   firstName: string;
   id: number;
@@ -122,6 +148,7 @@ export const maxCampTextLength = 3000;
 export const maxCampDays = 21;
 export const maxCampTrainers = 30;
 export const maxCampMeals = 12;
+export const maxCampCancelFees = 10;
 
 export function sortedDays(camp: Pick<Camp, "days">) {
   return [...camp.days].sort((left, right) => left.date.localeCompare(right.date));
@@ -146,6 +173,50 @@ export function campAmount(
   const perDay = accommodation === "own" ? camp.ownPricePerDay : camp.pricePerDay;
 
   return perDay === undefined ? null : perDay * days * (isCouple && camp.pricePer === "person" ? 2 : 1);
+}
+
+// How a person may cancel their registration today; null: they cannot (it is
+// cancelled, or the camp has started).
+export type CampCancellation = { fee: number; percent: number };
+
+export function cancellationOf(
+  camp: Pick<Camp, "cancelFees" | "days">,
+  registration: Pick<CampRegistration, "amount" | "cancelledAt">,
+  todayKey: string,
+): CampCancellation | null {
+  const first = sortedDays(camp)[0]?.date;
+
+  if (!first || registration.cancelledAt || todayKey > first) {
+    return null;
+  }
+
+  const left = Math.round((Date.parse(`${first}T12:00:00Z`) - Date.parse(`${todayKey}T12:00:00Z`)) / 86_400_000);
+  const percent = Math.max(0, ...camp.cancelFees.filter((fee) => left <= fee.daysBefore).map((fee) => fee.percent));
+
+  return { fee: Math.round((registration.amount * percent) / 100), percent };
+}
+
+// "14 dní předem a později 50 %"
+export function cancelFeeText(fee: CampCancelFee) {
+  const when =
+    fee.daysBefore === 0
+      ? "v den začátku"
+      : fee.daysBefore === 1
+        ? "den předem a později"
+        : `${fee.daysBefore} ${plural(fee.daysBefore, "den", "dny", "dní")} předem a později`;
+
+  return `${when} ${fee.percent} %`;
+}
+
+export function arrivalText(registration: Pick<CampRegistration, "arrival" | "departure">) {
+  return [
+    registration.arrival === "day" ? "" : `příjezd: ${campArrivals.find((item) => item.value === registration.arrival)?.label.toLowerCase()}`,
+    registration.departure === "day"
+      ? ""
+      : `odjezd: ${campDepartures.find((item) => item.value === registration.departure)?.label.toLowerCase()}`,
+  ]
+    .filter(Boolean)
+    .join(", ");
 }
 
 // Places left on each day ({} without a limit).

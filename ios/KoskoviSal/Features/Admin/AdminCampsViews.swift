@@ -225,6 +225,9 @@ struct AdminCampRegistrationsView: View {
                     Text(registration.days.map(Dates.shortDay).joined(separator: ", "))
                         .font(.caption)
                         .foregroundStyle(Theme.inkMuted)
+                    if !registration.arrivalText.isEmpty {
+                        Text(registration.arrivalText).font(.caption.weight(.semibold)).foregroundStyle(Theme.inkMuted)
+                    }
                     if registration.accommodation == "own" {
                         Text("vlastní ubytování").font(.caption.weight(.semibold)).foregroundStyle(Theme.busy.ink)
                     }
@@ -248,6 +251,16 @@ struct AdminCampRegistrationsView: View {
                         .font(.subheadline.weight(.bold))
                         .foregroundStyle(registration.isAmountOpen ? Theme.busy.ink : Theme.ink)
                     Text("VS \(registration.variableSymbol)").font(.caption2).foregroundStyle(Theme.inkSoft)
+                    if let percent = registration.cancelPercent {
+                        Text("storno \(percent) % = \(Camp.czk(registration.cancelFee ?? 0))")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(Theme.busy.ink)
+                        if registration.paidAt != nil {
+                            Text("vrátit \(Camp.czk(registration.amount - (registration.cancelFee ?? 0)))")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(Theme.busy.ink)
+                        }
+                    }
                     if registration.cancelledAt != nil {
                         Badge(text: "Zrušená", style: Theme.closed)
                     } else if registration.paidAt != nil {
@@ -256,7 +269,7 @@ struct AdminCampRegistrationsView: View {
                 }
             }
             HStack(spacing: 10) {
-                if registration.cancelledAt == nil && !registration.isAmountOpen {
+                if (registration.cancelledAt == nil || (registration.cancelFee ?? 0) > 0) && !registration.isAmountOpen {
                     Button(registration.paidAt == nil ? "Označit zaplacené" : "Zrušit zaplacení") {
                         Task { await send(registration, ["paid": registration.paidAt == nil]) }
                     }
@@ -396,6 +409,7 @@ struct AdminCampEditView: View {
             accommodationCard
             mealsCard
             priceCard
+            cancelCard
             publishCard
             if let error { ErrorBanner(text: error) }
             if !camp.id.isEmpty {
@@ -576,6 +590,48 @@ struct AdminCampEditView: View {
             FieldNote(text: "QR kód je jen na soustředění. Lekce se doplácejí na místě.")
         }
         .card()
+    }
+
+    private var cancelCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            CardHead(title: "Storno")
+            FieldNote(text: "Lidé můžou přihlášku sami zrušit až do dne začátku. Kolik z ceny přitom zaplatí podle toho, kolik dní předem: např. 14 dní = 50 %, 1 den = 100 %. Bez pravidel je zrušení zdarma.")
+            ForEach(Array((camp.cancelFees ?? []).enumerated()), id: \.offset) { index, _ in
+                HStack(alignment: .bottom, spacing: 10) {
+                    NumberBox(label: "Dní předem", value: fee(index, \.daysBefore, max: 365))
+                    NumberBox(label: "Storno (%)", value: fee(index, \.percent, max: 100))
+                    Button {
+                        camp.cancelFees?.remove(at: index)
+                    } label: {
+                        Image(systemName: "trash").foregroundStyle(Theme.busy.ink).frame(width: 36, height: 48)
+                    }
+                    .accessibilityLabel("Odebrat pravidlo")
+                }
+            }
+            if (camp.cancelFees ?? []).count < 10 {
+                Button {
+                    let isFirst = (camp.cancelFees ?? []).isEmpty
+                    camp.cancelFees = (camp.cancelFees ?? []) + [CampCancelFee(daysBefore: isFirst ? 14 : 1, percent: isFirst ? 50 : 100)]
+                } label: {
+                    Label("Přidat pravidlo", systemImage: "plus")
+                }
+                .buttonStyle(SecondaryButtonStyle())
+            }
+        }
+        .card()
+    }
+
+    private func fee(_ index: Int, _ key: WritableKeyPath<CampCancelFee, Int>, max: Int) -> Binding<Int> {
+        Binding(
+            get: {
+                let fees = camp.cancelFees ?? []
+                return fees.indices.contains(index) ? fees[index][keyPath: key] : 0
+            },
+            set: { value in
+                guard camp.cancelFees?.indices.contains(index) == true else { return }
+                camp.cancelFees?[index][keyPath: key] = min(value, max)
+            }
+        )
     }
 
     private var publishCard: some View {

@@ -34,6 +34,19 @@ struct CampMeal: Decodable, Hashable, Identifiable {
     var name: String
 }
 
+// Cancelling that many days before the camp (or later) costs that much.
+struct CampCancelFee: Decodable, Hashable {
+    var daysBefore: Int
+    var percent: Int
+
+    var text: String {
+        let when = daysBefore == 0
+            ? "v den začátku"
+            : daysBefore == 1 ? "den předem a později" : "\(daysBefore) \(Camp.plural(daysBefore, "den", "dny", "dní")) předem a později"
+        return "\(when) \(percent) %"
+    }
+}
+
 struct Camp: Decodable, Identifiable, Hashable {
     var id = ""
     var title = ""
@@ -56,6 +69,7 @@ struct Camp: Decodable, Identifiable, Hashable {
     // "club", "members" or "all".
     var audience = "club"
     var deadline: String?
+    var cancelFees: [CampCancelFee]?
     var isOpen = false
     // Among the planned events before the registrations start.
     var isPlanned: Bool?
@@ -68,6 +82,8 @@ struct Camp: Decodable, Identifiable, Hashable {
 
     static let styles = [("lat", "Latina"), ("stt", "Standard"), ("ten", "10 tanců")]
     static let audiences = [("club", "Jen TK Koškovi"), ("members", "Všichni přihlášení"), ("all", "Úplně všichni")]
+    static let arrivals = [("day", "Od začátku programu"), ("afternoon", "Až odpoledne"), ("evening", "Až večer")]
+    static let departures = [("day", "Po skončení programu"), ("evening", "Už večer"), ("afternoon", "Už odpoledne"), ("morning", "Už dopoledne")]
     static let ownModes = [("full", "Až když dojdou místa"), ("always", "Kdykoli"), ("never", "Ne, pak už je plno")]
 
     var sortedDays: [CampDay] { days.sorted { $0.date < $1.date } }
@@ -111,6 +127,7 @@ struct Camp: Decodable, Identifiable, Hashable {
         var result: [String: Any] = [
             "account": account ?? "",
             "audience": audience,
+            "cancelFees": (cancelFees ?? []).map { ["daysBefore": $0.daysBefore, "percent": $0.percent] },
             "days": days.map { ["date": $0.date, "lessons": $0.lessons, "note": $0.note ?? "", "seminars": $0.seminars] as [String: Any] },
             "description": description,
             "isOpen": isOpen,
@@ -173,6 +190,20 @@ struct CampRegistration: Decodable, Identifiable, Hashable {
     let variableSymbol: String
     let paidAt: String?
     let cancelledAt: String?
+    // Coming later on the first day, leaving earlier on the last one.
+    var arrival: String?
+    var departure: String?
+    // What the person pays after cancelling it themselves.
+    var cancelFee: Int?
+    var cancelPercent: Int?
+
+    var arrivalText: String {
+        let parts = [
+            Camp.arrivals.first { $0.0 == arrival && arrival != "day" }.map { "příjezd: \($0.1.lowercased())" },
+            Camp.departures.first { $0.0 == departure && departure != "day" }.map { "odjezd: \($0.1.lowercased())" },
+        ]
+        return parts.compactMap { $0 }.joined(separator: ", ")
+    }
 
     var people: Int { isCouple ? 2 : 1 }
     var name: String { isCouple ? "\(firstName) \(lastName) a \(partnerName)" : "\(firstName) \(lastName)" }
@@ -187,9 +218,16 @@ struct CampPayment: Decodable, Hashable {
 
 // One's own registration with its payment; the token is its secret address.
 struct CampPaymentResponse: Decodable {
+    struct Cancellation: Decodable, Hashable {
+        let fee: Int
+        let percent: Int
+    }
+
     let camp: Camp
     let payment: CampPayment?
     let registration: CampRegistration
+    // What cancelling it costs today; nil: it cannot be cancelled.
+    var cancellation: Cancellation?
 }
 
 struct MyCamp: Decodable, Identifiable, Hashable {

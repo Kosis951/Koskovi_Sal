@@ -2,28 +2,80 @@
 
 import { CircleCheck, Copy } from "lucide-react";
 import { useState } from "react";
-import { noticeTone } from "@/components/ui/styles";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { buttonDanger, noticeTone } from "@/components/ui/styles";
 import type { CampPayment } from "@/lib/camp-payment";
-import { formatCampDay, formatCzk, type CampRegistration, type PublicCamp } from "@/lib/camps";
+import {
+  arrivalText,
+  formatCampDay,
+  formatCzk,
+  type CampCancellation,
+  type CampRegistration,
+  type PublicCamp,
+} from "@/lib/camps";
 
 // A sent registration: what to pay and how (QR code), what it holds.
 export function CampPaymentContent({
+  apiBase = "",
   camp,
+  cancellation,
   hint,
+  onCancelled,
   payment,
   registration,
+  token,
 }: {
+  // The web's address, when the page is elsewhere.
+  apiBase?: string;
   camp: PublicCamp;
+  // What cancelling it costs today; null: it cannot be cancelled.
+  cancellation: CampCancellation | null;
+  // Load it again.
+  onCancelled: () => void;
   // How to find this page again.
   hint: string;
   payment: CampPayment | null;
   registration: CampRegistration;
+  token: string;
 }) {
+  const [isCancelling, setIsCancelling] = useState(false);
+  const [error, setError] = useState("");
   const lessonsAmount = registration.lessons.reduce((sum, lesson) => sum + lesson.count * lesson.price, 0);
+
+  async function cancel() {
+    try {
+      const response = await fetch(`${apiBase}/api/soustredeni/platba/${token}/zrusit`, {
+        body: JSON.stringify({ fee: cancellation?.fee }),
+        headers: { "Content-Type": "application/json" },
+        method: "POST",
+      });
+      const data = (await response.json().catch(() => ({}))) as { message?: string };
+
+      setError(response.ok ? "" : data.message ?? "Přihlášku se nepodařilo zrušit.");
+      onCancelled();
+    } catch {
+      setError("Nepodařilo se spojit se serverem.");
+    }
+
+    setIsCancelling(false);
+  }
 
   return (
     <>
-      {registration.paidAt ? (
+      {registration.cancelledAt ? (
+        <p className={`rounded-lg border px-3 py-2 text-sm font-semibold ${noticeTone.warning}`}>
+          {registration.cancelFee > 0
+            ? registration.paidAt
+              ? `Přihláška je zrušená. Storno ${registration.cancelPercent} % je ${formatCzk(registration.cancelFee)}, organizátor ti vrátí ${formatCzk(registration.amount - registration.cancelFee)}.`
+              : `Přihláška je zrušená, storno ${registration.cancelPercent} % je ${formatCzk(registration.cancelFee)}.`
+            : registration.paidAt
+              ? `Přihláška je zrušená, organizátor ti vrátí ${formatCzk(registration.amount)}.`
+              : registration.isAmountOpen && registration.cancelPercent
+                ? `Přihláška je zrušená, storno je ${registration.cancelPercent} %. Částku s tebou domluví organizátor.`
+                : "Přihláška je zrušená, nic neplatíš."}
+        </p>
+      ) : null}
+      {registration.cancelledAt && registration.paidAt ? null : registration.paidAt ? (
         <p className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold ${noticeTone.success}`}>
           <CircleCheck size={18} />
           Platbu máme, děkujeme. Těšíme se na tebe!
@@ -38,7 +90,7 @@ export function CampPaymentContent({
             role="img"
           />
           <div className="min-w-0">
-            <h2 className="text-lg font-black">Zaplať QR kódem</h2>
+            <h2 className="text-lg font-black">{registration.cancelledAt ? "Zaplať storno QR kódem" : "Zaplať QR kódem"}</h2>
             <p className="mt-1 text-sm text-ink-muted">Naskenuj ho v aplikaci své banky, nebo zadej platbu ručně:</p>
             <dl className="mt-3 grid gap-2 text-sm">
               <PayRow label="Částka" strong value={formatCzk(payment.amount)} />
@@ -71,6 +123,7 @@ export function CampPaymentContent({
             }
           />
           <PayRow label="Dny" value={registration.days.map((date) => formatCampDay(date)).join(", ")} />
+          {arrivalText(registration) ? <PayRow label="Příjezd a odjezd" value={arrivalText(registration)} /> : null}
           {camp.places > 0 || registration.accommodation === "own" ? (
             <PayRow label="Ubytování" value={registration.accommodation === "own" ? "vlastní" : "v ceně"} />
           ) : null}
@@ -88,6 +141,26 @@ export function CampPaymentContent({
         </dl>
         <p className="mt-3 text-xs text-ink-soft">Potřebuješ něco změnit? Ozvi se organizátorovi.</p>
       </section>
+      {error ? <p className={`rounded-lg border px-3 py-2 text-sm font-semibold ${noticeTone.error}`}>{error}</p> : null}
+      {cancellation ? (
+        <button className={`${buttonDanger} justify-self-start`} onClick={() => setIsCancelling(true)} type="button">
+          Zrušit přihlášku
+        </button>
+      ) : null}
+      <ConfirmDialog
+        confirmLabel="Zrušit přihlášku"
+        onCancel={() => setIsCancelling(false)}
+        onConfirm={() => void cancel()}
+        open={isCancelling}
+        title="Zrušit přihlášku?"
+      >
+        {cancellation && cancellation.fee > 0
+          ? `Storno je dnes ${cancellation.percent} %, tedy ${formatCzk(cancellation.fee)}.`
+          : registration.isAmountOpen && cancellation && cancellation.percent > 0
+            ? `Storno je dnes ${cancellation.percent} %, částku domluvíš s organizátorem.`
+            : "Dnes je zrušení zdarma."}{" "}
+        Obnovit ji pak může jen organizátor.
+      </ConfirmDialog>
     </>
   );
 }

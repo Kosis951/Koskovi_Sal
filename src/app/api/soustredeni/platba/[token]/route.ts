@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { paymentOf } from "@/lib/camp-payment";
-import { toPublicCamp, getRegistrationByToken } from "@/lib/camps-db";
+import { cancellationOf } from "@/lib/camps";
+import { campTodayKey, toPublicCamp, getRegistrationByToken } from "@/lib/camps-db";
 import { campsSitePreflight, withCampsSite } from "@/lib/camps-site";
 
 export const dynamic = "force-dynamic";
@@ -16,6 +17,7 @@ async function read(_request: NextRequest, context: { params: Promise<{ token: s
   return NextResponse.json(
     {
       camp: toPublicCamp(found.camp),
+      cancellation: cancellationOf(found.camp, found.registration, campTodayKey()),
       payment: await paymentOf(found.camp, found.registration),
       registration: found.registration,
     },

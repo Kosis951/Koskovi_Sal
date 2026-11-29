@@ -6,6 +6,9 @@ import { buttonPrimary, chipClass, noticeTone } from "@/components/ui/styles";
 import {
   accommodationChoices,
   campAmount,
+  campArrivals,
+  campDepartures,
+  cancelFeeText,
   dayProgram,
   formatCampDay,
   formatCzk,
@@ -50,6 +53,8 @@ export function CampForm({
   const [lessons, setLessons] = useState<Record<string, number>>({});
   const [wanted, setWanted] = useState<Accommodation>("camp");
   const [meals, setMeals] = useState(() => new Set(camp.meals.map((meal) => meal.id)));
+  const [arrival, setArrival] = useState<string>("day");
+  const [departure, setDeparture] = useState<string>("day");
   const [consent, setConsent] = useState(false);
   const [error, setError] = useState("");
   const [isSending, setIsSending] = useState(false);
@@ -70,7 +75,6 @@ export function CampForm({
   const amount = campAmount(camp, chosenDays.length, isCouple, accommodation);
   const lessonsAmount = trainers.reduce((sum, trainer) => sum + trainer.count * trainer.price, 0);
   const set = (change: Partial<typeof person>) => setPerson((current) => ({ ...current, ...change }));
-
 
   function toggleDay(date: string) {
     setChosen((current) => {
@@ -94,8 +98,10 @@ export function CampForm({
         body: JSON.stringify({
           ...person,
           accommodation,
+          arrival,
           consent,
           days: chosenDays,
+          departure,
           isCouple,
           lessons: Object.fromEntries(trainers.map((trainer) => [trainer.id, trainer.count])),
           meals: camp.meals.map((meal) => meal.id).filter((id) => meals.has(id)),
@@ -186,6 +192,30 @@ export function CampForm({
               );
             })}
           </div>
+          {chosenDays.length > 0 ? (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="field-label">
+                Příjezd {formatCampDay(chosenDays[0])}
+                <select className="field-input mt-1" onChange={(event) => setArrival(event.target.value)} value={arrival}>
+                  {campArrivals.map((item) => (
+                    <option key={item.value} value={item.value}>
+                      {item.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field-label">
+                Odjezd {formatCampDay(chosenDays[chosenDays.length - 1])}
+                <select className="field-input mt-1" onChange={(event) => setDeparture(event.target.value)} value={departure}>
+                  {campDepartures.map((item) => (
+                    <option key={item.value} value={item.value}>
+                      {item.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          ) : null}
         </Card>
 
         {choices.length > 1 ? (
@@ -367,6 +397,11 @@ export function CampForm({
             : "Po odeslání uvidíš QR kód k platbě."}{" "}
           Lekce se doplácejí na místě.
         </p>
+        {camp.cancelFees.length > 0 ? (
+          <p className="text-xs text-ink-muted">
+            Storno: {camp.cancelFees.map(cancelFeeText).join(", ")} z ceny. Přihlášku můžeš zrušit na její stránce.
+          </p>
+        ) : null}
         <label className="flex items-start gap-2.5 text-xs text-ink-muted">
           <input
             checked={consent}

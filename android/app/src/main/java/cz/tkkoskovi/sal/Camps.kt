@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Cancel
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Hotel
@@ -79,6 +80,17 @@ data class CampTrainer(val id: String, val name: String = "", val price: Int = 0
 @Serializable
 data class CampMeal(val id: String, val name: String = "")
 
+// Cancelling that many days before the camp (or later) costs that much.
+@Serializable
+data class CampCancelFee(val daysBefore: Int = 0, val percent: Int = 0) {
+    val text
+        get() = when (daysBefore) {
+            0 -> "v den začátku"
+            1 -> "den předem a později"
+            else -> "$daysBefore ${plural(daysBefore, "den", "dny", "dní")} předem a později"
+        } + " $percent %"
+}
+
 @Serializable
 data class Camp(
     val id: String = "",
@@ -102,6 +114,7 @@ data class Camp(
     // "club", "members" or "all".
     val audience: String = "club",
     val deadline: String? = null,
+    val cancelFees: List<CampCancelFee> = emptyList(),
     val isOpen: Boolean = false,
     // Among the planned events before the registrations start.
     val isPlanned: Boolean = false,
@@ -143,6 +156,7 @@ data class Camp(
     fun payload(): Map<String, Any?> = buildMap {
         put("account", account.orEmpty())
         put("audience", audience)
+        put("cancelFees", cancelFees.map { mapOf("daysBefore" to it.daysBefore, "percent" to it.percent) })
         put("days", days.map { mapOf("date" to it.date, "lessons" to it.lessons, "note" to it.note.orEmpty(), "seminars" to it.seminars) })
         put("description", description)
         put("isOpen", isOpen)
@@ -163,6 +177,8 @@ data class Camp(
     companion object {
         val styles = listOf("lat" to "Latina", "stt" to "Standard", "ten" to "10 tanců")
         val audiences = listOf("club" to "Jen TK Koškovi", "members" to "Všichni přihlášení", "all" to "Úplně všichni")
+        val arrivals = listOf("day" to "Od začátku programu", "afternoon" to "Až odpoledne", "evening" to "Až večer")
+        val departures = listOf("day" to "Po skončení programu", "evening" to "Už večer", "afternoon" to "Už odpoledne", "morning" to "Už dopoledne")
         val ownModes = listOf("full" to "Až když dojdou místa", "always" to "Kdykoli", "never" to "Ne, pak už je plno")
     }
 }
@@ -191,7 +207,18 @@ data class CampRegistration(
     val variableSymbol: String = "",
     val paidAt: String? = null,
     val cancelledAt: String? = null,
+    // Coming later on the first day, leaving earlier on the last one.
+    val arrival: String = "day",
+    val departure: String = "day",
+    // What the person pays after cancelling it themselves.
+    val cancelFee: Int = 0,
+    val cancelPercent: Int? = null,
 ) {
+    val arrivalText
+        get() = listOfNotNull(
+            Camp.arrivals.firstOrNull { it.first == arrival && arrival != "day" }?.let { "příjezd: ${it.second.lowercase()}" },
+            Camp.departures.firstOrNull { it.first == departure && departure != "day" }?.let { "odjezd: ${it.second.lowercase()}" },
+        ).joinToString(", ")
     val people get() = if (isCouple) 2 else 1
     val name get() = if (isCouple) "$firstName $lastName a $partnerName" else "$firstName $lastName"
 }
@@ -201,7 +228,16 @@ data class CampPayment(val account: String = "", val amount: Int = 0, val qrText
 
 // One's own registration with its payment; the token is its secret address.
 @Serializable
-data class CampPaymentResponse(val camp: Camp, val payment: CampPayment? = null, val registration: CampRegistration)
+data class CampPaymentResponse(
+    val camp: Camp,
+    val payment: CampPayment? = null,
+    val registration: CampRegistration,
+    // What cancelling it costs today; null: it cannot be cancelled.
+    val cancellation: CampCancellation? = null,
+)
+
+@Serializable
+data class CampCancellation(val fee: Int = 0, val percent: Int = 0)
 
 @Serializable
 data class MyCamp(
@@ -419,6 +455,8 @@ private fun CampRegisterSheet(initial: Camp, session: SessionModel, onDismiss: (
     var phone by remember { mutableStateOf("") }
     var club by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
+    var arrival by remember { mutableStateOf("day") }
+    var departure by remember { mutableStateOf("day") }
     var consent by remember { mutableStateOf(false) }
     var sending by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -470,6 +508,8 @@ private fun CampRegisterSheet(initial: Camp, session: SessionModel, onDismiss: (
                         "/api/soustredeni/${Api.segment(camp.id)}/prihlasky",
                         mapOf(
                             "accommodation" to accommodation,
+                            "arrival" to arrival,
+                            "departure" to departure,
                             "club" to club,
                             "consent" to consent,
                             "days" to days,
@@ -528,6 +568,10 @@ private fun CampRegisterSheet(initial: Camp, session: SessionModel, onDismiss: (
                     ).joinToString("\n"),
                     warning = if (free != null && free <= 0) "ubytování je obsazené" else null,
                 ) { chosen = if (day.date in chosen) chosen - day.date else chosen + day.date }
+            }
+            if (days.isNotEmpty()) {
+                MenuField("Příjezd ${Dates.shortDay(days.first())}", Camp.arrivals, arrival) { arrival = it }
+                MenuField("Odjezd ${Dates.shortDay(days.last())}", Camp.departures, departure) { departure = it }
             }
         }
 
@@ -622,6 +666,9 @@ private fun CampRegisterSheet(initial: Camp, session: SessionModel, onDismiss: (
                     "Po odeslání uvidíš QR kód k platbě."
                 }) + " Lekce se doplácejí na místě.",
             )
+            if (camp.cancelFees.isNotEmpty()) {
+                FieldNote("Storno: ${camp.cancelFees.joinToString(", ") { it.text }} z ceny. Přihlášku můžeš zrušit v Moje přihlášky.")
+            }
             ToggleRow("Souhlas", consent, "Souhlasím, aby klub použil tyhle údaje k pořádání soustředění.") { consent = it }
         }
         error?.let { ErrorBanner(it) }
@@ -679,12 +726,16 @@ private fun FullNotice(camp: Camp, left: Int) {
 private fun CampPaymentSheet(token: String, onDismiss: () -> Unit) {
     var found by remember { mutableStateOf<CampPaymentResponse?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    var cancelling by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
-    LaunchedEffect(token) {
+    suspend fun load() {
         runCatching { Api.get<CampPaymentResponse>("/api/soustredeni/platba/${Api.segment(token)}") }
             .onSuccess { found = it }
             .onFailure { error = it.message }
     }
+
+    LaunchedEffect(token) { load() }
 
     val data = found
     BrandSheet(
@@ -705,7 +756,10 @@ private fun CampPaymentSheet(token: String, onDismiss: () -> Unit) {
 
         val registration = data.registration
         when {
-            registration.cancelledAt != null -> Unit
+            registration.cancelledAt != null -> {
+                WarningBanner(cancelledText(registration))
+                data.payment?.let { PaymentCard(it, "Zaplať storno QR kódem") }
+            }
             registration.paidAt != null -> NoticeBanner("Platbu máme, děkujeme. Těšíme se na tebe!")
             data.payment != null -> PaymentCard(data.payment)
             registration.isAmountOpen ->
@@ -717,6 +771,7 @@ private fun CampPaymentSheet(token: String, onDismiss: () -> Unit) {
             CardHead("Tvoje přihláška")
             InfoLine("Kdo", registration.name)
             InfoLine("Dny", registration.days.joinToString(", ") { Dates.shortDay(it) })
+            if (registration.arrivalText.isNotEmpty()) InfoLine("Příjezd a odjezd", registration.arrivalText)
             if (data.camp.places > 0 || registration.accommodation == "own") {
                 InfoLine("Ubytování", if (registration.accommodation == "own") "vlastní" else "v ceně")
             }
@@ -726,18 +781,62 @@ private fun CampPaymentSheet(token: String, onDismiss: () -> Unit) {
             registration.lessons.forEach { InfoLine("Lekce · ${it.name}", "${it.count} × ${czk(it.price)}") }
             FieldNote("Přihlášku najdeš v Info v Moje přihlášky. Potřebuješ něco změnit? Ozvi se organizátorovi.")
         }
+        if (data.cancellation != null) {
+            DangerButton("Zrušit přihlášku", icon = Icons.Rounded.Cancel) { cancelling = true }
+        }
+    }
+
+    val cancellation = data?.cancellation
+    if (cancelling && cancellation != null) {
+        ConfirmDialog(
+            title = "Zrušit přihlášku?",
+            confirm = "Zrušit přihlášku",
+            text = when {
+                cancellation.fee > 0 -> "Storno je dnes ${cancellation.percent} %, tedy ${czk(cancellation.fee)}."
+                cancellation.percent > 0 && data.registration.isAmountOpen ->
+                    "Storno je dnes ${cancellation.percent} %, částku domluvíš s organizátorem."
+                else -> "Dnes je zrušení zdarma."
+            } + " Obnovit ji pak může jen organizátor.",
+            onDismiss = { cancelling = false },
+        ) {
+            scope.launch {
+                runCatching {
+                    Api.send<MessageResponse>(
+                        "POST",
+                        "/api/soustredeni/platba/${Api.segment(token)}/zrusit",
+                        mapOf("fee" to cancellation.fee),
+                    )
+                }
+                    .onSuccess { error = null }
+                    .onFailure { error = it.message }
+                load()
+                Camps.load()
+            }
+        }
+    }
+}
+
+private fun cancelledText(registration: CampRegistration): String {
+    val fee = registration.cancelFee
+    val percent = registration.cancelPercent ?: 0
+    return when {
+        fee > 0 -> "Přihláška je zrušená, storno $percent % je ${czk(fee)}." +
+            if (registration.paidAt == null) "" else " Organizátor ti vrátí ${czk(registration.amount - fee)}."
+        registration.paidAt != null -> "Přihláška je zrušená, organizátor ti vrátí ${czk(registration.amount)}."
+        registration.isAmountOpen && percent > 0 -> "Přihláška je zrušená, storno je $percent %. Částku s tebou domluví organizátor."
+        else -> "Přihláška je zrušená, nic neplatíš."
     }
 }
 
 @Composable
-private fun PaymentCard(payment: CampPayment) {
+private fun PaymentCard(payment: CampPayment, title: String = "Zaplať QR kódem") {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val code = remember(payment.qrText) { qrBitmap(payment.qrText) }
     var saved by remember { mutableStateOf<String?>(null) }
 
     Card {
-        CardHead("Zaplať QR kódem", czk(payment.amount))
+        CardHead(title, czk(payment.amount))
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Image(
                 code.asImageBitmap(),

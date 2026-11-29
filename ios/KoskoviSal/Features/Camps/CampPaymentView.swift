@@ -7,6 +7,7 @@ struct CampPaymentView: View {
     let token: String
     @State private var found: CampPaymentResponse?
     @State private var error: String?
+    @State private var isCancelling = false
 
     var body: some View {
         BrandSheet(
@@ -21,25 +22,80 @@ struct CampPaymentView: View {
                 ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
             }
         }
-        .task {
-            if Demo.isOn {
-                found = Demo.campPayment
-                return
-            }
-            do {
-                found = try await API.get("/api/soustredeni/platba/\(API.segment(token))", as: CampPaymentResponse.self)
-            } catch {
-                self.error = error.localizedDescription
-            }
+        .task { await load() }
+        .alert("Zrušit přihlášku?", isPresented: $isCancelling) {
+            Button("Zpět", role: .cancel) {}
+            Button("Zrušit přihlášku", role: .destructive) { Task { await cancel() } }
+        } message: {
+            Text(cancelText + " Obnovit ji pak může jen organizátor.")
         }
+    }
+
+    private var cancelText: String {
+        guard let cancellation = found?.cancellation else { return "" }
+        if cancellation.fee > 0 { return "Storno je dnes \(cancellation.percent) %, tedy \(Camp.czk(cancellation.fee))." }
+        if cancellation.percent > 0 && found?.registration.isAmountOpen == true {
+            return "Storno je dnes \(cancellation.percent) %, částku domluvíš s organizátorem."
+        }
+        return "Dnes je zrušení zdarma."
+    }
+
+    private func load() async {
+        if Demo.isOn {
+            found = Demo.campPayment
+            return
+        }
+        do {
+            found = try await API.get("/api/soustredeni/platba/\(API.segment(token))", as: CampPaymentResponse.self)
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func cancel() async {
+        guard let cancellation = found?.cancellation else { return }
+        do {
+            _ = try await API.send(
+                "POST",
+                "/api/soustredeni/platba/\(API.segment(token))/zrusit",
+                body: ["fee": cancellation.fee],
+                as: MessageResponse.self
+            )
+            error = nil
+        } catch {
+            self.error = error.localizedDescription
+        }
+        await load()
+    }
+
+    private func cancelledText(_ registration: CampRegistration) -> String {
+        let fee = registration.cancelFee ?? 0
+        if fee > 0 {
+            let start = "Přihláška je zrušená, storno \(registration.cancelPercent ?? 0) % je \(Camp.czk(fee))."
+            return registration.paidAt == nil ? start : start + " Organizátor ti vrátí \(Camp.czk(registration.amount - fee))."
+        }
+        if registration.paidAt != nil { return "Přihláška je zrušená, organizátor ti vrátí \(Camp.czk(registration.amount))." }
+        if registration.isAmountOpen, let percent = registration.cancelPercent, percent > 0 {
+            return "Přihláška je zrušená, storno je \(percent) %. Částku s tebou domluví organizátor."
+        }
+        return "Přihláška je zrušená, nic neplatíš."
     }
 
     @ViewBuilder
     private func content(_ found: CampPaymentResponse) -> some View {
         let registration = found.registration
 
+        if let error {
+            ErrorBanner(text: error)
+        }
         if registration.cancelledAt != nil {
-            EmptyView()
+            Label(cancelledText(registration), systemImage: "xmark.circle")
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(Theme.cleanup.ink)
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 14).fill(Theme.cleanup.background))
+            if let payment = found.payment { paymentCard(payment, title: "Zaplať storno QR kódem") }
         } else if registration.paidAt != nil {
             NoticeBanner(text: "Platbu máme, děkujeme. Těšíme se na tebe!")
         } else if let payment = found.payment {
@@ -59,6 +115,9 @@ struct CampPaymentView: View {
             CardHead(title: "Tvoje přihláška")
             InfoLine(label: "Kdo", value: registration.name)
             InfoLine(label: "Dny", value: registration.days.map(Dates.shortDay).joined(separator: ", "))
+            if !registration.arrivalText.isEmpty {
+                InfoLine(label: "Příjezd a odjezd", value: registration.arrivalText)
+            }
             if found.camp.places > 0 || registration.accommodation == "own" {
                 InfoLine(label: "Ubytování", value: registration.accommodation == "own" ? "vlastní" : "v ceně")
             }
@@ -71,11 +130,15 @@ struct CampPaymentView: View {
             FieldNote(text: "Přihlášku najdeš v Info v Moje přihlášky. Potřebuješ něco změnit? Ozvi se organizátorovi.")
         }
         .card()
+
+        if found.cancellation != nil {
+            DangerButton(title: "Zrušit přihlášku", systemImage: "xmark.circle") { isCancelling = true }
+        }
     }
 
-    private func paymentCard(_ payment: CampPayment) -> some View {
+    private func paymentCard(_ payment: CampPayment, title: String = "Zaplať QR kódem") -> some View {
         VStack(spacing: 14) {
-            CardHead(title: "Zaplať QR kódem", note: Camp.czk(payment.amount))
+            CardHead(title: title, note: Camp.czk(payment.amount))
             if let image = Self.qrImage(payment.qrText) {
                 Image(uiImage: image)
                     .interpolation(.none)

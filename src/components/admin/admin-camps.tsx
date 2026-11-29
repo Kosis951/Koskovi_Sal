@@ -6,12 +6,14 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { buttonDanger, buttonPrimary, buttonSecondary, chipClass, noticeTone } from "@/components/ui/styles";
 import {
+  arrivalText,
   campAudiences,
   campStyles,
   dayProgram,
   formatCampDay,
   formatCampRange,
   formatCzk,
+  maxCampCancelFees,
   maxCampDays,
   maxCampMeals,
   maxCampTextLength,
@@ -34,6 +36,7 @@ function emptyCamp(account: string): Camp {
     account,
     // First the club, others when the manager says so.
     audience: "club",
+    cancelFees: [],
     days: [],
     description: "",
     id: "",
@@ -621,6 +624,43 @@ function CampEditor({
       </section>
 
       <section className={cardClass}>
+        <h2 className="text-lg font-black">Storno</h2>
+        <p className="text-xs text-ink-muted">
+          Lidé můžou přihlášku sami zrušit až do dne začátku. Kolik z ceny přitom zaplatí podle toho, kolik dní předem:
+          např. 14 dní = 50 %, 1 den = 100 %. Bez pravidel je zrušení zdarma.
+        </p>
+        {camp.cancelFees.map((fee, index) => {
+          const setFee = (change: Partial<typeof fee>) =>
+            set({ cancelFees: camp.cancelFees.map((other, position) => (position === index ? { ...other, ...change } : other)) });
+
+          return (
+            <div className="flex flex-wrap items-end gap-3" key={index}>
+              <NumberField label="Dní předem" max={365} onChange={(daysBefore) => setFee({ daysBefore })} value={fee.daysBefore} />
+              <NumberField label="Storno (%)" max={100} onChange={(percent) => setFee({ percent })} value={fee.percent} />
+              <button
+                aria-label="Odebrat pravidlo"
+                className="inline-flex h-11 w-11 items-center justify-center rounded-full text-ink-muted transition hover:bg-busy hover:text-busy-ink"
+                onClick={() => set({ cancelFees: camp.cancelFees.filter((_, position) => position !== index) })}
+                type="button"
+              >
+                <Trash2 size={16} />
+              </button>
+            </div>
+          );
+        })}
+        {camp.cancelFees.length < maxCampCancelFees ? (
+          <button
+            className={`${buttonSecondary} justify-self-start`}
+            onClick={() => set({ cancelFees: [...camp.cancelFees, camp.cancelFees.length === 0 ? { daysBefore: 14, percent: 50 } : { daysBefore: 1, percent: 100 }] })}
+            type="button"
+          >
+            <Plus size={15} />
+            Přidat pravidlo
+          </button>
+        ) : null}
+      </section>
+
+      <section className={cardClass}>
         <h2 className="text-lg font-black">Přihlášky</h2>
         <label className="field-label max-w-xs">
           Uzávěrka (nepovinné)
@@ -936,6 +976,9 @@ function CampRegistrations({ camp, onChange }: { camp: ListedCamp; onChange: () 
                       ? ` · ${registration.lessons.map((lesson) => `${lesson.name} ${lesson.count}×`).join(", ")}`
                       : ""}
                   </p>
+                  {arrivalText(registration) ? (
+                    <p className="text-sm font-semibold text-ink-muted">{arrivalText(registration)}</p>
+                  ) : null}
                   {registration.accommodation === "own" || camp.meals.length > 0 ? (
                     <p className="text-sm text-ink-muted">
                       {registration.accommodation === "own" ? (
@@ -953,6 +996,12 @@ function CampRegistrations({ camp, onChange }: { camp: ListedCamp; onChange: () 
                   <p className={`font-bold ${registration.isAmountOpen ? "text-busy-ink" : ""}`}>
                     {registration.isAmountOpen ? "dohodou" : formatCzk(registration.amount)}
                   </p>
+                  {registration.cancelPercent !== undefined ? (
+                    <p className="text-xs font-semibold text-busy-ink">
+                      storno {registration.cancelPercent} % = {formatCzk(registration.cancelFee)}
+                      {registration.paidAt ? `, vrátit ${formatCzk(registration.amount - registration.cancelFee)}` : ""}
+                    </p>
+                  ) : null}
                   <p className="text-xs text-ink-soft">VS {registration.variableSymbol}</p>
                 </div>
               </div>
@@ -973,7 +1022,7 @@ function CampRegistrations({ camp, onChange }: { camp: ListedCamp; onChange: () 
                     {registration.accommodation === "own" ? "Dát s ubytováním" : "Dát bez ubytování"}
                   </button>
                 )}
-                {registration.cancelledAt || registration.isAmountOpen ? null : (
+                {(registration.cancelledAt && registration.cancelFee === 0) || registration.isAmountOpen ? null : (
                   <button
                     aria-pressed={Boolean(registration.paidAt)}
                     className={chipClass(Boolean(registration.paidAt))}
@@ -1027,12 +1076,14 @@ function downloadCsv(camp: Camp, registrations: CampRegistration[]) {
       "Telefon",
       ...sortedDays(camp).map((day) => formatCampDay(day.date)),
       ...camp.trainers.map((trainer) => `Lekce ${trainer.name}`),
+      "Příjezd a odjezd",
       "Ubytování",
       ...camp.meals.map((meal) => meal.name),
       "Částka",
       "VS",
       "Zaplaceno",
       "Zrušeno",
+      "Storno",
       "Poznámka",
     ],
     ...registrations.map((registration) => [
@@ -1046,12 +1097,14 @@ function downloadCsv(camp: Camp, registrations: CampRegistration[]) {
       ...camp.trainers.map(
         (trainer) => registration.lessons.find((lesson) => lesson.trainerId === trainer.id)?.count ?? "",
       ),
+      arrivalText(registration),
       registration.accommodation === "own" ? "vlastní" : "ano",
       ...camp.meals.map((meal) => (registration.meals.some((chosen) => chosen.id === meal.id) ? "ano" : "")),
       registration.isAmountOpen ? "dohodou" : registration.amount,
       registration.variableSymbol,
       registration.paidAt ? "ano" : "",
       registration.cancelledAt ? "ano" : "",
+      registration.cancelPercent === undefined ? "" : registration.cancelFee,
       registration.note,
     ]),
   ];

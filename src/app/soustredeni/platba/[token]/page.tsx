@@ -4,7 +4,8 @@ import { notFound } from "next/navigation";
 import { CampPaymentPage } from "@/components/camps/camp-payment-page";
 import { getAdminAccess } from "@/lib/auth";
 import { paymentOf } from "@/lib/camp-payment";
-import { getRegistrationByToken, toPublicCamp } from "@/lib/camps-db";
+import { cancellationOf } from "@/lib/camps";
+import { campTodayKey, getRegistrationByToken, toPublicCamp } from "@/lib/camps-db";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +19,8 @@ export const metadata: Metadata = {
 // The registration with its payment QR code; its address is secret.
 export default async function Page({ params }: { params: Promise<{ token: string }> }) {
   const access = getAdminAccess(await cookies());
-  const found = getRegistrationByToken((await params).token);
+  const { token } = await params;
+  const found = getRegistrationByToken(token);
 
   if (!found) {
     notFound();
@@ -27,9 +29,11 @@ export default async function Page({ params }: { params: Promise<{ token: string
   return (
     <CampPaymentPage
       camp={toPublicCamp(found.camp)}
+      cancellation={cancellationOf(found.camp, found.registration, campTodayKey())}
       initialSession={access ? { permissions: access.permissions, role: access.role, username: access.username } : null}
       payment={await paymentOf(found.camp, found.registration)}
       registration={found.registration}
+      token={token}
     />
   );
 }

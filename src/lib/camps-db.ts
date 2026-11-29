@@ -3,10 +3,14 @@ import { isDateKey } from "@/lib/booking-validation";
 import {
   accommodationChoices,
   campAmount,
+  campArrivals,
   campAudiences,
+  campDepartures,
   campStyles,
+  cancellationOf,
   isCampActive,
   isCampVisible,
+  maxCampCancelFees,
   maxCampDays,
   maxCampMeals,
   maxCampTextLength,
@@ -18,6 +22,7 @@ import {
   trainerLessons,
   type Accommodation,
   type Camp,
+  type CampCancelFee,
   type CampDay,
   type CampLesson,
   type CampMeal,
@@ -42,11 +47,12 @@ type CampRow = { data: string; id: string; is_open: number };
 
 function fromRow(row: CampRow): Camp {
   const data = JSON.parse(row.data) as Partial<Camp> &
-    Omit<Camp, "audience" | "id" | "isOpen" | "isPlanned" | "meals" | "ownAccommodation" | "places">;
+    Omit<Camp, "audience" | "cancelFees" | "id" | "isOpen" | "isPlanned" | "meals" | "ownAccommodation" | "places">;
 
   return {
     // What camps saved before these existed lack.
     audience: "all",
+    cancelFees: [],
     isPlanned: false,
     meals: [],
     ownAccommodation: "full",
@@ -153,6 +159,16 @@ export function parseCamp(value: unknown): Omit<Camp, "id"> | string {
     });
   }
 
+  const cancelFees: CampCancelFee[] = [];
+
+  for (const item of Array.isArray(input.cancelFees) ? input.cancelFees.slice(0, maxCampCancelFees) : []) {
+    const fee = (item ?? {}) as Record<string, unknown>;
+
+    cancelFees.push({ daysBefore: toCount(fee.daysBefore, 365), percent: toCount(fee.percent, 100) });
+  }
+
+  cancelFees.sort((left, right) => right.daysBefore - left.daysBefore);
+
   const meals: CampMeal[] = [];
 
   for (const item of Array.isArray(input.meals) ? input.meals.slice(0, maxCampMeals) : []) {
@@ -193,6 +209,7 @@ export function parseCamp(value: unknown): Omit<Camp, "id"> | string {
     account,
     // Unsaid, nobody but the club sees it.
     audience: campAudiences.find((audience) => audience.value === input.audience)?.value ?? "club",
+    cancelFees,
     days,
     deadline: isDateKey(input.deadline) ? input.deadline : undefined,
     description: text("description", maxCampTextLength),
@@ -254,11 +271,15 @@ type RegistrationRow = {
   accommodation: string;
   amount: number;
   amount_open: number;
+  arrival: string;
   camp_id: string;
+  cancel_fee: number;
+  cancel_percent: number | null;
   cancelled_at: string | null;
   club: string;
   created_at: string;
   days: string;
+  departure: string;
   email: string;
   first_name: string;
   id: number;
@@ -279,10 +300,14 @@ function toRegistration(row: RegistrationRow): CampRegistration {
   return {
     accommodation: row.accommodation === "own" ? "own" : "camp",
     amount: row.amount,
+    arrival: campArrivals.find((item) => item.value === row.arrival)?.value ?? "day",
+    cancelFee: row.cancel_fee,
+    cancelPercent: row.cancel_percent ?? undefined,
     cancelledAt: row.cancelled_at ?? undefined,
     club: row.club,
     createdAt: row.created_at,
     days: JSON.parse(row.days) as string[],
+    departure: campDepartures.find((item) => item.value === row.departure)?.value ?? "day",
     email: row.email,
     firstName: row.first_name,
     id: row.id,
@@ -303,8 +328,10 @@ function toRegistration(row: RegistrationRow): CampRegistration {
 type RegistrationInput = Pick<
   CampRegistration,
   | "accommodation"
+  | "arrival"
   | "club"
   | "days"
+  | "departure"
   | "email"
   | "firstName"
   | "isCouple"
@@ -369,8 +396,10 @@ export function parseRegistration(camp: Camp, value: unknown): RegistrationInput
 
   return {
     accommodation: input.accommodation === "own" ? "own" : "camp",
+    arrival: campArrivals.find((item) => item.value === input.arrival)?.value ?? "day",
     club: text("club", 80),
     days,
+    departure: campDepartures.find((item) => item.value === input.departure)?.value ?? "day",
     email,
     firstName,
     isCouple,
@@ -435,9 +464,9 @@ export function addRegistration(camp: Camp, input: RegistrationInput, username?:
     const token = randomBytes(24).toString("base64url");
     db.prepare(
         `INSERT INTO camp_registrations (camp_id, token, username, first_name, last_name, email, phone, club,
-           partner_name, is_couple, days, lessons, note, accommodation, meals, amount, amount_open, variable_symbol,
-           created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?)`,
+           partner_name, is_couple, days, lessons, note, accommodation, meals, amount, amount_open, arrival, departure,
+           variable_symbol, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?)`,
       ).run(
         camp.id,
         token,
@@ -456,6 +485,8 @@ export function addRegistration(camp: Camp, input: RegistrationInput, username?:
         JSON.stringify(input.meals),
         amount ?? 0,
         amount === null ? 1 : 0,
+        input.arrival,
+        input.departure,
         new Date().toISOString(),
       );
 
@@ -540,6 +571,9 @@ export function updateRegistration(
 
   if (change.cancelled !== undefined) {
     set("cancelled_at", change.cancelled ? now : null);
+    // The organizer cancels it without a fee.
+    set("cancel_percent", null);
+    set("cancel_fee", 0);
   }
 
   if (change.accommodation !== undefined && change.accommodation !== registration.accommodation) {
@@ -559,6 +593,34 @@ export function updateRegistration(
   }
 
   return getRegistrations(camp.id).find((item) => item.id === id) ?? null;
+}
+
+// The person cancels it themselves, for the fee they were shown. "changed": it
+// is another one meanwhile.
+export function cancelOwnRegistration(token: string, shownFee: number) {
+  const db = getDb();
+
+  return db.transaction((): "cancelled" | "changed" | "impossible" => {
+    const found = getRegistrationByToken(token);
+    const cancellation = found ? cancellationOf(found.camp, found.registration, campTodayKey()) : null;
+
+    if (!found || !cancellation) {
+      return "impossible";
+    }
+
+    if (cancellation.fee !== shownFee) {
+      return "changed";
+    }
+
+    db.prepare("UPDATE camp_registrations SET cancelled_at = ?, cancel_percent = ?, cancel_fee = ? WHERE id = ?").run(
+      new Date().toISOString(),
+      cancellation.percent,
+      cancellation.fee,
+      found.registration.id,
+    );
+
+    return "cancelled";
+  })();
 }
 
 export function deleteRegistration(campId: string, id: number) {

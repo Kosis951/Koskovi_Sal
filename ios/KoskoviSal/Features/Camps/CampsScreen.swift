@@ -148,6 +148,8 @@ struct CampRegisterView: View {
     @State private var phone = ""
     @State private var club = ""
     @State private var note = ""
+    @State private var arrival = "day"
+    @State private var departure = "day"
     @State private var consent = false
     @State private var isPrefilled = false
     @State private var isSending = false
@@ -264,6 +266,10 @@ struct CampRegisterView: View {
                 ) {
                     if chosen.remove(day.date) == nil { chosen.insert(day.date) }
                 }
+            }
+            if let first = days.first, let last = days.last {
+                MenuField(label: "Příjezd \(Dates.shortDay(first))", options: Camp.arrivals, selection: $arrival)
+                MenuField(label: "Odjezd \(Dates.shortDay(last))", options: Camp.departures, selection: $departure)
             }
         }
         .card()
@@ -389,6 +395,9 @@ struct CampRegisterView: View {
             FieldNote(text: (amount == nil
                 ? "Částku bez ubytování s tebou domluví organizátor. QR kód k platbě pak najdeš u své přihlášky."
                 : "Po odeslání uvidíš QR kód k platbě.") + " Lekce se doplácejí na místě.")
+            if let fees = camp.cancelFees, !fees.isEmpty {
+                FieldNote(text: "Storno: \(fees.map(\.text).joined(separator: ", ")) z ceny. Přihlášku můžeš zrušit v Moje přihlášky.")
+            }
             ToggleCard(title: "Souhlas", detail: "Souhlasím, aby klub použil tyhle údaje k pořádání soustředění.", isOn: $consent)
         }
         .card()
@@ -425,6 +434,8 @@ struct CampRegisterView: View {
                 "/api/soustredeni/\(API.segment(camp.id))/prihlasky",
                 body: [
                     "accommodation": accommodation ?? "camp",
+                    "arrival": arrival,
+                    "departure": departure,
                     "club": club,
                     "consent": consent,
                     "days": days,

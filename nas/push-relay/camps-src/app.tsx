@@ -16,6 +16,7 @@ import {
   formatCampDay,
   formatCampRange,
   formatCzk,
+  type CampCancellation,
   type CampRegistration,
   type FreePlaces,
   type PublicCamp,
@@ -26,7 +27,7 @@ const tokensKey = "koskovi-prihlasky";
 
 type ListedCamp = PublicCamp & { freePlaces: FreePlaces; isActive: boolean };
 type Overview = { camps: ListedCamp[]; planned: PlannedItem[] };
-type Payment = { camp: PublicCamp; payment: CampPayment | null; registration: CampRegistration };
+type Payment = { camp: PublicCamp; cancellation: CampCancellation | null; payment: CampPayment | null; registration: CampRegistration };
 
 async function getJson<T>(path: string): Promise<T> {
   const response = await fetch(`${web}${path}`, { cache: "no-store" });
@@ -327,7 +328,8 @@ function CampDetail({ id }: { id: string }) {
 
           if (found) {
             document.title = `${found.title} | TK Koškovi`;
-            setCamp(found);
+            // The web may be an older one for a while.
+            setCamp({ ...found, cancelFees: found.cancelFees ?? [] });
           } else {
             setError("Tahle akce už není vypsaná.");
           }
@@ -395,12 +397,18 @@ function Registration({ token }: { token: string }) {
   const [found, setFound] = useState<Payment | null>(null);
   const [error, setError] = useState("");
 
+  const load = useCallback(
+    () =>
+      getJson<Payment>(`/api/soustredeni/platba/${encodeURIComponent(token)}`).then(setFound, (reason) =>
+        setError(message(reason)),
+      ),
+    [token],
+  );
+
   useEffect(() => {
     document.title = "Moje přihláška | TK Koškovi";
-    getJson<Payment>(`/api/soustredeni/platba/${encodeURIComponent(token)}`).then(setFound, (reason) =>
-      setError(message(reason)),
-    );
-  }, [token]);
+    void load();
+  }, [load]);
 
   return (
     <div className="mx-auto grid max-w-3xl grid-cols-1 gap-5">
@@ -415,10 +423,14 @@ function Registration({ token }: { token: string }) {
             <p className="mt-1 text-sm text-ink-muted">{formatCampRange(found.camp)}</p>
           </div>
           <CampPaymentContent
+            apiBase={web}
             camp={found.camp}
+            cancellation={found.cancellation}
             hint="Stránku si uložte nebo vyfoťte. V tomhle prohlížeči ji najdete i na hlavní stránce v Moje přihlášky."
+            onCancelled={() => void load()}
             payment={found.payment}
             registration={found.registration}
+            token={token}
           />
         </>
       ) : error ? null : (

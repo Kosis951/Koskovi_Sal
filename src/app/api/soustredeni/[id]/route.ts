@@ -29,13 +29,16 @@ export async function PUT(request: NextRequest, context: RouteContext) {
     return auth.error;
   }
 
-  const input = parseCamp(await request.json().catch(() => null));
+  const { id } = await context.params;
+  const payload = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+  // An app that does not know the fees yet leaves them out: they stay.
+  const input = parseCamp({ cancelFees: getCamp(id)?.cancelFees, ...payload });
 
   if (typeof input === "string") {
     return NextResponse.json({ message: input }, { status: 400 });
   }
 
-  const camp = saveCamp((await context.params).id, input, auth.access.username);
+  const camp = saveCamp(id, input, auth.access.username);
 
   return camp
     ? NextResponse.json({

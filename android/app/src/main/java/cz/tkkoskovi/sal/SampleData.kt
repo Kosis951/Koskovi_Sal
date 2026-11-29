@@ -91,6 +91,7 @@ object SampleData {
         "trainers":[{"id":"t1","name":"Jirka Novák","price":900,"days":["${day(20)}","${day(21)}","${day(22)}"]},{"id":"t2","name":"Marie Veselá","price":1200,"days":["${day(21)}"]}],
         "meals":[{"id":"obedy","name":"Obědy"},{"id":"svaciny","name":"Svačiny"},{"id":"vecere","name":"Večeře"}],
         "pricePerDay":1000,"pricePer":"person","ownAccommodation":"full","places":40,"audience":"club","isOpen":true,"deadline":"${day(10)}",
+        "cancelFees":[{"daysBefore":14,"percent":50},{"daysBefore":1,"percent":100}],
         "registrationCount":3,"paidCount":1,"account":"19-2000145399/0800",
         "freePlaces":{"${day(20)}":${if (full) 0 else 12},"${day(21)}":${if (full) 0 else 9},"${day(22)}":${if (full) 2 else 14}}}"""
 
@@ -105,7 +106,8 @@ object SampleData {
 
     fun campDetail(full: Boolean) = """{"camp":${camp(full)},"freePlaces":{"${day(20)}":${if (full) 0 else 12},"${day(21)}":${if (full) 0 else 9},"${day(22)}":${if (full) 2 else 14}}}"""
 
-    fun campPayment() = """{"camp":${camp(false)},"registration":${registration(1, "Tereza", "Nováková", "")},
+    fun campPayment() = """{"camp":${camp(false)},"registration":${registration(1, "Tereza", "Nováková", ""","arrival":"afternoon"""")},
+        "cancellation":{"fee":0,"percent":0},
         "payment":{"account":"19-2000145399/0800","amount":3000,"variableSymbol":"26000001",
         "qrText":"SPD*1.0*ACC:CZ6508000000192000145399*AM:3000.00*CC:CZK*X-VS:26000001*MSG:Zimni soustredeni Tereza Novakova"}}"""
 

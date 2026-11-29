@@ -247,6 +247,7 @@ enum Demo {
         camp.places = 40
         camp.isOpen = true
         camp.deadline = day(10)
+        camp.cancelFees = [CampCancelFee(daysBefore: 14, percent: 50), CampCancelFee(daysBefore: 1, percent: 100)]
         camp.account = "19-2000145399/0800"
         camp.registrationCount = 3
         camp.paidCount = 1
@@ -275,7 +276,8 @@ enum Demo {
                 qrText: "SPD*1.0*ACC:CZ6508000000192000145399*AM:3000.00*CC:CZK*X-VS:26000001*MSG:Zimni soustredeni Tereza Novakova",
                 variableSymbol: "26000001"
             ),
-            registration: campRegistrations[0]
+            registration: campRegistrations[0],
+            cancellation: CampPaymentResponse.Cancellation(fee: 0, percent: 0)
         )
     }
 

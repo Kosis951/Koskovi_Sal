@@ -17,7 +17,7 @@ export type Database = {
   transaction: <T extends (...args: never[]) => unknown>(fn: T) => T;
 };
 
-const schemaVersion = 22;
+const schemaVersion = 23;
 
 // Regular trainings that existed before they became editable. `weekday` is
 // ISO (1 = Monday … 7 = Sunday); `alternate_title` is used every other week.
@@ -161,6 +161,10 @@ function migrate(db: Database) {
       migrateToV22(db);
     }
 
+    if (version < 23) {
+      migrateToV23(db);
+    }
+
     db.pragma(`user_version = ${schemaVersion}`);
   })();
 }
@@ -168,6 +172,17 @@ function migrate(db: Database) {
 // Devices with the native app that receive notifications: iPhones by their
 // APNs token (platform "ios"), Android phones by their Firebase token
 // ("android"); topics as in push_subscriptions.
+// Camp registrations: coming later or leaving earlier, and what a cancelled
+// one costs (the percentage is null when the organizer cancelled it).
+function migrateToV23(db: Database) {
+  db.exec(`
+    ALTER TABLE camp_registrations ADD COLUMN arrival TEXT NOT NULL DEFAULT 'day';
+    ALTER TABLE camp_registrations ADD COLUMN departure TEXT NOT NULL DEFAULT 'day';
+    ALTER TABLE camp_registrations ADD COLUMN cancel_percent INTEGER;
+    ALTER TABLE camp_registrations ADD COLUMN cancel_fee INTEGER NOT NULL DEFAULT 0;
+  `);
+}
+
 // Members of the club, and camp registrations with own accommodation, meals
 // and an amount still to be agreed.
 function migrateToV22(db: Database) {
