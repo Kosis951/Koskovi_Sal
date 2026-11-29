@@ -155,6 +155,11 @@ export async function getInfoOverview(access: AdminAccess | null): Promise<InfoO
   };
 }
 
+// Everything that is coming, for that person.
+export async function getPlanned(access: AdminAccess | null) {
+  return plannedItems(access, await upcomingEvents(pragueDate.format(new Date())));
+}
+
 function plannedItems(access: AdminAccess | null, upcoming: InfoOverview["upcoming"]): PlannedItem[] {
   const mine = new Set(
     (access ? getMyCamps(access.username) : []).filter((item) => !item.cancelledAt).map((item) => item.campId),
@@ -166,6 +171,7 @@ function plannedItems(access: AdminAccess | null, upcoming: InfoOverview["upcomi
     const isMine = mine.has(camp.id);
 
     return {
+      campId: camp.id,
       from: days[0].date,
       isWarning: camp.isActive && isFull && !isMine,
       label: isMine

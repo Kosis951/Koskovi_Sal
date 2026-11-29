@@ -759,6 +759,7 @@ private fun CampPaymentSheet(token: String, onDismiss: () -> Unit) {
         title = if (data?.registration?.cancelledAt != null) "Přihláška je zrušená" else "Přihláška je odeslaná",
         subtitle = data?.let { "${it.camp.title} · ${it.camp.range}" },
         onDismiss = onDismiss,
+        tall = true,
     ) {
         error?.let { ErrorBanner(it) }
         if (data == null) {

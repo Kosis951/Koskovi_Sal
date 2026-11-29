@@ -4,6 +4,7 @@ import { requireCampManager } from "@/lib/api-auth";
 import { getAdminAccess } from "@/lib/auth";
 import { isCampActive, isCampVisible } from "@/lib/camps";
 import { addRegistration, campTodayKey, campViewer, getCamp, getRegistrations, parseRegistration } from "@/lib/camps-db";
+import { campsSitePreflight, withCampsSite } from "@/lib/camps-site";
 import { getClientIp } from "@/lib/login-rate-limit";
 import { isRateLimited } from "@/lib/simple-rate-limit";
 
@@ -28,7 +29,7 @@ export async function GET(_request: NextRequest, context: RouteContext) {
 // Registers for a camp (no account needed): { firstName, lastName, email,
 // phone?, club?, isCouple, partnerName?, days, lessons: { trainerId: count },
 // meals?: [mealId] (all), accommodation?: "camp" | "own", note?, consent }. Answers with the secret address of the payment.
-export async function POST(request: NextRequest, context: RouteContext) {
+async function register(request: NextRequest, context: RouteContext) {
   if (isRateLimited(`camp:${getClientIp(request.headers)}`, 12, 60 * 60 * 1000)) {
     return NextResponse.json({ message: "Příliš mnoho přihlášek, zkus to později." }, { status: 429 });
   }
@@ -90,3 +91,6 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
   return NextResponse.json({ message: "Přihláška je odeslaná.", token: added.token });
 }
+
+export const POST = withCampsSite(register);
+export const OPTIONS = campsSitePreflight;

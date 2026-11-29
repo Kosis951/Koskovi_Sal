@@ -10,6 +10,8 @@
 //                          the GitHub release "android-latest").
 //   GET  /, /privacy, /support – the apps' web pages (./site), also for
 //                          app.tkkoskovi.cz.
+//   GET  / on CAMPS_HOST – the camps' site (soustredeni.tkkoskovi.cz); on the
+//                          other host it is at /soustredeni.
 import { createPrivateKey, sign, timingSafeEqual } from "node:crypto";
 import { createReadStream, readFileSync, statSync } from "node:fs";
 import http from "node:http";
@@ -33,8 +35,10 @@ const sitePages = {
   "/app.js": ["app.js", "text/javascript; charset=utf-8"],
   "/brand/zaklad-white.svg": ["brand/zaklad-white.svg", "image/svg+xml"],
   "/brand/znak-white.svg": ["brand/znak-white.svg", "image/svg+xml"],
+  "/camps.js": ["camps.js", "text/javascript; charset=utf-8"],
   "/icon.png": ["icon.png", "image/png"],
   "/logo.svg": ["logo.svg", "image/svg+xml"],
+  "/soustredeni": ["camps.html", "text/html; charset=utf-8"],
   "/privacy": ["privacy.html", "text/html; charset=utf-8"],
   "/support": ["support.html", "text/html; charset=utf-8"],
   "/web.css": ["web.css", "text/css; charset=utf-8"],
@@ -45,6 +49,8 @@ const sitePages = {
     ]),
   ),
 };
+// The host with the camps instead of the apps.
+const campsHost = (env.CAMPS_HOST || "soustredeni.tkkoskovi.cz").toLowerCase();
 const maxBody = 1024 * 1024;
 const maxDevices = 2000;
 
@@ -572,6 +578,12 @@ async function downloadFromRelease(request, response, name) {
 
 const server = http.createServer((request, response) => {
   const url = new URL(request.url || "/", "http://relay");
+  const host = String(request.headers["x-forwarded-host"] || request.headers.host || "").toLowerCase().split(":")[0];
+
+  if (host === campsHost && url.pathname === "/") {
+    url.pathname = "/soustredeni";
+  }
+
   const apk = /^\/app\/([A-Za-z0-9._-]+\.apk)$/.exec(url.pathname);
 
   if (url.pathname === "/relay/send" && request.method === "POST") {

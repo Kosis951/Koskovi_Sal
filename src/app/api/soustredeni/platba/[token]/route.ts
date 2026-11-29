@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { paymentOf } from "@/lib/camp-payment";
 import { toPublicCamp, getRegistrationByToken } from "@/lib/camps-db";
+import { campsSitePreflight, withCampsSite } from "@/lib/camps-site";
 
 export const dynamic = "force-dynamic";
 
 // One's own registration and its payment (for the apps); the token is secret.
-export async function GET(_request: NextRequest, context: { params: Promise<{ token: string }> }) {
+async function read(_request: NextRequest, context: { params: Promise<{ token: string }> }) {
   const found = getRegistrationByToken((await context.params).token);
 
   if (!found) {
@@ -21,3 +22,6 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ to
     { headers: { "Cache-Control": "no-store" } },
   );
 }
+
+export const GET = withCampsSite(read);
+export const OPTIONS = campsSitePreflight;

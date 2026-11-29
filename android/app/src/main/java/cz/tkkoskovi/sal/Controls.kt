@@ -166,7 +166,7 @@ fun CountStepper(label: String, value: Int, range: IntRange, onChange: (Int) -> 
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("$label: $value", color = P.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
         StepButton(Icons.Rounded.Remove, "Méně", value > range.first) { onChange(value - 1) }
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(12.dp))
         StepButton(Icons.Rounded.Add, "Více", value < range.last) { onChange(value + 1) }
     }
 }

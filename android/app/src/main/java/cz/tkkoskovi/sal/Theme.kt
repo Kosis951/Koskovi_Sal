@@ -639,6 +639,8 @@ fun BrandSheet(
     primaryTitle: String? = null,
     primaryEnabled: Boolean = true,
     working: Boolean = false,
+    // As high as it gets from the start: its content loads later.
+    tall: Boolean = false,
     onPrimary: () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -653,7 +655,7 @@ fun BrandSheet(
         dragHandle = null,
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
     ) {
-        Column(Modifier.heightIn(max = maxHeight).imePadding()) {
+        Column(Modifier.heightIn(min = if (tall) maxHeight else 0.dp, max = maxHeight).imePadding()) {
             Box(
                 Modifier
                     .fillMaxWidth()

@@ -11,7 +11,7 @@ VPS (sal.tkkoskovi.cz) ──POST /relay/send──▶ relay ──▶ Apple →
 ```
 
 Relay (`relay/server.mjs`, Node bez zavislosti) obsluhuje `/relay/…`, `/app/….apk` a stranky
-(`/`, `/privacy`, `/support`).
+(`/`, `/privacy`, `/support`, web soustredeni).
 
 Stranky vypadaji jako web (stejna hlavicka, CSS i pismo) a jsou jeho zalozka „Aplikace“. Generuje je
 `npx tsx scripts/build-app-site.mts` z `site-src/` do `site/`; pak commit a novy commit v `compose.yaml`.
@@ -36,6 +36,20 @@ Stranky vypadaji jako web (stejna hlavicka, CSS i pismo) a jsou jeho zalozka „
    Vytvorit: zdroj HTTPS `app.tkkoskovi.cz` port 443 (HSTS), cil HTTP `localhost` port `2587`.
 6. **Certifikat**: Ovladaci panel → Zabezpeceni → Certifikat → Let's Encrypt pro
    `app.tkkoskovi.cz`, v „Nastaveni“ priradit k teto reverzni proxy.
+
+## Soustredeni (soustredeni.tkkoskovi.cz)
+
+Stejny kontejner obsluhuje i web soustredeni (vypsane akce a prihlaska, hlavne pro lidi mimo klub).
+Vsechno cte z webu salu na VPS a prihlasky posila tam, na NASu se nic neuklada. Ukazuje jen akce
+zverejnene pro vsechny. Zdroj je `camps-src/app.tsx` (pouziva komponenty webu), sestavuje ho stejny
+skript jako stranky aplikaci.
+
+1. **DNS**: zaznam `soustredeni` → verejna IP NAS (stejne jako `app`).
+2. **Reverzni proxy**: zdroj HTTPS `soustredeni.tkkoskovi.cz` port 443 (HSTS), cil HTTP `localhost`
+   port `2587` (stejny jako app).
+3. **Certifikat**: Let's Encrypt pro `soustredeni.tkkoskovi.cz`, priradit k teto reverzni proxy.
+
+Nez bude DNS, jde se na nej podivat na `https://app.tkkoskovi.cz/soustredeni`.
 
 ## Napojeni webu (VPS)
 

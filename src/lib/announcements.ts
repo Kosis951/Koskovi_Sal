@@ -25,6 +25,7 @@ export type Announcement = {
 
 // A camp, a seminar… that is coming.
 export type PlannedItem = {
+  campId?: string;
   from: string;
   isWarning: boolean;
   // "Přihlášky jsou spuštěné", "Seminář"…
