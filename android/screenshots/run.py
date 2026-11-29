@@ -121,7 +121,7 @@ shot("23-datum")
 start("admin")
 tap("Přidat akci")
 tap("17:00")
-shot("24-cas")
+shot("24-cas")  # the menu of times
 
 adb("shell", "cmd", "uimode", "night", "yes")
 start("dancer")

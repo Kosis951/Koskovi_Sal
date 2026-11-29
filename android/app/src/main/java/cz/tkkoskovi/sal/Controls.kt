@@ -29,12 +29,12 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DatePickerState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -127,7 +127,7 @@ fun DateField(label: String, value: String, modifier: Modifier = Modifier, onCha
 
     if (open) {
         val millis = Dates.date(value)?.atStartOfDay(ZoneOffset.UTC)?.toInstant()?.toEpochMilli()
-        val state = rememberDatePickerState(initialSelectedDateMillis = millis)
+        val state = remember { DatePickerState(locale = Dates.czech, initialSelectedDateMillis = millis) }
         DatePickerDialog(
             onDismissRequest = { open = false },
             confirmButton = {
@@ -145,6 +145,8 @@ fun DateField(label: String, value: String, modifier: Modifier = Modifier, onCha
             DatePicker(
                 state = state,
                 showModeToggle = false,
+                title = null,
+                headline = null,
                 colors = DatePickerDefaults.colors(containerColor = P.surface),
             )
         }
