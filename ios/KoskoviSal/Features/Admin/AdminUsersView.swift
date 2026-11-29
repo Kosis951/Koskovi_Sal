@@ -252,7 +252,7 @@ struct AdminUserEditView: View {
             Button("Zpět", role: .cancel) {}
             Button("Smazat", role: .destructive) { Task { await delete() } }
         } message: {
-            Text("Účet se už nepřihlásí. Jeho lekce a akce zůstanou.")
+            Text("Účet se smaže i s údaji. Potvrzené lekce u trenérů a akce v sále zůstanou.")
         }
         .onAppear {
             if let user {

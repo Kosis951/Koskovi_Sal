@@ -41,8 +41,8 @@ export function DeleteAccountForm() {
   return (
     <form className="grid gap-3" onSubmit={handleSubmit}>
       <p className="text-sm text-ink-muted">
-        Smažeme tvůj profil (jméno, příjmení, e-mail, telefon, partnera) i propojení s partnery a rozpisem. Lekce, které
-        už máš objednané, zůstanou trenérovi v kalendáři.
+        Smažeme tvůj profil (jméno, příjmení, e-mail, telefon, partnera) i propojení s partnery a rozpisem. Potvrzené
+        lekce, které tě čekají, zůstanou trenérovi v kalendáři se jménem, nevyřízené žádosti se zruší.
       </p>
       <label className="field-label">
         Heslo pro potvrzení

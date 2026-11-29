@@ -188,9 +188,16 @@ export async function DELETE(request: NextRequest) {
     );
   }
 
-  if (!(await deleteAdminUser({ actor, username }))) {
+  const removed = await deleteAdminUser({ actor, username });
+
+  if (!removed) {
     return NextResponse.json({ message: "Uživatel nenalezen." }, { status: 404 });
   }
 
-  return NextResponse.json({ deleted: true, message: `Uživatel ${username} je smazaný.` });
+  return NextResponse.json({
+    deleted: true,
+    message: removed.isNameKept
+      ? `Uživatel ${username} je smazaný. Přihlašovací jméno zůstává rezervované.`
+      : `Uživatel ${username} je smazaný.`,
+  });
 }

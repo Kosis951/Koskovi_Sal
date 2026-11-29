@@ -1106,7 +1106,7 @@ private fun UserSheet(user: AdminUser?, onDismiss: () -> Unit, onDone: (String) 
     if (confirmingDelete && user != null) {
         ConfirmDialog(
             title = "Smazat účet ${user.username}?",
-            text = "Účet se už nepřihlásí. Jeho lekce a akce zůstanou.",
+            text = "Účet se smaže i s údaji. Potvrzené lekce u trenérů a akce v sále zůstanou.",
             confirm = "Smazat",
             onDismiss = { confirmingDelete = false },
         ) {

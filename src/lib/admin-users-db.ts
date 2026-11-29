@@ -2,6 +2,7 @@ import {
   getAdminRole,
   getPermissions,
   hashPassword,
+  isConfiguredUsername,
   listAdminUsernames,
   normalizeUsername,
   readStoredAdminUsersSync,
@@ -180,7 +181,7 @@ const registeredBy = "registrace";
 const maxInvitedUsers = 300;
 
 // Self-registration through a trainer's invite link: a new read-only account.
-// Never touches an existing name – not even a deleted account or one from the
+// Never touches an existing name – not even a deleted trainer's or one from the
 // server configuration – so a registration cannot take over anybody's account.
 // Registration: through a trainer's invite link or straight from the app
 // (no invitedBy). The new account is a dancer's and works right away.
@@ -199,8 +200,10 @@ export async function registerUser(input: {
   return withUsersLock(async () => {
     const normalizedUsername = normalizeUsername(input.username);
     const users = await readStoredUsers();
+    const existing = users.find((user) => normalizeUsername(user.username) === normalizedUsername);
     const isTaken =
-      users.some((user) => normalizeUsername(user.username) === normalizedUsername) ||
+      (existing !== undefined && (!existing.deleted || isNameReserved(normalizedUsername))) ||
+      isConfiguredUsername(normalizedUsername) ||
       listAdminUsernames().some((username) => normalizeUsername(username) === normalizedUsername);
 
     if (isTaken) {
@@ -222,6 +225,11 @@ export async function registerUser(input: {
 
     const now = new Date().toISOString();
     const username = input.username.trim();
+
+    // An account deleted earlier, whose row stayed: the new one starts clean.
+    if (existing) {
+      removeAccountData(normalizedUsername, existing.username);
+    }
 
     await writeStoredUsers([
       {
@@ -367,6 +375,11 @@ export { rolePermissions };
 
 // The account can no longer log in and its sessions stop working right away.
 // Accounts from server configuration stay hidden until a new password is set.
+// Deletes an account with everything that belongs to it. Its row goes too, so
+// the name is free again; only two kinds keep it (without any personal data):
+// accounts from the server configuration, which would otherwise come back, and
+// trainers, whose lesson calendar must not go to whoever takes the name next
+// (an administrator can restore them by setting a password).
 export async function deleteAdminUser(input: { actor: string; username: string }) {
   return withUsersLock(async () => {
     const normalizedUsername = normalizeUsername(input.username);
@@ -379,22 +392,129 @@ export async function deleteAdminUser(input: { actor: string; username: string }
       listAdminUsernames().some((username) => normalizeUsername(username) === normalizedUsername);
 
     if (!exists) {
-      return false;
+      return null;
     }
 
-    await writeStoredUsers([
-      {
-        createdAt: existing?.createdAt,
-        createdBy: existing?.createdBy,
-        deleted: true,
-        updatedAt: new Date().toISOString(),
-        updatedBy: input.actor,
-        username: existing?.username ?? input.username.trim(),
-      },
-    ]);
+    const name =
+      existing?.displayName ||
+      [existing?.firstName, existing?.lastName].filter(Boolean).join(" ") ||
+      existing?.username ||
+      input.username.trim();
+    const isNameKept = isNameReserved(normalizedUsername);
 
-    return true;
+    getDb().transaction(() => {
+      removeAccountData(normalizedUsername, name);
+
+      if (isNameKept) {
+        writeUsers([
+          {
+            createdAt: existing?.createdAt,
+            createdBy: existing?.createdBy,
+            deleted: true,
+            updatedAt: new Date().toISOString(),
+            updatedBy: input.actor,
+            username: existing?.username ?? input.username.trim(),
+          },
+        ]);
+      } else {
+        getDb().prepare("DELETE FROM admin_users WHERE username_key = ?").run(normalizedUsername);
+      }
+
+      // Accounts deleted before this removed the rows as well.
+      for (const user of users) {
+        const key = normalizeUsername(user.username);
+
+        if (user.deleted && key !== normalizedUsername && !isNameReserved(key)) {
+          removeAccountData(key, user.username);
+          getDb().prepare("DELETE FROM admin_users WHERE username_key = ?").run(key);
+        }
+      }
+    })();
+
+    return { isNameKept };
   });
+}
+
+function isNameReserved(key: string) {
+  if (isConfiguredUsername(key)) {
+    return true;
+  }
+
+  const db = getDb();
+
+  return ["trainer_windows", "trainer_lessons", "trainer_invites"].some((table) =>
+    (db.prepare(`SELECT DISTINCT trainer FROM ${table}`).all() as { trainer: string }[]).some(
+      (row) => normalizeUsername(row.trainer) === key,
+    ),
+  );
+}
+
+// What other tables keep about an account. `name`: how its confirmed lessons
+// to come are written in the trainer's calendar from now on.
+function removeAccountData(key: string, name: string) {
+  const db = getDb();
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Prague" }).format(new Date());
+  const isTheirs = (username: string | null) => username !== null && normalizeUsername(username) === key;
+
+  for (const row of db.prepare("SELECT id, from_user, to_user FROM partnerships").all() as {
+    from_user: string;
+    id: string;
+    to_user: string;
+  }[]) {
+    if (isTheirs(row.from_user) || isTheirs(row.to_user)) {
+      db.prepare("DELETE FROM partnerships WHERE id = ?").run(row.id);
+    }
+  }
+
+  // The phones stay subscribed to what they chose, but belong to nobody.
+  for (const row of db.prepare("SELECT token, username FROM native_push_devices WHERE username IS NOT NULL").all() as {
+    token: string;
+    username: string;
+  }[]) {
+    if (isTheirs(row.username)) {
+      db.prepare("UPDATE native_push_devices SET username = NULL, live_token = NULL WHERE token = ?").run(row.token);
+    }
+  }
+
+  // A lesson to come stays with the trainer, as one written in for somebody
+  // without an account; requests and old lessons go.
+  for (const row of db
+    .prepare("SELECT id, trainer, date, status, requester, guest_name FROM trainer_lessons")
+    .all() as {
+    date: string;
+    guest_name: string | null;
+    id: string;
+    requester: string;
+    status: string;
+    trainer: string;
+  }[]) {
+    if (row.guest_name !== null || !isTheirs(row.requester) || isTheirs(row.trainer)) {
+      continue;
+    }
+
+    db.prepare(
+      "UPDATE lesson_swaps SET status = 'cancelled', decided_at = ? WHERE status = 'pending' AND (lesson_a = ? OR lesson_b = ?)",
+    ).run(new Date().toISOString(), row.id, row.id);
+
+    if (row.status === "confirmed" && row.date >= today) {
+      db.prepare("UPDATE trainer_lessons SET guest_name = ?, requester = trainer, note = NULL WHERE id = ?").run(
+        name,
+        row.id,
+      );
+    } else {
+      db.prepare("DELETE FROM trainer_lessons WHERE id = ?").run(row.id);
+    }
+  }
+
+  // Events in the hall stay; only hall managers may change them then.
+  for (const row of db.prepare("SELECT id, created_by FROM bookings WHERE created_by IS NOT NULL").all() as {
+    created_by: string;
+    id: string;
+  }[]) {
+    if (isTheirs(row.created_by)) {
+      db.prepare("UPDATE bookings SET created_by = NULL WHERE id = ?").run(row.id);
+    }
+  }
 }
 
 async function readStoredUsers() {
@@ -402,6 +522,10 @@ async function readStoredUsers() {
 }
 
 async function writeStoredUsers(users: StoredAdminUser[]) {
+  writeUsers(users);
+}
+
+function writeUsers(users: StoredAdminUser[]) {
   const db = getDb();
   const upsert = db.prepare(`
     INSERT INTO admin_users (username_key, username, password_hash, role, lesson_filter,

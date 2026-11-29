@@ -84,6 +84,13 @@ export type AdminAccess = {
   username: string;
 };
 
+// Accounts from the server configuration: their names (and roles) are fixed,
+// so nobody may register them, even after they were deleted.
+export function isConfiguredUsername(username: string) {
+  return [process.env.ADMIN_USERNAME ?? mainAdminUsername, mainAdminUsername, "JB", "sarka", "Pepe", "TKKoskovi"].some(
+    (name) => normalizeUsername(name) === normalizeUsername(username),
+  );
+}
 
 function getAdminCredentials(
   storedUsers: StoredAdminUser[] = readStoredAdminUsersSync(),
