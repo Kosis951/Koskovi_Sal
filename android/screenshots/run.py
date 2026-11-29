@@ -117,7 +117,7 @@ tap("Přidat akci")
 shot("20-nova-akce")
 
 tap("Neděle", contains=True) or tap("Den")
-shot("23-datum")
+shot("23-datum")  # the calendar, in Czech
 start("admin")
 tap("Přidat akci")
 tap("17:00")

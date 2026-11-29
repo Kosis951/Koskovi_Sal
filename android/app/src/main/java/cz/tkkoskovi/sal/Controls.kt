@@ -1,5 +1,6 @@
 package cz.tkkoskovi.sal
 
+import android.content.res.Configuration
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
@@ -36,6 +37,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,6 +48,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -142,13 +145,17 @@ fun DateField(label: String, value: String, modifier: Modifier = Modifier, onCha
             shape = RoundedCornerShape(22.dp),
             colors = DatePickerDefaults.colors(containerColor = P.surface),
         ) {
-            DatePicker(
-                state = state,
-                showModeToggle = false,
-                title = null,
-                headline = null,
-                colors = DatePickerDefaults.colors(containerColor = P.surface),
-            )
+            // In Czech whatever the phone's language is.
+            val czech = Configuration(LocalConfiguration.current).apply { setLocale(Dates.czech) }
+            CompositionLocalProvider(LocalConfiguration provides czech) {
+                DatePicker(
+                    state = state,
+                    showModeToggle = false,
+                    title = null,
+                    headline = null,
+                    colors = DatePickerDefaults.colors(containerColor = P.surface),
+                )
+            }
         }
     }
 }
