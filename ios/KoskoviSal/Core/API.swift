@@ -17,13 +17,15 @@ enum APIError: LocalizedError {
     static let outdatedServer = "Web sálu ještě běží ve starší verzi, která tohle neumí. Jakmile se nasadí nová verze, bude to fungovat."
 
     case server(String)
-    case network
+    // With the system's error code, to tell the reasons apart.
+    case network(Int?)
     case decoding
 
     var errorDescription: String? {
         switch self {
         case .server(let message): return message
-        case .network: return "Nepodařilo se spojit se serverem. Zkontroluj připojení."
+        case .network(let code):
+            return "Nepodařilo se spojit se serverem. Zkontroluj připojení." + (code.map { " (\($0))" } ?? "")
         case .decoding: return "Server odpověděl nečekaně. Zkus aplikaci aktualizovat."
         }
     }
@@ -83,9 +85,9 @@ enum API {
         let response: URLResponse
 
         do {
-            (data, response) = try await session.data(for: request)
+            (data, response) = try await load(request)
         } catch {
-            throw APIError.network
+            throw APIError.network((error as? URLError)?.errorCode)
         }
 
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
@@ -105,6 +107,20 @@ enum API {
         } catch {
             throw APIError.decoding
         }
+    }
+
+    // The request runs in its own task: pulling a screen down to refresh gets
+    // cancelled by SwiftUI when the screen redraws meanwhile, which must not
+    // break the loading. A kept connection the server has closed is tried once
+    // more (not POST, which could then happen twice).
+    private static func load(_ request: URLRequest) async throws -> (Data, URLResponse) {
+        try await Task {
+            do {
+                return try await session.data(for: request)
+            } catch let error as URLError where error.code == .networkConnectionLost && request.httpMethod != "POST" {
+                return try await session.data(for: request)
+            }
+        }.value
     }
 
     private static func defaultMessage(for status: Int) -> String {
