@@ -118,8 +118,12 @@ data class Camp(
     val isOpen: Boolean = false,
     // Among the planned events before the registrations start.
     val isPlanned: Boolean = false,
-    // Only for the camps' managers.
+    // From this day everybody sees it, whatever the audience is.
+    val publicFrom: String? = null,
+    // Only for the camps' managers. Empty account: the one all camps share.
     val account: String? = null,
+    // What the variable symbols of its payments start with.
+    val vsPrefix: String = "",
     val registrationCount: Int = 0,
     val paidCount: Int = 0,
     // Places left on each day.
@@ -127,7 +131,12 @@ data class Camp(
 ) {
     val sortedDays get() = days.sortedBy { it.date }
     val styleLabel get() = styles.firstOrNull { it.first == style }?.second.orEmpty()
-    val audienceLabel get() = audiences.firstOrNull { it.first == audience }?.second.orEmpty()
+    val audienceLabel: String
+        get() {
+            val label = audiences.firstOrNull { it.first == audience }?.second.orEmpty()
+            if (audience == "all" || publicFrom == null) return label
+            return if (publicFrom <= Dates.todayKey()) "Úplně všichni" else "$label, od ${Dates.shortDay(publicFrom)} všichni"
+        }
     val pricePerLabel get() = if (pricePer == "couple") "pár" else "osobu"
     val range get() = if (days.isEmpty()) "" else campRange(sortedDays.first().date, sortedDays.last().date)
 
@@ -167,6 +176,8 @@ data class Camp(
         put("places", places)
         put("pricePer", pricePer)
         put("pricePerDay", pricePerDay)
+        put("publicFrom", publicFrom)
+        put("vsPrefix", vsPrefix)
         put("style", style)
         put("title", title)
         put("trainers", trainers.map { mapOf("days" to it.days, "id" to it.id, "name" to it.name, "price" to it.price) })
@@ -261,7 +272,12 @@ data class MyCamp(
 }
 
 @Serializable
-data class CampsResponse(val camps: List<Camp> = emptyList(), val mine: List<MyCamp> = emptyList())
+data class CampsResponse(
+    val camps: List<Camp> = emptyList(),
+    val mine: List<MyCamp> = emptyList(),
+    // The account all camps share (for their managers).
+    val defaultAccount: String = "",
+)
 
 @Serializable
 data class CampResponse(val camp: Camp? = null, val freePlaces: Map<String, Int> = emptyMap())

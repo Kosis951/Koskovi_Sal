@@ -66,7 +66,8 @@ export type CampArrival = (typeof campArrivals)[number]["value"];
 export type CampDeparture = (typeof campDepartures)[number]["value"];
 
 export type Camp = {
-  // The club's account for the payments ("19-2000145399/0800" or an IBAN).
+  // The account for the payments ("19-2000145399/0800" or an IBAN); empty: the
+  // one all camps share.
   account: string;
   audience: CampAudience;
   cancelFees: CampCancelFee[];
@@ -88,13 +89,18 @@ export type Camp = {
   places: number;
   pricePer: "couple" | "person";
   pricePerDay: number;
+  // From this day everybody sees it, whatever the audience is.
+  publicFrom?: string;
   style: CampStyle;
   title: string;
   trainers: CampTrainer[];
+  // What the variable symbols of its payments start with (then the number of
+  // the registration); empty: the year.
+  vsPrefix: string;
 };
 
 // What everybody sees (the account is only on one's own payment).
-export type PublicCamp = Omit<Camp, "account">;
+export type PublicCamp = Omit<Camp, "account" | "vsPrefix">;
 
 export type CampLesson = { count: number; name: string; price: number; trainerId: string };
 
@@ -196,6 +202,17 @@ export function cancellationOf(
   return { fee: Math.round((registration.amount * percent) / 100), percent };
 }
 
+// "Jen TK Koškovi, od 5. 12. všichni"
+export function audienceText(camp: Pick<Camp, "audience" | "publicFrom">, todayKey: string) {
+  const label = campAudiences.find((audience) => audience.value === camp.audience)?.label ?? "";
+
+  if (camp.audience === "all" || !camp.publicFrom) {
+    return label;
+  }
+
+  return camp.publicFrom <= todayKey ? "Úplně všichni" : `${label}, od ${formatCampDay(camp.publicFrom)} všichni`;
+}
+
 // "14 dní předem a později 50 %"
 export function cancelFeeText(fee: CampCancelFee) {
   const when =
@@ -249,9 +266,10 @@ export function accommodationChoices(
 export type CampViewer = { isClubMember: boolean; isManager: boolean; isSignedIn: boolean };
 
 // May this person see the camp and register?
-export function isCampVisible(camp: Pick<Camp, "audience">, viewer: CampViewer) {
+export function isCampVisible(camp: Pick<Camp, "audience" | "publicFrom">, viewer: CampViewer, todayKey: string) {
   return (
     camp.audience === "all" ||
+    (camp.publicFrom !== undefined && camp.publicFrom <= todayKey) ||
     viewer.isManager ||
     (camp.audience === "members" ? viewer.isSignedIn : viewer.isClubMember)
   );

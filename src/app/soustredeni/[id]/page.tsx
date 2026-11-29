@@ -18,7 +18,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const viewer = campViewer(access);
   const isActive = Boolean(camp) && isCampActive(camp!, campTodayKey());
 
-  if (!camp || !isCampVisible(camp, viewer) || (!isActive && !viewer.isManager)) {
+  if (!camp || !isCampVisible(camp, viewer, campTodayKey()) || (!isActive && !viewer.isManager)) {
     redirect("/soustredeni");
   }
 

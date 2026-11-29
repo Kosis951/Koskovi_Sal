@@ -43,11 +43,36 @@ export function campTodayKey() {
   return pragueDate.format(new Date());
 }
 
+// The account all camps share, unless they have their own.
+export function getDefaultAccount() {
+  const row = getDb().prepare("SELECT data FROM camp_settings WHERE id = 1").get() as { data: string } | undefined;
+  const account = row ? (JSON.parse(row.data) as { account?: unknown }).account : "";
+
+  return typeof account === "string" ? account : "";
+}
+
+// Returns what is wrong, or null when it is saved.
+export function saveDefaultAccount(value: unknown) {
+  const account = typeof value === "string" ? value.replace(/\s+/g, "").slice(0, 40) : "";
+
+  if (account && !toIban(account)) {
+    return wrongAccount;
+  }
+
+  getDb()
+    .prepare("INSERT INTO camp_settings (id, data) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data")
+    .run(JSON.stringify({ account }));
+
+  return null;
+}
+
+const wrongAccount = "Číslo účtu není správně (např. 19-2000145399/0800 nebo IBAN).";
+
 type CampRow = { data: string; id: string; is_open: number };
 
 function fromRow(row: CampRow): Camp {
   const data = JSON.parse(row.data) as Partial<Camp> &
-    Omit<Camp, "audience" | "cancelFees" | "id" | "isOpen" | "isPlanned" | "meals" | "ownAccommodation" | "places">;
+    Omit<Camp, "audience" | "cancelFees" | "id" | "isOpen" | "isPlanned" | "meals" | "ownAccommodation" | "places" | "vsPrefix">;
 
   return {
     // What camps saved before these existed lack.
@@ -57,6 +82,7 @@ function fromRow(row: CampRow): Camp {
     meals: [],
     ownAccommodation: "full",
     places: 0,
+    vsPrefix: "",
     ...data,
     id: row.id,
     isOpen: row.is_open === 1,
@@ -65,7 +91,7 @@ function fromRow(row: CampRow): Camp {
 
 export function toPublicCamp(camp: Camp): PublicCamp {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars -- left out on purpose
-  const { account, ...rest } = camp;
+  const { account, vsPrefix, ...rest } = camp;
 
   return rest;
 }
@@ -90,7 +116,7 @@ export function getActiveCamps(viewer: CampViewer) {
   const today = campTodayKey();
 
   return getCamps()
-    .filter((camp) => isCampActive(camp, today) && isCampVisible(camp, viewer))
+    .filter((camp) => isCampActive(camp, today) && isCampVisible(camp, viewer, today))
     .map(toPublicCamp);
 }
 
@@ -102,7 +128,7 @@ export function getPlannedCamps(viewer: CampViewer) {
   return getCamps()
     .filter(
       (camp) =>
-        (camp.isOpen || camp.isPlanned) && (sortedDays(camp).at(-1)?.date ?? "") >= today && isCampVisible(camp, viewer),
+        (camp.isOpen || camp.isPlanned) && (sortedDays(camp).at(-1)?.date ?? "") >= today && isCampVisible(camp, viewer, today),
     )
     .map((camp) => ({ ...toPublicCamp(camp), isActive: isCampActive(camp, today) }));
 }
@@ -113,8 +139,9 @@ export function getCamp(id: string) {
   return row ? fromRow(row) : null;
 }
 
-// The sent camp, checked; a string says what is wrong with it.
-export function parseCamp(value: unknown): Omit<Camp, "id"> | string {
+// The sent camp, checked (`id` of the one it changes); a string says what is
+// wrong with it.
+export function parseCamp(value: unknown, id?: string): Omit<Camp, "id"> | string {
   const input = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
   const text = (field: string, max: number) =>
     typeof input[field] === "string" ? (input[field] as string).replace(/\r\n?/g, "\n").trim().slice(0, max) : "";
@@ -192,16 +219,32 @@ export function parseCamp(value: unknown): Omit<Camp, "id"> | string {
     return "Uzávěrka přihlášek není platné datum.";
   }
 
+  if (input.publicFrom && !isDateKey(input.publicFrom)) {
+    return "Den zveřejnění pro všechny není platné datum.";
+  }
+
+  const vsPrefix = text("vsPrefix", 20).replace(/\s+/g, "");
+
+  if (vsPrefix && !/^[1-9]\d{0,6}$/.test(vsPrefix)) {
+    return "Variabilní symbol soustředění může mít nejvýš 7 číslic a nesmí začínat nulou.";
+  }
+
+  const sameSymbol = vsPrefix ? getCamps().find((camp) => camp.id !== id && camp.vsPrefix === vsPrefix) : undefined;
+
+  if (sameSymbol) {
+    return `Variabilní symbol ${vsPrefix} už má soustředění ${sameSymbol.title}.`;
+  }
+
   const isOpen = input.isOpen === true;
   const pricePerDay = toCount(input.pricePerDay, 100000);
 
   if (account && !toIban(account)) {
-    return "Číslo účtu není správně (např. 19-2000145399/0800 nebo IBAN).";
+    return wrongAccount;
   }
 
   const hasOwnPrice = typeof input.ownPricePerDay === "number";
 
-  if (isOpen && (pricePerDay > 0 || (hasOwnPrice && toCount(input.ownPricePerDay, 100000) > 0)) && !account) {
+  if (isOpen && (pricePerDay > 0 || (hasOwnPrice && toCount(input.ownPricePerDay, 100000) > 0)) && !account && !getDefaultAccount()) {
     return "Pro spuštění přihlášek vyplň číslo účtu, na který se bude platit.";
   }
 
@@ -222,9 +265,11 @@ export function parseCamp(value: unknown): Omit<Camp, "id"> | string {
     places: toCount(input.places, 10000),
     pricePer: input.pricePer === "couple" ? "couple" : "person",
     pricePerDay,
+    publicFrom: isDateKey(input.publicFrom) ? input.publicFrom : undefined,
     style: campStyles.find((style) => style.value === input.style)?.value ?? "ten",
     title,
     trainers,
+    vsPrefix,
   };
 }
 
@@ -490,16 +535,34 @@ export function addRegistration(camp: Camp, input: RegistrationInput, username?:
         new Date().toISOString(),
       );
 
-    // The payment's own number: the year and the registration.
     const { id } = db.prepare("SELECT id FROM camp_registrations WHERE token = ?").get(token) as { id: number };
 
-    db.prepare("UPDATE camp_registrations SET variable_symbol = ? WHERE id = ?").run(
-      `${campTodayKey().slice(2, 4)}${String(id).padStart(6, "0")}`,
-      id,
-    );
+    db.prepare("UPDATE camp_registrations SET variable_symbol = ? WHERE id = ?").run(nextVariableSymbol(camp, id), id);
 
     return { token };
   })();
+}
+
+// The payment's own number: the camp's symbol and the number of the
+// registration for it, or the year and the number of the registration.
+function nextVariableSymbol(camp: Camp, id: number) {
+  const db = getDb();
+  const isTaken = db.prepare("SELECT 1 FROM camp_registrations WHERE variable_symbol = ?");
+
+  if (camp.vsPrefix) {
+    for (let number = 1; number < 1000; number += 1) {
+      const symbol = `${camp.vsPrefix}${String(number).padStart(3, "0")}`;
+
+      if (!isTaken.get(symbol)) {
+        return symbol;
+      }
+    }
+  }
+
+  const symbol = `${campTodayKey().slice(2, 4)}${String(id).padStart(6, "0")}`;
+
+  // Only when somebody's camp symbol looks the same.
+  return isTaken.get(symbol) ? `9${symbol}` : symbol;
 }
 
 export function getRegistrationByToken(token: string) {
@@ -508,7 +571,9 @@ export function getRegistrationByToken(token: string) {
     | undefined;
   const camp = row ? getCamp(row.camp_id) : null;
 
-  return row && camp ? { camp, registration: toRegistration(row) } : null;
+  return row && camp
+    ? { camp: { ...camp, account: camp.account || getDefaultAccount() }, registration: toRegistration(row) }
+    : null;
 }
 
 // The account's own registrations for camps that are not over yet.

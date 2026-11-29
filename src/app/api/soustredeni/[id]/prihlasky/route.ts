@@ -41,7 +41,7 @@ async function register(request: NextRequest, context: RouteContext) {
     return NextResponse.json({ message: "Přihlášky na tohle soustředění nejsou spuštěné." }, { status: 409 });
   }
 
-  if (!isCampVisible(camp, campViewer(access))) {
+  if (!isCampVisible(camp, campViewer(access), campTodayKey())) {
     return NextResponse.json(
       {
         message: access

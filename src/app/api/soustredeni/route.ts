@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 import { requireCampManager } from "@/lib/api-auth";
 import { getAdminAccess } from "@/lib/auth";
-import { campViewer, getActiveCamps, getCamps, getFreePlaces, getMyCamps, getRegistrations, parseCamp, saveCamp } from "@/lib/camps-db";
+import { campViewer, getActiveCamps, getCamps, getDefaultAccount, getFreePlaces, getMyCamps, getRegistrations, parseCamp, saveCamp } from "@/lib/camps-db";
 
 export const dynamic = "force-dynamic";
 
@@ -40,6 +40,7 @@ export async function GET(request: NextRequest) {
           registrationCount: registrations.length,
         };
       }),
+      defaultAccount: getDefaultAccount(),
     },
     { headers: { "Cache-Control": "no-store" } },
   );

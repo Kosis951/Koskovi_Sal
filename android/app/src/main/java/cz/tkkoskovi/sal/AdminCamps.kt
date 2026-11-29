@@ -51,12 +51,14 @@ fun AdminCamps(onBack: () -> Unit) {
     var notice by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<Camp?>(null) }
     var opened by remember { mutableStateOf<String?>(null) }
+    var account by remember { mutableStateOf("") }
 
     suspend fun load() {
         loading = true
-        runCatching { Api.get<CampsResponse>("/api/soustredeni?vse=1").camps }
+        runCatching { Api.get<CampsResponse>("/api/soustredeni?vse=1") }
             .onSuccess {
-                camps = it
+                camps = it.camps
+                account = it.defaultAccount
                 error = null
             }
             .onFailure { error = it.message }
@@ -78,7 +80,6 @@ fun AdminCamps(onBack: () -> Unit) {
                 HeaderButton(Icons.Rounded.Add, "Nové soustředění") {
                     editing = Camp(
                         isPlanned = true,
-                        account = camps.firstNotNullOfOrNull { camp -> camp.account?.takeIf { it.isNotEmpty() } },
                         meals = listOf(CampMeal("obedy", "Obědy"), CampMeal("svaciny", "Svačiny")),
                     )
                 }
@@ -88,6 +89,21 @@ fun AdminCamps(onBack: () -> Unit) {
     ) {
         notice?.let { item { NoticeBanner(it) } }
         item { ListState(loading, error, camps.isEmpty(), "Zatím žádné soustředění. Přidáš ho nahoře plusem.") }
+        item {
+            Card {
+                Field("Číslo účtu pro všechna soustředění", account, { account = it }, placeholder = "123456789/0100")
+                SecondaryButton("Uložit účet") {
+                    scope.launch {
+                        runCatching { Api.send<MessageResponse>("PUT", "/api/soustredeni/nastaveni", mapOf("account" to account)) }
+                            .onSuccess {
+                                notice = it.message
+                                error = null
+                            }
+                            .onFailure { error = it.message }
+                    }
+                }
+            }
+        }
         camps.forEach { camp ->
             item(key = camp.id) {
                 Card {
@@ -544,7 +560,15 @@ private fun CampEditSheet(initial: Camp, onDismiss: () -> Unit, onDone: (String)
             CardHead("Cena a platba")
             NumberField("Cena za den (Kč)", camp.pricePerDay) { camp = camp.copy(pricePerDay = it) }
             ChoicePills(listOf("person" to "Za osobu", "couple" to "Za pár"), camp.pricePer) { camp = camp.copy(pricePer = it) }
-            Field("Číslo účtu klubu", camp.account.orEmpty(), { camp = camp.copy(account = it) }, placeholder = "123456789/0100")
+            Field("Jiné číslo účtu (nepovinné)", camp.account.orEmpty(), { camp = camp.copy(account = it) }, placeholder = "prázdné = společný účet")
+            Field(
+                "Variabilní symbol soustředění (nepovinné)",
+                camp.vsPrefix,
+                { value -> camp = camp.copy(vsPrefix = value.filter(Char::isDigit).take(7)) },
+                placeholder = "např. 2601",
+                keyboard = KeyboardType.Number,
+            )
+            FieldNote("Každá přihláška dostane svůj variabilní symbol, který jím začíná (2601 → 2601001, 2601002…). Platby různých soustředění se tak nepletou.")
             FieldNote("QR kód je jen na soustředění. Lekce se doplácejí na místě.")
         }
 
@@ -573,6 +597,14 @@ private fun CampEditSheet(initial: Camp, onDismiss: () -> Unit, onDone: (String)
         Card {
             CardHead("Přihlášky")
             MenuField("Kdo soustředění uvidí a může se přihlásit", Camp.audiences, camp.audience) { camp = camp.copy(audience = it) }
+            if (camp.audience != "all") {
+                ToggleRow(
+                    "Později zveřejnit pro všechny",
+                    camp.publicFrom != null,
+                    "Od zvoleného dne ho sami uvidí všichni, i na webu soustředění.",
+                ) { on -> camp = camp.copy(publicFrom = if (on) Dates.addDays(7, Dates.todayKey()) else null) }
+                camp.publicFrom?.let { from -> DateField("Pro všechny od", from) { camp = camp.copy(publicFrom = it) } }
+            }
             ToggleRow("Uzávěrka", camp.deadline != null) { on ->
                 camp = camp.copy(deadline = if (on) camp.sortedDays.firstOrNull()?.date ?: Dates.todayKey() else null)
             }

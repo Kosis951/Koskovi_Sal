@@ -7,6 +7,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { buttonDanger, buttonPrimary, buttonSecondary, chipClass, noticeTone } from "@/components/ui/styles";
 import {
   arrivalText,
+  audienceText,
   campAudiences,
   campStyles,
   dayProgram,
@@ -31,9 +32,18 @@ import {
 type ListedCamp = Camp & { freePlaces: FreePlaces; paidCount: number; registrationCount: number };
 type Notice = { ok: boolean; text: string } | null;
 
-function emptyCamp(account: string): Camp {
+function todayKey() {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Prague" }).format(new Date());
+}
+
+function addDaysTo(key: string, days: number) {
+  return Array.from({ length: days }).reduce<string>((current) => nextDay(current), key);
+}
+
+function emptyCamp(): Camp {
   return {
-    account,
+    // The one all camps share.
+    account: "",
     // First the club, others when the manager says so.
     audience: "club",
     cancelFees: [],
@@ -54,6 +64,7 @@ function emptyCamp(account: string): Camp {
     style: "ten",
     title: "",
     trainers: [],
+    vsPrefix: "",
   };
 }
 
@@ -71,14 +82,20 @@ export function AdminCamps() {
   const [editing, setEditing] = useState<Camp | null>(null);
   const [openId, setOpenId] = useState("");
   const [notice, setNotice] = useState<Notice>(null);
+  const [account, setAccount] = useState("");
 
   const load = useCallback(async () => {
     try {
       const response = await fetch("/api/soustredeni?vse=1", { cache: "no-store" });
-      const data = (await response.json()) as { camps?: ListedCamp[]; message?: string };
+      const data = (await response.json()) as {
+        camps?: ListedCamp[];
+        defaultAccount?: string;
+        message?: string;
+      };
 
       if (response.ok) {
         setCamps(data.camps ?? []);
+        setAccount(data.defaultAccount ?? "");
       } else {
         setNotice({ ok: false, text: data.message ?? "Soustředění se nepodařilo načíst." });
       }
@@ -96,6 +113,7 @@ export function AdminCamps() {
   if (editing) {
     return (
       <CampEditor
+        defaultAccount={account}
         initial={editing}
         onClose={() => setEditing(null)}
         onSaved={(text) => {
@@ -117,13 +135,42 @@ export function AdminCamps() {
       <div>
         <button
           className={buttonPrimary}
-          onClick={() => setEditing(emptyCamp(camps?.find((camp) => camp.account)?.account ?? ""))}
+          onClick={() => setEditing(emptyCamp())}
           type="button"
         >
           <Plus size={16} />
           Nové soustředění
         </button>
       </div>
+      <form
+        className="flex flex-wrap items-end gap-3 rounded-xl border border-line bg-surface p-4"
+        onSubmit={async (event) => {
+          event.preventDefault();
+
+          const response = await fetch("/api/soustredeni/nastaveni", {
+            body: JSON.stringify({ account }),
+            headers: { "Content-Type": "application/json" },
+            method: "PUT",
+          });
+          const data = (await response.json().catch(() => ({}))) as { message?: string };
+
+          setNotice({ ok: response.ok, text: data.message ?? "Uložení se nepodařilo." });
+        }}
+      >
+        <label className="field-label min-w-56 flex-1">
+          Číslo účtu pro všechna soustředění
+          <input
+            className="field-input mt-1"
+            maxLength={40}
+            onChange={(event) => setAccount(event.target.value)}
+            placeholder="123456789/0100"
+            value={account}
+          />
+        </label>
+        <button className={buttonSecondary} type="submit">
+          Uložit účet
+        </button>
+      </form>
       {!camps ? (
         <p className="text-sm text-ink-muted">Načítám…</p>
       ) : camps.length === 0 ? (
@@ -150,9 +197,9 @@ export function AdminCamps() {
                 className={`rounded-full border px-3 py-1 text-xs font-semibold ${camp.isOpen ? noticeTone.success : noticeTone.info}`}
               >
                 {camp.isOpen
-                  ? `Spuštěné · ${campAudiences.find((audience) => audience.value === camp.audience)?.label}`
+                  ? `Spuštěné · ${audienceText(camp, todayKey())}`
                   : camp.isPlanned
-                    ? `V plánovaných akcích · ${campAudiences.find((audience) => audience.value === camp.audience)?.label}`
+                    ? `V plánovaných akcích · ${audienceText(camp, todayKey())}`
                     : "Přihlášky vypnuté"}
               </span>
             </div>
@@ -207,10 +254,12 @@ function FreeSummary({ camp }: { camp: ListedCamp }) {
 // --- Settings of a camp ---
 
 function CampEditor({
+  defaultAccount,
   initial,
   onClose,
   onSaved,
 }: {
+  defaultAccount: string;
   initial: Camp;
   onClose: () => void;
   onSaved: (message: string) => void;
@@ -260,7 +309,7 @@ function CampEditor({
 
     try {
       const response = await fetch(camp.id ? `/api/soustredeni/${camp.id}` : "/api/soustredeni", {
-        body: JSON.stringify(camp),
+        body: JSON.stringify({ ...camp, publicFrom: camp.publicFrom ?? null }),
         headers: { "Content-Type": "application/json" },
         method: camp.id ? "PUT" : "POST",
       });
@@ -612,15 +661,31 @@ function CampEditor({
           QR kód je jen na soustředění. Lekce se doplácejí na místě, v přihlášce se ukážou informativně.
         </p>
         <label className="field-label">
-          Číslo účtu klubu
+          Jiné číslo účtu (nepovinné)
           <input
             className="field-input mt-1"
             maxLength={40}
             onChange={(event) => set({ account: event.target.value })}
-            placeholder="123456789/0100"
+            placeholder={defaultAccount ? `${defaultAccount} (společný účet)` : "123456789/0100"}
             value={camp.account}
           />
         </label>
+        <label className="field-label">
+          Variabilní symbol soustředění (nepovinné)
+          <input
+            className="field-input mt-1"
+            inputMode="numeric"
+            maxLength={7}
+            onChange={(event) => set({ vsPrefix: event.target.value.replace(/\D/g, "") })}
+            placeholder="např. 2601"
+            value={camp.vsPrefix}
+          />
+        </label>
+        <p className="text-xs text-ink-muted">
+          Každá přihláška dostane svůj variabilní symbol, který jím začíná
+          {camp.vsPrefix ? `: ${camp.vsPrefix}001, ${camp.vsPrefix}002…` : " (2601 → 2601001, 2601002…)"}. Platby různých
+          soustředění se tak nepletou.
+        </p>
       </section>
 
       <section className={cardClass}>
@@ -694,6 +759,43 @@ function CampEditor({
                 : "I lidé bez účtu."}
           </p>
         </div>
+        {camp.audience === "all" ? null : (
+          <div className="grid gap-1.5">
+            <label className="field-label max-w-xs">
+              Pro všechny zveřejnit od (nepovinné)
+              <input
+                className="field-input mt-1"
+                onChange={(event) => set({ publicFrom: event.target.value || undefined })}
+                type="date"
+                value={camp.publicFrom ?? ""}
+              />
+            </label>
+            <div className="flex flex-wrap gap-2">
+              <button
+                className={chipClass(false)}
+                onClick={() => set({ publicFrom: addDaysTo(todayKey(), 7) })}
+                type="button"
+              >
+                Za týden
+              </button>
+              <button
+                className={chipClass(false)}
+                onClick={() => set({ publicFrom: addDaysTo(todayKey(), 14) })}
+                type="button"
+              >
+                Za 14 dní
+              </button>
+              {camp.publicFrom ? (
+                <button className={chipClass(false)} onClick={() => set({ publicFrom: undefined })} type="button">
+                  Nezveřejňovat samo
+                </button>
+              ) : null}
+            </div>
+            <p className="text-xs text-ink-muted">
+              Od toho dne ho sami uvidí všichni, i na webu soustředění. Ručně ho zveřejníš volbou Úplně všichni.
+            </p>
+          </div>
+        )}
         <label className="flex items-start gap-3 rounded-lg border border-line bg-subtle p-3 text-sm font-semibold">
           <input
             checked={camp.isPlanned || camp.isOpen}

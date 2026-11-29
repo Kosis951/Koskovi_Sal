@@ -11,12 +11,26 @@ struct AdminCampsView: View {
     @State private var error: String?
     @State private var notice: String?
     @State private var editing: Camp?
+    @State private var account = ""
+    @State private var isSavingAccount = false
 
     var body: some View {
         ScrollView {
             VStack(spacing: 12) {
                 if let notice { NoticeBanner(text: notice) }
                 AdminState(isLoading: isLoading, error: error, isEmpty: camps.isEmpty, emptyText: "Zatím žádné soustředění. Přidáš ho nahoře plusem.")
+
+                VStack(spacing: 12) {
+                    FieldBox(label: "Číslo účtu pro všechna soustředění") {
+                        TextField("123456789/0100", text: $account)
+                            .keyboardType(.numbersAndPunctuation)
+                            .autocorrectionDisabled()
+                    }
+                    Button("Uložit účet") { Task { await saveAccount() } }
+                        .buttonStyle(SecondaryButtonStyle())
+                        .disabled(isSavingAccount)
+                }
+                .card()
 
                 ForEach(camps) { camp in
                     VStack(alignment: .leading, spacing: 12) {
@@ -67,7 +81,6 @@ struct AdminCampsView: View {
                 Button {
                     var camp = Camp()
                     camp.isPlanned = true
-                    camp.account = camps.compactMap(\.account).first { !$0.isEmpty }
                     camp.meals = [CampMeal(id: "obedy", name: "Obědy"), CampMeal(id: "svaciny", name: "Svačiny")]
                     editing = camp
                 } label: {
@@ -90,6 +103,20 @@ struct AdminCampsView: View {
         }
     }
 
+    private func saveAccount() async {
+        isSavingAccount = true
+        defer { isSavingAccount = false }
+        Keyboard.hide()
+
+        do {
+            let response = try await API.send("PUT", "/api/soustredeni/nastaveni", body: ["account": account], as: MessageResponse.self)
+            notice = response.message
+            error = nil
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
     private static func summary(_ camp: Camp) -> String {
         let count = camp.registrationCount ?? 0
         return "\(count) \(Camp.plural(count, "přihláška", "přihlášky", "přihlášek")), zaplaceno \(camp.paidCount ?? 0)"
@@ -106,7 +133,9 @@ struct AdminCampsView: View {
         defer { isLoading = false }
 
         do {
-            camps = try await API.get("/api/soustredeni?vse=1", as: CampsResponse.self).camps
+            let response = try await API.get("/api/soustredeni?vse=1", as: CampsResponse.self)
+            camps = response.camps
+            account = response.defaultAccount ?? ""
             error = nil
         } catch {
             self.error = error.localizedDescription
@@ -582,11 +611,19 @@ struct AdminCampEditView: View {
             CardHead(title: "Cena a platba")
             NumberBox(label: "Cena za den (Kč)", value: $camp.pricePerDay)
             ChoicePills(options: [("person", "Za osobu"), ("couple", "Za pár")], selection: $camp.pricePer)
-            FieldBox(label: "Číslo účtu klubu") {
-                TextField("123456789/0100", text: Binding(get: { camp.account ?? "" }, set: { camp.account = $0 }))
+            FieldBox(label: "Jiné číslo účtu (nepovinné)") {
+                TextField("prázdné = společný účet", text: Binding(get: { camp.account ?? "" }, set: { camp.account = $0 }))
                     .keyboardType(.numbersAndPunctuation)
                     .autocorrectionDisabled()
             }
+            FieldBox(label: "Variabilní symbol soustředění (nepovinné)") {
+                TextField("např. 2601", text: Binding(
+                    get: { camp.vsPrefix ?? "" },
+                    set: { camp.vsPrefix = String($0.filter(\.isNumber).prefix(7)) }
+                ))
+                .keyboardType(.numberPad)
+            }
+            FieldNote(text: "Každá přihláška dostane svůj variabilní symbol, který jím začíná (2601 → 2601001, 2601002…). Platby různých soustředění se tak nepletou.")
             FieldNote(text: "QR kód je jen na soustředění. Lekce se doplácejí na místě.")
         }
         .card()
@@ -638,6 +675,22 @@ struct AdminCampEditView: View {
         VStack(alignment: .leading, spacing: 12) {
             CardHead(title: "Přihlášky")
             MenuField(label: "Kdo soustředění uvidí a může se přihlásit", options: Camp.audiences, selection: $camp.audience)
+            if camp.audience != "all" {
+                ToggleCard(
+                    title: "Později zveřejnit pro všechny",
+                    detail: "Od zvoleného dne ho sami uvidí všichni, i na webu soustředění.",
+                    isOn: Binding(
+                        get: { camp.publicFrom != nil },
+                        set: { camp.publicFrom = $0 ? Dates.addDays(7, to: Dates.todayKey()) : nil }
+                    )
+                )
+                if let publicFrom = camp.publicFrom {
+                    DateField(label: "Pro všechny od", date: Binding(
+                        get: { Dates.date(publicFrom) ?? Date() },
+                        set: { camp.publicFrom = Dates.key($0) }
+                    ))
+                }
+            }
             ToggleCard(
                 title: "Uzávěrka",
                 isOn: Binding(get: { camp.deadline != nil }, set: { camp.deadline = $0 ? Dates.key(deadline) : nil })

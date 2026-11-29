@@ -102,7 +102,7 @@ object SampleData {
             "lessons":[{"count":3,"name":"Jirka Novák","price":900,"trainerId":"t1"}],"meals":[{"id":"obedy","name":"Obědy"},{"id":"svaciny","name":"Svačiny"}],
             "variableSymbol":"2600000$id","amount":3000$extra}"""
 
-    fun camps(full: Boolean) = """{"camps":[${camp(full)}],"mine":[$campMine]}"""
+    fun camps(full: Boolean) = """{"defaultAccount":"19-2000145399/0800","camps":[${camp(full)}],"mine":[$campMine]}"""
 
     fun campDetail(full: Boolean) = """{"camp":${camp(full)},"freePlaces":{"${day(20)}":${if (full) 0 else 12},"${day(21)}":${if (full) 0 else 9},"${day(22)}":${if (full) 2 else 14}}}"""
 

@@ -73,8 +73,12 @@ struct Camp: Decodable, Identifiable, Hashable {
     var isOpen = false
     // Among the planned events before the registrations start.
     var isPlanned: Bool?
-    // Only for the camps' managers.
+    // From this day everybody sees it, whatever the audience is.
+    var publicFrom: String?
+    // Only for the camps' managers. Empty account: the one all camps share.
     var account: String?
+    // What the variable symbols of its payments start with.
+    var vsPrefix: String?
     var registrationCount: Int?
     var paidCount: Int?
     // Places left on each day.
@@ -88,7 +92,11 @@ struct Camp: Decodable, Identifiable, Hashable {
 
     var sortedDays: [CampDay] { days.sorted { $0.date < $1.date } }
     var styleLabel: String { Self.styles.first { $0.0 == style }?.1 ?? "" }
-    var audienceLabel: String { Self.audiences.first { $0.0 == audience }?.1 ?? "" }
+    var audienceLabel: String {
+        let label = Self.audiences.first { $0.0 == audience }?.1 ?? ""
+        guard audience != "all", let publicFrom else { return label }
+        return publicFrom <= Dates.todayKey() ? "Úplně všichni" : "\(label), od \(Dates.shortDay(publicFrom)) všichni"
+    }
     var pricePerLabel: String { pricePer == "couple" ? "pár" : "osobu" }
 
     var range: String {
@@ -138,9 +146,11 @@ struct Camp: Decodable, Identifiable, Hashable {
             "places": places,
             "pricePer": pricePer,
             "pricePerDay": pricePerDay,
+            "publicFrom": publicFrom ?? NSNull(),
             "style": style,
             "title": title,
             "trainers": trainers.map { ["days": $0.days, "id": $0.id, "name": $0.name, "price": $0.price] as [String: Any] },
+            "vsPrefix": vsPrefix ?? "",
         ]
         if let deadline { result["deadline"] = deadline }
         if let ownPricePerDay { result["ownPricePerDay"] = ownPricePerDay }
@@ -253,6 +263,8 @@ struct MyCamp: Decodable, Identifiable, Hashable {
 struct CampsResponse: Decodable {
     let camps: [Camp]
     var mine: [MyCamp]?
+    // The account all camps share (for their managers).
+    var defaultAccount: String?
 }
 
 struct CampResponse: Decodable {

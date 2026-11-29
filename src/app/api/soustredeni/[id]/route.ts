@@ -17,7 +17,7 @@ export async function GET(_request: NextRequest, context: RouteContext) {
 
   return camp &&
     isCampActive(camp, campTodayKey()) &&
-    isCampVisible(camp, campViewer(getAdminAccess(await cookies())))
+    isCampVisible(camp, campViewer(getAdminAccess(await cookies())), campTodayKey())
     ? NextResponse.json({ camp: toPublicCamp(camp), freePlaces: getFreePlaces(camp) }, { headers: { "Cache-Control": "no-store" } })
     : missing();
 }
@@ -31,8 +31,12 @@ export async function PUT(request: NextRequest, context: RouteContext) {
 
   const { id } = await context.params;
   const payload = (await request.json().catch(() => null)) as Record<string, unknown> | null;
-  // An app that does not know the fees yet leaves them out: they stay.
-  const input = parseCamp({ cancelFees: getCamp(id)?.cancelFees, ...payload });
+  const saved = getCamp(id);
+  // What an older app does not know and leaves out stays.
+  const input = parseCamp(
+    { cancelFees: saved?.cancelFees, publicFrom: saved?.publicFrom, vsPrefix: saved?.vsPrefix, ...payload },
+    id,
+  );
 
   if (typeof input === "string") {
     return NextResponse.json({ message: input }, { status: 400 });
