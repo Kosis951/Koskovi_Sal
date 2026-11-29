@@ -55,6 +55,8 @@ export type Camp = {
   description: string;
   id: string;
   isOpen: boolean;
+  // Shown among the planned events before the registrations start.
+  isPlanned: boolean;
   meals: CampMeal[];
   ownAccommodation: OwnAccommodation;
   // Per day without the accommodation; undefined: the amount is agreed with

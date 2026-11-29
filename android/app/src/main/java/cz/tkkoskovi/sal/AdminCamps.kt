@@ -77,6 +77,7 @@ fun AdminCamps(onBack: () -> Unit) {
             SubHeader(AdminPage.Camps.title, "Správa", onBack) {
                 HeaderButton(Icons.Rounded.Add, "Nové soustředění") {
                     editing = Camp(
+                        isPlanned = true,
                         account = camps.firstNotNullOfOrNull { camp -> camp.account?.takeIf { it.isNotEmpty() } },
                         meals = listOf(CampMeal("obedy", "Obědy"), CampMeal("svaciny", "Svačiny")),
                     )
@@ -96,7 +97,10 @@ fun AdminCamps(onBack: () -> Unit) {
                             Muted(listOf(camp.range, camp.styleLabel, camp.place).filter { it.isNotBlank() }.joinToString(" · "), 13)
                         }
                         Spacer(Modifier.width(8.dp))
-                        Badge(if (camp.isOpen) "Spuštěné" else "Vypnuté", if (camp.isOpen) P.free else P.closed)
+                        Badge(
+                            if (camp.isOpen) "Spuštěné" else if (camp.isPlanned) "Plánované" else "Vypnuté",
+                            if (camp.isOpen) P.free else if (camp.isPlanned) P.training else P.closed,
+                        )
                     }
                     Text(
                         "${camp.registrationCount} ${plural(camp.registrationCount, "přihláška", "přihlášky", "přihlášek")}, zaplaceno ${camp.paidCount}",
@@ -539,6 +543,13 @@ private fun CampEditSheet(initial: Camp, onDismiss: () -> Unit, onDone: (String)
                 camp = camp.copy(deadline = if (on) camp.sortedDays.firstOrNull()?.date ?: Dates.todayKey() else null)
             }
             camp.deadline?.let { deadline -> DateField("Přihlášky do", deadline) { camp = camp.copy(deadline = it) } }
+            if (!camp.isOpen) {
+                ToggleRow(
+                    "Ukázat v plánovaných akcích",
+                    camp.isPlanned,
+                    "Vybraní lidé ho uvidí v Info už předem, ještě než spustíš přihlášky.",
+                ) { camp = camp.copy(isPlanned = it) }
+            }
             ToggleRow(
                 "Spustit přihlášky",
                 camp.isOpen,

@@ -57,6 +57,8 @@ struct Camp: Decodable, Identifiable, Hashable {
     var audience = "club"
     var deadline: String?
     var isOpen = false
+    // Among the planned events before the registrations start.
+    var isPlanned: Bool?
     // Only for the camps' managers.
     var account: String?
     var registrationCount: Int?
@@ -112,6 +114,7 @@ struct Camp: Decodable, Identifiable, Hashable {
             "days": days.map { ["date": $0.date, "lessons": $0.lessons, "note": $0.note ?? "", "seminars": $0.seminars] as [String: Any] },
             "description": description,
             "isOpen": isOpen,
+            "isPlanned": isPlanned ?? false,
             "meals": meals.map { ["id": $0.id, "name": $0.name] },
             "ownAccommodation": ownAccommodation,
             "place": place,

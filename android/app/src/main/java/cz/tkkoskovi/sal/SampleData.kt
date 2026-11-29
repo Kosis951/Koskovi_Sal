@@ -79,7 +79,8 @@ object SampleData {
         "schedule":{"title":"Externí trenér – Massimo","from":"${day(9)}","to":"${day(10)}"},
         "today":[{"title":"Seminář STT","kind":"block","start":"14:00","end":"16:30"},{"title":"Latino Ladies","kind":"cancelled","start":"20:30","end":"21:15"}],
         "upcoming":[{"title":"Zimní soustředění","eventType":"soustredeni","from":"${day(20)}","to":"${day(22)}"}],
-        "camps":[{"id":"zima","title":"Zimní soustředění","from":"${day(20)}","to":"${day(22)}","isFull":false}],
+        "planned":[{"title":"Seminář LAT s Marií","from":"${day(13)}","to":"${day(13)}","label":"Seminář"},
+            {"title":"Zimní soustředění","from":"${day(20)}","to":"${day(22)}","label":"Přihlášky jsou spuštěné","link":"/soustredeni/zima"}],
         "announcements":[
             {"id":"1","title":"Je tu rozpis externího trenéra","body":"Massimo přijede za týden. Podívej se, kdy máš lekci.","kind":"schedule","audience":"all","pinned":true,"createdAt":"${day(0)}T08:00:00.000Z"},
             {"id":"2","title":"Vánoční provoz sálu","body":"Mezi svátky je sál otevřený každý den od 10:30.","kind":"hall","audience":"all","pinned":false,"createdAt":"${day(-3)}T10:00:00.000Z"}]}"""

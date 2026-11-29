@@ -165,7 +165,10 @@ enum Demo {
             schedule: InfoSchedule(title: "Externí trenér – Massimo", from: day(9), to: day(10)),
             today: [InfoToday(title: "Seminář LAT", kind: "block", start: "14:00", end: "16:00")],
             upcoming: [InfoEvent(title: "Zimní soustředění", eventType: "soustredeni", from: day(20), to: day(22))],
-            camps: [InfoCamp(id: "zima", title: "Zimní soustředění", from: day(20), to: day(22), isFull: false)]
+            planned: [
+                PlannedItem(title: "Seminář LAT s Marií", from: day(13), to: day(13), label: "Seminář"),
+                PlannedItem(title: "Zimní soustředění", from: day(20), to: day(22), label: "Přihlášky jsou spuštěné", link: "/soustredeni/zima"),
+            ]
         )
     }
 

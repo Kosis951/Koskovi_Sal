@@ -23,12 +23,27 @@ export type Announcement = {
   updatedAt?: string;
 };
 
+// A camp, a seminar… that is coming.
+export type PlannedItem = {
+  from: string;
+  isWarning: boolean;
+  // "Přihlášky jsou spuštěné", "Seminář"…
+  label: string;
+  // Where it leads ("/soustredeni/<id>"), if anywhere.
+  link: string | null;
+  title: string;
+  to: string;
+};
+
 export type InfoOverview = {
   announcements: Announcement[];
   // Camps to register for now.
   // Full: the accommodation is taken (every day).
   camps: Array<{ from: string; id: string; isFull: boolean; title: string; to: string }>;
   canEdit: boolean;
+  // Everything that is coming, by date (`camps` and `upcoming` together; those
+  // two are for the apps that do not know this).
+  planned: PlannedItem[];
   // The visiting trainer's published schedule (until its last day).
   schedule: { from: string; title: string; to: string } | null;
   // Today in the hall besides the regular trainings.

@@ -107,6 +107,8 @@ data class Camp(
     val audience: String = "club",
     val deadline: String? = null,
     val isOpen: Boolean = false,
+    // Among the planned events before the registrations start.
+    val isPlanned: Boolean = false,
     // Only for the camps' managers.
     val account: String? = null,
     val registrationCount: Int = 0,
@@ -148,6 +150,7 @@ data class Camp(
         put("days", days.map { mapOf("date" to it.date, "lessons" to it.lessons, "note" to it.note.orEmpty(), "seminars" to it.seminars) })
         put("description", description)
         put("isOpen", isOpen)
+        put("isPlanned", isPlanned)
         put("meals", meals.map { mapOf("id" to it.id, "name" to it.name) })
         put("ownAccommodation", ownAccommodation)
         put("place", place)

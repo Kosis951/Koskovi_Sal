@@ -42,11 +42,12 @@ type CampRow = { data: string; id: string; is_open: number };
 
 function fromRow(row: CampRow): Camp {
   const data = JSON.parse(row.data) as Partial<Camp> &
-    Omit<Camp, "audience" | "id" | "isOpen" | "meals" | "ownAccommodation" | "places">;
+    Omit<Camp, "audience" | "id" | "isOpen" | "isPlanned" | "meals" | "ownAccommodation" | "places">;
 
   return {
     // What camps saved before these existed lack.
     audience: "all",
+    isPlanned: false,
     meals: [],
     ownAccommodation: "full",
     places: 0,
@@ -85,6 +86,19 @@ export function getActiveCamps(viewer: CampViewer) {
   return getCamps()
     .filter((camp) => isCampActive(camp, today) && isCampVisible(camp, viewer))
     .map(toPublicCamp);
+}
+
+// The camps this person may know about that are not over yet: announced ones,
+// open ones and those after the deadline.
+export function getPlannedCamps(viewer: CampViewer) {
+  const today = campTodayKey();
+
+  return getCamps()
+    .filter(
+      (camp) =>
+        (camp.isOpen || camp.isPlanned) && (sortedDays(camp).at(-1)?.date ?? "") >= today && isCampVisible(camp, viewer),
+    )
+    .map((camp) => ({ ...toPublicCamp(camp), isActive: isCampActive(camp, today) }));
 }
 
 export function getCamp(id: string) {
@@ -183,6 +197,7 @@ export function parseCamp(value: unknown): Omit<Camp, "id"> | string {
     deadline: isDateKey(input.deadline) ? input.deadline : undefined,
     description: text("description", maxCampTextLength),
     isOpen,
+    isPlanned: input.isPlanned === true,
     meals,
     ownAccommodation: ownAccommodationModes.find((mode) => mode.value === input.ownAccommodation)?.value ?? "full",
     ownPricePerDay: hasOwnPrice ? toCount(input.ownPricePerDay, 100000) : undefined,

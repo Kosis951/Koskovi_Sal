@@ -33,11 +33,6 @@ final class AppNavigation {
     // The camp to open once the camps are on the screen.
     var pendingCamp: String?
 
-    func openCamp(_ id: String) {
-        pendingCamp = id
-        openLessons(.camps)
-    }
-
     func openLessons(_ section: LessonsSection) {
         lessonsSection = section
         tab = .lessons
@@ -50,6 +45,8 @@ final class AppNavigation {
         } else if path.hasPrefix("/lekce") {
             openLessons(.trainers)
         } else if path.hasPrefix("/soustredeni") {
+            let rest = path.dropFirst("/soustredeni".count).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            pendingCamp = rest.isEmpty || rest.contains("/") ? nil : rest
             openLessons(.camps)
         } else if path.hasPrefix("/info") {
             tab = .info

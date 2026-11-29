@@ -98,7 +98,7 @@ export function InfoPage({
   const [isDeleting, setIsDeleting] = useState(false);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const canEdit = overview.canEdit && Boolean(session);
-  const isQuiet = !overview.schedule && overview.camps.length === 0 && overview.today.length === 0 && overview.upcoming.length === 0;
+  const isQuiet = !overview.schedule && overview.today.length === 0;
 
   async function logout() {
     await logoutAdmin();
@@ -154,16 +154,6 @@ export function InfoPage({
           ) : null}
 
           <section className="grid gap-2.5" aria-label="Právě teď">
-            {overview.camps.map((camp) => (
-              <NowCard
-                href={`/soustredeni/${camp.id}`}
-                icon={Tent}
-                isWarning={camp.isFull}
-                key={camp.id}
-                text={`${camp.isFull ? "Ubytování je obsazené" : "Přihlášky jsou spuštěné"} · ${formatRange(camp.from, camp.to)}`}
-                title={camp.title}
-              />
-            ))}
             {overview.schedule ? (
               <NowCard
                 href="/rozpis"
@@ -182,20 +172,28 @@ export function InfoPage({
                 title="Dnes v sále"
               />
             ) : null}
-            {overview.upcoming.map((event) => (
-              <NowCard
-                icon={Tent}
-                key={`${event.from}-${event.title}`}
-                text={`${event.eventType === "seminar" ? "Seminář" : "Soustředění"} · ${formatRange(event.from, event.to)}`}
-                title={event.title}
-              />
-            ))}
             {isQuiet ? (
               <p className="rounded-xl border border-dashed border-line-strong px-4 py-4 text-sm text-ink-muted">
-                Dnes v sále nic mimořádného, žádný externí trenér ani soustředění se teď nechystá.
+                Dnes v sále nic mimořádného a žádný externí trenér se teď nechystá.
               </p>
             ) : null}
           </section>
+
+          {overview.planned.length > 0 ? (
+            <section className="grid gap-2.5">
+              <h2 className="text-lg font-black">Plánované akce</h2>
+              {overview.planned.map((item, index) => (
+                <NowCard
+                  href={item.link ?? undefined}
+                  icon={Tent}
+                  isWarning={item.isWarning}
+                  key={index}
+                  text={`${formatRange(item.from, item.to)}\n${item.label}`}
+                  title={item.title}
+                />
+              ))}
+            </section>
+          ) : null}
 
           <section className="grid gap-3">
             <h2 className="text-lg font-black">Oznámení</h2>
@@ -286,7 +284,7 @@ function NowCard({
       </span>
       <span className="min-w-0 flex-1">
         <span className="block font-semibold text-ink">{title}</span>
-        <span className={`block text-sm ${isWarning ? "font-semibold text-busy-ink" : "text-ink-muted"}`}>{text}</span>
+        <span className={`block whitespace-pre-line text-sm ${isWarning ? "font-semibold text-busy-ink" : "text-ink-muted"}`}>{text}</span>
       </span>
       {href ? <ChevronRight className="shrink-0 text-ink-soft" size={18} /> : null}
     </>

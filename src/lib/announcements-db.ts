@@ -7,11 +7,12 @@ import {
   type AnnouncementAudience,
   type AnnouncementKind,
   type InfoOverview,
+  type PlannedItem,
 } from "@/lib/announcements";
 import { getBookings, isScheduleBookingId } from "@/lib/bookings-db";
 import type { AdminAccess } from "@/lib/auth";
 import { sortedDays } from "@/lib/camps";
-import { campViewer, getActiveCamps, getFreePlaces } from "@/lib/camps-db";
+import { campViewer, getActiveCamps, getFreePlaces, getMyCamps, getPlannedCamps } from "@/lib/camps-db";
 import { getDb } from "@/lib/db";
 import { can } from "@/lib/permissions";
 import { addDaysToKey, parseSchedule } from "@/lib/public-schedule";
@@ -19,7 +20,7 @@ import { getPublicSchedule } from "@/lib/public-schedule-db";
 import { getTodayItems } from "@/lib/push-notifications";
 
 const maxListed = 50;
-const upcomingDays = 45;
+const upcomingDays = 90;
 const pragueDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Prague" });
 
 type Row = {
@@ -130,6 +131,7 @@ export function deleteAnnouncement(id: string) {
 // coming and the announcements.
 export async function getInfoOverview(access: AdminAccess | null): Promise<InfoOverview> {
   const todayKey = pragueDate.format(new Date());
+  const upcoming = await upcomingEvents(todayKey);
 
   return {
     announcements: getAnnouncements(access !== null),
@@ -148,8 +150,59 @@ export async function getInfoOverview(access: AdminAccess | null): Promise<InfoO
     canEdit: can.editNews(access),
     schedule: scheduleNow(todayKey),
     today: await getTodayItems(todayKey),
-    upcoming: await upcomingEvents(todayKey),
+    planned: plannedItems(access, upcoming),
+    upcoming,
   };
+}
+
+function plannedItems(access: AdminAccess | null, upcoming: InfoOverview["upcoming"]): PlannedItem[] {
+  const mine = new Set(
+    (access ? getMyCamps(access.username) : []).filter((item) => !item.cancelledAt).map((item) => item.campId),
+  );
+  const camps = getPlannedCamps(campViewer(access)).map((camp): PlannedItem => {
+    const days = sortedDays(camp);
+    const free = Object.values(getFreePlaces(camp));
+    const isFull = free.length > 0 && free.every((left) => left <= 0);
+    const isMine = mine.has(camp.id);
+
+    return {
+      from: days[0].date,
+      isWarning: camp.isActive && isFull && !isMine,
+      label: isMine
+        ? "Máš odeslanou přihlášku"
+        : camp.isActive
+          ? isFull
+            ? camp.ownAccommodation === "never"
+              ? "Obsazeno"
+              : "Ubytování je obsazené, možnost vlastního ubytování"
+            : "Přihlášky jsou spuštěné"
+          : camp.isOpen
+            ? "Přihlášky skončily"
+            : "Přihlášky teď nejsou spuštěné",
+      link: isMine ? "/soustredeni" : camp.isActive ? `/soustredeni/${camp.id}` : null,
+      title: camp.title,
+      to: days[days.length - 1].date,
+    };
+  });
+  const isSame = (left: string, right: string) => left.trim().toLowerCase() === right.trim().toLowerCase();
+
+  return [
+    ...camps,
+    ...upcoming
+      // A camp that is in the hall calendar too is there once.
+      .filter(
+        (event) =>
+          !camps.some((camp) => isSame(camp.title, event.title) && camp.from <= event.to && event.from <= camp.to),
+      )
+      .map((event) => ({
+        from: event.from,
+        isWarning: false,
+        label: event.eventType === "seminar" ? "Seminář" : "Soustředění",
+        link: null,
+        title: event.title,
+        to: event.to,
+      })),
+  ].sort((left, right) => left.from.localeCompare(right.from));
 }
 
 function scheduleNow(todayKey: string): InfoOverview["schedule"] {

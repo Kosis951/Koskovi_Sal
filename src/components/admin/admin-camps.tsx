@@ -38,6 +38,7 @@ function emptyCamp(account: string): Camp {
     description: "",
     id: "",
     isOpen: false,
+    isPlanned: true,
     meals: [
       { id: "obedy", name: "Obědy" },
       { id: "svaciny", name: "Svačiny" },
@@ -147,7 +148,9 @@ export function AdminCamps() {
               >
                 {camp.isOpen
                   ? `Spuštěné · ${campAudiences.find((audience) => audience.value === camp.audience)?.label}`
-                  : "Přihlášky vypnuté"}
+                  : camp.isPlanned
+                    ? `V plánovaných akcích · ${campAudiences.find((audience) => audience.value === camp.audience)?.label}`
+                    : "Přihlášky vypnuté"}
               </span>
             </div>
             <div className="mt-4 flex flex-wrap gap-2">
@@ -651,6 +654,21 @@ function CampEditor({
                 : "I lidé bez účtu."}
           </p>
         </div>
+        <label className="flex items-start gap-3 rounded-lg border border-line bg-subtle p-3 text-sm font-semibold">
+          <input
+            checked={camp.isPlanned || camp.isOpen}
+            className="mt-0.5 h-4 w-4 accent-[var(--k-brand)]"
+            disabled={camp.isOpen}
+            onChange={(event) => set({ isPlanned: event.target.checked })}
+            type="checkbox"
+          />
+          <span>
+            Ukázat v plánovaných akcích
+            <span className="mt-0.5 block text-xs font-normal text-ink-muted">
+              Vybraní lidé ho uvidí v Info už předem, ještě než spustíš přihlášky.
+            </span>
+          </span>
+        </label>
         <label className="flex items-start gap-3 rounded-lg border border-line bg-subtle p-3 text-sm font-semibold">
           <input
             checked={camp.isOpen}

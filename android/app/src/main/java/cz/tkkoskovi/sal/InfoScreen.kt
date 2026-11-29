@@ -84,9 +84,17 @@ data class InfoToday(val title: String = "", val kind: String = "", val start: S
 @Serializable
 data class InfoEvent(val title: String = "", val eventType: String = "", val from: String = "", val to: String = "")
 
-// A camp to register for now; isFull: the accommodation is taken.
+// A camp, a seminar… that is coming; label: "Přihlášky jsou spuštěné",
+// "Seminář"…; link: where it leads ("/soustredeni/<id>"), if anywhere.
 @Serializable
-data class InfoCamp(val id: String, val title: String = "", val from: String = "", val to: String = "", val isFull: Boolean = false)
+data class PlannedItem(
+    val title: String = "",
+    val from: String = "",
+    val to: String = "",
+    val label: String = "",
+    val isWarning: Boolean = false,
+    val link: String? = null,
+)
 
 @Serializable
 data class InfoOverview(
@@ -95,8 +103,14 @@ data class InfoOverview(
     val schedule: InfoSchedule? = null,
     val today: List<InfoToday> = emptyList(),
     val upcoming: List<InfoEvent> = emptyList(),
-    val camps: List<InfoCamp> = emptyList(),
-)
+    // null: an older web, which has only `upcoming`.
+    val planned: List<PlannedItem>? = null,
+) {
+    val plannedItems
+        get() = planned ?: upcoming.map {
+            PlannedItem(it.title, it.from, it.to, if (it.eventType == "seminar") "Seminář" else "Soustředění")
+        }
+}
 
 class InfoModel(context: Context) {
     private val prefs = context.getSharedPreferences("app", Context.MODE_PRIVATE)
@@ -201,14 +215,6 @@ fun InfoScreen(model: InfoModel, session: SessionModel) {
 
         item {
             Column(Modifier.tourTarget(TourTarget.Info), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                overview.camps.forEach { camp ->
-                    NowCard(
-                        kindIcon("camp"),
-                        camp.title,
-                        "${if (camp.isFull) "Ubytování je obsazené" else "Přihlášky jsou spuštěné"} · ${range(camp.from, camp.to)}",
-                        warning = camp.isFull,
-                    ) { AppNavigation.open("/soustredeni/${camp.id}") }
-                }
                 overview.schedule?.let { schedule ->
                     NowCard(kindIcon("schedule"), schedule.title, range(schedule.from, schedule.to)) { AppNavigation.open("/rozpis") }
                 }
@@ -221,12 +227,18 @@ fun InfoScreen(model: InfoModel, session: SessionModel) {
                         },
                     ) { AppNavigation.open("/") }
                 }
-                overview.upcoming.forEach { event ->
-                    val type = if (event.eventType == "seminar") "Seminář" else "Soustředění"
-                    NowCard(kindIcon("camp"), event.title, "$type · ${range(event.from, event.to)}", onClick = null)
+                if (overview.schedule == null && overview.today.isEmpty()) {
+                    EmptyCard(Icons.Rounded.CheckCircleOutline, "Dnes nic mimořádného", "Žádný externí trenér se teď nechystá.")
                 }
-                if (overview.schedule == null && overview.today.isEmpty() && overview.upcoming.isEmpty() && overview.camps.isEmpty()) {
-                    EmptyCard(Icons.Rounded.CheckCircleOutline, "Dnes nic mimořádného", "Žádný externí trenér ani soustředění se teď nechystá.")
+                if (overview.plannedItems.isNotEmpty()) SectionTitle("Plánované akce", Icons.Rounded.EventNote)
+                overview.plannedItems.forEach { event ->
+                    NowCard(
+                        kindIcon("camp"),
+                        event.title,
+                        "${range(event.from, event.to)}\n${event.label}",
+                        warning = event.isWarning,
+                        onClick = event.link?.let { link -> { AppNavigation.open(link) } },
+                    )
                 }
             }
         }

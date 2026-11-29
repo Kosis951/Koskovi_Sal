@@ -36,14 +36,16 @@ struct InfoEvent: Decodable, Hashable {
     let to: String
 }
 
-// A camp to register for now.
-struct InfoCamp: Decodable, Hashable {
-    let id: String
+// A camp, a seminar… that is coming.
+struct PlannedItem: Decodable, Hashable {
     let title: String
     let from: String
     let to: String
-    // The accommodation is taken.
-    var isFull: Bool?
+    // "Přihlášky jsou spuštěné", "Seminář"…
+    let label: String
+    var isWarning = false
+    // Where it leads ("/soustredeni/<id>"), if anywhere.
+    var link: String?
 }
 
 struct InfoOverview: Decodable {
@@ -52,7 +54,14 @@ struct InfoOverview: Decodable {
     var schedule: InfoSchedule?
     var today: [InfoToday]
     var upcoming: [InfoEvent]
-    var camps: [InfoCamp]?
+    // `nil`: an older web, which has only `upcoming`.
+    var planned: [PlannedItem]?
+
+    var plannedItems: [PlannedItem] {
+        planned ?? upcoming.map {
+            PlannedItem(title: $0.title, from: $0.from, to: $0.to, label: $0.eventType == "seminar" ? "Seminář" : "Soustředění")
+        }
+    }
 }
 
 @MainActor
@@ -143,6 +152,19 @@ struct InfoScreen: View {
                     if let overview = model.overview {
                         VStack(spacing: 14) {
                             nowCards(overview)
+                            if !overview.plannedItems.isEmpty {
+                                SectionTitle(text: "Plánované akce", systemImage: "calendar.badge.clock")
+                                    .padding(.top, 4)
+                                ForEach(overview.plannedItems, id: \.self) { item in
+                                    NowCard(
+                                        icon: "tent",
+                                        title: item.title,
+                                        text: "\(Self.range(item.from, item.to))\n\(item.label)",
+                                        isWarning: item.isWarning,
+                                        action: item.link.map { link in { AppNavigation.shared.open(link) } }
+                                    )
+                                }
+                            }
                         }
                         .tourTarget(.info)
 
@@ -209,16 +231,6 @@ struct InfoScreen: View {
 
     @ViewBuilder
     private func nowCards(_ overview: InfoOverview) -> some View {
-        ForEach(overview.camps ?? [], id: \.id) { camp in
-            NowCard(
-                icon: "tent",
-                title: camp.title,
-                text: "\(camp.isFull == true ? "Ubytování je obsazené" : "Přihlášky jsou spuštěné") · \(Self.range(camp.from, camp.to))",
-                isWarning: camp.isFull == true
-            ) {
-                AppNavigation.shared.openCamp(camp.id)
-            }
-        }
         if let schedule = overview.schedule {
             NowCard(icon: "list.bullet.rectangle", title: schedule.title, text: Self.range(schedule.from, schedule.to)) {
                 AppNavigation.shared.openLessons(.schedule)
@@ -229,19 +241,11 @@ struct InfoScreen: View {
                 AppNavigation.shared.tab = .calendar
             }
         }
-        ForEach(overview.upcoming, id: \.self) { event in
-            NowCard(
-                icon: "tent",
-                title: event.title,
-                text: "\(event.eventType == "seminar" ? "Seminář" : "Soustředění") · \(Self.range(event.from, event.to))",
-                action: nil
-            )
-        }
-        if overview.schedule == nil && overview.today.isEmpty && overview.upcoming.isEmpty && (overview.camps ?? []).isEmpty {
+        if overview.schedule == nil && overview.today.isEmpty {
             EmptyCard(
                 icon: "checkmark.circle",
                 title: "Dnes nic mimořádného",
-                text: "Žádný externí trenér ani soustředění se teď nechystá."
+                text: "Žádný externí trenér se teď nechystá."
             )
         }
     }

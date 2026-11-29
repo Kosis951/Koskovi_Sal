@@ -28,7 +28,10 @@ struct AdminCampsView: View {
                                     .foregroundStyle(Theme.inkMuted)
                             }
                             Spacer(minLength: 8)
-                            Badge(text: camp.isOpen ? "Spuštěné" : "Vypnuté", style: camp.isOpen ? Theme.free : Theme.closed)
+                            Badge(
+                                text: camp.isOpen ? "Spuštěné" : camp.isPlanned == true ? "Plánované" : "Vypnuté",
+                                style: camp.isOpen ? Theme.free : camp.isPlanned == true ? Theme.training : Theme.closed
+                            )
                         }
                         Text(Self.summary(camp)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                         if let free = camp.freePlaces?.values.min() {
@@ -63,6 +66,7 @@ struct AdminCampsView: View {
             ToolbarItem(placement: .primaryAction) {
                 Button {
                     var camp = Camp()
+                    camp.isPlanned = true
                     camp.account = camps.compactMap(\.account).first { !$0.isEmpty }
                     camp.meals = [CampMeal(id: "obedy", name: "Obědy"), CampMeal(id: "svaciny", name: "Svačiny")]
                     editing = camp
@@ -591,6 +595,12 @@ struct AdminCampEditView: View {
                     }
                 ))
             }
+            ToggleCard(
+                title: "Ukázat v plánovaných akcích",
+                detail: "Vybraní lidé ho uvidí v Info už předem, ještě než spustíš přihlášky.",
+                isOn: Binding(get: { camp.isOpen || camp.isPlanned == true }, set: { camp.isPlanned = $0 })
+            )
+            .disabled(camp.isOpen)
             ToggleCard(
                 title: "Spustit přihlášky",
                 detail: "Soustředění se vybraným lidem ukáže v Info a v Lekcích. Po uzávěrce a po skončení zmizí samo.",
