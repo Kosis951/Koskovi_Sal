@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronDown, GraduationCap, KeyRound, Pencil, ShieldCheck, Trash2, UserPlus, X } from "lucide-react";
+import { Check, ChevronDown, GraduationCap, KeyRound, Pencil, Plus, ShieldCheck, Trash2, UserPlus, X } from "lucide-react";
 import { useState } from "react";
 import { sendJson, useAdminResource } from "@/components/admin/admin-data";
 import { Sheet } from "@/components/ui/sheet";
@@ -20,6 +20,8 @@ import {
 
 type AssignableRole = Exclude<AdminRole, "admin">;
 type AdminUser = {
+  // Labelled "TK Koškovi": a member of the club.
+  clubMember: boolean;
   displayName?: string;
   email?: string;
   isStored: boolean;
@@ -143,7 +145,7 @@ export function AdminUsersTable({
       ) : null}
 
       <div className="overflow-hidden rounded-xl border border-line bg-surface">
-        <div className="hidden grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_40px] gap-3 border-b border-line bg-subtle px-4 py-2 text-xs font-semibold uppercase text-ink-muted md:grid">
+        <div className="hidden grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_40px] gap-3 border-b border-line bg-subtle px-4 py-2 pr-[8.5rem] text-xs font-semibold uppercase text-ink-muted md:grid">
           <span>Uživatel</span>
           <span>Práva</span>
           <span>Heslo</span>
@@ -168,7 +170,8 @@ export function AdminUsersTable({
         Každý účet má práva po sekcích: kalendář sálu, lekce, rozpis, uživatelé, přehled a historie.
         Předvolby: tanečník vidí vše a objednává lekce, trenér má vlastní kalendář lekcí a přidává své
         akce do sálu, správa sálu upravuje kalendář sálu i rozpis. Kalendář sálu a rozpis vidí i
-        nepřihlášení, trenéry a jejich časy jen přihlášení.
+        nepřihlášení, trenéry a jejich časy jen přihlášení. Označení TK Koškovi mají členové klubu –
+        soustředění se dá zveřejnit nejdřív jen jim.
       </p>
 
       <Sheet onClose={() => onCreateOpenChange(false)} open={isCreateOpen} title="Nový uživatel">
@@ -199,37 +202,62 @@ function UserRow({
 
   return (
     <li>
-      <button
-        aria-expanded={isExpanded}
-        className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 text-left transition hover:bg-subtle md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_40px]"
-        onClick={onToggle}
-        type="button"
-      >
-        <span className="flex min-w-0 items-center gap-3">
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-soft text-sm font-semibold uppercase text-brand">
-            {user.username.slice(0, 1)}
-          </span>
-          <span className="min-w-0">
-            <span className="block truncate font-semibold text-ink">{user.username}</span>
-            <span className="block truncate text-xs text-ink-soft">
-              {user.displayName && user.displayName !== user.username ? `${user.displayName} · ` : ""}
-              <span className="md:hidden">{badge.label}</span>
-              {user.trainerRequest === "pending" ? " · žádá o trenéra" : ""}
+      <div className="flex items-center">
+        <button
+          aria-expanded={isExpanded}
+          className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 text-left transition hover:bg-subtle md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_40px]"
+          onClick={onToggle}
+          type="button"
+        >
+          <span className="flex min-w-0 items-center gap-3">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-soft text-sm font-semibold uppercase text-brand">
+              {user.username.slice(0, 1)}
+            </span>
+            <span className="min-w-0">
+              <span className="block truncate font-semibold text-ink">{user.username}</span>
+              <span className="block truncate text-xs text-ink-soft">
+                {user.displayName && user.displayName !== user.username ? `${user.displayName} · ` : ""}
+                <span className="md:hidden">{badge.label}</span>
+                {user.trainerRequest === "pending" ? " · žádá o trenéra" : ""}
+              </span>
             </span>
           </span>
-        </span>
-        <span className="hidden md:block">
-          <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${badge.className}`}>
-            {badge.label}
+          <span className="hidden md:block">
+            <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${badge.className}`}>
+              {badge.label}
+            </span>
           </span>
-        </span>
-        <span className="hidden truncate text-sm text-ink-muted md:block">
-          {user.isStored ? "Nastavené ve správě" : "Z konfigurace serveru"}
-        </span>
-        <span className="flex justify-end text-ink-soft">
-          {isExpanded ? <ChevronDown className="rotate-180" size={16} /> : <Pencil size={15} />}
-        </span>
-      </button>
+          <span className="hidden truncate text-sm text-ink-muted md:block">
+            {user.isStored ? "Nastavené ve správě" : "Z konfigurace serveru"}
+          </span>
+          <span className="flex justify-end text-ink-soft">
+            {isExpanded ? <ChevronDown className="rotate-180" size={16} /> : <Pencil size={15} />}
+          </span>
+        </button>
+        <button
+          aria-label={`Označení TK Koškovi: ${user.username}`}
+          aria-pressed={user.clubMember}
+          className={`mr-3 inline-flex h-8 shrink-0 items-center gap-1 rounded-full border px-2.5 text-xs font-semibold transition ${
+            user.clubMember
+              ? "border-accent bg-accent text-white"
+              : "border-dashed border-line-strong text-ink-soft hover:border-accent hover:text-ink"
+          }`}
+          onClick={() =>
+            void onSave(
+              { clubMember: !user.clubMember, username: user.username },
+              user.clubMember
+                ? `${user.username} už nemá označení TK Koškovi.`
+                : `${user.username} má označení TK Koškovi.`,
+              "PATCH",
+            )
+          }
+          title={user.clubMember ? "Člen TK Koškovi – klepnutím odebereš" : "Označit jako člena TK Koškovi"}
+          type="button"
+        >
+          {user.clubMember ? <Check size={13} /> : <Plus size={13} />}
+          TK<span className="hidden sm:inline">Koškovi</span>
+        </button>
+      </div>
       {isExpanded ? <UserEditor onSave={onSave} user={user} /> : null}
     </li>
   );

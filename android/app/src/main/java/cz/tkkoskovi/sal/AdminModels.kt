@@ -19,6 +19,8 @@ data class AdminUser(
     val permissions: Permissions? = null,
     val preset: String? = null,
     val trainerRequest: String? = null,
+    // Labelled "TK Koškovi"; null: a server that does not know it yet.
+    val clubMember: Boolean? = null,
 ) {
     val roleValue get() = Role.of(role)
 }

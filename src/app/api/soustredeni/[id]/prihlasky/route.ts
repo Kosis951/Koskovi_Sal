@@ -2,8 +2,8 @@ import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 import { requireCampManager } from "@/lib/api-auth";
 import { getAdminAccess } from "@/lib/auth";
-import { isCampActive } from "@/lib/camps";
-import { addRegistration, campTodayKey, getCamp, getRegistrations, parseRegistration } from "@/lib/camps-db";
+import { isCampActive, isCampVisible } from "@/lib/camps";
+import { addRegistration, campTodayKey, campViewer, getCamp, getRegistrations, parseRegistration } from "@/lib/camps-db";
 import { getClientIp } from "@/lib/login-rate-limit";
 import { isRateLimited } from "@/lib/simple-rate-limit";
 
@@ -27,16 +27,28 @@ export async function GET(_request: NextRequest, context: RouteContext) {
 
 // Registers for a camp (no account needed): { firstName, lastName, email,
 // phone?, club?, isCouple, partnerName?, days, lessons: { trainerId: count },
-// note?, consent }. Answers with the secret address of the payment.
+// meals?: [mealId] (all), accommodation?: "camp" | "own", note?, consent }. Answers with the secret address of the payment.
 export async function POST(request: NextRequest, context: RouteContext) {
   if (isRateLimited(`camp:${getClientIp(request.headers)}`, 12, 60 * 60 * 1000)) {
     return NextResponse.json({ message: "Příliš mnoho přihlášek, zkus to později." }, { status: 429 });
   }
 
   const camp = getCamp((await context.params).id);
+  const access = getAdminAccess(await cookies());
 
   if (!camp || !isCampActive(camp, campTodayKey())) {
     return NextResponse.json({ message: "Přihlášky na tohle soustředění nejsou spuštěné." }, { status: 409 });
+  }
+
+  if (!isCampVisible(camp, campViewer(access))) {
+    return NextResponse.json(
+      {
+        message: access
+          ? "Přihlášky jsou teď jen pro členy TK Koškovi."
+          : "Přihlášky jsou teď jen pro přihlášené. Přihlas se a zkus to znovu.",
+      },
+      { status: access ? 403 : 401 },
+    );
   }
 
   const payload = (await request.json().catch(() => null)) as Record<string, unknown> | null;
@@ -52,14 +64,29 @@ export async function POST(request: NextRequest, context: RouteContext) {
     return NextResponse.json({ message: input }, { status: 400 });
   }
 
-  const token = addRegistration(camp, input, getAdminAccess(await cookies())?.username);
+  const added = addRegistration(camp, input, access?.username);
 
-  if (!token) {
+  if (added === "full") {
+    return NextResponse.json(
+      {
+        message:
+          input.accommodation === "own"
+            ? "S vlastním ubytováním se teď přihlásit nejde."
+            : camp.ownAccommodation === "never"
+              ? "Soustředění je na tyhle dny už plné."
+              : "Místa s ubytováním jsou na tyhle dny už plná. Přihlásit se můžeš s vlastním ubytováním.",
+        reason: "full",
+      },
+      { status: 409 },
+    );
+  }
+
+  if (added === "twice") {
     return NextResponse.json(
       { message: "S tímhle jménem a e-mailem už přihláška existuje. Když ji chceš změnit, ozvi se organizátorovi." },
       { status: 409 },
     );
   }
 
-  return NextResponse.json({ message: "Přihláška je odeslaná.", token });
+  return NextResponse.json({ message: "Přihláška je odeslaná.", token: added.token });
 }

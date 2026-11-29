@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, Check, MapPin, Minus, Music, Plus } from "lucide-react";
+import { AlertTriangle, BedDouble, CalendarDays, Check, MapPin, Minus, Music, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { LessonsSubnav } from "@/components/lessons/lessons-subnav";
@@ -8,28 +8,34 @@ import { AppHeader, type HeaderSession } from "@/components/ui/app-header";
 import { buttonPrimary, chipClass, eyebrow, noticeTone, pageContainer } from "@/components/ui/styles";
 import { logoutAdmin } from "@/lib/admin-auth-client";
 import {
+  accommodationChoices,
   campAmount,
   campStyles,
   dayProgram,
   formatCampDay,
   formatCampRange,
   formatCzk,
+  freeForDays,
   plural,
   sortedDays,
   trainerLessons,
+  type Accommodation,
+  type FreePlaces,
   type PublicCamp,
 } from "@/lib/camps";
 
-type Person = { email: string; firstName: string; lastName: string; partnerName: string };
+type Person = { club: string; email: string; firstName: string; lastName: string; partnerName: string };
 
 // /soustredeni/<id>: what the camp is and the registration for it.
 export function CampPage({
   camp,
+  freePlaces,
   initialSession,
   isPreview,
   profile,
 }: {
   camp: PublicCamp;
+  freePlaces: FreePlaces;
   initialSession: HeaderSession;
   // Its manager looks at a camp that is not open.
   isPreview: boolean;
@@ -38,10 +44,12 @@ export function CampPage({
   const router = useRouter();
   const [session, setSession] = useState(initialSession);
   const days = sortedDays(camp);
-  const [person, setPerson] = useState({ ...profile, club: "", note: "", phone: "", website: "" });
+  const [person, setPerson] = useState({ ...profile, note: "", phone: "", website: "" });
   const [isCouple, setIsCouple] = useState(false);
   const [chosen, setChosen] = useState(() => new Set(days.map((day) => day.date)));
   const [lessons, setLessons] = useState<Record<string, number>>({});
+  const [wanted, setWanted] = useState<Accommodation>("camp");
+  const [meals, setMeals] = useState(() => new Set(camp.meals.map((meal) => meal.id)));
   const [consent, setConsent] = useState(false);
   const [error, setError] = useState("");
   const [isSending, setIsSending] = useState(false);
@@ -51,7 +59,15 @@ export function CampPage({
 
     return { ...trainer, count: Math.min(lessons[trainer.id] ?? 0, max), max };
   });
-  const amount = campAmount(camp, chosenDays.length, isCouple);
+  const people = isCouple ? 2 : 1;
+  const left = freeForDays(freePlaces, chosenDays);
+  const choices = accommodationChoices(camp, freePlaces, chosenDays, people);
+  const accommodation = choices.includes(wanted) ? wanted : choices[0];
+  const isOwn = accommodation === "own";
+  // Nobody fits into the camp's accommodation any more (or not both of them).
+  const isFull = left !== null && left < people && chosenDays.length > 0;
+  const pricePerDay = isOwn ? camp.ownPricePerDay : camp.pricePerDay;
+  const amount = campAmount(camp, chosenDays.length, isCouple, accommodation);
   const lessonsAmount = trainers.reduce((sum, trainer) => sum + trainer.count * trainer.price, 0);
   const set = (change: Partial<typeof person>) => setPerson((current) => ({ ...current, ...change }));
 
@@ -81,15 +97,17 @@ export function CampPage({
       const response = await fetch(`/api/soustredeni/${camp.id}/prihlasky`, {
         body: JSON.stringify({
           ...person,
+          accommodation,
           consent,
           days: chosenDays,
           isCouple,
           lessons: Object.fromEntries(trainers.map((trainer) => [trainer.id, trainer.count])),
+          meals: camp.meals.map((meal) => meal.id).filter((id) => meals.has(id)),
         }),
         headers: { "Content-Type": "application/json" },
         method: "POST",
       });
-      const data = (await response.json().catch(() => ({}))) as { message?: string; token?: string };
+      const data = (await response.json().catch(() => ({}))) as { message?: string; reason?: string; token?: string };
 
       if (response.ok && data.token) {
         router.push(`/soustredeni/platba/${data.token}`);
@@ -97,6 +115,11 @@ export function CampPage({
       }
 
       setError(data.message ?? "Přihlášku se nepodařilo odeslat.");
+
+      if (data.reason === "full") {
+        // The numbers of places from the server.
+        router.refresh();
+      }
     } catch {
       setError("Nepodařilo se spojit se serverem.");
     }
@@ -139,7 +162,18 @@ export function CampPage({
                 </Card>
               ) : null}
 
-              <Card note={`${formatCzk(camp.pricePerDay)} za den a ${camp.pricePer === "couple" ? "pár" : "osobu"}`} title="Které dny přijedeš">
+              {isFull ? (
+                <FullNotice camp={camp} left={left ?? 0} />
+              ) : null}
+
+              <Card
+                note={
+                  pricePerDay === undefined
+                    ? "cena bez ubytování dohodou"
+                    : `${formatCzk(pricePerDay)} za den a ${camp.pricePer === "couple" ? "pár" : "osobu"}`
+                }
+                title="Které dny přijedeš"
+              >
                 <div className="grid gap-2 sm:grid-cols-2">
                   {days.map((day) => {
                     const isOn = chosen.has(day.date);
@@ -166,12 +200,80 @@ export function CampPage({
                           <span className="block text-xs text-ink-muted">
                             {[dayProgram(day), day.note].filter(Boolean).join(" · ")}
                           </span>
+                          {freePlaces[day.date] !== undefined ? (
+                            <span
+                              className={`block text-xs font-semibold ${freePlaces[day.date] > 0 ? "text-free-ink" : "text-busy-ink"}`}
+                            >
+                              {freePlaces[day.date] > 0
+                                ? `ubytování: ${freePlaces[day.date]} ${plural(freePlaces[day.date], "volné místo", "volná místa", "volných míst")}`
+                                : "ubytování je obsazené"}
+                            </span>
+                          ) : null}
                         </span>
                       </button>
                     );
                   })}
                 </div>
               </Card>
+
+              {choices.length > 1 ? (
+                <Card title="Ubytování">
+                  <div className="flex flex-wrap gap-2">
+                    {choices.map((choice) => (
+                      <button
+                        aria-pressed={accommodation === choice}
+                        className={chipClass(accommodation === choice)}
+                        key={choice}
+                        onClick={() => setWanted(choice)}
+                        type="button"
+                      >
+                        {choice === "own" ? "Vlastní ubytování" : "S ubytováním"}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="text-sm text-ink-muted">
+                    {isOwn
+                      ? camp.ownPricePerDay === undefined
+                        ? "Částku bez ubytování s tebou domluví organizátor."
+                        : `Bez ubytování je to ${formatCzk(camp.ownPricePerDay)} za den.`
+                      : "Ubytování je v ceně."}
+                  </p>
+                </Card>
+              ) : null}
+
+              {camp.meals.length > 0 ? (
+                <Card note="v ceně" title="Jídlo a další">
+                  <p className="text-sm text-ink-muted">Všechno je v ceně. Odškrtni, co nechceš, ať víme, kolik toho objednat.</p>
+                  <div className="flex flex-wrap gap-2">
+                    {camp.meals.map((meal) => {
+                      const isOn = meals.has(meal.id);
+
+                      return (
+                        <button
+                          aria-pressed={isOn}
+                          className={`${chipClass(isOn)} gap-1.5`}
+                          key={meal.id}
+                          onClick={() =>
+                            setMeals((current) => {
+                              const next = new Set(current);
+
+                              if (!next.delete(meal.id)) {
+                                next.add(meal.id);
+                              }
+
+                              return next;
+                            })
+                          }
+                          type="button"
+                        >
+                          {isOn ? <Check size={15} /> : null}
+                          {meal.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </Card>
+              ) : null}
 
               {trainers.length > 0 ? (
                 <Card note="platí se na místě" title="Lekce s trenéry">
@@ -240,6 +342,7 @@ export function CampPage({
                     className="field-input mt-1"
                     maxLength={600}
                     onChange={(event) => set({ note: event.target.value })}
+                    placeholder={camp.meals.length > 0 ? "např. vegetariánské jídlo, s kým na pokoj" : undefined}
                     rows={3}
                     value={person.note}
                   />
@@ -264,16 +367,33 @@ export function CampPage({
                   label={`Soustředění, ${chosenDays.length} ${plural(chosenDays.length, "den", "dny", "dní")}${
                     isCouple && camp.pricePer === "person" ? " × 2 osoby" : ""
                   }`}
-                  value={formatCzk(amount)}
+                  value={amount === null ? "dohodou" : formatCzk(amount)}
                 />
+                {camp.places > 0 || isOwn ? (
+                  <Row label="Ubytování" value={isOwn ? "vlastní" : accommodation ? "v ceně" : "obsazené"} />
+                ) : null}
+                {camp.meals.length > 0 ? (
+                  <Row
+                    label="Jídlo"
+                    value={
+                      camp.meals
+                        .filter((meal) => meals.has(meal.id))
+                        .map((meal) => meal.name)
+                        .join(", ") || "bez jídla"
+                    }
+                  />
+                ) : null}
                 {lessonsAmount > 0 ? <Row label="Lekce (na místě)" muted value={formatCzk(lessonsAmount)} /> : null}
               </dl>
               <div className="flex items-baseline justify-between gap-3 border-t border-line pt-3">
-                <span className="font-semibold">Zaplatíš teď</span>
-                <span className="text-2xl font-black">{formatCzk(amount)}</span>
+                <span className="font-semibold">{amount === null ? "Cena" : "Zaplatíš teď"}</span>
+                <span className="text-2xl font-black">{amount === null ? "dohodou" : formatCzk(amount)}</span>
               </div>
               <p className="text-xs text-ink-muted">
-                Po odeslání uvidíš QR kód k platbě. Lekce se doplácejí na místě.
+                {amount === null
+                  ? "Částku bez ubytování s tebou domluví organizátor. QR kód k platbě pak najdeš na stránce své přihlášky."
+                  : "Po odeslání uvidíš QR kód k platbě."}{" "}
+                Lekce se doplácejí na místě.
               </p>
               <label className="flex items-start gap-2.5 text-xs text-ink-muted">
                 <input
@@ -287,10 +407,10 @@ export function CampPage({
               {error ? <p className={`rounded-lg border px-3 py-2 text-sm ${noticeTone.error}`}>{error}</p> : null}
               <button
                 className={buttonPrimary}
-                disabled={isSending || chosenDays.length === 0 || !consent || isPreview}
+                disabled={isSending || chosenDays.length === 0 || !consent || !accommodation || isPreview}
                 type="submit"
               >
-                {isSending ? "Odesílám…" : "Odeslat přihlášku"}
+                {isSending ? "Odesílám…" : !accommodation ? "Obsazeno" : isOwn ? "Odeslat (vlastní ubytování)" : "Odeslat přihlášku"}
               </button>
               {camp.deadline ? (
                 <p className="text-xs text-ink-soft">Přihlášky do {formatCampDay(camp.deadline)}</p>
@@ -300,6 +420,33 @@ export function CampPage({
         </div>
       </main>
     </div>
+  );
+}
+
+// In red: the accommodation is taken, and what is still possible.
+function FullNotice({ camp, left }: { camp: PublicCamp; left: number }) {
+  const canComeOwn = camp.ownAccommodation !== "never";
+
+  return (
+    <section className={`flex items-start gap-3 rounded-xl border-2 p-4 ${noticeTone.error}`} role="status">
+      {canComeOwn ? <BedDouble className="mt-0.5 shrink-0" size={22} /> : <AlertTriangle className="mt-0.5 shrink-0" size={22} />}
+      <div className="min-w-0">
+        <p className="text-base font-black">
+          {left > 0
+            ? `Ubytování: zbývá už jen ${left} ${plural(left, "místo", "místa", "míst")}, pro pár nestačí.`
+            : "Ubytování na tyhle dny je obsazené."}
+        </p>
+        <p className="mt-1 text-sm font-semibold">
+          {canComeOwn
+            ? `Na soustředění můžeš přijet s vlastním ubytováním${
+                camp.ownPricePerDay === undefined
+                  ? " – upravenou částku bez ubytování s tebou domluvíme."
+                  : `, cena bez ubytování je ${formatCzk(camp.ownPricePerDay)} za den a ${camp.pricePer === "couple" ? "pár" : "osobu"}.`
+              }`
+            : "Zkus vybrat jiné dny, nebo se ozvi organizátorovi, kdyby se nějaké místo uvolnilo."}
+        </p>
+      </div>
+    </section>
   );
 }
 
@@ -328,7 +475,7 @@ function Row({ label, muted = false, value }: { label: string; muted?: boolean; 
   return (
     <div className={`flex justify-between gap-3 ${muted ? "text-ink-soft" : "text-ink-muted"}`}>
       <dt>{label}</dt>
-      <dd className="shrink-0 font-semibold">{value}</dd>
+      <dd className="text-right font-semibold">{value}</dd>
     </div>
   );
 }

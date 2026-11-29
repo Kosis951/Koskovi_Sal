@@ -72,6 +72,10 @@ struct AdminUsersView: View {
                                     .lineLimit(1)
                             }
                             Spacer()
+                            if user.clubMember == true {
+                                Badge(text: "TK", style: Theme.training)
+                                    .accessibilityLabel("TK Koškovi")
+                            }
                             Badge(text: badge(user), style: user.preset == nil && user.roleValue != .admin ? Theme.cleanup : style(for: user.roleValue))
                         }
                         .card(padding: 12)
@@ -163,6 +167,7 @@ struct AdminUserEditView: View {
     @State private var username = ""
     @State private var role = "viewer"
     @State private var permissions = Permissions.preset(.viewer)
+    @State private var isClubMember = false
     @State private var password = ""
     @State private var isSaving = false
     @State private var isConfirmingDelete = false
@@ -199,6 +204,17 @@ struct AdminUserEditView: View {
                             .autocorrectionDisabled()
                     }
                 }
+                .card()
+            }
+
+            if user?.clubMember != nil {
+                Toggle(isOn: $isClubMember) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("TK Koškovi").font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                        Text("Člen klubu, vidí i soustředění jen pro TK Koškovi.").font(.caption).foregroundStyle(Theme.inkMuted)
+                    }
+                }
+                .tint(Theme.accent)
                 .card()
             }
 
@@ -257,6 +273,7 @@ struct AdminUserEditView: View {
         .onAppear {
             if let user {
                 role = user.role
+                isClubMember = user.clubMember ?? false
                 permissions = user.permissions ?? Permissions.preset(user.roleValue)
             }
         }
@@ -291,6 +308,16 @@ struct AdminUserEditView: View {
                     as: MessageResponse.self
                 )
                 messages.append(response.message ?? "Práva jsou uložená.")
+            }
+
+            if let user, let wasMember = user.clubMember, wasMember != isClubMember {
+                let response = try await API.send(
+                    "PATCH",
+                    "/api/admin-users",
+                    body: ["clubMember": isClubMember, "username": name],
+                    as: MessageResponse.self
+                )
+                messages.append(response.message ?? "Označení je uložené.")
             }
 
             if user == nil || !password.isEmpty {

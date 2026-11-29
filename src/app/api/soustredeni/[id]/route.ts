@@ -1,7 +1,9 @@
+import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 import { requireCampManager } from "@/lib/api-auth";
-import { isCampActive } from "@/lib/camps";
-import { campTodayKey, deleteCamp, getCamp, parseCamp, saveCamp, toPublicCamp } from "@/lib/camps-db";
+import { getAdminAccess } from "@/lib/auth";
+import { isCampActive, isCampVisible } from "@/lib/camps";
+import { campTodayKey, campViewer, deleteCamp, getCamp, getFreePlaces, parseCamp, saveCamp, toPublicCamp } from "@/lib/camps-db";
 
 export const dynamic = "force-dynamic";
 
@@ -9,12 +11,14 @@ type RouteContext = { params: Promise<{ id: string }> };
 
 const missing = () => NextResponse.json({ message: "Soustředění nenalezeno." }, { status: 404 });
 
-// A camp people can register for.
+// A camp this person can register for, with the places left on each day.
 export async function GET(_request: NextRequest, context: RouteContext) {
   const camp = getCamp((await context.params).id);
 
-  return camp && isCampActive(camp, campTodayKey())
-    ? NextResponse.json({ camp: toPublicCamp(camp) }, { headers: { "Cache-Control": "no-store" } })
+  return camp &&
+    isCampActive(camp, campTodayKey()) &&
+    isCampVisible(camp, campViewer(getAdminAccess(await cookies())))
+    ? NextResponse.json({ camp: toPublicCamp(camp), freePlaces: getFreePlaces(camp) }, { headers: { "Cache-Control": "no-store" } })
     : missing();
 }
 

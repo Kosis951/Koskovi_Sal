@@ -68,7 +68,12 @@ export function CampPaymentPage({
                 </p>
               </div>
             </section>
-          ) : registration.cancelledAt ? null : (
+          ) : registration.cancelledAt ? null : registration.isAmountOpen ? (
+            <p className={`rounded-lg border px-3 py-2 text-sm font-semibold ${noticeTone.warning}`}>
+              Přijedeš s vlastním ubytováním. Částku s tebou domluví organizátor, QR kód k platbě se pak objeví tady.
+              Stránku si ulož, najdeš ji jen na téhle adrese.
+            </p>
+          ) : (
             <p className={`rounded-lg border px-3 py-2 text-sm font-semibold ${noticeTone.success}`}>
               Za soustředění se předem nic neplatí.
             </p>
@@ -86,6 +91,12 @@ export function CampPaymentPage({
                 }
               />
               <PayRow label="Dny" value={registration.days.map((date) => formatCampDay(date)).join(", ")} />
+              {camp.places > 0 || registration.accommodation === "own" ? (
+                <PayRow label="Ubytování" value={registration.accommodation === "own" ? "vlastní" : "v ceně"} />
+              ) : null}
+              {camp.meals.length > 0 ? (
+                <PayRow label="Jídlo" value={registration.meals.map((meal) => meal.name).join(", ") || "bez jídla"} />
+              ) : null}
               {registration.lessons.map((lesson) => (
                 <PayRow
                   key={lesson.trainerId}

@@ -1,21 +1,38 @@
 "use client";
 
-import { ChevronRight, Tent } from "lucide-react";
+import { ChevronRight, LogIn, Tent } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { LoginForm } from "@/components/dashboard/login-form";
 import { LessonsSubnav } from "@/components/lessons/lessons-subnav";
 import { AppHeader, type HeaderSession } from "@/components/ui/app-header";
-import { eyebrow, pageContainer } from "@/components/ui/styles";
-import { logoutAdmin } from "@/lib/admin-auth-client";
+import { buttonSecondary, eyebrow, pageContainer } from "@/components/ui/styles";
+import { loginAdmin, logoutAdmin } from "@/lib/admin-auth-client";
 import { campStyles, formatCampRange, type PublicCamp } from "@/lib/camps";
 
 // /soustredeni: the camps to register for (or that there is none).
 export function CampList({ camps, initialSession }: { camps: PublicCamp[]; initialSession: HeaderSession }) {
-  const [session, setSession] = useState(initialSession);
+  const router = useRouter();
+  const [isSigningIn, setIsSigningIn] = useState(false);
+  const session = initialSession;
+
+  // The server page then shows what the account may see.
+  async function login(username: string, password: string) {
+    try {
+      await loginAdmin(username, password);
+    } catch (error) {
+      return error instanceof Error ? error.message : "Přihlášení se nepodařilo.";
+    }
+
+    router.refresh();
+
+    return null;
+  }
 
   async function logout() {
     await logoutAdmin();
-    setSession(null);
+    router.refresh();
   }
 
   return (
@@ -54,6 +71,23 @@ export function CampList({ camps, initialSession }: { camps: PublicCamp[]; initi
                 <ChevronRight className="shrink-0 text-ink-soft" size={18} />
               </Link>
             ))
+          )}
+          {session ? null : (
+            <section className="rounded-xl border border-line bg-surface p-4 sm:p-5">
+              <p className="text-sm text-ink-muted">
+                Některá soustředění jsou nejdřív jen pro členy TK Koškovi nebo pro přihlášené. Máš účet? Přihlas se.
+              </p>
+              {isSigningIn ? (
+                <div className="mt-3">
+                  <LoginForm onLogin={login} />
+                </div>
+              ) : (
+                <button className={`${buttonSecondary} mt-3`} onClick={() => setIsSigningIn(true)} type="button">
+                  <LogIn size={16} />
+                  Přihlásit se
+                </button>
+              )}
+            </section>
           )}
         </div>
       </main>

@@ -6,33 +6,45 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { buttonDanger, buttonPrimary, buttonSecondary, chipClass, noticeTone } from "@/components/ui/styles";
 import {
+  campAudiences,
   campStyles,
   dayProgram,
   formatCampDay,
   formatCampRange,
   formatCzk,
   maxCampDays,
+  maxCampMeals,
   maxCampTextLength,
   maxCampTitleLength,
+  ownAccommodationModes,
   plural,
   sortedDays,
   trainerLessons,
   type Camp,
   type CampRegistration,
   type CampTrainer,
+  type FreePlaces,
 } from "@/lib/camps";
 
-type ListedCamp = Camp & { paidCount: number; registrationCount: number };
+type ListedCamp = Camp & { freePlaces: FreePlaces; paidCount: number; registrationCount: number };
 type Notice = { ok: boolean; text: string } | null;
 
 function emptyCamp(account: string): Camp {
   return {
     account,
+    // First the club, others when the manager says so.
+    audience: "club",
     days: [],
     description: "",
     id: "",
     isOpen: false,
+    meals: [
+      { id: "obedy", name: "Obědy" },
+      { id: "svaciny", name: "Svačiny" },
+    ],
+    ownAccommodation: "full",
     place: "",
+    places: 0,
     pricePer: "person",
     pricePerDay: 0,
     style: "ten",
@@ -127,12 +139,15 @@ export function AdminCamps() {
                 <p className="mt-1 text-sm font-semibold">
                   {camp.registrationCount} {plural(camp.registrationCount, "přihláška", "přihlášky", "přihlášek")}, zaplaceno{" "}
                   {camp.paidCount}
+                  <FreeSummary camp={camp} />
                 </p>
               </div>
               <span
                 className={`rounded-full border px-3 py-1 text-xs font-semibold ${camp.isOpen ? noticeTone.success : noticeTone.info}`}
               >
-                {camp.isOpen ? "Přihlášky spuštěné" : "Přihlášky vypnuté"}
+                {camp.isOpen
+                  ? `Spuštěné · ${campAudiences.find((audience) => audience.value === camp.audience)?.label}`
+                  : "Přihlášky vypnuté"}
               </span>
             </div>
             <div className="mt-4 flex flex-wrap gap-2">
@@ -158,6 +173,28 @@ export function AdminCamps() {
         ))
       )}
     </div>
+  );
+}
+
+// " · volno 12 z 40 míst", in red when some day is full.
+function FreeSummary({ camp }: { camp: ListedCamp }) {
+  const free = Object.values(camp.freePlaces);
+
+  if (free.length === 0) {
+    return null;
+  }
+
+  const left = Math.min(...free);
+
+  return (
+    <span className={left > 0 ? "text-ink-muted" : "text-busy-ink"}>
+      {" · "}
+      {left > 0
+        ? `volno ${left} z ${camp.places} míst`
+        : left === 0
+          ? `ubytování plné (${camp.places} míst)`
+          : `ubytování přeplněné o ${-left} (${camp.places} míst)`}
+    </span>
   );
 }
 
@@ -446,6 +483,108 @@ function CampEditor({
       </section>
 
       <section className={cardClass}>
+        <h2 className="text-lg font-black">Ubytování</h2>
+        <div className="flex flex-wrap items-end gap-3">
+          <NumberField label="Počet míst (osob)" max={10000} onChange={(places) => set({ places })} value={camp.places} wide />
+          <p className="max-w-xs flex-1 basis-56 pb-2 text-xs text-ink-muted">
+            0 = bez omezení. Pár zabere dvě místa, počítá se každý den zvlášť.
+          </p>
+        </div>
+        <div className="grid gap-1.5">
+          <p className="field-label">Jde přijet s vlastním ubytováním?</p>
+          <div className="flex flex-wrap gap-2">
+            {ownAccommodationModes.map((mode) => (
+              <button
+                aria-pressed={camp.ownAccommodation === mode.value}
+                className={chipClass(camp.ownAccommodation === mode.value)}
+                key={mode.value}
+                onClick={() => set({ ownAccommodation: mode.value })}
+                type="button"
+              >
+                {mode.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        {camp.ownAccommodation === "never" ? null : (
+          <>
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="flex flex-wrap gap-2 pb-1">
+                <button
+                  aria-pressed={camp.ownPricePerDay === undefined}
+                  className={chipClass(camp.ownPricePerDay === undefined)}
+                  onClick={() => set({ ownPricePerDay: undefined })}
+                  type="button"
+                >
+                  Částka dohodou
+                </button>
+                <button
+                  aria-pressed={camp.ownPricePerDay !== undefined}
+                  className={chipClass(camp.ownPricePerDay !== undefined)}
+                  onClick={() => set({ ownPricePerDay: camp.ownPricePerDay ?? camp.pricePerDay })}
+                  type="button"
+                >
+                  Pevná cena za den
+                </button>
+              </div>
+              {camp.ownPricePerDay === undefined ? null : (
+                <NumberField
+                  label="Bez ubytování (Kč)"
+                  max={100000}
+                  onChange={(ownPricePerDay) => set({ ownPricePerDay })}
+                  value={camp.ownPricePerDay}
+                  wide
+                />
+              )}
+            </div>
+            <p className="text-xs text-ink-muted">
+              Když místa dojdou, v přihlášce se červeně ukáže možnost vlastního ubytování. Částku dohodou doplníš v
+              přihlášce a QR kód se pak danému člověku objeví.
+            </p>
+          </>
+        )}
+      </section>
+
+      <section className={cardClass}>
+        <h2 className="text-lg font-black">Jídlo a další v ceně</h2>
+        <p className="text-xs text-ink-muted">
+          Lidé mají všechno zaškrtnuté a můžou odebrat, co nechtějí. Cena se tím nemění, jen víš, kolik toho objednat.
+        </p>
+        {camp.meals.map((meal, index) => (
+          <div className="flex items-center gap-2" key={meal.id}>
+            <input
+              aria-label={`Položka ${index + 1}`}
+              className="field-input text-sm"
+              maxLength={60}
+              onChange={(event) =>
+                set({ meals: camp.meals.map((other) => (other.id === meal.id ? { ...other, name: event.target.value } : other)) })
+              }
+              placeholder="např. Večeře"
+              value={meal.name}
+            />
+            <button
+              aria-label={`Odebrat ${meal.name || `položku ${index + 1}`}`}
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink-muted transition hover:bg-busy hover:text-busy-ink"
+              onClick={() => set({ meals: camp.meals.filter((other) => other.id !== meal.id) })}
+              type="button"
+            >
+              <Trash2 size={16} />
+            </button>
+          </div>
+        ))}
+        {camp.meals.length < maxCampMeals ? (
+          <button
+            className={`${buttonSecondary} justify-self-start`}
+            onClick={() => set({ meals: [...camp.meals, { id: `m${Date.now().toString(36)}`, name: "" }] })}
+            type="button"
+          >
+            <Plus size={15} />
+            Přidat položku
+          </button>
+        ) : null}
+      </section>
+
+      <section className={cardClass}>
         <h2 className="text-lg font-black">Cena a platba</h2>
         <div className="flex flex-wrap items-end gap-3">
           <NumberField label="Cena za den (Kč)" max={100000} onChange={(pricePerDay) => set({ pricePerDay })} value={camp.pricePerDay} wide />
@@ -489,6 +628,29 @@ function CampEditor({
             value={camp.deadline ?? ""}
           />
         </label>
+        <div className="grid gap-1.5">
+          <p className="field-label">Kdo soustředění uvidí a může se přihlásit</p>
+          <div className="flex flex-wrap gap-2">
+            {campAudiences.map((audience) => (
+              <button
+                aria-pressed={camp.audience === audience.value}
+                className={chipClass(camp.audience === audience.value)}
+                key={audience.value}
+                onClick={() => set({ audience: audience.value })}
+                type="button"
+              >
+                {audience.label}
+              </button>
+            ))}
+          </div>
+          <p className="text-xs text-ink-muted">
+            {camp.audience === "club"
+              ? "Jen účty s označením TK Koškovi (dává se v Uživatelích). Později to tady přepneš na všechny."
+              : camp.audience === "members"
+                ? "Každý, kdo má účet a je přihlášený."
+                : "I lidé bez účtu."}
+          </p>
+        </div>
         <label className="flex items-start gap-3 rounded-lg border border-line bg-subtle p-3 text-sm font-semibold">
           <input
             checked={camp.isOpen}
@@ -499,7 +661,7 @@ function CampEditor({
           <span>
             Spustit přihlášky
             <span className="mt-0.5 block text-xs font-normal text-ink-muted">
-              Soustředění se ukáže v Info a v Lekcích, přihlásit se půjde i bez účtu. Po uzávěrce a po skončení zmizí samo.
+              Soustředění se vybraným lidem ukáže v Info a v Lekcích. Po uzávěrce a po skončení zmizí samo.
             </span>
           </span>
         </label>
@@ -565,7 +727,7 @@ function NumberField({
 
 // --- Who is registered ---
 
-function CampRegistrations({ camp, onChange }: { camp: Camp; onChange: () => void }) {
+function CampRegistrations({ camp, onChange }: { camp: ListedCamp; onChange: () => void }) {
   const [registrations, setRegistrations] = useState<CampRegistration[] | null>(null);
   const [deleting, setDeleting] = useState<CampRegistration | null>(null);
   const [error, setError] = useState("");
@@ -587,6 +749,21 @@ function CampRegistrations({ camp, onChange }: { camp: Camp; onChange: () => voi
     return () => window.clearTimeout(timeout);
   }, [load]);
 
+  // The agreed amount; its QR code then shows on the person's page.
+  function askAmount(registration: CampRegistration) {
+    const answer = window.prompt(
+      `Částka pro ${registration.firstName} ${registration.lastName} (Kč):`,
+      registration.isAmountOpen ? "" : String(registration.amount),
+    );
+    const text = answer?.replace(/\s|Kč/g, "") ?? "";
+
+    if (/^\d{1,7}$/.test(text)) {
+      void send(registration, "PATCH", { amount: Number(text) });
+    } else if (answer !== null) {
+      setError("Částku zadej jako celé číslo v korunách.");
+    }
+  }
+
   async function send(registration: CampRegistration, method: "DELETE" | "PATCH", body?: object) {
     const response = await fetch(`/api/soustredeni/${camp.id}/prihlasky/${registration.id}`, {
       body: body ? JSON.stringify(body) : undefined,
@@ -606,6 +783,7 @@ function CampRegistrations({ camp, onChange }: { camp: Camp; onChange: () => voi
 
   const active = registrations.filter((registration) => !registration.cancelledAt);
   const total = active.reduce((sum, registration) => sum + registration.amount, 0);
+  const isOpenAmount = active.filter((registration) => registration.isAmountOpen).length;
   const paid = active.filter((registration) => registration.paidAt).reduce((sum, registration) => sum + registration.amount, 0);
 
   return (
@@ -614,6 +792,7 @@ function CampRegistrations({ camp, onChange }: { camp: Camp; onChange: () => voi
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm">
           Zaplaceno <strong>{formatCzk(paid)}</strong> z {formatCzk(total)}
+          {isOpenAmount > 0 ? <span className="text-busy-ink"> · {isOpenAmount}× částka k domluvení</span> : null}
         </p>
         <button
           className={buttonSecondary}
@@ -634,6 +813,7 @@ function CampRegistrations({ camp, onChange }: { camp: Camp; onChange: () => voi
               const people = active
                 .filter((registration) => registration.days.includes(day.date))
                 .reduce((sum, registration) => sum + (registration.isCouple ? 2 : 1), 0);
+              const free = camp.freePlaces[day.date];
 
               return (
                 <li className="flex justify-between gap-3" key={day.date}>
@@ -641,7 +821,14 @@ function CampRegistrations({ camp, onChange }: { camp: Camp; onChange: () => voi
                     <span className="inline-block capitalize">{formatCampDay(day.date)}</span>{" "}
                     <span className="text-ink-soft">{dayProgram(day)}</span>
                   </span>
-                  <strong className="text-ink">{people}</strong>
+                  <span className="shrink-0 text-right">
+                    <strong className="text-ink">{people}</strong>
+                    {free === undefined ? null : (
+                      <span className={`block text-xs ${free > 0 ? "text-ink-soft" : "text-busy-ink"}`}>
+                        ubytování {camp.places - free} z {camp.places}
+                      </span>
+                    )}
+                  </span>
                 </li>
               );
             })}
@@ -669,6 +856,43 @@ function CampRegistrations({ camp, onChange }: { camp: Camp; onChange: () => voi
             {camp.trainers.length === 0 ? <li>Žádní trenéři.</li> : null}
           </ul>
         </div>
+        {camp.meals.length > 0 ? (
+          <div className="rounded-lg border border-line p-3 sm:col-span-2">
+            <p className="text-sm font-semibold">Jídlo a další (kolik lidí který den)</p>
+            <div className="overflow-x-auto">
+              <table className="mt-1 w-full text-sm text-ink-muted">
+                <thead>
+                  <tr>
+                    <th aria-label="Položka" />
+                    {sortedDays(camp).map((day) => (
+                      <th className="px-2 py-1 text-right text-xs font-semibold capitalize" key={day.date}>
+                        {formatCampDay(day.date)}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {camp.meals.map((meal) => (
+                    <tr key={meal.id}>
+                      <td className="py-1 pr-3">{meal.name}</td>
+                      {sortedDays(camp).map((day) => (
+                        <td className="px-2 py-1 text-right font-bold text-ink" key={day.date}>
+                          {active
+                            .filter(
+                              (registration) =>
+                                registration.days.includes(day.date) &&
+                                registration.meals.some((chosen) => chosen.id === meal.id),
+                            )
+                            .reduce((sum, registration) => sum + (registration.isCouple ? 2 : 1), 0)}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ) : null}
       </div>
 
       {registrations.length === 0 ? (
@@ -694,15 +918,44 @@ function CampRegistrations({ camp, onChange }: { camp: Camp; onChange: () => voi
                       ? ` · ${registration.lessons.map((lesson) => `${lesson.name} ${lesson.count}×`).join(", ")}`
                       : ""}
                   </p>
+                  {registration.accommodation === "own" || camp.meals.length > 0 ? (
+                    <p className="text-sm text-ink-muted">
+                      {registration.accommodation === "own" ? (
+                        <span className="font-semibold text-busy-ink">vlastní ubytování</span>
+                      ) : null}
+                      {registration.accommodation === "own" && camp.meals.length > 0 ? " · " : ""}
+                      {camp.meals.length > 0
+                        ? `jídlo: ${registration.meals.map((meal) => meal.name).join(", ") || "nic"}`
+                        : ""}
+                    </p>
+                  ) : null}
                   {registration.note ? <p className="text-sm text-ink-muted">„{registration.note}“</p> : null}
                 </div>
                 <div className="text-right">
-                  <p className="font-bold">{formatCzk(registration.amount)}</p>
+                  <p className={`font-bold ${registration.isAmountOpen ? "text-busy-ink" : ""}`}>
+                    {registration.isAmountOpen ? "dohodou" : formatCzk(registration.amount)}
+                  </p>
                   <p className="text-xs text-ink-soft">VS {registration.variableSymbol}</p>
                 </div>
               </div>
               <div className="flex flex-wrap gap-2">
-                {registration.cancelledAt ? null : (
+                {registration.cancelledAt || registration.paidAt ? null : (
+                  <button className={chipClass(false)} onClick={() => askAmount(registration)} type="button">
+                    {registration.isAmountOpen ? "Zadat částku" : "Změnit částku"}
+                  </button>
+                )}
+                {registration.cancelledAt || registration.paidAt || (camp.places === 0 && registration.accommodation === "camp") ? null : (
+                  <button
+                    className={chipClass(false)}
+                    onClick={() =>
+                      void send(registration, "PATCH", { accommodation: registration.accommodation === "own" ? "camp" : "own" })
+                    }
+                    type="button"
+                  >
+                    {registration.accommodation === "own" ? "Dát s ubytováním" : "Dát bez ubytování"}
+                  </button>
+                )}
+                {registration.cancelledAt || registration.isAmountOpen ? null : (
                   <button
                     aria-pressed={Boolean(registration.paidAt)}
                     className={chipClass(Boolean(registration.paidAt))}
@@ -756,6 +1009,8 @@ function downloadCsv(camp: Camp, registrations: CampRegistration[]) {
       "Telefon",
       ...sortedDays(camp).map((day) => formatCampDay(day.date)),
       ...camp.trainers.map((trainer) => `Lekce ${trainer.name}`),
+      "Ubytování",
+      ...camp.meals.map((meal) => meal.name),
       "Částka",
       "VS",
       "Zaplaceno",
@@ -773,7 +1028,9 @@ function downloadCsv(camp: Camp, registrations: CampRegistration[]) {
       ...camp.trainers.map(
         (trainer) => registration.lessons.find((lesson) => lesson.trainerId === trainer.id)?.count ?? "",
       ),
-      registration.amount,
+      registration.accommodation === "own" ? "vlastní" : "ano",
+      ...camp.meals.map((meal) => (registration.meals.some((chosen) => chosen.id === meal.id) ? "ano" : "")),
+      registration.isAmountOpen ? "dohodou" : registration.amount,
       registration.variableSymbol,
       registration.paidAt ? "ano" : "",
       registration.cancelledAt ? "ano" : "",

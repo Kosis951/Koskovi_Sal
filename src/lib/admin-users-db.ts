@@ -31,6 +31,7 @@ export async function getAdminUsers() {
       const permissions = getPermissions(username, storedUsers);
 
       return {
+        clubMember: storedUser?.clubMember ?? false,
         createdAt: storedUser?.createdAt,
         createdBy: storedUser?.createdBy,
         displayName: storedUser?.displayName,
@@ -329,6 +330,34 @@ export async function setUserPermissions(input: {
   });
 }
 
+// The "TK Koškovi" label; accounts from the server configuration get a stored
+// row for it (their configured password stays in force).
+export async function setClubMember(input: { actor: string; clubMember: boolean; username: string }) {
+  return withUsersLock(async () => {
+    const now = new Date().toISOString();
+    const key = normalizeUsername(input.username);
+    const previousUser = (await readStoredUsers()).find((user) => normalizeUsername(user.username) === key);
+
+    if (previousUser ? previousUser.deleted : !isConfiguredUsername(input.username)) {
+      return false;
+    }
+
+    await writeStoredUsers([
+      {
+        ...previousUser,
+        clubMember: input.clubMember,
+        createdAt: previousUser?.createdAt ?? now,
+        createdBy: previousUser?.createdBy ?? input.actor,
+        updatedAt: now,
+        updatedBy: input.actor,
+        username: previousUser?.username ?? input.username.trim(),
+      },
+    ]);
+
+    return true;
+  });
+}
+
 // The main administrator's answer to a trainer request from the registration:
 // yes makes the account a trainer (own lesson calendar, own hall events).
 export async function decideTrainerRequest(input: { actor: string; approve: boolean; username: string }) {
@@ -540,8 +569,8 @@ function writeUsers(users: StoredAdminUser[]) {
   const upsert = db.prepare(`
     INSERT INTO admin_users (username_key, username, password_hash, role, lesson_filter,
       deleted, created_at, created_by, updated_at, updated_by, display_name, partner_name, phone, email,
-      schedule_name, first_name, last_name, schedule_link, permissions, trainer_request, trainer_request_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      schedule_name, first_name, last_name, schedule_link, permissions, trainer_request, trainer_request_at, club_member)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(username_key) DO UPDATE SET
       username = excluded.username, password_hash = excluded.password_hash,
       role = excluded.role, lesson_filter = excluded.lesson_filter,
@@ -550,7 +579,7 @@ function writeUsers(users: StoredAdminUser[]) {
       schedule_name = excluded.schedule_name, first_name = excluded.first_name,
       last_name = excluded.last_name, schedule_link = excluded.schedule_link,
       permissions = excluded.permissions, trainer_request = excluded.trainer_request,
-      trainer_request_at = excluded.trainer_request_at,
+      trainer_request_at = excluded.trainer_request_at, club_member = excluded.club_member,
       created_at = excluded.created_at, created_by = excluded.created_by,
       updated_at = excluded.updated_at, updated_by = excluded.updated_by
   `);
@@ -579,6 +608,7 @@ function writeUsers(users: StoredAdminUser[]) {
         user.permissions ? JSON.stringify(user.permissions) : null,
         user.trainerRequest ?? null,
         user.trainerRequestAt ?? null,
+        user.clubMember ? 1 : 0,
       );
     }
   })();

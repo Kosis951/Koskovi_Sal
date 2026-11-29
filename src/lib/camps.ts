@@ -22,16 +22,47 @@ export type CampTrainer = {
   price: number;
 };
 
+// Who sees the camp and may register: the club's members ("TK Koškovi"),
+// everybody signed in, or everybody.
+export const campAudiences = [
+  { label: "Jen TK Koškovi", value: "club" },
+  { label: "Všichni přihlášení", value: "members" },
+  { label: "Úplně všichni", value: "all" },
+] as const;
+
+export type CampAudience = (typeof campAudiences)[number]["value"];
+
+// Coming with one's own accommodation: once the places are gone, any time, or
+// not at all (a full camp takes no more registrations).
+export const ownAccommodationModes = [
+  { label: "Až když dojdou místa", value: "full" },
+  { label: "Kdykoli", value: "always" },
+  { label: "Ne, pak už je plno", value: "never" },
+] as const;
+
+export type OwnAccommodation = (typeof ownAccommodationModes)[number]["value"];
+
+// A meal (or another thing) included in the price; people say what they want.
+export type CampMeal = { id: string; name: string };
+
 export type Camp = {
   // The club's account for the payments ("19-2000145399/0800" or an IBAN).
   account: string;
+  audience: CampAudience;
   days: CampDay[];
   // The last day to register.
   deadline?: string;
   description: string;
   id: string;
   isOpen: boolean;
+  meals: CampMeal[];
+  ownAccommodation: OwnAccommodation;
+  // Per day without the accommodation; undefined: the amount is agreed with
+  // each person.
+  ownPricePerDay?: number;
   place: string;
+  // Places to sleep (people); 0: no limit.
+  places: number;
   pricePer: "couple" | "person";
   pricePerDay: number;
   style: CampStyle;
@@ -44,7 +75,10 @@ export type PublicCamp = Omit<Camp, "account">;
 
 export type CampLesson = { count: number; name: string; price: number; trainerId: string };
 
+export type Accommodation = "camp" | "own";
+
 export type CampRegistration = {
+  accommodation: Accommodation;
   amount: number;
   cancelledAt?: string;
   club: string;
@@ -53,9 +87,12 @@ export type CampRegistration = {
   email: string;
   firstName: string;
   id: number;
+  // The amount is still to be agreed.
+  isAmountOpen: boolean;
   isCouple: boolean;
   lastName: string;
   lessons: CampLesson[];
+  meals: CampMeal[];
   note: string;
   paidAt?: string;
   partnerName: string;
@@ -68,6 +105,7 @@ export const maxCampTitleLength = 80;
 export const maxCampTextLength = 3000;
 export const maxCampDays = 21;
 export const maxCampTrainers = 30;
+export const maxCampMeals = 12;
 
 export function sortedDays(camp: Pick<Camp, "days">) {
   return [...camp.days].sort((left, right) => left.date.localeCompare(right.date));
@@ -82,9 +120,54 @@ export function isCampActive(camp: PublicCamp, todayKey: string) {
   );
 }
 
-// The camp itself; lessons are paid on the spot.
-export function campAmount(camp: Pick<Camp, "pricePer" | "pricePerDay">, days: number, isCouple: boolean) {
-  return camp.pricePerDay * days * (isCouple && camp.pricePer === "person" ? 2 : 1);
+// The camp itself; lessons are paid on the spot. Null: to be agreed.
+export function campAmount(
+  camp: Pick<Camp, "ownPricePerDay" | "pricePer" | "pricePerDay">,
+  days: number,
+  isCouple: boolean,
+  accommodation: Accommodation = "camp",
+) {
+  const perDay = accommodation === "own" ? camp.ownPricePerDay : camp.pricePerDay;
+
+  return perDay === undefined ? null : perDay * days * (isCouple && camp.pricePer === "person" ? 2 : 1);
+}
+
+// Places left on each day ({} without a limit).
+export type FreePlaces = Record<string, number>;
+
+// Places left for the whole stay; null: no limit.
+export function freeForDays(free: FreePlaces, days: string[]) {
+  const left = days.flatMap((date) => free[date] ?? []);
+
+  return left.length > 0 ? Math.max(Math.min(...left), 0) : null;
+}
+
+// How somebody may come on those days: in the camp's accommodation while there
+// are places, on their own as the camp says.
+export function accommodationChoices(
+  camp: Pick<Camp, "ownAccommodation">,
+  free: FreePlaces,
+  days: string[],
+  people: number,
+): Accommodation[] {
+  const left = freeForDays(free, days);
+  const hasPlace = left === null || left >= people;
+
+  return [
+    ...(hasPlace ? (["camp"] as const) : []),
+    ...(camp.ownAccommodation === "always" || (camp.ownAccommodation === "full" && !hasPlace) ? (["own"] as const) : []),
+  ];
+}
+
+export type CampViewer = { isClubMember: boolean; isManager: boolean; isSignedIn: boolean };
+
+// May this person see the camp and register?
+export function isCampVisible(camp: Pick<Camp, "audience">, viewer: CampViewer) {
+  return (
+    camp.audience === "all" ||
+    viewer.isManager ||
+    (camp.audience === "members" ? viewer.isSignedIn : viewer.isClubMember)
+  );
 }
 
 // How many lessons a trainer gives at the camp (on the given days).

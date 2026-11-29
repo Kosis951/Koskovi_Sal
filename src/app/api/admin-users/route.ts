@@ -6,6 +6,7 @@ import {
   deleteAdminUser,
   getAdminUsers,
   getTrainerRequests,
+  setClubMember,
   setUserPermissions,
   upsertAdminUserPassword,
   upsertAdminUserRole,
@@ -32,7 +33,8 @@ export async function GET() {
 }
 
 // { username, role, permissions } – the account's sections (role: the preset
-// it is based on); or { username, trainerRequest: "approve" | "decline" }.
+// it is based on); or { username, trainerRequest: "approve" | "decline" }; or
+// { username, clubMember: boolean } – the "TK Koškovi" label, on any account.
 // The main administrator's account and one's own stay as they are.
 export async function PATCH(request: NextRequest) {
   const auth = await requireUserManager();
@@ -47,6 +49,16 @@ export async function PATCH(request: NextRequest) {
 
   if (!username) {
     return NextResponse.json({ message: "Zadej uživatele." }, { status: 400 });
+  }
+
+  if (typeof payload?.clubMember === "boolean") {
+    return (await setClubMember({ actor, clubMember: payload.clubMember, username }))
+      ? NextResponse.json({
+          message: payload.clubMember
+            ? `${username} má označení TK Koškovi.`
+            : `${username} už nemá označení TK Koškovi.`,
+        })
+      : NextResponse.json({ message: "Uživatel nenalezen." }, { status: 404 });
   }
 
   if (getAdminRole(username) === "admin" || normalizeUsername(username) === normalizeUsername(actor)) {

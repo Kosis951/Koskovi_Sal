@@ -107,6 +107,8 @@ struct AdminUser: Decodable, Identifiable, Hashable {
     var permissions: Permissions?
     var preset: String?
     var trainerRequest: String?
+    // Labelled "TK Koškovi"; nil: a server that does not know it yet.
+    var clubMember: Bool?
 
     var id: String { username }
     var roleValue: Role? { Role(rawValue: role) }

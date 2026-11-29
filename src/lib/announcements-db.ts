@@ -9,9 +9,11 @@ import {
   type InfoOverview,
 } from "@/lib/announcements";
 import { getBookings, isScheduleBookingId } from "@/lib/bookings-db";
+import type { AdminAccess } from "@/lib/auth";
 import { sortedDays } from "@/lib/camps";
-import { getActiveCamps } from "@/lib/camps-db";
+import { campViewer, getActiveCamps, getFreePlaces } from "@/lib/camps-db";
 import { getDb } from "@/lib/db";
+import { can } from "@/lib/permissions";
 import { addDaysToKey, parseSchedule } from "@/lib/public-schedule";
 import { getPublicSchedule } from "@/lib/public-schedule-db";
 import { getTodayItems } from "@/lib/push-notifications";
@@ -126,17 +128,24 @@ export function deleteAnnouncement(id: string) {
 
 // Everything Info shows: what goes on today, the visiting trainer, what is
 // coming and the announcements.
-export async function getInfoOverview(viewer: { canEdit: boolean; isSignedIn: boolean }): Promise<InfoOverview> {
+export async function getInfoOverview(access: AdminAccess | null): Promise<InfoOverview> {
   const todayKey = pragueDate.format(new Date());
 
   return {
-    announcements: getAnnouncements(viewer.isSignedIn),
-    camps: getActiveCamps().map((camp) => {
+    announcements: getAnnouncements(access !== null),
+    camps: getActiveCamps(campViewer(access)).map((camp) => {
       const days = sortedDays(camp);
+      const free = Object.values(getFreePlaces(camp));
 
-      return { from: days[0].date, id: camp.id, title: camp.title, to: days[days.length - 1].date };
+      return {
+        from: days[0].date,
+        id: camp.id,
+        isFull: free.length > 0 && free.every((left) => left <= 0),
+        title: camp.title,
+        to: days[days.length - 1].date,
+      };
     }),
-    canEdit: viewer.canEdit,
+    canEdit: can.editNews(access),
     schedule: scheduleNow(todayKey),
     today: await getTodayItems(todayKey),
     upcoming: await upcomingEvents(todayKey),

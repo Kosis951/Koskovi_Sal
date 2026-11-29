@@ -21,7 +21,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ n
     <InfoPage
       initialSession={access ? { permissions: access.permissions, role: access.role, username: access.username } : null}
       newKind={canEdit ? announcementKinds.find((kind) => kind.value === nove)?.value : undefined}
-      overview={await getInfoOverview({ canEdit, isSignedIn: Boolean(access) })}
+      overview={await getInfoOverview(access)}
     />
   );
 }

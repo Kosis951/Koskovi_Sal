@@ -975,6 +975,10 @@ private fun AdminUsers(onBack: () -> Unit) {
                             maxLines = 1,
                         )
                     }
+                    if (user.clubMember == true) {
+                        Badge("TK", P.training)
+                        Spacer(Modifier.width(6.dp))
+                    }
                     val custom = user.roleValue != Role.admin && user.permissions != null && user.preset == null
                     Badge(
                         if (custom) "Vlastní práva" else (Role.of(user.preset)?.label ?: user.roleValue?.label ?: user.role),
@@ -1016,6 +1020,7 @@ private fun UserSheet(user: AdminUser?, onDismiss: () -> Unit, onDone: (String) 
     var working by remember { mutableStateOf(false) }
     var confirmingDelete by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var clubMember by remember { mutableStateOf(user?.clubMember == true) }
     val isMainAdmin = user?.roleValue == Role.admin
 
     BrandSheet(
@@ -1030,13 +1035,14 @@ private fun UserSheet(user: AdminUser?, onDismiss: () -> Unit, onDone: (String) 
             // An existing account: its sections (PATCH); a new one gets the
             // preset with its password (POST).
             val changesRights = user != null && !isMainAdmin && (role != user.role || permissions != initialPermissions)
+            val changesMember = user?.clubMember != null && clubMember != user.clubMember
             val post = mutableMapOf<String, Any?>("username" to name)
             if (user == null) post["role"] = role
             if (password.isNotEmpty()) post["password"] = password
 
             if (password.isNotEmpty() && password.length < 8) {
                 error = "Heslo musí mít aspoň 8 znaků."
-            } else if (!changesRights && post.size == 1) {
+            } else if (!changesRights && !changesMember && post.size == 1) {
                 onDismiss()
             } else {
                 working = true
@@ -1049,6 +1055,13 @@ private fun UserSheet(user: AdminUser?, onDismiss: () -> Unit, onDone: (String) 
                                 "/api/admin-users",
                                 mapOf("permissions" to permissions.asMap(), "role" to role, "username" to name),
                             ).message ?: "Práva jsou uložená."
+                        }
+                        if (changesMember) {
+                            messages += Api.send<MessageResponse>(
+                                "PATCH",
+                                "/api/admin-users",
+                                mapOf("clubMember" to clubMember, "username" to name),
+                            ).message ?: "Označení je uložené."
                         }
                         if (post.size > 1) {
                             messages += Api.send<MessageResponse>("POST", "/api/admin-users", post).message ?: "Uloženo."
@@ -1071,6 +1084,11 @@ private fun UserSheet(user: AdminUser?, onDismiss: () -> Unit, onDone: (String) 
             }
         } else {
             Card { Field("Přihlašovací jméno", username, { username = it }, placeholder = "jméno") }
+        }
+        if (user?.clubMember != null) {
+            Card {
+                ToggleRow("TK Koškovi", clubMember, "Člen klubu, vidí i soustředění jen pro TK Koškovi.") { clubMember = it }
+            }
         }
         if (!isMainAdmin) {
             Card {

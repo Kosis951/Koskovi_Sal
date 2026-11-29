@@ -48,6 +48,8 @@ export type LessonFilter = {
 export type StoredAdminUser = {
   createdAt?: string;
   createdBy?: string;
+  // Labelled "TK Koškovi" in the administration: a member of the club.
+  clubMember?: boolean;
   // Also hides accounts defined in server configuration.
   deleted?: boolean;
   displayName?: string;
@@ -292,6 +294,18 @@ export function getPermissions(
   return stored ? sanitizePermissions(stored, rolePermissions(role)) : rolePermissions(role);
 }
 
+// Labelled as a member of the club ("TK Koškovi").
+export function isClubMember(username: string | undefined) {
+  const key = normalizeUsername(username ?? "");
+
+  return (
+    key !== "" &&
+    readStoredAdminUsersSync().some(
+      (user) => !user.deleted && user.clubMember === true && normalizeUsername(user.username) === key,
+    )
+  );
+}
+
 export function getAdminAccess(cookies: ReadonlyRequestCookies) {
   return getAdminAccessFromSession(cookies.get(adminSessionCookie)?.value);
 }
@@ -453,6 +467,7 @@ export function sanitizeLessonFilter(filter?: Partial<LessonFilter> | null) {
 type AdminUserRow = {
   created_at: string | null;
   created_by: string | null;
+  club_member: number;
   deleted: number;
   display_name: string | null;
   email: string | null;
@@ -481,6 +496,7 @@ export function readStoredAdminUsersSync(): StoredAdminUser[] {
   return rows.map((row) => ({
     createdAt: row.created_at ?? undefined,
     createdBy: row.created_by ?? undefined,
+    clubMember: row.club_member === 1 || undefined,
     deleted: row.deleted === 1,
     displayName: row.display_name ?? undefined,
     email: row.email ?? undefined,

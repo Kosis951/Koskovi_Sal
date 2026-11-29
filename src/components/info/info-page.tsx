@@ -158,8 +158,9 @@ export function InfoPage({
               <NowCard
                 href={`/soustredeni/${camp.id}`}
                 icon={Tent}
+                isWarning={camp.isFull}
                 key={camp.id}
-                text={`Přihlášky jsou spuštěné · ${formatRange(camp.from, camp.to)}`}
+                text={`${camp.isFull ? "Ubytování je obsazené" : "Přihlášky jsou spuštěné"} · ${formatRange(camp.from, camp.to)}`}
                 title={camp.title}
               />
             ))}
@@ -265,7 +266,19 @@ export function InfoPage({
   );
 }
 
-function NowCard({ href, icon: Icon, text, title }: { href?: string; icon: LucideIcon; text: string; title: string }) {
+function NowCard({
+  href,
+  icon: Icon,
+  isWarning = false,
+  text,
+  title,
+}: {
+  href?: string;
+  icon: LucideIcon;
+  isWarning?: boolean;
+  text: string;
+  title: string;
+}) {
   const content = (
     <>
       <span className="bg-brand-gradient flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white">
@@ -273,7 +286,7 @@ function NowCard({ href, icon: Icon, text, title }: { href?: string; icon: Lucid
       </span>
       <span className="min-w-0 flex-1">
         <span className="block font-semibold text-ink">{title}</span>
-        <span className="block text-sm text-ink-muted">{text}</span>
+        <span className={`block text-sm ${isWarning ? "font-semibold text-busy-ink" : "text-ink-muted"}`}>{text}</span>
       </span>
       {href ? <ChevronRight className="shrink-0 text-ink-soft" size={18} /> : null}
     </>

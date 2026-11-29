@@ -15,7 +15,7 @@ export type CampPayment = {
 export async function paymentOf(camp: Camp, registration: CampRegistration): Promise<CampPayment | null> {
   const message = `${camp.title} ${registration.firstName} ${registration.lastName}`;
   const qrText =
-    registration.amount > 0 && !registration.cancelledAt
+    registration.amount > 0 && !registration.isAmountOpen && !registration.cancelledAt
       ? paymentQrText({
           account: camp.account,
           amount: registration.amount,

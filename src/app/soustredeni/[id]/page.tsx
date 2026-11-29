@@ -4,9 +4,8 @@ import { redirect } from "next/navigation";
 import { CampPage } from "@/components/camps/camp-page";
 import { getUserProfile } from "@/lib/admin-users-db";
 import { getAdminAccess } from "@/lib/auth";
-import { isCampActive } from "@/lib/camps";
-import { campTodayKey, getCamp, toPublicCamp } from "@/lib/camps-db";
-import { can } from "@/lib/permissions";
+import { isCampActive, isCampVisible } from "@/lib/camps";
+import { campTodayKey, campViewer, getCamp, getFreePlaces, toPublicCamp } from "@/lib/camps-db";
 
 export const dynamic = "force-dynamic";
 
@@ -16,9 +15,10 @@ export const metadata: Metadata = { title: "Přihláška na soustředění | Ko�
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const access = getAdminAccess(await cookies());
   const camp = getCamp((await params).id);
+  const viewer = campViewer(access);
   const isActive = Boolean(camp) && isCampActive(camp!, campTodayKey());
 
-  if (!camp || (!isActive && !can.manageCamps(access))) {
+  if (!camp || !isCampVisible(camp, viewer) || (!isActive && !viewer.isManager)) {
     redirect("/soustredeni");
   }
 
@@ -27,9 +27,11 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   return (
     <CampPage
       camp={toPublicCamp(camp)}
+      freePlaces={getFreePlaces(camp)}
       initialSession={access ? { permissions: access.permissions, role: access.role, username: access.username } : null}
       isPreview={!isActive}
       profile={{
+        club: viewer.isClubMember ? "TK Koškovi" : "",
         email: profile?.email ?? "",
         firstName: profile?.firstName ?? "",
         lastName: profile?.lastName ?? "",

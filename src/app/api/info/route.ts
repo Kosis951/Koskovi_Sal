@@ -4,7 +4,6 @@ import { announcementHref } from "@/lib/announcements";
 import { addAnnouncement, getInfoOverview, parseAnnouncement } from "@/lib/announcements-db";
 import { requireNewsEditor } from "@/lib/api-auth";
 import { getAdminAccess } from "@/lib/auth";
-import { can } from "@/lib/permissions";
 import { sendToTopic } from "@/lib/push";
 import { isRateLimited } from "@/lib/simple-rate-limit";
 
@@ -18,7 +17,7 @@ export async function GET() {
   const access = getAdminAccess(await cookies());
 
   return NextResponse.json(
-    await getInfoOverview({ canEdit: can.editNews(access), isSignedIn: Boolean(access) }),
+    await getInfoOverview(access),
     { headers: { "Cache-Control": "no-store" } },
   );
 }

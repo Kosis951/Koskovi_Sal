@@ -26,7 +26,8 @@ export type Announcement = {
 export type InfoOverview = {
   announcements: Announcement[];
   // Camps to register for now.
-  camps: Array<{ from: string; id: string; title: string; to: string }>;
+  // Full: the accommodation is taken (every day).
+  camps: Array<{ from: string; id: string; isFull: boolean; title: string; to: string }>;
   canEdit: boolean;
   // The visiting trainer's published schedule (until its last day).
   schedule: { from: string; title: string; to: string } | null;

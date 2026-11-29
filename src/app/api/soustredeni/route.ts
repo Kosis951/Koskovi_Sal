@@ -1,14 +1,18 @@
+import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 import { requireCampManager } from "@/lib/api-auth";
-import { getActiveCamps, getCamps, getRegistrations, parseCamp, saveCamp } from "@/lib/camps-db";
+import { getAdminAccess } from "@/lib/auth";
+import { campViewer, getActiveCamps, getCamps, getFreePlaces, getRegistrations, parseCamp, saveCamp } from "@/lib/camps-db";
 
 export const dynamic = "force-dynamic";
 
-// The camps people can register for now; with ?vse=1 all of them with the
+// The camps this person can register for now; with ?vse=1 all of them with the
 // numbers of registrations, for those who manage them.
 export async function GET(request: NextRequest) {
   if (request.nextUrl.searchParams.get("vse") !== "1") {
-    return NextResponse.json({ camps: getActiveCamps() }, { headers: { "Cache-Control": "no-store" } });
+    const viewer = campViewer(getAdminAccess(await cookies()));
+
+    return NextResponse.json({ camps: getActiveCamps(viewer) }, { headers: { "Cache-Control": "no-store" } });
   }
 
   const auth = await requireCampManager();
@@ -24,6 +28,7 @@ export async function GET(request: NextRequest) {
 
         return {
           ...camp,
+          freePlaces: getFreePlaces(camp),
           paidCount: registrations.filter((registration) => registration.paidAt).length,
           registrationCount: registrations.length,
         };

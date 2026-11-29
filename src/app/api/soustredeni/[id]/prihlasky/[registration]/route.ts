@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireCampManager } from "@/lib/api-auth";
-import { deleteRegistration, updateRegistration } from "@/lib/camps-db";
+import { deleteRegistration, getCamp, updateRegistration } from "@/lib/camps-db";
 
 export const dynamic = "force-dynamic";
 
@@ -8,7 +8,8 @@ type RouteContext = { params: Promise<{ id: string; registration: string }> };
 
 const missing = () => NextResponse.json({ message: "Přihláška nenalezena." }, { status: 404 });
 
-// { paid: boolean } or { cancelled: boolean }
+// { paid: boolean }, { cancelled: boolean }, { amount: number } or
+// { accommodation: "camp" | "own" }
 export async function PATCH(request: NextRequest, context: RouteContext) {
   const auth = await requireCampManager();
 
@@ -18,7 +19,16 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
   const { id, registration } = await context.params;
   const payload = (await request.json().catch(() => null)) as Record<string, unknown> | null;
-  const updated = updateRegistration(id, Number(registration), {
+  const camp = getCamp(id);
+
+  if (!camp) {
+    return missing();
+  }
+
+  const updated = updateRegistration(camp, Number(registration), {
+    accommodation:
+      payload?.accommodation === "camp" || payload?.accommodation === "own" ? payload.accommodation : undefined,
+    amount: typeof payload?.amount === "number" && payload.amount >= 0 ? payload.amount : undefined,
     cancelled: typeof payload?.cancelled === "boolean" ? payload.cancelled : undefined,
     paid: typeof payload?.paid === "boolean" ? payload.paid : undefined,
   });
