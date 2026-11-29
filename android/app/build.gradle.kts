@@ -28,6 +28,12 @@ android {
         versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
         versionName = System.getenv("VERSION_NAME") ?: "1.0.0"
         buildConfigField("String", "WEB_HOST", "\"${System.getenv("KOSKOVI_HOST") ?: "sal.tkkoskovi.cz"}\"")
+        // Where the app looks for its newer version (see android.yml).
+        buildConfigField(
+            "String",
+            "UPDATE_URL",
+            "\"${System.getenv("UPDATE_URL") ?: "https://github.com/${System.getenv("GITHUB_REPOSITORY") ?: "Kosis951/Koskovi_Sal"}/releases/download/android-latest/version.json"}\"",
+        )
     }
 
     signingConfigs {

@@ -83,6 +83,7 @@ jobs:
       - name: Vydání
         env:
           GH_TOKEN: ${{ github.token }}
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
         run: |
           cp android/app/build/outputs/apk/release/app-release.apk koskovi-sal.apk
           ls -l koskovi-sal.apk
@@ -94,6 +95,23 @@ jobs:
           gh release edit android-latest --target "$GITHUB_SHA" \
             --notes "Aplikace TK Koškovi pro Android, verze 1.0.${{ github.run_number }}. Ke stažení i na https://app.tkkoskovi.cz"
           gh release upload android-latest koskovi-sal.apk --clobber
+
+          # What the app's own update looks at (Updates.kt): only for builds
+          # with the release key, others could not be installed over it.
+          if [ -n "$KEYSTORE_B64" ]; then
+            cat > version.json <<JSON
+          {
+            "versionCode": ${{ github.run_number }},
+            "versionName": "1.0.${{ github.run_number }}",
+            "url": "https://github.com/$GITHUB_REPOSITORY/releases/download/android-latest/koskovi-sal.apk",
+            "sha256": "$(sha256sum koskovi-sal.apk | cut -d' ' -f1)"
+          }
+          JSON
+            cat version.json
+            gh release upload android-latest version.json --clobber
+          else
+            echo "::warning::Bez vydávacího klíče se aktualizace v aplikaci nenabízí."
+          fi
 
       - uses: actions/upload-artifact@v5
         with:

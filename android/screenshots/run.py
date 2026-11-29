@@ -16,9 +16,9 @@ def adb(*args, **kwargs):
     return subprocess.run(["adb", *args], check=False, capture_output=True, **kwargs).stdout
 
 
-def start(account, url="/"):
+def start(account, url="/", *extra):
     adb("shell", "am", "force-stop", app)
-    adb("shell", "am", "start", "-W", "-n", f"{app}/.MainActivity", "--es", "demo", account, "--es", "url", url)
+    adb("shell", "am", "start", "-W", "-n", f"{app}/.MainActivity", "--es", "demo", account, "--es", "url", url, *extra)
     time.sleep(6)
 
 
@@ -122,6 +122,9 @@ start("admin")
 tap("Přidat akci")
 tap("17:00")
 shot("24-cas")  # the menu of times
+
+start("dancer", "/", "--es", "update", "1")
+shot("25-aktualizace")
 
 adb("shell", "cmd", "uimode", "night", "yes")
 start("dancer")

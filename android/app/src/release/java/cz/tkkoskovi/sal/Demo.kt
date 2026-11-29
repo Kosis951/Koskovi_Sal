@@ -6,5 +6,7 @@ import android.content.Intent
 object Demo {
     fun start(intent: Intent?) = Unit
 
+    fun update(): AppUpdate? = null
+
     fun response(method: String, path: String): String? = null
 }

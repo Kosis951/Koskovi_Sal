@@ -21,6 +21,10 @@ stejným klíčem. Klíč patří do GitHub secrets:
 | `ANDROID_KEY_ALIAS` | jméno klíče v souboru |
 | `ANDROID_KEY_PASSWORD` | heslo ke klíči (u PKCS12 stejné jako k souboru) |
 
+Klíč vytvoří a uložením provede `powershell -ExecutionPolicy Bypass -File androidytvor-klic.ps1`.
+S klíčem se k APK zveřejní i `version.json`: podle něj si aplikace najde novou verzi a sama se
+aktualizuje (`Updates.kt`; zkouška v emulátoru je `.github/workflows/android-update-test.yml`).
+
 Bez nich se APK podepíše ladicím klíčem stroje, na kterém se sestavuje.
 
 ## Upozornění (Firebase Cloud Messaging)

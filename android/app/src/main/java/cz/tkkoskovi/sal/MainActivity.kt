@@ -192,6 +192,7 @@ fun App() {
             schedule.load()
             hall.load()
             info.load()
+            launch { Updates.check() }
             // The home screen widget shows the same fresh data.
             runCatching { HallWidget().updateAll(context) }
         }
@@ -231,6 +232,7 @@ fun App() {
                 }
             }
         }
+        UpdateBar()
         TabBar(tabs, tab, info.unread) { tab = it }
     }
 

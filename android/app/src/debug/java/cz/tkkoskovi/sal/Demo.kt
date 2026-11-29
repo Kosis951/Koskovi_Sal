@@ -7,10 +7,14 @@ import android.content.Intent
 // demo: "dancer", "admin" or "anonymous". Only in the debug build.
 object Demo {
     private var account: String? = null
+    private var offersUpdate = false
 
     fun start(intent: Intent?) {
         intent?.getStringExtra("demo")?.let { account = it }
+        offersUpdate = intent?.getStringExtra("update") != null
     }
+
+    fun update(): AppUpdate? = if (offersUpdate) AppUpdate(999, "1.0.999") else null
 
     fun response(method: String, path: String): String? {
         val who = account ?: return null
