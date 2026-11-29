@@ -1,5 +1,6 @@
 package cz.tkkoskovi.sal
 
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Spacer
@@ -53,6 +54,7 @@ fun LessonsScreen(session: SessionModel, onSignIn: () -> Unit) {
     var notice by remember { mutableStateOf<String?>(null) }
     var requesting by remember { mutableStateOf<LessonSlot?>(null) }
     var addingWindow by remember { mutableStateOf(false) }
+    var addingGuest by remember { mutableStateOf(false) }
     var deletingWindow by remember { mutableStateOf<TrainerWindow?>(null) }
 
     suspend fun loadCalendar() {
@@ -97,7 +99,7 @@ fun LessonsScreen(session: SessionModel, onSignIn: () -> Unit) {
         }
     }
 
-    LaunchedEffect(session.isSignedIn) { loadTrainers() }
+    LaunchedEffect(session.isSignedIn, Tour.isActive) { loadTrainers() }
 
     ScreenScaffold(header = {
         BrandHeader("Lekce", calendar?.trainerName?.takeIf { it.isNotBlank() })
@@ -134,6 +136,10 @@ fun LessonsScreen(session: SessionModel, onSignIn: () -> Unit) {
 
         val data = calendar ?: return@ScreenScaffold
 
+        if (data.canManage) {
+            item { PrimaryButton("Zapsat lekci", icon = Icons.Rounded.Add) { addingGuest = true } }
+        }
+
         if (data.canManage && data.requests.isNotEmpty()) {
             item { SectionTitle("Žádosti o lekci (${data.requests.size})", Icons.Rounded.Inbox) }
             data.requests.forEach { lesson ->
@@ -148,20 +154,6 @@ fun LessonsScreen(session: SessionModel, onSignIn: () -> Unit) {
             }
         }
 
-        // When the trainer teaches; dancers then see the free slots.
-        if (data.canManage) {
-            item { SectionTitle("Časy výuky", Icons.Rounded.Schedule) }
-            item { PrimaryButton("Přidat čas výuky", icon = Icons.Rounded.Add) { addingWindow = true } }
-            if (data.windows.isEmpty()) {
-                item {
-                    EmptyCard(Icons.Rounded.Schedule, "Zatím žádné časy", "Přidej, kdy učíš – tanečníci pak uvidí volné lekce a objednají si je.")
-                }
-            }
-            data.windows.forEach { window ->
-                item(key = "window-${window.id}") { TrainerWindowCard(window) { deletingWindow = window } }
-            }
-        }
-
         if (data.canManage) {
             val upcoming = data.lessons.filter { it.status == "confirmed" && it.date >= Dates.todayKey() }
             if (upcoming.isNotEmpty()) {
@@ -171,6 +163,20 @@ fun LessonsScreen(session: SessionModel, onSignIn: () -> Unit) {
                         LessonCard(lesson, showRequester = true) { CancelLesson(lesson) { change(lesson, "cancel") } }
                     }
                 }
+            }
+        }
+
+        // When the trainer teaches; dancers then see the free slots.
+        if (data.canManage) {
+            item { SectionTitle("Časy výuky", Icons.Rounded.Schedule) }
+            item { SecondaryButton("Přidat čas výuky", icon = Icons.Rounded.Add) { addingWindow = true } }
+            if (data.windows.isEmpty()) {
+                item {
+                    EmptyCard(Icons.Rounded.Schedule, "Zatím žádné časy", "Přidej, kdy učíš – tanečníci pak uvidí volné lekce a objednají si je.")
+                }
+            }
+            data.windows.forEach { window ->
+                item(key = "window-${window.id}") { TrainerWindowCard(window) { deletingWindow = window } }
             }
         }
 
@@ -194,9 +200,10 @@ fun LessonsScreen(session: SessionModel, onSignIn: () -> Unit) {
         if (free.isEmpty()) {
             item { EmptyCard(Icons.Rounded.HourglassEmpty, "Teď nic volného", "Trenér zatím nemá volný termín. Zkus to později.") }
         }
+        val firstDay = free.keys.minOrNull()
         free.toSortedMap().forEach { (date, slots) ->
             item(key = "free-$date") {
-                Card {
+                Card(if (date == firstDay) Modifier.tourTarget(TourTarget.Lessons) else Modifier) {
                     Text(dayTitleCapital(date), color = P.ink, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         slots.sortedBy { it.start }.chunked(3).forEach { row ->
@@ -231,6 +238,13 @@ fun LessonsScreen(session: SessionModel, onSignIn: () -> Unit) {
     }
 
     val trainerKey = calendar?.trainer
+    if (addingGuest && trainerKey != null) {
+        GuestLessonSheet(trainerKey, onDismiss = { addingGuest = false }) { message ->
+            notice = message
+            addingGuest = false
+            scope.launch { loadCalendar() }
+        }
+    }
     if (addingWindow && trainerKey != null) {
         TrainerWindowSheet(trainerKey, onDismiss = { addingWindow = false }) { message ->
             notice = message
@@ -359,6 +373,78 @@ private fun LessonRequestSheet(slot: LessonSlot, calendar: TrainerCalendar, onDi
             Field("Poznámka pro trenéra", note, { note = it }, placeholder = "na čem chcete pracovat", singleLine = false, minLines = 2)
         }
         FieldNote("Lekce platí, až ji trenér potvrdí.")
+        error?.let { ErrorBanner(it) }
+    }
+}
+
+// The trainer writes a lesson in for somebody without an account (as on the
+// web: any free time, confirmed right away).
+@Composable
+private fun GuestLessonSheet(trainer: String, onDismiss: () -> Unit, onDone: (String) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var guest by remember { mutableStateOf("") }
+    var partner by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    var day by remember { mutableStateOf(Dates.todayKey()) }
+    var start by remember { mutableStateOf("17:00") }
+    var end by remember { mutableStateOf("17:45") }
+    var working by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    BrandSheet(
+        title = "Zapsat lekci",
+        subtitle = "Pro hosta bez účtu",
+        onDismiss = onDismiss,
+        primaryTitle = "Zapsat lekci",
+        primaryEnabled = guest.isNotBlank(),
+        working = working,
+        onPrimary = {
+            if (Dates.minutes(start) >= Dates.minutes(end)) {
+                error = "Konec musí být později než začátek."
+            } else {
+                working = true
+                scope.launch {
+                    runCatching {
+                        Api.send<MessageResponse>(
+                            "POST",
+                            "/api/lessons/${Api.segment(trainer)}",
+                            mapOf(
+                                "date" to day,
+                                "end" to end,
+                                "guest" to guest.trim(),
+                                "note" to note.trim(),
+                                "partner" to partner.trim(),
+                                "phone" to phone.trim(),
+                                "start" to start,
+                            ),
+                        )
+                    }
+                        .onSuccess { onDone(it.message ?: "Lekce je zapsaná.") }
+                        .onFailure { error = it.message }
+                    working = false
+                }
+            }
+        },
+    ) {
+        Card {
+            Field("Jméno", guest, { guest = it }, placeholder = "kdo přijde")
+            Field("Partner/ka (nepovinné)", partner, { partner = it }, placeholder = "jméno")
+            Field("Telefon (nepovinné)", phone, { phone = it }, placeholder = "pro WhatsApp", keyboard = KeyboardType.Phone)
+        }
+        Card {
+            DateField("Den", day) { day = it }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TimePicker("Od", start, Modifier.weight(1f)) {
+                    start = it
+                    if (Dates.minutes(end) <= Dates.minutes(it)) {
+                        end = Dates.time(minOf(Dates.minutes(it) + 45, 24 * 60 - 15))
+                    }
+                }
+                TimePicker("Do", end, Modifier.weight(1f)) { end = it }
+            }
+            Field("Poznámka", note, { note = it }, placeholder = "nepovinné", singleLine = false, minLines = 2)
+        }
         error?.let { ErrorBanner(it) }
     }
 }

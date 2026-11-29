@@ -23,7 +23,8 @@ object Dates {
 
     fun todayKey(): String = LocalDate.now(prague).toString()
 
-    fun nowTime(): String = LocalTime.now(prague).let { time(it.hour * 60 + it.minute) }
+    // The guide shows its own time of day.
+    fun nowTime(): String = Tour.clock ?: LocalTime.now(prague).let { time(it.hour * 60 + it.minute) }
 
     fun addDays(days: Long, key: String): String = date(key)?.plusDays(days)?.toString() ?: key
 

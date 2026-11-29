@@ -123,6 +123,18 @@ tap("Přidat akci")
 tap("17:00")
 shot("24-cas")  # the menu of times
 
+start("admin", "/lekce")
+tap("Zapsat lekci")
+shot("26-zapsat-lekci")
+
+start("dancer", "/profil")
+tap("Průvodce aplikací")
+for step in range(1, 12):
+    time.sleep(2)
+    shot(f"3{step:02d}-pruvodce")
+    tap("Další" if step < 11 else "Hotovo")
+shot("350-po-pruvodci")
+
 start("dancer", "/", "--es", "update", "1")
 shot("25-aktualizace")
 

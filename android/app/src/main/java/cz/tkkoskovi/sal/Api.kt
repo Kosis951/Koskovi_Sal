@@ -65,7 +65,7 @@ object Api {
     fun segment(value: String): String = URLEncoder.encode(value, "UTF-8").replace("+", "%20")
 
     suspend fun raw(method: String, path: String, body: Map<String, Any?>? = null): String = withContext(Dispatchers.IO) {
-        Demo.response(method, path)?.let { return@withContext it }
+        (Tour.response(method, path) ?: Demo.response(method, path))?.let { return@withContext it }
 
         val payload = body?.let { toJson(it).toString().toRequestBody(jsonType) }
             ?: if (method == "POST" || method == "PUT" || method == "PATCH") "{}".toRequestBody(jsonType) else null

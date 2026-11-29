@@ -107,7 +107,7 @@ class InfoModel(context: Context) {
     )
 
     // The number on the tab.
-    val unread get() = overview?.announcements?.count { it.createdAt > seen } ?: 0
+    val unread get() = if (Tour.isActive) 0 else overview?.announcements?.count { it.createdAt > seen } ?: 0
 
     suspend fun load() {
         runCatching { Api.get<InfoOverview>("/api/info") }
@@ -119,6 +119,8 @@ class InfoModel(context: Context) {
     }
 
     fun markSeen() {
+        // Not the guide's made-up ones.
+        if (Tour.isActive) return
         val newest = overview?.announcements?.maxOfOrNull { it.createdAt } ?: return
         if (newest > seen) {
             seen = newest
@@ -192,28 +194,28 @@ fun InfoScreen(model: InfoModel, session: SessionModel) {
 
         if (overview == null) return@ScreenScaffold
 
-        overview.schedule?.let { schedule ->
-            item { NowCard(kindIcon("schedule"), schedule.title, range(schedule.from, schedule.to)) { AppNavigation.open("/rozpis") } }
-        }
-        if (overview.today.isNotEmpty()) {
-            item {
-                NowCard(
-                    kindIcon("hall"),
-                    "Dnes v sále",
-                    overview.today.joinToString("\n") {
-                        "${if (it.kind == "cancelled") "Odpadá " else ""}${it.start}–${it.end} ${it.title}"
-                    },
-                ) { AppNavigation.open("/") }
+        item {
+            Column(Modifier.tourTarget(TourTarget.Info), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                overview.schedule?.let { schedule ->
+                    NowCard(kindIcon("schedule"), schedule.title, range(schedule.from, schedule.to)) { AppNavigation.open("/rozpis") }
+                }
+                if (overview.today.isNotEmpty()) {
+                    NowCard(
+                        kindIcon("hall"),
+                        "Dnes v sále",
+                        overview.today.joinToString("\n") {
+                            "${if (it.kind == "cancelled") "Odpadá " else ""}${it.start}–${it.end} ${it.title}"
+                        },
+                    ) { AppNavigation.open("/") }
+                }
+                overview.upcoming.forEach { event ->
+                    val type = if (event.eventType == "seminar") "Seminář" else "Soustředění"
+                    NowCard(kindIcon("camp"), event.title, "$type · ${range(event.from, event.to)}", null)
+                }
+                if (overview.schedule == null && overview.today.isEmpty() && overview.upcoming.isEmpty()) {
+                    EmptyCard(Icons.Rounded.CheckCircleOutline, "Dnes nic mimořádného", "Žádný externí trenér ani soustředění se teď nechystá.")
+                }
             }
-        }
-        overview.upcoming.forEach { event ->
-            item {
-                val type = if (event.eventType == "seminar") "Seminář" else "Soustředění"
-                NowCard(kindIcon("camp"), event.title, "$type · ${range(event.from, event.to)}", null)
-            }
-        }
-        if (overview.schedule == null && overview.today.isEmpty() && overview.upcoming.isEmpty()) {
-            item { EmptyCard(Icons.Rounded.CheckCircleOutline, "Dnes nic mimořádného", "Žádný externí trenér ani soustředění se teď nechystá.") }
         }
 
         item { SectionTitle("Oznámení", Icons.Rounded.Campaign) }

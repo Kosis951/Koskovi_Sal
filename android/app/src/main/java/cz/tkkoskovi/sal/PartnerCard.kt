@@ -80,7 +80,7 @@ fun PartnerCard() {
         }
     }
 
-    LaunchedEffect(Unit) { load() }
+    LaunchedEffect(Tour.isActive) { load() }
 
     Card {
         CardTitle("Partner/ka", Icons.Rounded.People)

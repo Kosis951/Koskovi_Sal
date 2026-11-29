@@ -1,5 +1,9 @@
 package cz.tkkoskovi.sal
 
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.foundation.lazy.rememberLazyListState
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -174,6 +178,18 @@ fun App() {
         info.load()
     }
 
+    // The guide shows made-up data, then the real ones again.
+    var toured by remember { mutableStateOf(false) }
+    LaunchedEffect(Tour.isActive) {
+        if (Tour.isActive) toured = true
+        if (toured) {
+            launch { hall.load() }
+            launch { schedule.load() }
+            launch { info.load() }
+            if (!Tour.isActive) runCatching { HallWidget().updateAll(context) }
+        }
+    }
+
     // A notification or a link inside the app opens its screen.
     LaunchedEffect(AppNavigation.pending) {
         val path = AppNavigation.pending ?: return@LaunchedEffect
@@ -194,7 +210,7 @@ fun App() {
             info.load()
             launch { Updates.check() }
             // The home screen widget shows the same fresh data.
-            runCatching { HallWidget().updateAll(context) }
+            if (!Tour.isActive) runCatching { HallWidget().updateAll(context) }
         }
     }
 
@@ -232,13 +248,15 @@ fun App() {
                 }
             }
         }
-        UpdateBar()
+        if (!Tour.isActive) UpdateBar()
         TabBar(tabs, tab, info.unread) { tab = it }
     }
 
     if (AppNavigation.signingIn && !session.isSignedIn) {
         LoginScreen(session) { AppNavigation.signingIn = false }
     }
+
+    if (Tour.isActive) TourLayer()
 }
 
 // The bottom bar as on the iPhone: icon and name, the open one in colour.
@@ -295,6 +313,13 @@ fun ScreenScaffold(
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
     var refreshing by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+
+    // The guide scrolls the screen that is open.
+    DisposableEffect(listState) {
+        Tour.list = listState
+        onDispose { if (Tour.list === listState) Tour.list = null }
+    }
 
     Column(Modifier.fillMaxSize()) {
         header()
@@ -316,8 +341,10 @@ fun ScreenScaffold(
             modifier = Modifier.weight(1f),
         ) {
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxSize()
+                    .onGloballyPositioned { Tour.listTop = it.positionInRoot().y }
                     // A tap outside a field puts the keyboard away.
                     .pointerInput(Unit) {
                         detectTapGestures {
