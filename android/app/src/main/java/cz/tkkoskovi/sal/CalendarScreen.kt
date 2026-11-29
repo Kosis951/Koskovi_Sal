@@ -1,5 +1,6 @@
 package cz.tkkoskovi.sal
 
+import androidx.compose.runtime.LaunchedEffect
 import android.content.Context
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -91,6 +92,11 @@ fun CalendarScreen(hall: HallModel, session: SessionModel, onSignIn: () -> Unit)
     var adding by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
 
+    // The guide shows today.
+    LaunchedEffect(Tour.isActive) {
+        if (Tour.isActive) day = Dates.todayKey()
+    }
+
     ScreenScaffold(header = {
         BrandHeader("Kalendář sálu", Dates.monthTitle(day)) {
             if (session.canAddHallEvents) {
@@ -103,27 +109,33 @@ fun CalendarScreen(hall: HallModel, session: SessionModel, onSignIn: () -> Unit)
 
         if (hall.hasLoaded) {
             item {
-                HallStatusCard(hall, canClean = session.isSignedIn) { booking ->
-                    scope.launch {
-                        notice = runCatching { hall.markCleaned(booking) }.getOrElse { hall.error = it.message; null }
+                Box(Modifier.tourTarget(TourTarget.HallStatus)) {
+                    HallStatusCard(hall, canClean = session.isSignedIn) { booking ->
+                        scope.launch {
+                            notice = runCatching { hall.markCleaned(booking) }.getOrElse { hall.error = it.message; null }
+                        }
                     }
                 }
             }
         }
 
         item {
-            CalendarCard(hall, day, month, onMode = {
-                month = it
-                prefs.edit().putString("calendar.mode", if (it) "month" else "week").apply()
-            }) { day = it }
+            Box(Modifier.tourTarget(TourTarget.CalendarCard)) {
+                CalendarCard(hall, day, month, onMode = {
+                    month = it
+                    prefs.edit().putString("calendar.mode", if (it) "month" else "week").apply()
+                }) { day = it }
+            }
         }
 
         item {
-            DayCard(hall, day, onDay = { day = it }) { entry ->
-                when (entry) {
-                    is DayItem.Reserved -> detail = entry.booking
-                    is DayItem.Cancelled -> cancelled = entry.notice
-                    is DayItem.Free -> if (session.canAddHallEvents) adding = true
+            Box(Modifier.tourTarget(TourTarget.DayCard)) {
+                DayCard(hall, day, onDay = { day = it }) { entry ->
+                    when (entry) {
+                        is DayItem.Reserved -> detail = entry.booking
+                        is DayItem.Cancelled -> cancelled = entry.notice
+                        is DayItem.Free -> if (session.canAddHallEvents) adding = true
+                    }
                 }
             }
         }

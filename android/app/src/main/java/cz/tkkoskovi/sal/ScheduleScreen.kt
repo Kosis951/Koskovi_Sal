@@ -146,7 +146,7 @@ fun ScheduleScreen(model: ScheduleModel, session: SessionModel, onSignIn: () -> 
 
         // The dancer's own lessons, found by their name in the schedule.
         item {
-            Card {
+            Card(Modifier.tourTarget(TourTarget.ScheduleMine)) {
                 CardTitle("Moje lekce", Icons.Rounded.HowToReg)
                 if (!session.isSignedIn) {
                     Muted("Přihlas se a propoj účet se svým jménem v rozpisu – tvoje lekce se tu ukážou samy.")

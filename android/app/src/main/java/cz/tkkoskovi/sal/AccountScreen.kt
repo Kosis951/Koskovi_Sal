@@ -1,5 +1,6 @@
 package cz.tkkoskovi.sal
 
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.shadow
 import androidx.compose.material3.HorizontalDivider
@@ -111,12 +112,14 @@ fun AccountScreen(session: SessionModel) {
                         RowDivider()
                         AccountRow(Icons.Rounded.Key, "Změnit heslo", null) { changingPassword = true }
                         RowDivider()
+                        AccountRow(Icons.Rounded.AutoAwesome, "Průvodce aplikací", "Ukáže, kde co najdeš") { Tour.start() }
+                        RowDivider()
                         AccountRow(Icons.AutoMirrored.Rounded.Logout, "Odhlásit se", null, P.busy.ink) { signingOut = true }
                     }
                 }
             }
 
-            item { PartnerCard() }
+            item { Box(Modifier.tourTarget(TourTarget.Partner)) { PartnerCard() } }
         } else {
             item {
                 SignInPrompt(
@@ -127,7 +130,7 @@ fun AccountScreen(session: SessionModel) {
             }
         }
 
-        item { NotificationsCard(session) }
+        item { Box(Modifier.tourTarget(TourTarget.Notifications)) { NotificationsCard(session) } }
 
         item {
             Card(padding = 8) {
@@ -447,6 +450,7 @@ fun LoginScreen(session: SessionModel, onClose: () -> Unit) {
         RegisterSheet(session, onDismiss = { registering = false }) {
             registering = false
             onClose()
+            Tour.startAfterRegistration()
         }
     }
 }

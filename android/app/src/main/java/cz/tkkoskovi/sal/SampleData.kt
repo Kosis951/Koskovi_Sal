@@ -1,0 +1,87 @@
+package cz.tkkoskovi.sal
+
+// Made-up data as the web's answers: for the guide (Tour.kt) and, in the debug
+// build, for screenshots (Demo.kt).
+object SampleData {
+    private fun day(offset: Long) = Dates.addDays(offset, Dates.todayKey())
+
+    fun booking(id: String, date: String, start: String, end: String, title: String, extra: String = "") =
+        """{"id":"$id","title":"$title","organizer":"TK Koškovi","date":"$date","start":"$start","end":"$end","status":"confirmed","bookingKind":"hall"$extra}"""
+
+    // The week around today; `today` replaces what it would hold today.
+    fun availability(today: List<String>, cancelledToday: Boolean): String {
+        val key = Dates.todayKey()
+        val week = Dates.week(Dates.weekStart(key))
+        val others = listOf(
+            week[0] to booking("recurring-deti", week[0], "15:15", "17:00", "Děti"),
+            week[0] to booking("a", week[0], "18:00", "20:00", "Seminář LAT", ""","eventType":"seminar","trainer":"Jirka""""),
+            week[1] to booking("recurring-prvni", week[1], "15:45", "16:30", "První krůčky"),
+            week[1] to booking("recurring-jun", week[1], "16:30", "17:15", "Junioři"),
+            week[3] to booking("b", week[3], "18:00", "19:30", "Společná LAT", ""","eventType":"soustredeni""""),
+            week[4] to booking("c", week[4], "18:00", "21:00", "Uzavřená akce", ""","status":"maintenance""""),
+        ).filter { it.first != key }.map { it.second }
+        val cancelled = if (cancelledToday) """{"id":"x","date":"$key","start":"20:30","end":"21:15","title":"Latino Ladies"}""" else ""
+        return """{"bookings":[${(others + today).joinToString(",")}],
+            "hall":{"openingHours":[${(0..6).joinToString(",") { """{"day":$it,"label":"","start":"10:30","end":"22:00"}""" }}]},
+            "recurringCancellations":[$cancelled]}"""
+    }
+
+    // The guide's day: at 12:00 the hall is free, at 17:00 the seminar before
+    // waits for cleanup.
+    fun tourAvailability(): String {
+        val today = Dates.todayKey()
+        return availability(
+            listOf(
+                booking("demo-tour-m", today, "10:00", "11:30", "Soustředění juniorů", ""","eventType":"soustredeni","trainer":"Šárka""""),
+                booking("demo-tour-a", today, "14:00", "16:30", "Seminář STT", ""","eventType":"seminar","trainer":"Jirka","cleanupRequired":true"""),
+                booking("recurring-tour-b", today, "18:00", "19:30", "Společná LAT"),
+            ),
+            cancelledToday = false,
+        )
+    }
+
+    const val TRAINERS = """{"trainers":[{"name":"Jirka","trainer":"jirka"}]}"""
+
+    private fun lesson(id: String, offset: Long, start: String, end: String, status: String, extra: String = "") =
+        """{"id":"$id","date":"${day(offset)}","start":"$start","end":"$end","requester":"Tereza Nováková","status":"$status","partner":"Martin"$extra}"""
+
+    fun calendar(manage: Boolean): String {
+        val slots = listOf(2L to listOf("16:00", "16:45", "17:30"), 4L to listOf("15:00", "15:45", "16:30", "17:15"), 5L to listOf("10:00", "10:45"))
+            .flatMap { (offset, times) ->
+                times.map { """{"date":"${day(offset)}","start":"$it","end":"${Dates.time(Dates.minutes(it) + 45)}","state":"free"}""" }
+            }
+        val mine = if (manage) "" else listOf(
+            lesson("l1", 1, "17:00", "17:45", "confirmed"),
+            lesson("l2", 3, "18:00", "18:45", "pending", ""","note":"Prosím jive a samba.""""),
+        ).joinToString(",")
+        return """{"trainer":"jirka","trainerName":"Jirka","canManage":$manage,"isOwnCalendar":false,"viewerPartner":"Martin",
+            "mine":[$mine],"slots":[${slots.joinToString(",")}],
+            "requests":[${if (manage) lesson("r1", 2, "15:15", "16:00", "pending") else ""}],
+            "lessons":[${if (manage) lesson("c1", 1, "17:00", "17:45", "confirmed") else ""}],
+            "windows":[${if (manage) """{"id":"w","start":"14:00","end":"18:00","lessonMinutes":45,"weekday":2}""" else ""}]}"""
+    }
+
+    // In 9 days: lessons can still be cancelled or moved.
+    fun schedule(mine: Boolean): String {
+        fun label(offset: Long) = Dates.date(day(offset))!!.let { "${it.dayOfMonth}.${it.monthValue}." }
+        val body = listOf(
+            label(9),
+            "10:00–10:45 – Novák / Dvořáková", "10:45–11:30 – Svoboda / Černá", "11:30–12:15 – Procházka / Veselá",
+            "13:00–13:45 – Oběd", "13:45–14:30 – Novák / Dvořáková", "15:15–15:30 – Coffee break", "18:00–19:00 – GROUP LAT",
+            label(10),
+            "9:30–10:15 – Kučera / Horáková", "10:15–11:00 – Procházka / Veselá",
+        ).joinToString("\\n")
+        val own = if (mine) ""","mine":["${day(9)}|10:00","${day(9)}|13:45"]""" else ""
+        return """{"body":"$body","published":true,"title":"Externí trenér – Massimo"$own}"""
+    }
+
+    fun info(canEdit: Boolean) = """{"canEdit":$canEdit,
+        "schedule":{"title":"Externí trenér – Massimo","from":"${day(9)}","to":"${day(10)}"},
+        "today":[{"title":"Seminář STT","kind":"block","start":"14:00","end":"16:30"},{"title":"Latino Ladies","kind":"cancelled","start":"20:30","end":"21:15"}],
+        "upcoming":[{"title":"Zimní soustředění","eventType":"soustredeni","from":"${day(20)}","to":"${day(22)}"}],
+        "announcements":[
+            {"id":"1","title":"Je tu rozpis externího trenéra","body":"Massimo přijede za týden. Podívej se, kdy máš lekci.","kind":"schedule","audience":"all","pinned":true,"createdAt":"${day(0)}T08:00:00.000Z"},
+            {"id":"2","title":"Vánoční provoz sálu","body":"Mezi svátky je sál otevřený každý den od 10:30.","kind":"hall","audience":"all","pinned":false,"createdAt":"${day(-3)}T10:00:00.000Z"}]}"""
+
+    const val PARTNERS = """{"partner":{"id":"p","name":"Martin Dvořák","username":"martin"},"incoming":[],"outgoing":[]}"""
+}
