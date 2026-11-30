@@ -69,6 +69,8 @@ struct AdminScreen: View {
             .navigationDestination(isPresented: .constant(Demo.opens?.hasPrefix("admin-") == true)) {
                 if Demo.opens == "admin-registrations" {
                     AdminCampRegistrationsView(camp: Demo.camp) {}.toolbar(.visible, for: .navigationBar)
+                } else if Demo.opens == "admin-plan" {
+                    AdminCampPlanView(camp: Demo.camp).toolbar(.visible, for: .navigationBar)
                 } else {
                     AdminCampsView().toolbar(.visible, for: .navigationBar)
                 }

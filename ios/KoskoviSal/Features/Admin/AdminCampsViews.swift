@@ -65,6 +65,12 @@ struct AdminCampsView: View {
                             }
                             .accessibilityLabel("Další možnosti")
                         }
+                        NavigationLink {
+                            AdminCampPlanView(camp: camp).toolbar(.visible, for: .navigationBar)
+                        } label: {
+                            Text("Rozpis lekcí")
+                        }
+                        .buttonStyle(SecondaryButtonStyle())
                     }
                     .card()
                 }

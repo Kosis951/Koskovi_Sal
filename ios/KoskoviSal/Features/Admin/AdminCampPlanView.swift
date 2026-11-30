@@ -1,0 +1,753 @@
+import SwiftUI
+
+// --- The timetable of a camp's lessons, as the web has it ---
+
+struct PlanBreak: Codable, Hashable {
+    // Empty: every day, everybody.
+    var date: String
+    var from: String
+    var title: String
+    var to: String
+    var trainerId: String
+}
+
+struct PlanSettings: Codable, Hashable {
+    var arrivalAfternoon: String
+    var arrivalEvening: String
+    var breaks: [PlanBreak]
+    var clubFirst: Bool
+    var departureAfternoon: String
+    var departureEvening: String
+    var departureMorning: String
+    var inPairs: Bool
+    var lessonMinutes: Int
+    var maxInRow: Int
+    var maxPerDay: Int
+    // Per day: "9:00–18:00".
+    var windows: [String: String]
+}
+
+struct PlanLesson: Codable, Hashable {
+    var date: String
+    var end: String
+    var isLocked: Bool
+    var registrationId: Int
+    var start: String
+    var trainerId: String
+
+    var key: String { "\(trainerId)|\(date)|\(start)" }
+}
+
+struct PlanBlock: Codable, Hashable {
+    var date: String
+    var start: String
+    var trainerId: String
+
+    var key: String { "\(trainerId)|\(date)|\(start)" }
+}
+
+struct CampPlan: Codable, Hashable {
+    var blocked: [PlanBlock]
+    var isPublished: Bool
+    var lessons: [PlanLesson]
+    var settings: PlanSettings
+
+    // What the web takes.
+    var json: Any {
+        (try? JSONEncoder().encode(self)).flatMap { try? JSONSerialization.jsonObject(with: $0) } ?? NSNull()
+    }
+}
+
+// What to show of it; the web works it out, so the rules are in one place.
+struct CampPlanView: Decodable {
+    struct Cell: Decodable {
+        let isSlot: Bool
+        let issues: [String]
+        let pause: String
+        let trainerId: String
+    }
+
+    struct Row: Decodable, Identifiable {
+        let cells: [Cell]
+        let end: String
+        let start: String
+
+        var id: String { start }
+    }
+
+    struct Day: Decodable, Identifiable {
+        let date: String
+        let least: Int
+        let lessons: Int
+        let most: Int
+        let rows: [Row]
+
+        var id: String { date }
+    }
+
+    struct Wish: Decodable {
+        let count: Int
+        let trainerId: String
+    }
+
+    struct Person: Decodable, Identifiable {
+        let id: Int
+        let name: String
+        let wishes: [Wish]
+    }
+
+    struct Trainer: Decodable, Identifiable {
+        let id: String
+        let name: String
+    }
+
+    struct Unplaced: Decodable {
+        let count: Int
+        let name: String
+        let reason: String
+        let trainer: String
+    }
+
+    let days: [Day]
+    let outside: Int
+    let people: [Person]
+    let problems: Int
+    let trainers: [Trainer]
+    let unplaced: [Unplaced]
+    let wanted: Int
+}
+
+private struct PlanAnswer: Decodable {
+    let plan: CampPlan
+    let updatedAt: String?
+    let view: CampPlanView
+}
+
+private struct PlanSaved: Decodable {
+    struct Saved: Decodable { let updatedAt: String? }
+
+    let message: String?
+    let plan: Saved?
+}
+
+// Správa → Soustředění → Rozpis lekcí: made from what people asked for, then
+// moved by hand where needed.
+struct AdminCampPlanView: View {
+    let camp: Camp
+    @Environment(\.dismiss) private var dismiss
+    @State private var plan: CampPlan?
+    @State private var view: CampPlanView?
+    @State private var updatedAt: String?
+    @State private var isDirty = false
+    @State private var isWorking = false
+    @State private var seed = 0
+    @State private var error: String?
+    @State private var notice: String?
+    @State private var date = ""
+    @State private var showsSettings = false
+    @State private var showsPeople = false
+    @State private var isLeaving = false
+    // The last question asked; older answers are dropped.
+    @State private var asked = 0
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 12) {
+                if let notice { NoticeBanner(text: notice) }
+                if let error { ErrorBanner(text: error) }
+                if let plan, let view {
+                    if view.wanted == 0 || view.trainers.isEmpty {
+                        EmptyCard(
+                            icon: "calendar",
+                            title: "Není z čeho skládat",
+                            text: view.trainers.isEmpty ? "Soustředění nemá žádné trenéry." : "Zatím si nikdo neobjednal lekci."
+                        )
+                    } else {
+                        overview(plan, view)
+                        Button("Časy lekcí a pravidla") { showsSettings = true }
+                            .buttonStyle(SecondaryButtonStyle())
+                        timetable(plan, view)
+                        if !plan.lessons.isEmpty { peopleCard(plan, view) }
+                    }
+                } else if error == nil {
+                    ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
+                }
+            }
+            .padding(16)
+        }
+        .pageBackground()
+        .navigationTitle("Rozpis lekcí")
+        .navigationBarTitleDisplayMode(.inline)
+        // Unsaved changes are not lost by going back.
+        .navigationBarBackButtonHidden(isDirty)
+        .toolbar {
+            if isDirty {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { isLeaving = true } label: { Image(systemName: "chevron.left") }
+                        .accessibilityLabel("Zpět")
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Uložit") { Task { await save() } }.disabled(isWorking)
+                }
+            }
+        }
+        .alert("Rozpis není uložený", isPresented: $isLeaving) {
+            Button("Uložit") {
+                Task {
+                    if await save() { dismiss() }
+                }
+            }
+            Button("Zahodit změny", role: .destructive) { dismiss() }
+            Button("Zůstat", role: .cancel) {}
+        }
+        .sheet(isPresented: $showsSettings) {
+            if let plan, let view {
+                CampPlanSettingsView(
+                    settings: plan.settings,
+                    days: view.days,
+                    trainers: view.trainers,
+                    suggest: { settings in
+                        var changed = plan
+                        changed.settings = settings
+                        return try await ask(changed, ["suggest": true]).plan.settings
+                    },
+                    onDone: { settings in change { $0.settings = settings } }
+                )
+            }
+        }
+        .task { if plan == nil { await load() } }
+    }
+
+    // --- Cards ---
+
+    private func overview(_ plan: CampPlan, _ view: CampPlanView) -> some View {
+        let missing = view.unplaced.reduce(0) { $0 + $1.count }
+        let isFine = missing + view.problems == 0
+
+        return VStack(alignment: .leading, spacing: 12) {
+            if plan.lessons.isEmpty {
+                CardHead(title: "Rozpis zatím není", note: "\(view.wanted) lekcí")
+                FieldNote(text: "Nastav časy, kdy se učí, semináře a oběd. Pak se rozpis sestaví podle příjezdů a přání lidí.")
+            } else {
+                Label(
+                    "V rozpisu je \(view.wanted - missing) z \(view.wanted) lekcí"
+                        + (view.problems > 0 ? ", \(view.problems) má problém (červeně)." : ", nic se nekříží."),
+                    systemImage: isFine ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
+                )
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(isFine ? Theme.free.ink : Theme.cleanup.ink)
+                ForEach(Array(view.unplaced.enumerated()), id: \.offset) { _, item in
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Nevešlo se: \(item.name) · \(item.trainer) · \(item.count)×")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Theme.ink)
+                        Text(item.reason).font(.caption).foregroundStyle(Theme.inkMuted)
+                    }
+                }
+                if view.outside > 0 {
+                    Text("\(view.outside)× lekce mimo nastavené časy. Sestav rozpis znovu, nebo časy vrať.")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Theme.busy.ink)
+                }
+            }
+            Button {
+                Task { await make() }
+            } label: {
+                if isWorking {
+                    ProgressView().tint(.white)
+                } else {
+                    Label(plan.lessons.isEmpty ? "Sestavit rozpis" : "Sestavit znovu", systemImage: "sparkles")
+                }
+            }
+            .buttonStyle(PrimaryButtonStyle())
+            .disabled(isWorking)
+            if !plan.lessons.isEmpty {
+                HStack(spacing: 10) {
+                    Button("Uložit") { Task { await save() } }
+                        .buttonStyle(SecondaryButtonStyle())
+                        .disabled(isWorking || !isDirty)
+                        .opacity(isDirty ? 1 : 0.5)
+                    Button(plan.isPublished ? "Skrýt lidem" : "Zveřejnit") { Task { await save(publish: !plan.isPublished) } }
+                        .buttonStyle(SecondaryButtonStyle())
+                        .disabled(isWorking)
+                }
+                FieldNote(text: (isDirty ? "Neuloženo. " : "")
+                    + (plan.isPublished ? "Lidé vidí svoje lekce u přihlášky." : "Lidé rozpis zatím nevidí."))
+            }
+        }
+        .card()
+    }
+
+    @ViewBuilder private func timetable(_ plan: CampPlan, _ view: CampPlanView) -> some View {
+        let days = view.days.filter { !$0.rows.isEmpty }
+
+        if !days.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(days) { day in
+                        let isOn = day.date == shownDate(days)
+
+                        Button { date = day.date } label: {
+                            Text(Dates.shortDay(day.date))
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(isOn ? Color.white : Theme.ink)
+                                .padding(.horizontal, 16)
+                                .frame(minHeight: 40)
+                                .background(Capsule().fill(isOn ? AnyShapeStyle(Theme.gradient) : AnyShapeStyle(Theme.surface)))
+                                .overlay(Capsule().stroke(isOn ? Color.clear : Theme.line, lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            if let day = days.first(where: { $0.date == shownDate(days) }) {
+                ForEach(day.rows) { row in rowCard(plan, view, day, row) }
+            }
+        }
+    }
+
+    private func shownDate(_ days: [CampPlanView.Day]) -> String {
+        days.contains { $0.date == date } ? date : (days.first?.date ?? "")
+    }
+
+    private func rowCard(_ plan: CampPlan, _ view: CampPlanView, _ day: CampPlanView.Day, _ row: CampPlanView.Row) -> some View {
+        // The lunch is one line, not one for every trainer.
+        let pauses = row.cells.filter { !$0.isSlot && !$0.pause.isEmpty }
+        let isShared = !pauses.isEmpty && pauses.count == row.cells.count && Set(pauses.map(\.pause)).count == 1
+
+        return HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(row.start).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                Text(row.end).font(.caption).foregroundStyle(Theme.inkMuted)
+            }
+            .monospacedDigit()
+            .frame(width: 46, alignment: .leading)
+            .padding(.top, 2)
+            VStack(alignment: .leading, spacing: 8) {
+                if isShared {
+                    Text(pauses[0].pause).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.inkMuted)
+                } else {
+                    ForEach(row.cells, id: \.trainerId) { cell in
+                        if cell.isSlot {
+                            slot(plan, view, day.date, row, cell)
+                        } else if !cell.pause.isEmpty {
+                            HStack {
+                                Text(trainerName(cell.trainerId)).font(.caption).foregroundStyle(Theme.inkMuted)
+                                Spacer()
+                                Text(cell.pause).font(.footnote.weight(.semibold)).foregroundStyle(Theme.inkMuted)
+                            }
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .card(padding: 12)
+    }
+
+    private func slot(
+        _ plan: CampPlan, _ view: CampPlanView, _ date: String, _ row: CampPlanView.Row, _ cell: CampPlanView.Cell
+    ) -> some View {
+        let key = "\(cell.trainerId)|\(date)|\(row.start)"
+        let lesson = plan.lessons.first { $0.key == key }
+        let isBlocked = plan.blocked.contains { $0.key == key }
+        let title = lesson.map { item in view.people.first { $0.id == item.registrationId }?.name ?? "zrušená přihláška" }
+            ?? (isBlocked ? "neučí" : "volno")
+        let style = cell.issues.isEmpty ? Theme.training : Theme.busy
+
+        return VStack(alignment: .leading, spacing: 3) {
+            Menu {
+                if let lesson {
+                    Button(lesson.isLocked ? "Odemknout" : "Zamknout na místě", systemImage: lesson.isLocked ? "lock.open" : "lock") {
+                        change { plan in
+                            if let index = plan.lessons.firstIndex(where: { $0.key == key }) { plan.lessons[index].isLocked.toggle() }
+                        }
+                    }
+                }
+                if lesson != nil || isBlocked {
+                    Button("Volno", systemImage: "xmark") { put(nil, at: key, date, row, cell.trainerId) }
+                }
+                if !isBlocked {
+                    Button("Trenér v tu dobu neučí", systemImage: "nosign") {
+                        put(nil, at: key, date, row, cell.trainerId)
+                        change { $0.blocked.append(PlanBlock(date: date, start: row.start, trainerId: cell.trainerId)) }
+                    }
+                }
+                Section("Kdo") {
+                    ForEach(view.people.filter { person in person.wishes.contains { $0.trainerId == cell.trainerId } }) { person in
+                        Button(option(person, cell.trainerId, plan)) { put(person.id, at: key, date, row, cell.trainerId) }
+                    }
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    Text(trainerName(cell.trainerId))
+                        .font(.caption)
+                        .foregroundStyle(Theme.inkMuted)
+                        .lineLimit(1)
+                        .frame(width: 84, alignment: .leading)
+                    HStack(spacing: 6) {
+                        Text(title)
+                            .font(.subheadline.weight(lesson == nil ? .regular : .semibold))
+                            .foregroundStyle(lesson == nil ? Theme.inkSoft : style.ink)
+                            .lineLimit(1)
+                        Spacer(minLength: 0)
+                        if lesson?.isLocked == true {
+                            Image(systemName: "lock.fill").font(.caption).foregroundStyle(Theme.accent)
+                        }
+                        Image(systemName: "chevron.up.chevron.down").font(.caption2).foregroundStyle(Theme.inkSoft)
+                    }
+                    .padding(.horizontal, 10)
+                    .frame(minHeight: 38)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(lesson == nil ? Theme.subtle : style.background))
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(lesson == nil ? Theme.line : style.line, lineWidth: 1))
+                }
+                .contentShape(Rectangle())
+            }
+            .accessibilityLabel("\(row.start), \(trainerName(cell.trainerId)): \(title)")
+            if !cell.issues.isEmpty {
+                Label(cell.issues.joined(separator: ", "), systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption)
+                    .foregroundStyle(Theme.busy.ink)
+            }
+        }
+    }
+
+    private func option(_ person: CampPlanView.Person, _ trainerId: String, _ plan: CampPlan) -> String {
+        let placed = plan.lessons.filter { $0.registrationId == person.id && $0.trainerId == trainerId }.count
+        let wish = person.wishes.first { $0.trainerId == trainerId }?.count ?? 0
+        return "\(person.name) (\(placed) z \(wish))"
+    }
+
+    private func peopleCard(_ plan: CampPlan, _ view: CampPlanView) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Button { withAnimation(.snappy) { showsPeople.toggle() } } label: {
+                HStack {
+                    Text("Po lidech").font(.headline).foregroundStyle(Theme.ink)
+                    Spacer()
+                    Image(systemName: "chevron.down")
+                        .font(.footnote.weight(.bold))
+                        .foregroundStyle(Theme.inkSoft)
+                        .rotationEffect(.degrees(showsPeople ? 180 : 0))
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if showsPeople {
+                ForEach(view.people) { person in
+                    Divider()
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(person.name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                        let lessons = plan.lessons
+                            .filter { $0.registrationId == person.id }
+                            .sorted { ($0.date, $0.start) < ($1.date, $1.start) }
+                        if lessons.isEmpty { Text("bez lekce").font(.footnote).foregroundStyle(Theme.inkSoft) }
+                        ForEach(lessons, id: \.self) { lesson in
+                            Text("\(Dates.shortDay(lesson.date)) \(lesson.start) · \(trainerName(lesson.trainerId))")
+                                .font(.footnote)
+                                .foregroundStyle(Theme.inkMuted)
+                        }
+                    }
+                }
+            }
+        }
+        .card()
+    }
+
+    private func trainerName(_ id: String) -> String {
+        view?.trainers.first { $0.id == id }?.name ?? ""
+    }
+
+    // --- Changes ---
+
+    private func put(_ person: Int?, at key: String, _ date: String, _ row: CampPlanView.Row, _ trainerId: String) {
+        change { plan in
+            plan.blocked.removeAll { $0.key == key }
+            plan.lessons.removeAll { $0.key == key }
+            if let person {
+                // What was put there by hand stays there.
+                plan.lessons.append(PlanLesson(
+                    date: date,
+                    end: Dates.time(Dates.minutes(row.start) + plan.settings.lessonMinutes),
+                    isLocked: true,
+                    registrationId: person,
+                    start: row.start,
+                    trainerId: trainerId
+                ))
+            }
+        }
+    }
+
+    private func change(_ edit: (inout CampPlan) -> Void) {
+        guard var changed = plan else { return }
+        edit(&changed)
+        plan = changed
+        isDirty = true
+        notice = nil
+        Task { await check(changed) }
+    }
+
+    // What the change does to the rules.
+    private func check(_ changed: CampPlan) async {
+        asked += 1
+        let number = asked
+
+        do {
+            let answer = try await ask(changed)
+            guard number == asked else { return }
+            view = answer.view
+            error = nil
+        } catch {
+            guard number == asked else { return }
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func make() async {
+        guard let current = plan else { return }
+        isWorking = true
+        defer { isWorking = false }
+        seed += 1
+        asked += 1
+
+        do {
+            let answer = try await ask(current, ["seed": seed])
+            withAnimation { plan = answer.plan }
+            view = answer.view
+            isDirty = true
+            error = nil
+            notice = nil
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func load() async {
+        if Demo.isOn {
+            plan = Demo.campPlan
+            view = Demo.campPlanView
+            showsSettings = Demo.part == "settings"
+            return
+        }
+
+        do {
+            let answer = try await ask(nil)
+            plan = answer.plan
+            view = answer.view
+            updatedAt = answer.updatedAt
+            error = nil
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private var path: String { "/api/soustredeni/\(API.segment(camp.id))/rozpis" }
+
+    private func ask(_ plan: CampPlan?, _ more: [String: Any] = [:]) async throws -> PlanAnswer {
+        var body = more
+        if let plan { body["plan"] = plan.json }
+        return try await API.send("POST", "\(path)/nahled", body: body, as: PlanAnswer.self)
+    }
+
+    @discardableResult
+    private func save(publish: Bool? = nil) async -> Bool {
+        guard var saved = plan else { return false }
+        if let publish { saved.isPublished = publish }
+        isWorking = true
+        defer { isWorking = false }
+
+        do {
+            let answer = try await API.send(
+                "PUT",
+                path,
+                body: ["plan": saved.json, "updatedAt": updatedAt ?? NSNull()],
+                as: PlanSaved.self
+            )
+            plan = saved
+            updatedAt = answer.plan?.updatedAt
+            isDirty = false
+            notice = answer.message
+            error = nil
+            return true
+        } catch {
+            self.error = error.localizedDescription
+            return false
+        }
+    }
+}
+
+// --- The times and the rules ---
+
+private struct CampPlanSettingsView: View {
+    let days: [CampPlanView.Day]
+    let trainers: [CampPlanView.Trainer]
+    let suggest: (PlanSettings) async throws -> PlanSettings
+    let onDone: (PlanSettings) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var settings: PlanSettings
+    @State private var isWorking = false
+    @State private var error: String?
+
+    init(
+        settings: PlanSettings,
+        days: [CampPlanView.Day],
+        trainers: [CampPlanView.Trainer],
+        suggest: @escaping (PlanSettings) async throws -> PlanSettings,
+        onDone: @escaping (PlanSettings) -> Void
+    ) {
+        self.days = days
+        self.trainers = trainers
+        self.suggest = suggest
+        self.onDone = onDone
+        _settings = State(initialValue: settings)
+    }
+
+    var body: some View {
+        BrandSheet(
+            title: "Časy lekcí a pravidla",
+            primaryTitle: "Hotovo",
+            isWorking: isWorking,
+            onPrimary: {
+                onDone(settings)
+                dismiss()
+            }
+        ) {
+            if let error { ErrorBanner(text: error) }
+            VStack(alignment: .leading, spacing: 12) {
+                CardHead(title: "Kdy se učí")
+                ForEach(days) { day in
+                    FieldBox(label: Dates.shortDay(day.date)) {
+                        TextField("9:00–18:00", text: Binding(
+                            get: { settings.windows[day.date] ?? "" },
+                            set: { settings.windows[day.date] = $0 }
+                        ))
+                        .keyboardType(.numbersAndPunctuation)
+                        .autocorrectionDisabled()
+                    }
+                }
+                FieldNote(text: "Oběd a semináře přidej níž, lekce se rozdělí kolem nich.")
+                Button("Navrhnout časy znovu") { Task { await suggestAgain() } }
+                    .buttonStyle(SecondaryButtonStyle())
+                    .disabled(isWorking)
+            }
+            .card()
+
+            VStack(alignment: .leading, spacing: 12) {
+                CardHead(title: "Semináře a pauzy")
+                FieldNote(text: "Když má seminář jeden trenér, ostatní dál učí. Když na něm mají být všichni, zvol „všichni“.")
+                ForEach(settings.breaks.indices, id: \.self) { index in breakCard(index) }
+                HStack(spacing: 10) {
+                    Button { add("Seminář", days.first?.date ?? "", "10:30", "11:30", trainers.first?.id ?? "") } label: {
+                        Label("Seminář", systemImage: "plus")
+                    }
+                    .buttonStyle(SecondaryButtonStyle())
+                    Button { add("Oběd", "", "12:00", "13:30", "") } label: { Label("Pauza", systemImage: "plus") }
+                        .buttonStyle(SecondaryButtonStyle())
+                }
+            }
+            .card()
+
+            VStack(alignment: .leading, spacing: 12) {
+                CardHead(title: "Pravidla")
+                Group {
+                    Stepper("Délka lekce: \(settings.lessonMinutes) min", value: $settings.lessonMinutes, in: 15...180, step: 5)
+                    Stepper("Nejvýš za sebou: \(settings.maxInRow)", value: $settings.maxInRow, in: 1...10)
+                    Stepper(
+                        "Nejvýš za den: \(settings.maxPerDay == 0 ? "bez limitu" : String(settings.maxPerDay))",
+                        value: $settings.maxPerDay,
+                        in: 0...20
+                    )
+                }
+                .font(.subheadline)
+                .foregroundStyle(Theme.ink)
+                ToggleCard(
+                    title: "Dvě lekce radši za sebou",
+                    detail: "U stejného trenéra, v limitu „Nejvýš za sebou“.",
+                    isOn: $settings.inPairs
+                )
+                ToggleCard(
+                    title: "Přednost členům TK Koškovi",
+                    detail: "Když lekce nevyjdou na všechny.",
+                    isOn: $settings.clubFirst
+                )
+            }
+            .card()
+
+            VStack(alignment: .leading, spacing: 12) {
+                CardHead(title: "Kdo přijede později nebo odjede dřív")
+                HStack(spacing: 10) {
+                    TimeField(label: "Odpoledne od", selection: $settings.arrivalAfternoon, options: times(settings.arrivalAfternoon))
+                    TimeField(label: "Večer od", selection: $settings.arrivalEvening, options: times(settings.arrivalEvening))
+                }
+                HStack(spacing: 10) {
+                    TimeField(label: "Odjezd dopol.", selection: $settings.departureMorning, options: times(settings.departureMorning))
+                    TimeField(label: "Odjezd odpol.", selection: $settings.departureAfternoon, options: times(settings.departureAfternoon))
+                }
+                TimeField(label: "Odjezd večer", selection: $settings.departureEvening, options: times(settings.departureEvening))
+            }
+            .card()
+        }
+    }
+
+    private func breakCard(_ index: Int) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .bottom, spacing: 8) {
+                FieldBox(label: "Co") { TextField("Seminář", text: pause(index, \.title)) }
+                Button { settings.breaks.remove(at: index) } label: {
+                    Image(systemName: "trash").foregroundStyle(Theme.inkMuted).frame(width: 36, height: 48)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Odebrat")
+            }
+            MenuField(
+                label: "Den",
+                options: [("", "každý den")] + days.map { ($0.date, Dates.shortDay($0.date)) },
+                selection: pause(index, \.date)
+            )
+            MenuField(label: "Kdo", options: [("", "všichni")] + trainers.map { ($0.id, $0.name) }, selection: pause(index, \.trainerId))
+            HStack(spacing: 10) {
+                TimeField(label: "Od", selection: pause(index, \.from), options: times(pause(index, \.from).wrappedValue))
+                TimeField(label: "Do", selection: pause(index, \.to), options: times(pause(index, \.to).wrappedValue))
+            }
+        }
+        .padding(12)
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Theme.line, lineWidth: 1))
+    }
+
+    // The end always after the start.
+    private func pause(_ index: Int, _ key: WritableKeyPath<PlanBreak, String>) -> Binding<String> {
+        Binding(
+            get: { settings.breaks.indices.contains(index) ? settings.breaks[index][keyPath: key] : "" },
+            set: { value in
+                guard settings.breaks.indices.contains(index) else { return }
+                settings.breaks[index][keyPath: key] = value
+                let item = settings.breaks[index]
+                guard item.from >= item.to else { return }
+                if key == \PlanBreak.to {
+                    settings.breaks[index].from = Dates.time(max(Dates.minutes(item.to) - 60, 0))
+                } else {
+                    settings.breaks[index].to = Dates.time(min(Dates.minutes(item.from) + 60, 24 * 60 - 1))
+                }
+            }
+        )
+    }
+
+    private func times(_ selected: String) -> [String] {
+        quarterHours.contains(selected) ? quarterHours : (quarterHours + [selected]).sorted()
+    }
+
+    private func add(_ title: String, _ date: String, _ from: String, _ to: String, _ trainerId: String) {
+        settings.breaks.append(PlanBreak(date: date, from: from, title: title, to: to, trainerId: trainerId))
+    }
+
+    private func suggestAgain() async {
+        isWorking = true
+        defer { isWorking = false }
+
+        do {
+            settings = try await suggest(settings)
+            error = nil
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}
