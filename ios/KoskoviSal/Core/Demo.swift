@@ -284,6 +284,81 @@ enum Demo {
         ]
     }
 
+    static var campPlan: CampPlan {
+        let days = camp.days.map(\.date)
+        func lesson(_ day: Int, _ start: String, _ person: Int, _ trainer: String, locked: Bool = false) -> PlanLesson {
+            PlanLesson(
+                date: days[day], end: Dates.time(Dates.minutes(start) + 45), isLocked: locked,
+                registrationId: person, start: start, trainerId: trainer
+            )
+        }
+
+        return CampPlan(
+            blocked: [PlanBlock(date: days[0], start: "11:15", trainerId: "t1")],
+            isPublished: false,
+            lessons: [
+                lesson(0, "09:00", 1, "t1", locked: true), lesson(0, "09:45", 1, "t1"), lesson(0, "09:00", 2, "t2"),
+                lesson(0, "13:30", 3, "t1"), lesson(1, "09:00", 2, "t1"), lesson(1, "09:45", 2, "t1"),
+            ],
+            settings: PlanSettings(
+                arrivalAfternoon: "13:00",
+                arrivalEvening: "17:00",
+                breaks: [
+                    PlanBreak(date: "", from: "12:00", title: "Oběd", to: "13:30", trainerId: ""),
+                    PlanBreak(date: days[0], from: "10:30", title: "Seminář", to: "11:15", trainerId: "t2"),
+                ],
+                clubFirst: true,
+                departureAfternoon: "14:00",
+                departureEvening: "17:00",
+                departureMorning: "11:00",
+                inPairs: true,
+                lessonMinutes: 45,
+                maxInRow: 2,
+                maxPerDay: 0,
+                windows: Dictionary(uniqueKeysWithValues: days.map { ($0, "9:00–15:00") })
+            )
+        )
+    }
+
+    static var campPlanView: CampPlanView {
+        let times = ["09:00", "09:45", "10:30", "11:15", "12:00", "13:30", "14:15"]
+
+        return CampPlanView(
+            days: camp.days.map { day in
+                CampPlanView.Day(date: day.date, least: 5, lessons: 6, most: 6, rows: times.map { start in
+                    let isLunch = start == "12:00"
+                    return CampPlanView.Row(
+                        cells: ["t1", "t2"].map { trainer in
+                            let isSeminar = start == "10:30" && trainer == "t2"
+                            return CampPlanView.Cell(
+                                isSlot: !isLunch && !isSeminar,
+                                issues: start == "13:30" && trainer == "t1" ? ["v tu dobu tam není"] : [],
+                                pause: isLunch ? "Oběd do 13:30" : isSeminar ? "Seminář do 11:15" : "",
+                                trainerId: trainer
+                            )
+                        },
+                        end: isLunch ? "13:30" : Dates.time(Dates.minutes(start) + 45),
+                        start: start
+                    )
+                })
+            },
+            outside: 0,
+            people: [
+                CampPlanView.Person(id: 1, name: "Tereza Nováková", wishes: [CampPlanView.Wish(count: 2, trainerId: "t1")]),
+                CampPlanView.Person(
+                    id: 2,
+                    name: "Malý / Bílá",
+                    wishes: [CampPlanView.Wish(count: 2, trainerId: "t1"), CampPlanView.Wish(count: 1, trainerId: "t2")]
+                ),
+                CampPlanView.Person(id: 3, name: "Eva Žlutá", wishes: [CampPlanView.Wish(count: 2, trainerId: "t1")]),
+            ],
+            problems: 1,
+            trainers: [CampPlanView.Trainer(id: "t1", name: "Jirka Novák"), CampPlanView.Trainer(id: "t2", name: "Massimo")],
+            unplaced: [CampPlanView.Unplaced(count: 1, name: "Eva Žlutá", reason: "trenér má plno", trainer: "Jirka Novák")],
+            wanted: 7
+        )
+    }
+
     static var campPayment: CampPaymentResponse {
         CampPaymentResponse(
             camp: camp,
@@ -315,7 +390,10 @@ enum Demo {
             partnerName: partner,
             isCouple: !partner.isEmpty,
             days: camp.days.map(\.date),
-            lessons: [CampLesson(count: 3, name: "Jirka Novák", price: 900, trainerId: "t1")],
+            lessons: [
+                CampLesson(count: 3, name: "Jirka Novák", price: 900, trainerId: "t1"),
+                CampLesson(count: 1, name: "Massimo", price: 80, trainerId: "t2", currency: "EUR"),
+            ],
             meals: Array(camp.meals.prefix(2)),
             accommodation: own ? "own" : "camp",
             note: own ? "Přijedu autem." : "",

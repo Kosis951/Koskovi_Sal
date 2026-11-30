@@ -65,6 +65,12 @@ struct AdminCampsView: View {
                             }
                             .accessibilityLabel("Další možnosti")
                         }
+                        NavigationLink {
+                            AdminCampPlanView(camp: camp).toolbar(.visible, for: .navigationBar)
+                        } label: {
+                            Text("Rozpis lekcí")
+                        }
+                        .buttonStyle(SecondaryButtonStyle())
                     }
                     .card()
                 }
@@ -347,6 +353,9 @@ struct AdminCampRegistrationsView: View {
                         Text("lekce: \(registration.lessons.map { "\($0.name) \($0.count)×" }.joined(separator: ", "))")
                             .font(.caption)
                             .foregroundStyle(Theme.inkMuted)
+                        if let total = camp.lessonsTotal(registration.lessons.map { ($0.count, $0.price, $0.currency) }) {
+                            Text("lekce celkem: \(total)").font(.caption).foregroundStyle(Theme.inkMuted)
+                        }
                     }
                     if let diet = registration.diet, !diet.isEmpty {
                         Text("alergie a dieta: \(diet)").font(.caption.weight(.semibold)).foregroundStyle(Theme.cleanup.ink)
