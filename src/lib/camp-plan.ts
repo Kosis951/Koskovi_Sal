@@ -2,16 +2,23 @@
 // by the editor (which makes it) and the server (which keeps it).
 import { sortedDays, type Camp, type CampRegistration } from "@/lib/camps";
 
+// Nobody teaches then (lunch, a seminar for everybody), or just the trainer
+// whose seminar it is. Without a date it is every day.
+export type PlanBreak = { date: string; from: string; title: string; to: string; trainerId: string };
+
 export type PlanSettings = {
   // Coming in the afternoon or in the evening: lessons from this time.
   arrivalAfternoon: string;
   arrivalEvening: string;
+  breaks: PlanBreak[];
   // The club's members get their lessons first when there are not enough.
   clubFirst: boolean;
   // Leaving in the morning…: lessons until this time.
   departureAfternoon: string;
   departureEvening: string;
   departureMorning: string;
+  // Two lessons with the same trainer rather right after each other.
+  inPairs: boolean;
   lessonMinutes: number;
   // Lessons of one person right after each other.
   maxInRow: number;
@@ -58,6 +65,7 @@ type PlanPerson = Pick<
 const restMinutes = 15;
 
 export const maxPlanLessons = 3000;
+export const maxPlanBreaks = 100;
 
 export function toMinutes(time: string) {
   const [hours, minutes] = time.split(":").map(Number);
@@ -84,11 +92,42 @@ export function parseWindows(text: string) {
     .sort((left, right) => left.from - right.from);
 }
 
-export function daySlots(settings: Pick<PlanSettings, "lessonMinutes" | "windows">, date: string): PlanSlot[] {
+// The breaks of a day that a trainer has (without one: those of everybody).
+export function dayBreaks(settings: Pick<PlanSettings, "breaks">, date: string, trainerId = "") {
+  return settings.breaks
+    .filter(
+      (pause) =>
+        pause.from < pause.to &&
+        (pause.date === "" || pause.date === date) &&
+        (pause.trainerId === "" || pause.trainerId === trainerId),
+    )
+    .sort((left, right) => left.from.localeCompare(right.from));
+}
+
+// The times of the lessons of a day; a trainer's go on right after their
+// seminar.
+export function daySlots(
+  settings: Pick<PlanSettings, "breaks" | "lessonMinutes" | "windows">,
+  date: string,
+  trainerId = "",
+): PlanSlot[] {
   const slots: PlanSlot[] = [];
   let free = 0;
+  let windows = parseWindows(settings.windows[date] ?? "");
 
-  for (const window of parseWindows(settings.windows[date] ?? "")) {
+  for (const pause of dayBreaks(settings, date, trainerId)) {
+    const from = toMinutes(pause.from);
+    const to = toMinutes(pause.to);
+
+    windows = windows.flatMap((window) =>
+      [
+        { from: window.from, to: Math.min(window.to, from) },
+        { from: Math.max(window.from, to), to: window.to },
+      ].filter((part) => part.from < part.to),
+    );
+  }
+
+  for (const window of windows) {
     let start = Math.max(window.from, free);
 
     for (; start + settings.lessonMinutes <= window.to; start += settings.lessonMinutes) {
@@ -101,18 +140,40 @@ export function daySlots(settings: Pick<PlanSettings, "lessonMinutes" | "windows
   return slots;
 }
 
-// Times for the number of lessons the camp has that day, with a break for
-// lunch; the first day of a camp usually starts in the afternoon.
+// What is in the timetable of a day, by the time it starts: the lessons (all
+// trainers' together) and the breaks.
+export function dayRows(camp: PlanCamp, settings: PlanSettings, date: string): PlanSlot[] {
+  const trainers = camp.trainers.filter((trainer) => trainer.days.includes(date));
+  const rows = new Map<string, PlanSlot>();
+
+  for (const slot of trainers.flatMap((trainer) => daySlots(settings, date, trainer.id))) {
+    rows.set(slot.start, slot);
+  }
+
+  for (const pause of trainers.flatMap((trainer) => dayBreaks(settings, date, trainer.id))) {
+    if (!rows.has(pause.from)) {
+      rows.set(pause.from, { date, end: pause.to, start: pause.from });
+    }
+  }
+
+  return rows.size === 0 ? [] : [...rows.values()].sort(inOrder);
+}
+
+export const lunchBreak: PlanBreak = { date: "", from: "12:00", title: "Oběd", to: "13:30", trainerId: "" };
+
+// Times for the number of lessons the camp has that day, around the lunch; the
+// first day of a camp usually starts in the afternoon.
 export function suggestWindows(camp: PlanCamp, lessonMinutes = 45) {
   return Object.fromEntries(
     sortedDays(camp).map((day, index) => {
-      const range = (from: number, count: number) =>
-        count > 0 ? [`${toTime(from)}–${toTime(from + count * lessonMinutes)}`] : [];
       const isAfternoon = index === 0 && camp.days.length > 1 && day.lessons <= 6;
       const morning = isAfternoon ? 0 : Math.min(day.lessons, Math.floor(180 / lessonMinutes));
       const afternoon = day.lessons - morning;
 
-      return [day.date, [...range(9 * 60, morning), ...range(isAfternoon ? 15 * 60 : 13 * 60 + 30, afternoon)].join(", ")];
+      const from = morning > 0 ? 9 * 60 : isAfternoon ? 15 * 60 : 13 * 60 + 30;
+      const last = afternoon > 0 ? (isAfternoon ? 15 * 60 : 13 * 60 + 30) + afternoon * lessonMinutes : from + morning * lessonMinutes;
+
+      return [day.date, day.lessons > 0 ? `${toTime(from)}–${toTime(Math.min(last, 23 * 60 + 59))}` : ""];
     }),
   );
 }
@@ -125,10 +186,12 @@ export function emptyPlan(camp: PlanCamp): CampPlan {
     settings: {
       arrivalAfternoon: "13:00",
       arrivalEvening: "17:00",
+      breaks: [lunchBreak],
       clubFirst: true,
       departureAfternoon: "14:00",
       departureEvening: "17:00",
       departureMorning: "11:00",
+      inPairs: true,
       lessonMinutes: 45,
       maxInRow: 2,
       maxPerDay: 0,
@@ -230,7 +293,13 @@ export function planProblems(camp: PlanCamp, people: PlanPerson[], plan: Pick<Ca
     }
   };
   const byId = new Map(people.map((person) => [person.id, person]));
-  const slots = new Set(camp.days.flatMap((day) => daySlots(plan.settings, day.date)).map((slot) => `${slot.date}|${slot.start}|${slot.end}`));
+  const slots = new Set(
+    camp.days.flatMap((day) =>
+      camp.trainers.flatMap((item) =>
+        daySlots(plan.settings, day.date, item.id).map((slot) => `${item.id}|${slot.date}|${slot.start}|${slot.end}`),
+      ),
+    ),
+  );
   const blocked = new Set(plan.blocked.map(slotKey));
   const byPersonDay = new Map<string, PlanLesson[]>();
   const taken = new Set<string>();
@@ -251,7 +320,13 @@ export function planProblems(camp: PlanCamp, people: PlanPerson[], plan: Pick<Ca
       add(lesson, "trenér v tu dobu neučí");
     }
 
-    if (!slots.has(`${lesson.date}|${lesson.start}|${lesson.end}`)) {
+    const pause = dayBreaks(plan.settings, lesson.date, lesson.trainerId).find(
+      (item) => item.from < lesson.end && item.to > lesson.start,
+    );
+
+    if (pause) {
+      add(lesson, `kryje se: ${pause.title || "pauza"}`);
+    } else if (!slots.has(`${lesson.trainerId}|${lesson.date}|${lesson.start}|${lesson.end}`)) {
       add(lesson, "mimo časy lekcí");
     }
 
@@ -330,7 +405,7 @@ export function unplacedLessons(
 
       const open = camp.days
         .filter((day) => trainer?.days.includes(day.date))
-        .flatMap((day) => daySlots(plan.settings, day.date))
+        .flatMap((day) => daySlots(plan.settings, day.date, wish.trainerId))
         .filter((slot) => !blocked.has(slotKey({ ...slot, trainerId: wish.trainerId })));
       const present = open.filter((slot) => isPresent(person, slot, plan.settings));
       const free = open.filter((slot) => !taken.has(slotKey({ ...slot, trainerId: wish.trainerId })));
@@ -368,7 +443,8 @@ function randomFrom(seed: number) {
 
 // Makes the timetable: the locked lessons stay, the others are placed so that
 // nobody is in two places, has too many lessons in a row or lessons while away,
-// and everybody's lessons are spread over the days. (Simulated annealing.)
+// and everybody's lessons are spread over the days, those with the same trainer
+// rather two together. (Simulated annealing.)
 export function makePlan(camp: PlanCamp, people: PlanPerson[], plan: CampPlan, seed = 1): PlanLesson[] {
   const { settings } = plan;
   const random = randomFrom(seed);
@@ -378,7 +454,12 @@ export function makePlan(camp: PlanCamp, people: PlanPerson[], plan: CampPlan, s
     (lesson) => lesson.isLocked && byId.has(lesson.registrationId) && trainers.has(lesson.trainerId),
   );
   const blocked = new Set(plan.blocked.map(slotKey));
-  const lockedKeys = new Set(locked.map(slotKey));
+  const isLockedOver = (slot: PlanSlot, trainerId: string) =>
+    locked.some(
+      (lesson) =>
+        lesson.trainerId === trainerId && lesson.date === slot.date && lesson.start < slot.end && lesson.end > slot.start,
+    );
+  const inPairs = settings.inPairs && settings.maxInRow > 1 && settings.maxPerDay !== 1;
 
   type Slot = PlanSlot & { index: number; trainerId: string };
   const slots: Slot[] = [];
@@ -386,10 +467,10 @@ export function makePlan(camp: PlanCamp, people: PlanPerson[], plan: CampPlan, s
 
   for (const trainer of camp.trainers) {
     for (const day of sortedDays(camp).filter((item) => trainer.days.includes(item.date))) {
-      for (const slot of daySlots(settings, day.date)) {
+      for (const slot of daySlots(settings, day.date, trainer.id)) {
         const full = { ...slot, index: slots.length, trainerId: trainer.id };
 
-        if (!blocked.has(slotKey(full)) && !lockedKeys.has(slotKey(full))) {
+        if (!blocked.has(slotKey(full)) && !isLockedOver(slot, trainer.id)) {
           slots.push(full);
           trainerSlots.set(trainer.id, [...(trainerSlots.get(trainer.id) ?? []), full]);
         }
@@ -491,11 +572,23 @@ export function makePlan(camp: PlanCamp, people: PlanPerson[], plan: CampPlan, s
         sameTrainer.set(lesson.trainerId, (sameTrainer.get(lesson.trainerId) ?? 0) + 1);
       }
 
-      cost += (10 * lessons.length ** 2) / (presence[index][date] || 0.5);
-      cost += 3 * shape.pairs;
+      if (inPairs) {
+        // Two with one trainer right after each other are one block.
+        let together = 0;
+
+        for (let at = 1; at < lessons.length; at++) {
+          together += lessons[at].trainerId === lessons[at - 1].trainerId && lessons[at].start === lessons[at - 1].end ? 1 : 0;
+        }
+
+        cost += (14 * (lessons.length - together) ** 2 + 4 * lessons.length ** 2) / (presence[index][date] || 0.5);
+        cost += 3 * (shape.pairs - together);
+      } else {
+        cost += (10 * lessons.length ** 2) / (presence[index][date] || 0.5);
+        cost += 3 * shape.pairs;
+      }
 
       for (const count of sameTrainer.values()) {
-        cost += 4 * (count - 1) ** 2;
+        cost += 4 * Math.max(count - (inPairs ? 2 : 1), 0) ** 2;
       }
     }
 
@@ -686,6 +779,7 @@ export function parsePlan(camp: PlanCamp, value: unknown): CampPlan | null {
     typeof number === "number" && Number.isInteger(number) && number >= min && number <= max ? number : otherwise;
   const dates = new Set(camp.days.map((day) => day.date));
   const ids = new Set(camp.trainers.map((trainer) => trainer.id));
+  const breaks = Array.isArray(input.breaks) ? input.breaks : [];
   const isAt = (item: Partial<PlanBlock> | null) =>
     Boolean(item && dates.has(item.date ?? "") && ids.has(item.trainerId ?? "") && isPlanTime(item.start));
 
@@ -709,10 +803,29 @@ export function parsePlan(camp: PlanCamp, value: unknown): CampPlan | null {
     settings: {
       arrivalAfternoon: time("arrivalAfternoon"),
       arrivalEvening: time("arrivalEvening"),
+      breaks: breaks
+        .filter(
+          (pause) =>
+            pause &&
+            (pause.date === "" || dates.has(pause.date)) &&
+            (pause.trainerId === "" || ids.has(pause.trainerId)) &&
+            isPlanTime(pause.from) &&
+            isPlanTime(pause.to) &&
+            pause.from < pause.to,
+        )
+        .slice(0, maxPlanBreaks)
+        .map(({ date, from, title, to, trainerId }) => ({
+          date,
+          from,
+          title: typeof title === "string" ? title.trim().slice(0, 40) : "",
+          to,
+          trainerId,
+        })),
       clubFirst: input.clubFirst !== false,
       departureAfternoon: time("departureAfternoon"),
       departureEvening: time("departureEvening"),
       departureMorning: time("departureMorning"),
+      inPairs: input.inPairs !== false,
       lessonMinutes: whole(input.lessonMinutes, 15, 180, base.lessonMinutes),
       maxInRow: whole(input.maxInRow, 1, 10, base.maxInRow),
       maxPerDay: whole(input.maxPerDay, 0, 20, base.maxPerDay),

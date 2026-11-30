@@ -1,12 +1,16 @@
 "use client";
 
-import { Copy, Download, Lock, LockOpen, Sparkles, TriangleAlert } from "lucide-react";
+import { Copy, Download, Lock, LockOpen, Plus, Sparkles, Trash2, TriangleAlert } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { buttonPrimary, buttonSecondary, noticeTone } from "@/components/ui/styles";
+import { buttonPrimary, buttonSecondary, chipClass, noticeTone } from "@/components/ui/styles";
 import {
+  dayBreaks,
+  dayRows,
   daySlots,
   emptyPlan,
+  lunchBreak,
   makePlan,
+  maxPlanBreaks,
   planName,
   planProblems,
   planText,
@@ -14,6 +18,7 @@ import {
   suggestWindows,
   unplacedLessons,
   type CampPlan,
+  type PlanBreak,
   type PlanSettings,
 } from "@/lib/camp-plan";
 import { arrivalText, formatCampDay, plural, sortedDays, type Camp, type CampRegistration } from "@/lib/camps";
@@ -102,11 +107,9 @@ export function CampPlanEditor({
   // Lessons outside the rows of the table (the times were changed since).
   const shown = new Set(
     days.flatMap((day) =>
-      daySlots(plan.settings, day.date).flatMap((slot) =>
-        camp.trainers
-          .filter((trainer) => trainer.days.includes(day.date))
-          .map((trainer) => slotKey({ ...slot, trainerId: trainer.id })),
-      ),
+      camp.trainers
+        .filter((trainer) => trainer.days.includes(day.date))
+        .flatMap((trainer) => daySlots(plan.settings, day.date, trainer.id).map((slot) => slotKey({ ...slot, trainerId: trainer.id }))),
     ),
   );
   const outside = plan.lessons.filter((lesson) => !shown.has(slotKey(lesson)) && byId.has(lesson.registrationId));
@@ -120,6 +123,16 @@ export function CampPlanEditor({
   function setting(next: Partial<PlanSettings>) {
     setPlan((current) => (current ? { ...current, settings: { ...current.settings, ...next } } : current));
     setIsDirty(true);
+  }
+
+  function setBreak(index: number, next: Partial<PlanBreak>) {
+    const { breaks } = (plan as CampPlan).settings;
+
+    setting({ breaks: breaks.map((pause, position) => (position === index ? { ...pause, ...next } : pause)) });
+  }
+
+  function addBreak(pause: PlanBreak) {
+    setting({ breaks: [...(plan as CampPlan).settings.breaks, pause] });
   }
 
   function make(nextSeed: number) {
@@ -199,12 +212,17 @@ export function CampPlanEditor({
         <summary className="cursor-pointer text-sm font-semibold">Časy lekcí a pravidla</summary>
         <div className="mt-3 grid gap-3">
           <p className="text-sm text-ink-muted">
-            Napiš, kdy se každý den učí, třeba <strong>9:00–12:00, 13:30–18:00</strong>. Rozdělí se to na lekce. Když některý
-            trenér v tu dobu neučí, nastav mu v tabulce „neučí“.
+            Napiš, od kdy do kdy se každý den učí, třeba <strong>9:00–18:00</strong>. Oběd a semináře přidej níž, rozdělí se to
+            na lekce kolem nich. Když trenér neučí jen jednu lekci, nastav mu v tabulce „neučí“.
           </p>
           <div className="grid gap-2 sm:grid-cols-2">
             {days.map((day) => {
-              const count = daySlots(plan.settings, day.date).length;
+              const counts = camp.trainers
+                .filter((trainer) => trainer.days.includes(day.date))
+                .map((trainer) => daySlots(plan.settings, day.date, trainer.id).length);
+              const least = Math.min(...counts);
+              const most = Math.max(...counts);
+              const isSame = counts.length === 0 || (least === day.lessons && most === day.lessons);
 
               return (
                 <label className="field-label" key={day.date}>
@@ -212,18 +230,116 @@ export function CampPlanEditor({
                   <input
                     className="field-input mt-1"
                     onChange={(event) => setting({ windows: { ...plan.settings.windows, [day.date]: event.target.value } })}
-                    placeholder="9:00–12:00, 13:30–18:00"
+                    placeholder="9:00–18:00"
                     value={plan.settings.windows[day.date] ?? ""}
                   />
-                  <span className={`mt-1 block text-xs font-normal ${count === day.lessons ? "text-ink-soft" : "text-cleanup-ink"}`}>
-                    {count} {plural(count, "lekce", "lekce", "lekcí")} na trenéra
-                    {count === day.lessons ? "" : ` (u soustředění je zadáno ${day.lessons})`}
+                  <span className={`mt-1 block text-xs font-normal ${isSame ? "text-ink-soft" : "text-cleanup-ink"}`}>
+                    {counts.length === 0
+                      ? "Ten den žádný trenér neučí."
+                      : `${least === most ? most : `${least}–${most}`} ${plural(most, "lekce", "lekce", "lekcí")} na trenéra`}
+                    {isSame ? "" : ` (u soustředění je zadáno ${day.lessons})`}
                   </span>
                 </label>
               );
             })}
           </div>
-          <div className="flex flex-wrap items-end gap-3">
+          <div className="grid gap-2">
+            <p className="text-sm font-semibold">Semináře a pauzy</p>
+            <p className="text-xs text-ink-muted">
+              Když má seminář jeden trenér, ostatní dál učí. Když na něm mají být všichni, zvol „všichni“.
+            </p>
+            {plan.settings.breaks.map((pause, index) => (
+              <div className="grid grid-cols-2 items-end gap-2 rounded-lg border border-line p-3 sm:grid-cols-[minmax(0,1fr)_7.5rem_9rem_7rem_7rem_2.75rem] sm:border-0 sm:p-0" key={index}>
+                <label className="field-label">
+                  Co
+                  <input
+                    className="field-input mt-1"
+                    maxLength={40}
+                    onChange={(event) => setBreak(index, { title: event.target.value })}
+                    value={pause.title}
+                  />
+                </label>
+                <label className="field-label">
+                  Den
+                  <select className="field-input mt-1" onChange={(event) => setBreak(index, { date: event.target.value })} value={pause.date}>
+                    <option value="">každý den</option>
+                    {days.map((day) => (
+                      <option key={day.date} value={day.date}>
+                        {formatCampDay(day.date)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="field-label">
+                  Kdo
+                  <select
+                    className="field-input mt-1"
+                    onChange={(event) => setBreak(index, { trainerId: event.target.value })}
+                    value={pause.trainerId}
+                  >
+                    <option value="">všichni</option>
+                    {camp.trainers.map((trainer) => (
+                      <option key={trainer.id} value={trainer.id}>
+                        {trainer.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="field-label max-sm:order-2">
+                  Od
+                  <input
+                    className="field-input mt-1"
+                    onChange={(event) => event.target.value && setBreak(index, { from: event.target.value })}
+                    type="time"
+                    value={pause.from}
+                  />
+                </label>
+                <label className="field-label max-sm:order-2">
+                  Do
+                  <input
+                    className="field-input mt-1"
+                    onChange={(event) => event.target.value && setBreak(index, { to: event.target.value })}
+                    type="time"
+                    value={pause.to}
+                  />
+                </label>
+                <button
+                  aria-label={`Odebrat ${pause.title || "pauzu"}`}
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-full text-ink-muted transition hover:bg-busy hover:text-busy-ink max-sm:order-1 max-sm:justify-self-end"
+                  onClick={() => setting({ breaks: plan.settings.breaks.filter((_, position) => position !== index) })}
+                  type="button"
+                >
+                  <Trash2 size={16} />
+                </button>
+                {pause.from >= pause.to ? <p className="order-3 col-span-full text-xs text-busy-ink">Konec musí být později než začátek, jinak se neuloží.</p> : null}
+              </div>
+            ))}
+            {plan.settings.breaks.length < maxPlanBreaks ? (
+              <div className="flex flex-wrap gap-2">
+                <button
+                  className={chipClass(false)}
+                  onClick={() =>
+                    addBreak({
+                      date: days[0]?.date ?? "",
+                      from: "10:30",
+                      title: "Seminář",
+                      to: "11:30",
+                      trainerId: camp.trainers[0]?.id ?? "",
+                    })
+                  }
+                  type="button"
+                >
+                  <Plus className="mr-1" size={14} />
+                  Seminář
+                </button>
+                <button className={chipClass(false)} onClick={() => addBreak(lunchBreak)} type="button">
+                  <Plus className="mr-1" size={14} />
+                  Oběd nebo pauza
+                </button>
+              </div>
+            ) : null}
+          </div>
+          <div className="grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap">
             <Whole label="Délka lekce (min)" max={180} min={15} onChange={(lessonMinutes) => setting({ lessonMinutes })} value={plan.settings.lessonMinutes} />
             <Whole label="Nejvýš za sebou" max={10} min={1} onChange={(maxInRow) => setting({ maxInRow })} value={plan.settings.maxInRow} />
             <Whole
@@ -235,20 +351,32 @@ export function CampPlanEditor({
               value={plan.settings.maxPerDay}
             />
             <button
-              className={buttonSecondary}
-              onClick={() => setting({ windows: suggestWindows(camp, plan.settings.lessonMinutes) })}
+              className={`${buttonSecondary} max-sm:px-3`}
+              onClick={() =>
+                setting({
+                  // The suggested times go on over the lunch.
+                  breaks: plan.settings.breaks.some((pause) => pause.trainerId === "" && pause.from < "13:30" && pause.to > "12:00")
+                    ? plan.settings.breaks
+                    : [lunchBreak, ...plan.settings.breaks],
+                  windows: suggestWindows(camp, plan.settings.lessonMinutes),
+                })
+              }
               type="button"
             >
               Navrhnout časy znovu
             </button>
           </div>
-          <div className="flex flex-wrap items-end gap-3">
+          <div className="grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap">
             <Time label="Příjezd odpoledne: od" onChange={(arrivalAfternoon) => setting({ arrivalAfternoon })} value={plan.settings.arrivalAfternoon} />
             <Time label="Příjezd večer: od" onChange={(arrivalEvening) => setting({ arrivalEvening })} value={plan.settings.arrivalEvening} />
             <Time label="Odjezd dopoledne: do" onChange={(departureMorning) => setting({ departureMorning })} value={plan.settings.departureMorning} />
             <Time label="Odjezd odpoledne: do" onChange={(departureAfternoon) => setting({ departureAfternoon })} value={plan.settings.departureAfternoon} />
             <Time label="Odjezd večer: do" onChange={(departureEvening) => setting({ departureEvening })} value={plan.settings.departureEvening} />
           </div>
+          <label className="flex items-start gap-2 text-sm">
+            <input checked={plan.settings.inPairs} className="mt-0.5" onChange={(event) => setting({ inPairs: event.target.checked })} type="checkbox" />
+            <span>Dvě lekce u stejného trenéra dávat radši hned za sebou (v limitu „Nejvýš za sebou“)</span>
+          </label>
           <label className="flex items-start gap-2 text-sm">
             <input checked={plan.settings.clubFirst} className="mt-0.5" onChange={(event) => setting({ clubFirst: event.target.checked })} type="checkbox" />
             <span>
@@ -324,9 +452,9 @@ export function CampPlanEditor({
 
       {days.map((day) => {
         const trainers = camp.trainers.filter((trainer) => trainer.days.includes(day.date));
-        const slots = daySlots(plan.settings, day.date);
+        const rows = dayRows(camp, plan.settings, day.date);
 
-        return trainers.length === 0 || slots.length === 0 ? null : (
+        return trainers.length === 0 || rows.length === 0 ? null : (
           <section key={day.date}>
             <h3 className="mb-1 text-sm font-bold capitalize">{formatCampDay(day.date)}</h3>
             <div className="overflow-x-auto rounded-lg border border-line">
@@ -342,8 +470,8 @@ export function CampPlanEditor({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line">
-                  {slots.map((slot, index) => (
-                    <tr className={index > 0 && slots[index - 1].end < slot.start ? "border-t-4 border-line" : ""} key={slot.start}>
+                  {rows.map((slot, index) => (
+                    <tr className={index > 0 && rows[index - 1].end < slot.start ? "border-t-4 border-line" : ""} key={slot.start}>
                       <td className="whitespace-nowrap px-3 py-1.5 font-semibold tabular-nums">
                         {slot.start}–{slot.end}
                       </td>
@@ -353,6 +481,19 @@ export function CampPlanEditor({
                         const lesson = lessonAt.get(key);
                         const issues = problems.get(key) ?? [];
                         const isBlocked = blocked.has(key);
+
+                        // The seminar or the lunch, or a time between the trainer's lessons.
+                        if (!shown.has(key)) {
+                          const pause = dayBreaks(plan.settings, day.date, trainer.id).find(
+                            (item) => item.from <= slot.start && item.to > slot.start,
+                          );
+
+                          return (
+                            <td className="min-w-44 bg-subtle px-3 py-1.5 text-xs font-semibold text-ink-muted" key={trainer.id}>
+                              {pause?.from === slot.start ? `${pause.title || "Pauza"} do ${pause.to}` : ""}
+                            </td>
+                          );
+                        }
 
                         return (
                           <td className="min-w-44 px-2 py-1.5 align-top" key={trainer.id}>
@@ -530,13 +671,15 @@ export function CampPlanEditor({
     return [
       ["Den", "Čas", ...camp.trainers.map((trainer) => trainer.name)],
       ...days.flatMap((day) =>
-        daySlots(current.settings, day.date).map((slot) => [
+        dayRows(camp, current.settings, day.date).map((slot) => [
           formatCampDay(day.date),
           `${slot.start}–${slot.end}`,
           ...camp.trainers.map((trainer) => {
             const person = byId.get(lessonAt.get(slotKey({ ...slot, trainerId: trainer.id }))?.registrationId ?? -1);
 
-            return person ? planName(person) : "";
+            const pause = dayBreaks(current.settings, day.date, trainer.id).find((item) => item.from === slot.start);
+
+            return person ? planName(person) : pause && trainer.days.includes(day.date) ? pause.title || "Pauza" : "";
           }),
         ]),
       ),
@@ -562,7 +705,7 @@ function Whole({
   const [text, setText] = useState(value === 0 ? "" : String(value));
 
   return (
-    <label className="field-label w-32">
+    <label className="field-label sm:w-32">
       {label}
       <input
         className="field-input mt-1"
@@ -585,7 +728,7 @@ function Whole({
 
 function Time({ label, onChange, value }: { label: string; onChange: (value: string) => void; value: string }) {
   return (
-    <label className="field-label w-40">
+    <label className="field-label sm:w-40">
       {label}
       <input className="field-input mt-1" onChange={(event) => event.target.value && onChange(event.target.value)} type="time" value={value} />
     </label>
