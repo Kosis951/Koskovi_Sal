@@ -150,8 +150,13 @@ export function dayRows(camp: PlanCamp, settings: PlanSettings, date: string): P
     rows.set(slot.start, slot);
   }
 
+  // Not a lunch before the first day starts.
+  const windows = parseWindows(settings.windows[date] ?? "");
+  const isInside = (time: string) =>
+    windows.length > 0 && toMinutes(time) >= windows[0].from && toMinutes(time) < Math.max(...windows.map((window) => window.to));
+
   for (const pause of trainers.flatMap((trainer) => dayBreaks(settings, date, trainer.id))) {
-    if (!rows.has(pause.from)) {
+    if (!rows.has(pause.from) && isInside(pause.from)) {
       rows.set(pause.from, { date, end: pause.to, start: pause.from });
     }
   }
@@ -743,6 +748,88 @@ export function ownPlanLessons(camp: PlanCamp, plan: CampPlan | null, registrati
       start: lesson.start,
       trainer: camp.trainers.find((trainer) => trainer.id === lesson.trainerId)?.name ?? "",
     }));
+}
+
+// What the apps show of a plan: the server works it out for them, so the rules
+// are in one place. What is in each time they know from the plan itself.
+export function planView(camp: PlanCamp, people: PlanPerson[], plan: CampPlan) {
+  const { settings } = plan;
+  const byId = new Map(people.map((person) => [person.id, person]));
+  const problems = planProblems(camp, people, plan);
+  const unplaced = unplacedLessons(camp, people, plan);
+  const trainerName = (id: string) => camp.trainers.find((trainer) => trainer.id === id)?.name ?? "";
+  const days = sortedDays(camp).map((day) => {
+    const trainers = camp.trainers.filter((trainer) => trainer.days.includes(day.date));
+    const slots = new Map(
+      trainers.map((trainer) => [trainer.id, new Set(daySlots(settings, day.date, trainer.id).map((slot) => slot.start))]),
+    );
+    const counts = [...slots.values()].map((starts) => starts.size);
+
+    return {
+      date: day.date,
+      // How many lessons a trainer can give; the camp says how many they should.
+      least: counts.length > 0 ? Math.min(...counts) : 0,
+      lessons: day.lessons,
+      most: counts.length > 0 ? Math.max(...counts) : 0,
+      rows: dayRows(camp, settings, day.date).map((row) => ({
+        cells: trainers.map((trainer) => {
+          const pause = dayBreaks(settings, day.date, trainer.id).find((item) => item.from <= row.start && item.to > row.start);
+          const isSlot = slots.get(trainer.id)?.has(row.start) ?? false;
+
+          return {
+            isSlot,
+            issues: problems.get(slotKey({ date: day.date, start: row.start, trainerId: trainer.id })) ?? [],
+            pause: !isSlot && pause?.from === row.start ? `${pause.title || "Pauza"} do ${pause.to}` : "",
+            trainerId: trainer.id,
+          };
+        }),
+        end: row.end,
+        start: row.start,
+      })),
+    };
+  });
+  const shown = new Set(
+    days.flatMap((day) =>
+      day.rows.flatMap((row) =>
+        row.cells
+          .filter((cell) => cell.isSlot)
+          .map((cell) => slotKey({ date: day.date, start: row.start, trainerId: cell.trainerId })),
+      ),
+    ),
+  );
+
+  return {
+    days,
+    // Outside the times (they were changed since).
+    outside: plan.lessons.filter((lesson) => !shown.has(slotKey(lesson)) && byId.has(lesson.registrationId)).length,
+    people: people
+      .filter((person) => person.lessons.length > 0)
+      .map((person) => ({
+        id: person.id,
+        name: planName(person),
+        wishes: person.lessons.map(({ count, trainerId }) => ({ count, trainerId })),
+      })),
+    problems: problems.size,
+    trainers: camp.trainers.map(({ id, name }) => ({ id, name })),
+    unplaced: unplaced.map((item) => {
+      const person = byId.get(item.registrationId);
+
+      return { count: item.count, name: person ? planName(person) : "", reason: item.reason, trainer: trainerName(item.trainerId) };
+    }),
+    wanted: people.reduce((sum, person) => sum + person.lessons.reduce((total, lesson) => total + lesson.count, 0), 0),
+  };
+}
+
+// The same order for the web and the apps (the timetable depends on it a bit).
+export function planPeople<T extends Pick<CampRegistration, "cancelledAt" | "firstName" | "isClub" | "lastName">>(registrations: T[]) {
+  return registrations
+    .filter((registration) => !registration.cancelledAt)
+    .sort(
+      (left, right) =>
+        Number(right.isClub ?? false) - Number(left.isClub ?? false) ||
+        left.lastName.localeCompare(right.lastName, "cs") ||
+        left.firstName.localeCompare(right.firstName, "cs"),
+    );
 }
 
 // One trainer's lessons the way the visiting trainer's schedule is written
