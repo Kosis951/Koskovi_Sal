@@ -433,6 +433,7 @@ function CampDetail({ id, session }: { id: string; session: Session }) {
               ...found,
               cancelFees: found.cancelFees ?? [],
               maxLessons: found.maxLessons ?? 0,
+              sections: found.sections ?? [],
               trainers: found.trainers.map((trainer) => ({ ...trainer, currency: trainer.currency ?? "CZK" })),
             });
           } else {

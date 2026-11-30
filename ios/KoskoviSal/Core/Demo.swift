@@ -243,7 +243,17 @@ enum Demo {
             CampTrainer(id: "t2", name: "Massimo", price: 80, days: [days[1].date], currency: "EUR"),
         ]
         camp.meals = [CampMeal(id: "obedy", name: "Obědy"), CampMeal(id: "svaciny", name: "Svačiny"), CampMeal(id: "vecere", name: "Večeře")]
-        camp.pricePerDay = 1000
+        camp.pricePerDay = 3200
+        camp.pricePeriod = "camp"
+        camp.arrivalInfo = "v pátek do 14:15, seminář od 14:45"
+        camp.departureInfo = "v neděli asi v 18:30"
+        camp.notice = "Vstup do haly je povolen pouze po přezutí!"
+        camp.sections = [
+            CampSection(id: "s1", title: "Co s sebou", text: "Obuv na pohybovou průpravu\nŠvihadlo\nKarimatka"),
+            CampSection(id: "s2", title: "Podmínky účasti", text: "Dodržovat stanovený plán."),
+        ]
+        camp.asksHealth = true
+        camp.payBy = day(12)
         camp.places = 40
         camp.isOpen = true
         camp.deadline = day(10)

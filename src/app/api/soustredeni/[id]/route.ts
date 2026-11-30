@@ -34,16 +34,17 @@ export async function PUT(request: NextRequest, context: RouteContext) {
   // What an older app does not know and leaves out stays.
   const input = parseCamp(
     {
-      cancelFees: saved?.cancelFees,
-      eurRate: saved?.eurRate,
-      externalDay: saved?.externalDay,
-      externalLesson: saved?.externalLesson,
-      externalMode: saved?.externalMode,
-      externalOwnDay: saved?.externalOwnDay,
-      maxLessons: saved?.maxLessons,
-      publicFrom: saved?.publicFrom,
-      vsPrefix: saved?.vsPrefix,
+      ...saved,
+      // The apps leave these out when they are not set.
+      deadline: undefined,
+      ownPricePerDay: undefined,
       ...payload,
+      meals: Array.isArray(payload?.meals)
+        ? (payload.meals as Array<Record<string, unknown> | null>).map((meal) => ({
+            discount: saved?.meals.find((other) => other.id === meal?.id)?.discount,
+            ...meal,
+          }))
+        : undefined,
       trainers: Array.isArray(payload?.trainers)
         ? (payload.trainers as Array<Record<string, unknown> | null>).map((trainer) => {
             const known = saved?.trainers.find((other) => other.id === trainer?.id);

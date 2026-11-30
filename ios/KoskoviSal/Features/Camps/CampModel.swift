@@ -36,6 +36,15 @@ struct CampTrainer: Decodable, Hashable, Identifiable {
 struct CampMeal: Decodable, Hashable, Identifiable {
     var id: String
     var name: String
+    // How much less a person pays without it.
+    var discount: Int?
+}
+
+// What people should know: what to bring, the conditions…
+struct CampSection: Decodable, Hashable, Identifiable {
+    var id: String
+    var title: String
+    var text: String
 }
 
 // Cancelling that many days before the camp (or later) costs that much.
@@ -79,6 +88,21 @@ struct Camp: Decodable, Identifiable, Hashable {
     var isPlanned: Bool?
     // From this day everybody sees it, whatever the audience is.
     var publicFrom: String?
+    // "camp": the price is for the whole camp (fewer days: in proportion), else
+    // for a day.
+    var pricePeriod: String?
+    // Only for all the days.
+    var wholeOnly: Bool?
+    var arrivalInfo: String?
+    var departureInfo: String?
+    // Something important, shown highlighted.
+    var notice: String?
+    var sections: [CampSection]?
+    // The last day to pay, and how else.
+    var payBy: String?
+    var payNote: String?
+    // People say how it is with their health certificate.
+    var asksHealth: Bool?
     // Lessons one registration may ask one trainer for; 0: no limit.
     var maxLessons: Int?
     // CZK for 1 EUR.
@@ -104,6 +128,7 @@ struct Camp: Decodable, Identifiable, Hashable {
     static let audiences = [("club", "Jen TK Koškovi"), ("members", "Všichni přihlášení"), ("all", "Úplně všichni")]
     static let arrivals = [("day", "Od začátku programu"), ("afternoon", "Až odpoledne"), ("evening", "Až večer")]
     static let departures = [("day", "Po skončení programu"), ("evening", "Už večer"), ("afternoon", "Už odpoledne"), ("morning", "Už dopoledne")]
+    static let healthChoices = [("csts", "Mám platnou v evidenci ČSTS"), ("bring", "Doložím ji na místě")]
     static let externalModes = [("none", "Stejné pro všechny"), ("price", "Vlastní ceny"), ("surcharge", "Pevná přirážka")]
     static let ownModes = [("full", "Až když dojdou místa"), ("always", "Kdykoli"), ("never", "Ne, pak už je plno")]
 
@@ -114,7 +139,9 @@ struct Camp: Decodable, Identifiable, Hashable {
         guard audience != "all", let publicFrom else { return label }
         return publicFrom <= Dates.todayKey() ? "Úplně všichni" : "\(label), od \(Dates.shortDay(publicFrom)) všichni"
     }
-    var pricePerLabel: String { pricePer == "couple" ? "pár" : "osobu" }
+    var isWhole: Bool { pricePeriod == "camp" }
+    // "za den a osobu", "za soustředění a pár"
+    var priceUnit: String { "za \(isWhole ? "soustředění" : "den") a \(pricePer == "couple" ? "pár" : "osobu")" }
 
     var range: String {
         guard let first = sortedDays.first, let last = sortedDays.last else { return "" }
@@ -122,9 +149,14 @@ struct Camp: Decodable, Identifiable, Hashable {
     }
 
     // The camp itself; lessons are paid on the spot. Nil: to be agreed.
-    func amount(days: Int, isCouple: Bool, accommodation: String) -> Int? {
-        guard let perDay = accommodation == "own" ? ownPricePerDay : pricePerDay else { return nil }
-        return perDay * days * (isCouple && pricePer == "person" ? 2 : 1)
+    func amount(days: Int, isCouple: Bool, accommodation: String, meals chosen: Set<String>) -> Int? {
+        guard let price = accommodation == "own" ? ownPricePerDay : pricePerDay else { return nil }
+        let base = isWhole
+            ? Int((Double(price * days) / Double(max(self.days.count, 1))).rounded())
+            : price * days
+        let discount = meals.filter { !chosen.contains($0.id) }.reduce(0) { $0 + ($1.discount ?? 0) }
+        let total = base * (isCouple && pricePer == "person" ? 2 : 1)
+        return max(total - (days > 0 ? discount * (isCouple ? 2 : 1) : 0), 0)
     }
 
     // How many lessons a trainer gives (on the given days).
@@ -185,7 +217,16 @@ struct Camp: Decodable, Identifiable, Hashable {
             "maxLessons": maxLessons ?? 5,
             "isOpen": isOpen,
             "isPlanned": isPlanned ?? false,
-            "meals": meals.map { ["id": $0.id, "name": $0.name] },
+            "arrivalInfo": arrivalInfo ?? "",
+            "asksHealth": asksHealth ?? false,
+            "departureInfo": departureInfo ?? "",
+            "notice": notice ?? "",
+            "payBy": payBy ?? NSNull(),
+            "payNote": payNote ?? "",
+            "pricePeriod": pricePeriod ?? "day",
+            "sections": (sections ?? []).map { ["id": $0.id, "text": $0.text, "title": $0.title] },
+            "wholeOnly": wholeOnly ?? false,
+            "meals": meals.map { ["discount": $0.discount ?? NSNull(), "id": $0.id, "name": $0.name] as [String: Any] },
             "ownAccommodation": ownAccommodation,
             "place": place,
             "places": places,
@@ -249,6 +290,8 @@ struct CampRegistration: Decodable, Identifiable, Hashable {
     let variableSymbol: String
     let paidAt: String?
     let cancelledAt: String?
+    // "csts" or "bring".
+    var health: String?
     // Coming later on the first day, leaving earlier on the last one.
     var arrival: String?
     var departure: String?
@@ -283,6 +326,9 @@ struct CampPayment: Decodable, Hashable {
     let amount: Int
     let qrText: String
     let variableSymbol: String
+    var message: String?
+    var payBy: String?
+    var payNote: String?
 }
 
 // One's own registration with its payment; the token is its secret address.

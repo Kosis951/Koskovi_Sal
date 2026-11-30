@@ -150,6 +150,7 @@ struct CampRegisterView: View {
     @State private var note = ""
     @State private var arrival = "day"
     @State private var departure = "day"
+    @State private var health = ""
     @State private var consent = false
     @State private var isPrefilled = false
     @State private var isSending = false
@@ -169,7 +170,7 @@ struct CampRegisterView: View {
     private var isOwn: Bool { accommodation == "own" }
     private var left: Int? { camp.free(on: days) }
     private var isFull: Bool { !days.isEmpty && (left.map { $0 < people } ?? false) }
-    private var amount: Int? { camp.amount(days: days.count, isCouple: isCouple, accommodation: accommodation ?? "camp") }
+    private var amount: Int? { camp.amount(days: days.count, isCouple: isCouple, accommodation: accommodation ?? "camp", meals: meals) }
 
     private func count(_ trainer: CampTrainer) -> Int {
         min(lessons[trainer.id] ?? 0, camp.lessonLimit(trainer, on: chosen))
@@ -178,7 +179,7 @@ struct CampRegisterView: View {
     private var lessonsText: String? { camp.lessonsTotal(camp.trainers.map { (count($0), $0.price, $0.currency) }) }
 
     private var isReady: Bool {
-        !days.isEmpty && accommodation != nil && consent
+        !days.isEmpty && accommodation != nil && consent && (camp.asksHealth != true || !health.isEmpty)
             && !firstName.trimmingCharacters(in: .whitespaces).isEmpty
             && !lastName.trimmingCharacters(in: .whitespaces).isEmpty
             && email.contains("@")
@@ -194,18 +195,47 @@ struct CampRegisterView: View {
             isWorking: isSending,
             onPrimary: { Task { await send() } }
         ) {
+            if let notice = camp.notice, !notice.isEmpty {
+                Label(notice, systemImage: "exclamationmark.triangle.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.cleanup.ink)
+                    .padding(14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 14).fill(Theme.cleanup.background))
+                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.cleanup.line, lineWidth: 1.5))
+            }
             VStack(alignment: .leading, spacing: 8) {
                 if !camp.description.isEmpty {
                     Text(camp.description).font(.subheadline).foregroundStyle(Theme.inkMuted)
                 }
                 if !camp.place.isEmpty { InfoLine(label: "Místo", value: camp.place) }
                 InfoLine(label: "Tance", value: camp.styleLabel)
+                if let arrival = camp.arrivalInfo, !arrival.isEmpty { InfoLine(label: "Příjezd", value: arrival) }
+                if let departure = camp.departureInfo, !departure.isEmpty { InfoLine(label: "Odjezd", value: departure) }
                 if !camp.trainers.isEmpty {
                     InfoLine(label: "Trenéři", value: camp.trainers.map(\.name).joined(separator: ", "))
                 }
                 if let deadline = camp.deadline { InfoLine(label: "Přihlášky do", value: Dates.shortDay(deadline)) }
             }
             .card()
+            if let sections = camp.sections, !sections.isEmpty {
+                VStack(spacing: 10) {
+                    ForEach(sections) { section in
+                        DisclosureGroup {
+                            Text(section.text)
+                                .font(.subheadline)
+                                .foregroundStyle(Theme.inkMuted)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.top, 6)
+                        } label: {
+                            Text(section.title).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                        }
+                        .tint(Theme.accent)
+                        if section.id != sections.last?.id { Divider() }
+                    }
+                }
+                .card()
+            }
             if camp.isExternal == true {
                 Label(
                     session.isSignedIn
@@ -259,7 +289,7 @@ struct CampRegisterView: View {
         guard let price = camp.ownPricePerDay else {
             return "Na soustředění můžeš přijet s vlastním ubytováním – upravenou částku bez ubytování s tebou domluvíme."
         }
-        return "Na soustředění můžeš přijet s vlastním ubytováním, cena bez ubytování je \(Camp.czk(price)) za den a \(camp.pricePerLabel)."
+        return "Na soustředění můžeš přijet s vlastním ubytováním, cena bez ubytování je \(Camp.czk(price)) \(camp.priceUnit)."
     }
 
     private var daysCard: some View {
@@ -277,8 +307,14 @@ struct CampRegisterView: View {
                     warning: (free ?? 1) <= 0 ? "ubytování je obsazené" : nil,
                     isOn: chosen.contains(day.date)
                 ) {
+                    guard camp.wholeOnly != true else { return }
                     if chosen.remove(day.date) == nil { chosen.insert(day.date) }
                 }
+            }
+            if camp.wholeOnly == true {
+                FieldNote(text: "Soustředění jde jen celé.")
+            } else if camp.isWhole, !days.isEmpty, days.count < camp.days.count {
+                FieldNote(text: "Cena je poměrná podle počtu dní (\(days.count) z \(camp.days.count)).")
             }
             if let first = days.first, let last = days.last {
                 MenuField(label: "Příjezd \(Dates.shortDay(first))", options: Camp.arrivals, selection: $arrival)
@@ -290,7 +326,7 @@ struct CampRegisterView: View {
 
     private var priceNote: String {
         let price = isOwn ? camp.ownPricePerDay : camp.pricePerDay
-        return price.map { "\(Camp.czk($0)) za den a \(camp.pricePerLabel)" } ?? "cena bez ubytování dohodou"
+        return price.map { "\(Camp.czk($0)) \(camp.priceUnit)" } ?? "cena bez ubytování dohodou"
     }
 
     private var accommodationCard: some View {
@@ -302,7 +338,7 @@ struct CampRegisterView: View {
             )
             FieldNote(text: !isOwn
                 ? "Ubytování je v ceně."
-                : camp.ownPricePerDay.map { "Bez ubytování je to \(Camp.czk($0)) za den." } ?? "Částku bez ubytování s tebou domluví organizátor.")
+                : camp.ownPricePerDay.map { "Bez ubytování je to \(Camp.czk($0)) \(camp.priceUnit)." } ?? "Částku bez ubytování s tebou domluví organizátor.")
         }
         .card()
     }
@@ -310,10 +346,12 @@ struct CampRegisterView: View {
     private var mealsCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             CardHead(title: "Jídlo a další", note: "v ceně")
-            FieldNote(text: "Odškrtni, co nechceš, ať víme, kolik toho objednat.")
+            FieldNote(text: camp.meals.contains { $0.discount != nil }
+                ? "Odškrtni, co nechceš, cena se o to sníží (částka je za osobu)."
+                : "Odškrtni, co nechceš, ať víme, kolik toho objednat.")
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 8)], spacing: 8) {
                 ForEach(camp.meals) { meal in
-                    ChoiceChip(title: meal.name, isOn: meals.contains(meal.id)) {
+                    ChoiceChip(title: meal.name, detail: meal.discount.map(Camp.czk), isOn: meals.contains(meal.id)) {
                         if meals.remove(meal.id) == nil { meals.insert(meal.id) }
                     }
                 }
@@ -377,6 +415,14 @@ struct CampRegisterView: View {
                 TextField("777 123 456", text: $phone).keyboardType(.phonePad).textContentType(.telephoneNumber)
             }
             FieldBox(label: "Klub (nepovinné)") { TextField("TK Koškovi", text: $club) }
+            if camp.asksHealth == true {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Zdravotní způsobilost\(isCouple ? " (oba)" : "")").font(.footnote.weight(.semibold)).foregroundStyle(Theme.inkMuted)
+                    ForEach(Camp.healthChoices, id: \.0) { choice in
+                        ChoiceChip(title: choice.1, isOn: health == choice.0) { health = choice.0 }
+                    }
+                }
+            }
             NoteField(
                 label: "Poznámka (nepovinné)",
                 placeholder: camp.meals.isEmpty ? "cokoli důležitého" : "např. vegetariánské jídlo, s kým na pokoj",
@@ -411,7 +457,7 @@ struct CampRegisterView: View {
             if let fees = camp.cancelFees, !fees.isEmpty {
                 FieldNote(text: "Storno: \(fees.map(\.text).joined(separator: ", ")) z ceny. Přihlášku můžeš zrušit v Moje přihlášky.")
             }
-            ToggleCard(title: "Souhlas", detail: "Souhlasím, aby klub použil tyhle údaje k pořádání soustředění.", isOn: $consent)
+            ToggleCard(title: "Souhlas", detail: "Souhlasím\((camp.sections ?? []).isEmpty && (camp.cancelFees ?? []).isEmpty ? "" : " s podmínkami soustředění a s tím"), aby klub použil tyhle údaje k pořádání soustředění.", isOn: $consent)
         }
         .card()
     }
@@ -454,6 +500,7 @@ struct CampRegisterView: View {
                     "days": days,
                     "email": email.trimmingCharacters(in: .whitespaces),
                     "firstName": firstName,
+                    "health": health,
                     "isCouple": isCouple,
                     "lastName": lastName,
                     "lessons": Dictionary(uniqueKeysWithValues: camp.trainers.map { ($0.id, count($0)) }),

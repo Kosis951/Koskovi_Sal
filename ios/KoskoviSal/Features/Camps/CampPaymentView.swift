@@ -155,6 +155,9 @@ struct CampPaymentView: View {
             CopyLine(label: "Částka", value: Camp.czk(payment.amount), copied: String(payment.amount))
             CopyLine(label: "Číslo účtu", value: payment.account)
             CopyLine(label: "Variabilní symbol", value: payment.variableSymbol)
+            if let message = payment.message { CopyLine(label: "Zpráva", value: message) }
+            if let payBy = payment.payBy { InfoLine(label: "Zaplať do", value: Dates.shortDay(payBy)) }
+            if let note = payment.payNote, !note.isEmpty { FieldNote(text: note) }
         }
         .card()
     }

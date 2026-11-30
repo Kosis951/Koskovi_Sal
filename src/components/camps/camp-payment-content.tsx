@@ -99,7 +99,10 @@ export function CampPaymentContent({
               <PayRow label="Částka" strong value={formatCzk(payment.amount)} />
               <PayRow copy label="Číslo účtu" value={payment.account} />
               <PayRow copy label="Variabilní symbol" value={payment.variableSymbol} />
+              <PayRow copy label="Zpráva pro příjemce" value={payment.message} />
+              {payment.payBy ? <PayRow label="Zaplať do" value={formatCampDay(payment.payBy)} /> : null}
             </dl>
+            {payment.payNote ? <p className="mt-2 text-sm text-ink-muted">{payment.payNote}</p> : null}
             <p className="mt-3 text-xs text-ink-soft">{hint}</p>
           </div>
         </section>

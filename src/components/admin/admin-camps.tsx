@@ -1,6 +1,6 @@
 "use client";
 
-import { Download, ExternalLink, Pencil, Plus, Trash2, Users } from "lucide-react";
+import { Copy, Download, ExternalLink, Pencil, Plus, Trash2, Users } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -9,6 +9,7 @@ import {
   arrivalText,
   audienceText,
   campAudiences,
+  campHealthChoices,
   campStyles,
   externalModes,
   formatPrice,
@@ -20,10 +21,12 @@ import {
   maxCampCancelFees,
   maxCampDays,
   maxCampMeals,
+  maxCampSections,
   maxCampTextLength,
   maxCampTitleLength,
   ownAccommodationModes,
   plural,
+  priceUnit,
   sortedDays,
   trainerLessons,
   type Camp,
@@ -47,8 +50,16 @@ function emptyCamp(): Camp {
   return {
     // The one all camps share.
     account: "",
+    arrivalInfo: "",
+    asksHealth: false,
+    departureInfo: "",
     externalMode: "none",
     maxLessons: 5,
+    notice: "",
+    payNote: "",
+    pricePeriod: "camp",
+    sections: [],
+    wholeOnly: false,
     // First the club, others when the manager says so.
     audience: "club",
     cancelFees: [],
@@ -221,6 +232,28 @@ export function AdminCamps() {
                 <Pencil size={15} />
                 Upravit
               </button>
+              <button
+                className={buttonSecondary}
+                onClick={() =>
+                  setEditing({
+                    ...camp,
+                    // Its own dates and symbol.
+                    days: [],
+                    deadline: undefined,
+                    id: "",
+                    isOpen: false,
+                    payBy: undefined,
+                    publicFrom: undefined,
+                    title: `${camp.title} (kopie)`,
+                    trainers: camp.trainers.map((trainer) => ({ ...trainer, days: [] })),
+                    vsPrefix: "",
+                  })
+                }
+                type="button"
+              >
+                <Copy size={15} />
+                Kopírovat
+              </button>
               <Link className={buttonSecondary} href={`/soustredeni/${camp.id}`}>
                 <ExternalLink size={15} />
                 Stránka přihlášky
@@ -321,6 +354,8 @@ function CampEditor({
           externalDay: camp.externalDay ?? null,
           externalLesson: camp.externalLesson ?? null,
           externalOwnDay: camp.externalOwnDay ?? null,
+          meals: camp.meals.map((meal) => ({ ...meal, discount: meal.discount ?? null })),
+          payBy: camp.payBy ?? null,
           publicFrom: camp.publicFrom ?? null,
           trainers: camp.trainers.map((trainer) => ({ ...trainer, externalPrice: trainer.externalPrice ?? null })),
         }),
@@ -403,6 +438,119 @@ function CampEditor({
             rows={4}
             value={camp.description}
           />
+        </label>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="field-label">
+            Příjezd (nepovinné)
+            <input
+              className="field-input mt-1"
+              maxLength={200}
+              onChange={(event) => set({ arrivalInfo: event.target.value })}
+              placeholder="v pátek do 14:15, seminář od 14:45"
+              value={camp.arrivalInfo}
+            />
+          </label>
+          <label className="field-label">
+            Odjezd (nepovinné)
+            <input
+              className="field-input mt-1"
+              maxLength={200}
+              onChange={(event) => set({ departureInfo: event.target.value })}
+              placeholder="v neděli asi v 18:30"
+              value={camp.departureInfo}
+            />
+          </label>
+        </div>
+        <label className="field-label">
+          Důležité upozornění (nepovinné, ukáže se výrazně)
+          <textarea
+            className="field-input mt-1"
+            maxLength={600}
+            onChange={(event) => set({ notice: event.target.value })}
+            placeholder="Vstup do haly je povolen pouze po přezutí!"
+            rows={2}
+            value={camp.notice}
+          />
+        </label>
+      </section>
+
+      <section className={cardClass}>
+        <h2 className="text-lg font-black">Informace pro účastníky</h2>
+        <p className="text-xs text-ink-muted">
+          Oddíly, které si lidé v přihlášce rozkliknou: co s sebou, zdravotní způsobilost, podmínky účasti…
+        </p>
+        {camp.sections.map((section) => {
+          const setSection = (change: Partial<typeof section>) =>
+            set({ sections: camp.sections.map((other) => (other.id === section.id ? { ...other, ...change } : other)) });
+
+          return (
+            <div className="grid gap-2 rounded-lg border border-line p-3" key={section.id}>
+              <div className="flex items-center gap-2">
+                <input
+                  aria-label="Nadpis oddílu"
+                  className="field-input"
+                  maxLength={80}
+                  onChange={(event) => setSection({ title: event.target.value })}
+                  placeholder="Nadpis"
+                  value={section.title}
+                />
+                <button
+                  aria-label={`Odebrat ${section.title || "oddíl"}`}
+                  className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink-muted transition hover:bg-busy hover:text-busy-ink"
+                  onClick={() => set({ sections: camp.sections.filter((other) => other.id !== section.id) })}
+                  type="button"
+                >
+                  <Trash2 size={16} />
+                </button>
+              </div>
+              <textarea
+                aria-label="Text oddílu"
+                className="field-input"
+                maxLength={maxCampTextLength}
+                onChange={(event) => setSection({ text: event.target.value })}
+                rows={5}
+                value={section.text}
+              />
+            </div>
+          );
+        })}
+        {camp.sections.length < maxCampSections ? (
+          <div className="flex flex-wrap gap-2">
+            {["Co s sebou", "Zdravotní způsobilost", "Podmínky účasti", "Jiný oddíl"]
+              .filter((title) => !camp.sections.some((section) => section.title === title))
+              .map((title) => (
+                <button
+                  className={chipClass(false)}
+                  key={title}
+                  onClick={() =>
+                    set({
+                      sections: [
+                        ...camp.sections,
+                        { id: `s${Date.now().toString(36)}`, text: "", title: title === "Jiný oddíl" ? "" : title },
+                      ],
+                    })
+                  }
+                  type="button"
+                >
+                  <Plus className="mr-1" size={14} />
+                  {title}
+                </button>
+              ))}
+          </div>
+        ) : null}
+        <label className="flex items-start gap-3 text-sm font-semibold">
+          <input
+            checked={camp.asksHealth}
+            className="mt-0.5 h-4 w-4 accent-[var(--k-brand)]"
+            onChange={(event) => set({ asksHealth: event.target.checked })}
+            type="checkbox"
+          />
+          <span>
+            Ptát se na zdravotní způsobilost
+            <span className="mt-0.5 block text-xs font-normal text-ink-muted">
+              V přihlášce si vyberou: mám v evidenci ČSTS, nebo doložím na místě. Uvidíš to v tabulce lidí.
+            </span>
+          </span>
         </label>
       </section>
 
@@ -650,7 +798,7 @@ function CampEditor({
                   onClick={() => set({ ownPricePerDay: camp.ownPricePerDay ?? camp.pricePerDay })}
                   type="button"
                 >
-                  Pevná cena za den
+                  Pevná cena
                 </button>
               </div>
               {camp.ownPricePerDay === undefined ? null : (
@@ -674,7 +822,8 @@ function CampEditor({
       <section className={cardClass}>
         <h2 className="text-lg font-black">Jídlo a další v ceně</h2>
         <p className="text-xs text-ink-muted">
-          Lidé mají všechno zaškrtnuté a můžou odebrat, co nechtějí. Cena se tím nemění, jen víš, kolik toho objednat.
+          Lidé mají všechno zaškrtnuté a můžou odebrat, co nechtějí. Vyplň slevu, o kolik pak zaplatí méně (za osobu a celé
+          soustředění); bez slevy se cena nemění a jen víš, kolik toho objednat.
         </p>
         {camp.meals.map((meal, index) => (
           <div className="flex items-center gap-2" key={meal.id}>
@@ -687,6 +836,23 @@ function CampEditor({
               }
               placeholder="např. Večeře"
               value={meal.name}
+            />
+            <input
+              aria-label={`Sleva bez: ${meal.name}`}
+              className="field-input w-28 shrink-0"
+              inputMode="numeric"
+              min={0}
+              onChange={(event) =>
+                set({
+                  meals: camp.meals.map((other) =>
+                    other.id === meal.id ? { ...other, discount: Math.round(Number(event.target.value)) || undefined } : other,
+                  ),
+                })
+              }
+              placeholder="sleva Kč"
+              title="O kolik méně zaplatí, kdo to nechce (za osobu a celé soustředění)"
+              type="number"
+              value={meal.discount ?? ""}
             />
             <button
               aria-label={`Odebrat ${meal.name || `položku ${index + 1}`}`}
@@ -713,7 +879,20 @@ function CampEditor({
       <section className={cardClass}>
         <h2 className="text-lg font-black">Cena a platba</h2>
         <div className="flex flex-wrap items-end gap-3">
-          <NumberField label="Cena za den (Kč)" max={100000} onChange={(pricePerDay) => set({ pricePerDay })} value={camp.pricePerDay} wide />
+          <NumberField label="Cena (Kč)" max={100000} onChange={(pricePerDay) => set({ pricePerDay })} value={camp.pricePerDay} wide />
+          <div className="flex flex-wrap gap-2 pb-1">
+            {(["camp", "day"] as const).map((period) => (
+              <button
+                aria-pressed={camp.pricePeriod === period}
+                className={chipClass(camp.pricePeriod === period)}
+                key={period}
+                onClick={() => set({ pricePeriod: period })}
+                type="button"
+              >
+                {period === "camp" ? "za celé soustředění" : "za den"}
+              </button>
+            ))}
+          </div>
           <div className="flex flex-wrap gap-2 pb-1">
             {(["person", "couple"] as const).map((per) => (
               <button
@@ -728,6 +907,19 @@ function CampEditor({
             ))}
           </div>
         </div>
+        <p className="text-xs text-ink-muted">
+          {camp.pricePerDay > 0 ? `${formatCzk(camp.pricePerDay)} ${priceUnit(camp)}. ` : ""}
+          {camp.pricePeriod === "camp" ? "Kdo přijede jen na některé dny, zaplatí poměrnou část." : ""}
+        </p>
+        <label className="flex items-center gap-3 text-sm font-semibold">
+          <input
+            checked={camp.wholeOnly}
+            className="h-4 w-4 accent-[var(--k-brand)]"
+            onChange={(event) => set({ wholeOnly: event.target.checked })}
+            type="checkbox"
+          />
+          Jen na celé soustředění (dny nejdou vybírat)
+        </label>
         <div className="grid gap-1.5">
           <p className="field-label">Ceny pro externí tanečníky (bez označení TK Koškovi)</p>
           <div className="flex flex-wrap gap-2">
@@ -748,7 +940,7 @@ function CampEditor({
           <>
             <div className="flex flex-wrap gap-3">
               <NumberField
-                label="Externí za den (Kč)"
+                label="Externí cena (Kč)"
                 max={100000}
                 onChange={(price) => set({ externalDay: price || undefined })}
                 placeholder="stejně"
@@ -771,7 +963,7 @@ function CampEditor({
         ) : camp.externalMode === "surcharge" ? (
           <div className="flex flex-wrap gap-3">
             <NumberField
-              label="Přirážka za den (Kč)"
+              label="Přirážka k ceně (Kč)"
               max={100000}
               onChange={(price) => set({ externalDay: price || undefined })}
               value={camp.externalDay ?? 0}
@@ -794,6 +986,27 @@ function CampEditor({
         <p className="text-xs text-ink-muted">
           QR kód je jen na soustředění. Lekce se doplácejí na místě, v přihlášce se ukážou informativně.
         </p>
+        <div className="flex flex-wrap gap-3">
+          <label className="field-label">
+            Zaplatit do (nepovinné)
+            <input
+              className="field-input mt-1"
+              onChange={(event) => set({ payBy: event.target.value || undefined })}
+              type="date"
+              value={camp.payBy ?? ""}
+            />
+          </label>
+          <label className="field-label min-w-56 flex-1">
+            Poznámka k platbě (nepovinné)
+            <input
+              className="field-input mt-1"
+              maxLength={200}
+              onChange={(event) => set({ payNote: event.target.value })}
+              placeholder="nebo v hotovosti Š. Burešové"
+              value={camp.payNote}
+            />
+          </label>
+        </div>
         <label className="field-label">
           Jiné číslo účtu (nepovinné)
           <input
@@ -1295,6 +1508,7 @@ function CampRegistrations({ camp, onChange }: { camp: ListedCamp; onChange: () 
                         : ""}
                     </p>
                   ) : null}
+                  {registration.health ? <p className="text-sm text-ink-muted">způsobilost: {healthText(registration)}</p> : null}
                   {registration.note ? <p className="text-sm text-ink-muted">„{registration.note}“</p> : null}
                 </div>
                 <div className="text-right">
@@ -1306,6 +1520,9 @@ function CampRegistrations({ camp, onChange }: { camp: ListedCamp; onChange: () 
                       storno {registration.cancelPercent} % = {formatCzk(registration.cancelFee)}
                       {registration.paidAt ? `, vrátit ${formatCzk(registration.amount - registration.cancelFee)}` : ""}
                     </p>
+                  ) : null}
+                  {camp.payBy && camp.payBy < todayKey() && !registration.cancelledAt && owes(registration) !== null ? (
+                    <p className="text-xs font-semibold text-busy-ink">po splatnosti</p>
                   ) : null}
                   <p className="text-xs text-ink-soft">VS {registration.variableSymbol}</p>
                 </div>
@@ -1410,6 +1627,10 @@ function matchesFilter(registration: CampRegistration, filter: RegistrationFilte
       : filter === "paid"
         ? Boolean(registration.paidAt)
         : Boolean(registration.cancelledAt);
+}
+
+function healthText(registration: CampRegistration) {
+  return campHealthChoices.find((choice) => choice.value === registration.health)?.label ?? "";
 }
 
 // The club's members first, then the others, by surname.
@@ -1537,6 +1758,7 @@ function PeopleTable({ camp, registrations }: { camp: Camp; registrations: CampR
         ...days.map((day) => (registration.days.includes(day.date) ? "✓" : "")),
         arrivalText(registration),
         ...camp.meals.map((meal) => (registration.meals.some((chosen) => chosen.id === meal.id) ? "✓" : "")),
+        ...(camp.asksHealth ? [healthText(registration)] : []),
         registration.phone,
         registration.email,
         registration.note,
@@ -1558,6 +1780,7 @@ function PeopleTable({ camp, registrations }: { camp: Camp; registrations: CampR
         ...days.map((day) => count((registration) => registration.days.includes(day.date))),
         "",
         ...camp.meals.map((meal) => count((registration) => registration.meals.some((chosen) => chosen.id === meal.id))),
+        ...(camp.asksHealth ? [""] : []),
         "",
         "",
         "",
@@ -1570,6 +1793,7 @@ function PeopleTable({ camp, registrations }: { camp: Camp; registrations: CampR
         ...days.map((day) => formatCampDay(day.date)),
         "Příjezd a odjezd",
         ...camp.meals.map((meal) => meal.name),
+        ...(camp.asksHealth ? ["Způsobilost"] : []),
         "Telefon",
         "E-mail",
         "Poznámka",

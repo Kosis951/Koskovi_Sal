@@ -6,6 +6,7 @@ import {
   campArrivals,
   campAudiences,
   campDepartures,
+  campHealthChoices,
   campStyles,
   externalModes,
   lessonLimit,
@@ -16,6 +17,7 @@ import {
   maxCampCancelFees,
   maxCampDays,
   maxCampMeals,
+  maxCampSections,
   maxCampTextLength,
   maxCampTitleLength,
   maxCampTrainers,
@@ -29,6 +31,7 @@ import {
   type CampLesson,
   type CampMeal,
   type CampRegistration,
+  type CampSection,
   type CampTrainer,
   type CampViewer,
   type FreePlaces,
@@ -76,30 +79,46 @@ function fromRow(row: CampRow): Camp {
   const data = JSON.parse(row.data) as Partial<Camp> &
     Omit<
       Camp,
+      | "arrivalInfo"
+      | "asksHealth"
       | "audience"
       | "cancelFees"
+      | "departureInfo"
       | "externalMode"
       | "id"
       | "isOpen"
       | "isPlanned"
       | "maxLessons"
       | "meals"
+      | "notice"
       | "ownAccommodation"
+      | "payNote"
       | "places"
+      | "pricePeriod"
+      | "sections"
       | "vsPrefix"
+      | "wholeOnly"
     >;
 
   return {
     // What camps saved before these existed lack.
+    arrivalInfo: "",
+    asksHealth: false,
     audience: "all",
     cancelFees: [],
+    departureInfo: "",
     externalMode: "none",
     isPlanned: false,
     maxLessons: 5,
     meals: [],
+    notice: "",
     ownAccommodation: "full",
+    payNote: "",
     places: 0,
+    pricePeriod: "day",
+    sections: [],
     vsPrefix: "",
+    wholeOnly: false,
     ...data,
     id: row.id,
     isOpen: row.is_open === 1,
@@ -230,8 +249,32 @@ export function parseCamp(value: unknown, id?: string): Omit<Camp, "id"> | strin
     const name = typeof meal.name === "string" ? meal.name.replace(/\s+/g, " ").trim().slice(0, 60) : "";
 
     if (name) {
-      meals.push({ id: typeof meal.id === "string" && /^[\w-]{1,40}$/.test(meal.id) ? meal.id : randomUUID(), name });
+      meals.push({
+        discount: typeof meal.discount === "number" && meal.discount > 0 ? toCount(meal.discount, 100000) : undefined,
+        id: typeof meal.id === "string" && /^[\w-]{1,40}$/.test(meal.id) ? meal.id : randomUUID(),
+        name,
+      });
     }
+  }
+
+  const sections: CampSection[] = [];
+
+  for (const item of Array.isArray(input.sections) ? input.sections.slice(0, maxCampSections) : []) {
+    const section = (item ?? {}) as Record<string, unknown>;
+    const name = typeof section.title === "string" ? section.title.replace(/\s+/g, " ").trim().slice(0, 80) : "";
+    const body = typeof section.text === "string" ? section.text.replace(/\r\n?/g, "\n").trim().slice(0, maxCampTextLength) : "";
+
+    if (name && body) {
+      sections.push({
+        id: typeof section.id === "string" && /^[\w-]{1,40}$/.test(section.id) ? section.id : randomUUID(),
+        text: body,
+        title: name,
+      });
+    }
+  }
+
+  if (input.payBy && !isDateKey(input.payBy)) {
+    return "Den splatnosti není platné datum.";
   }
 
   if (!title) {
@@ -280,11 +323,14 @@ export function parseCamp(value: unknown, id?: string): Omit<Camp, "id"> | strin
 
   return {
     account,
+    arrivalInfo: text("arrivalInfo", 200),
+    asksHealth: input.asksHealth === true,
     // Unsaid, nobody but the club sees it.
     audience: campAudiences.find((audience) => audience.value === input.audience)?.value ?? "club",
     cancelFees,
     days,
     deadline: isDateKey(input.deadline) ? input.deadline : undefined,
+    departureInfo: text("departureInfo", 200),
     description: text("description", maxCampTextLength),
     eurRate,
     externalDay: optionalCount(input.externalDay),
@@ -295,17 +341,23 @@ export function parseCamp(value: unknown, id?: string): Omit<Camp, "id"> | strin
     isPlanned: input.isPlanned === true,
     maxLessons: typeof input.maxLessons === "number" ? toCount(input.maxLessons, 100) : 5,
     meals,
+    notice: text("notice", 600),
     ownAccommodation: ownAccommodationModes.find((mode) => mode.value === input.ownAccommodation)?.value ?? "full",
     ownPricePerDay: hasOwnPrice ? toCount(input.ownPricePerDay, 100000) : undefined,
+    payBy: isDateKey(input.payBy) ? input.payBy : undefined,
+    payNote: text("payNote", 200),
     place: text("place", 120),
     places: toCount(input.places, 10000),
     pricePer: input.pricePer === "couple" ? "couple" : "person",
     pricePerDay,
+    pricePeriod: input.pricePeriod === "camp" ? "camp" : "day",
     publicFrom: isDateKey(input.publicFrom) ? input.publicFrom : undefined,
+    sections,
     style: campStyles.find((style) => style.value === input.style)?.value ?? "ten",
     title,
     trainers,
     vsPrefix,
+    wholeOnly: input.wholeOnly === true,
   };
 }
 
@@ -363,6 +415,7 @@ type RegistrationRow = {
   departure: string;
   email: string;
   first_name: string;
+  health: string;
   id: number;
   is_couple: number;
   is_external: number;
@@ -392,6 +445,7 @@ function toRegistration(row: RegistrationRow): CampRegistration {
     departure: campDepartures.find((item) => item.value === row.departure)?.value ?? "day",
     email: row.email,
     firstName: row.first_name,
+    health: campHealthChoices.find((choice) => choice.value === row.health)?.value,
     id: row.id,
     isAmountOpen: row.amount_open === 1,
     isCouple: row.is_couple === 1,
@@ -420,6 +474,7 @@ type RegistrationInput = Pick<
   | "departure"
   | "email"
   | "firstName"
+  | "health"
   | "isCouple"
   | "lastName"
   | "lessons"
@@ -459,6 +514,12 @@ export function parseRegistration(camp: Camp, value: unknown): RegistrationInput
     return "Vyber aspoň jeden den.";
   }
 
+  if (camp.wholeOnly && days.length < camp.days.length) {
+    return "Tohle soustředění jde jen celé.";
+  }
+
+  const health = campHealthChoices.find((choice) => choice.value === input.health)?.value;
+
   if (input.consent !== true) {
     return "Bez souhlasu se zpracováním údajů přihlášku přijmout nejde.";
   }
@@ -496,6 +557,7 @@ export function parseRegistration(camp: Camp, value: unknown): RegistrationInput
     departure: campDepartures.find((item) => item.value === input.departure)?.value ?? "day",
     email,
     firstName,
+    health: camp.asksHealth ? health : undefined,
     isCouple,
     lastName,
     lessons,
@@ -555,13 +617,18 @@ export function addRegistration(camp: Camp, input: RegistrationInput, isExternal
       return "full";
     }
 
-    const amount = campAmount(camp, input.days.length, input.isCouple, input.accommodation);
+    const amount = campAmount(camp, {
+      accommodation: input.accommodation,
+      days: input.days.length,
+      isCouple: input.isCouple,
+      meals: input.meals.map((meal) => meal.id),
+    });
     const token = randomBytes(24).toString("base64url");
     db.prepare(
         `INSERT INTO camp_registrations (camp_id, token, username, first_name, last_name, email, phone, club,
            partner_name, is_couple, days, lessons, note, accommodation, meals, amount, amount_open, arrival, departure,
-           is_external, variable_symbol, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?)`,
+           is_external, health, variable_symbol, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?)`,
       ).run(
         camp.id,
         token,
@@ -583,6 +650,7 @@ export function addRegistration(camp: Camp, input: RegistrationInput, isExternal
         input.arrival,
         input.departure,
         isExternal && camp.externalMode !== "none" ? 1 : 0,
+        input.health ?? "",
         new Date().toISOString(),
       );
 
@@ -737,7 +805,12 @@ export function updateRegistration(
     set("accommodation", accommodation);
 
     if (!registration.paidAt) {
-      const amount = campAmount(priced, registration.days.length, registration.isCouple, accommodation);
+      const amount = campAmount(priced, {
+        accommodation,
+        days: registration.days.length,
+        isCouple: registration.isCouple,
+        meals: registration.meals.map((meal) => meal.id),
+      });
 
       set("amount", amount ?? 0);
       set("amount_open", amount === null ? 1 : 0);

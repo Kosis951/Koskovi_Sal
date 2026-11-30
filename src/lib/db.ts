@@ -17,7 +17,7 @@ export type Database = {
   transaction: <T extends (...args: never[]) => unknown>(fn: T) => T;
 };
 
-const schemaVersion = 25;
+const schemaVersion = 26;
 
 // Regular trainings that existed before they became editable. `weekday` is
 // ISO (1 = Monday … 7 = Sunday); `alternate_title` is used every other week.
@@ -171,6 +171,10 @@ function migrate(db: Database) {
 
     if (version < 25) {
       db.exec("ALTER TABLE camp_registrations ADD COLUMN is_external INTEGER NOT NULL DEFAULT 0;");
+    }
+
+    if (version < 26) {
+      db.exec("ALTER TABLE camp_registrations ADD COLUMN health TEXT NOT NULL DEFAULT '';");
     }
 
     db.pragma(`user_version = ${schemaVersion}`);

@@ -82,6 +82,7 @@ fun AdminCamps(onBack: () -> Unit) {
                     editing = Camp(
                         isPlanned = true,
                         maxLessons = 5,
+                        pricePeriod = "camp",
                         meals = listOf(CampMeal("obedy", "Obědy"), CampMeal("svaciny", "Svačiny")),
                     )
                 }
@@ -334,6 +335,7 @@ private fun RegistrationCard(
                 }
                 if (camp.meals.isNotEmpty()) Muted("jídlo: ${item.meals.joinToString(", ") { it.name }.ifEmpty { "nic" }}", 12)
                 if (item.lessons.isNotEmpty()) Muted("lekce: ${item.lessons.joinToString(", ") { "${it.name} ${it.count}×" }}", 12)
+                Camp.healthChoices.firstOrNull { it.first == item.health }?.let { Muted("způsobilost: ${it.second}", 12) }
                 if (item.note.isNotBlank()) Muted("„${item.note}“", 12)
             }
             Spacer(Modifier.width(8.dp))
@@ -517,6 +519,47 @@ private fun CampEditSheet(initial: Camp, onDismiss: () -> Unit, onDone: (String)
         }
 
         Card {
+            CardHead("Informace pro účastníky")
+            Field("Příjezd (nepovinné)", camp.arrivalInfo, { camp = camp.copy(arrivalInfo = it) }, placeholder = "v pátek do 14:15")
+            Field("Odjezd (nepovinné)", camp.departureInfo, { camp = camp.copy(departureInfo = it) }, placeholder = "v neděli asi v 18:30")
+            Field(
+                "Důležité upozornění (ukáže se výrazně)",
+                camp.notice,
+                { camp = camp.copy(notice = it) },
+                placeholder = "Vstup do haly jen po přezutí!",
+                singleLine = false,
+                minLines = 2,
+            )
+            camp.sections.forEach { section ->
+                fun set(value: CampSection) {
+                    camp = camp.copy(sections = camp.sections.map { if (it.id == section.id) value else it })
+                }
+                HorizontalDivider(color = P.line)
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Column(Modifier.weight(1f)) {
+                        Field("Nadpis oddílu", section.title, { set(section.copy(title = it)) }, placeholder = "Co s sebou")
+                    }
+                    RemoveButton("Odebrat oddíl") { camp = camp.copy(sections = camp.sections.filter { it.id != section.id }) }
+                }
+                Field("Text", section.text, { set(section.copy(text = it)) }, singleLine = false, minLines = 4)
+            }
+            if (camp.sections.size < 10) {
+                listOf("Co s sebou", "Zdravotní způsobilost", "Podmínky účasti", "Jiný oddíl")
+                    .filter { title -> camp.sections.none { it.title == title } }
+                    .forEach { title ->
+                        SecondaryButton(title, icon = Icons.Rounded.Add) {
+                            camp = camp.copy(
+                                sections = camp.sections + CampSection("s${System.currentTimeMillis()}", if (title == "Jiný oddíl") "" else title),
+                            )
+                        }
+                    }
+            }
+            ToggleRow("Ptát se na zdravotní způsobilost", camp.asksHealth, "Vyberou si: v evidenci ČSTS, nebo doložím na místě.") {
+                camp = camp.copy(asksHealth = it)
+            }
+        }
+
+        Card {
             CardHead("Dny a harmonogram")
             DateField("Od", from) {
                 from = it
@@ -599,7 +642,7 @@ private fun CampEditSheet(initial: Camp, onDismiss: () -> Unit, onDone: (String)
                 ChoicePills(listOf("agreed" to "Částka dohodou", "fixed" to "Pevná cena"), if (price == null) "agreed" else "fixed") {
                     camp = camp.copy(ownPricePerDay = if (it == "agreed") null else price ?: camp.pricePerDay)
                 }
-                if (price != null) NumberField("Bez ubytování za den (Kč)", price) { camp = camp.copy(ownPricePerDay = it) }
+                if (price != null) NumberField("Bez ubytování (Kč)", price) { camp = camp.copy(ownPricePerDay = it) }
                 FieldNote("Když místa dojdou, v přihlášce se červeně ukáže možnost vlastního ubytování. Částku dohodou doplníš v přihlášce a QR kód se pak danému člověku objeví.")
             }
         }
@@ -615,22 +658,31 @@ private fun CampEditSheet(initial: Camp, onDismiss: () -> Unit, onDone: (String)
                     }
                     RemoveButton("Odebrat položku") { camp = camp.copy(meals = camp.meals.filter { it.id != meal.id }) }
                 }
+                NumberField("Sleva bez ${meal.name.ifEmpty { "položky" }} (Kč za osobu)", meal.discount ?: 0) { value ->
+                    camp = camp.copy(meals = camp.meals.map { if (it.id == meal.id) it.copy(discount = value.takeIf { price -> price > 0 }) else it })
+                }
             }
             if (camp.meals.size < 12) {
                 SecondaryButton("Přidat položku", icon = Icons.Rounded.Add) {
                     camp = camp.copy(meals = camp.meals + CampMeal("m${System.currentTimeMillis()}"))
                 }
             }
-            FieldNote("Lidé mají všechno zaškrtnuté a můžou odebrat, co nechtějí. Cena se tím nemění.")
+            FieldNote("Lidé mají všechno zaškrtnuté a můžou odebrat, co nechtějí. Slevu zaplatí méně (za osobu a celé soustředění), bez slevy se cena nemění.")
         }
 
         Card {
             CardHead("Cena a platba")
-            NumberField("Cena za den (Kč)", camp.pricePerDay) { camp = camp.copy(pricePerDay = it) }
+            NumberField("Cena (Kč)", camp.pricePerDay) { camp = camp.copy(pricePerDay = it) }
+            ChoicePills(listOf("camp" to "Za soustředění", "day" to "Za den"), camp.pricePeriod) { camp = camp.copy(pricePeriod = it) }
+            ToggleRow(
+                "Jen na celé soustředění",
+                camp.wholeOnly,
+                "Dny nejdou vybírat. Jinak se cena za celé soustředění poměrně krátí podle dní.",
+            ) { camp = camp.copy(wholeOnly = it) }
             ChoicePills(listOf("person" to "Za osobu", "couple" to "Za pár"), camp.pricePer) { camp = camp.copy(pricePer = it) }
             MenuField("Ceny pro externí (bez označení TK Koškovi)", Camp.externalModes, camp.externalMode) { camp = camp.copy(externalMode = it) }
             if (camp.externalMode == "price") {
-                NumberField("Externí cena za den (Kč, 0 = stejně)", camp.externalDay ?: 0) { value ->
+                NumberField("Externí cena (Kč, 0 = stejně)", camp.externalDay ?: 0) { value ->
                     camp = camp.copy(externalDay = value.takeIf { it > 0 })
                 }
                 if (camp.ownAccommodation != "never" && camp.ownPricePerDay != null) {
@@ -640,11 +692,16 @@ private fun CampEditSheet(initial: Camp, onDismiss: () -> Unit, onDone: (String)
                 }
                 FieldNote("Cenu lekce pro externí vyplníš u každého trenéra.")
             } else if (camp.externalMode == "surcharge") {
-                NumberField("Přirážka za den (Kč)", camp.externalDay ?: 0) { value -> camp = camp.copy(externalDay = value.takeIf { it > 0 }) }
+                NumberField("Přirážka k ceně (Kč)", camp.externalDay ?: 0) { value -> camp = camp.copy(externalDay = value.takeIf { it > 0 }) }
                 NumberField("Přirážka za lekci (v měně trenéra)", camp.externalLesson ?: 0) { value ->
                     camp = camp.copy(externalLesson = value.takeIf { it > 0 })
                 }
             }
+            ToggleRow("Splatnost", camp.payBy != null) { on ->
+                camp = camp.copy(payBy = if (on) camp.sortedDays.firstOrNull()?.date ?: Dates.todayKey() else null)
+            }
+            camp.payBy?.let { day -> DateField("Zaplatit do", day) { camp = camp.copy(payBy = it) } }
+            Field("Poznámka k platbě (nepovinné)", camp.payNote, { camp = camp.copy(payNote = it) }, placeholder = "nebo v hotovosti na místě")
             Field("Jiné číslo účtu (nepovinné)", camp.account.orEmpty(), { camp = camp.copy(account = it) }, placeholder = "prázdné = společný účet")
             Field(
                 "Variabilní symbol soustředění (nepovinné)",
