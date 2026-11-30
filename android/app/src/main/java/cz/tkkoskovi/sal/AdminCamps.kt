@@ -558,7 +558,6 @@ private fun CampEditSheet(initial: Camp, onDismiss: () -> Unit, onDone: (String)
                         }
                     }
             }
-            ToggleRow("Telefon je povinný", camp.phoneRequired) { camp = camp.copy(phoneRequired = it) }
             ToggleRow("Ptát se na zdravotní způsobilost", camp.asksHealth, "Vyberou si: v evidenci ČSTS, nebo doložím na místě.") {
                 camp = camp.copy(asksHealth = it)
             }

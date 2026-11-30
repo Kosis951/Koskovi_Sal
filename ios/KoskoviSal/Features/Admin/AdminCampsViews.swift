@@ -580,10 +580,6 @@ struct AdminCampEditView: View {
                 }
             }
             ToggleCard(
-                title: "Telefon je povinný",
-                isOn: Binding(get: { camp.phoneRequired ?? false }, set: { camp.phoneRequired = $0 })
-            )
-            ToggleCard(
                 title: "Ptát se na zdravotní způsobilost",
                 detail: "Vyberou si: v evidenci ČSTS, nebo doložím na místě.",
                 isOn: Binding(get: { camp.asksHealth ?? false }, set: { camp.asksHealth = $0 })
