@@ -336,6 +336,7 @@ private fun RegistrationCard(
                 }
                 if (camp.meals.isNotEmpty()) Muted("jídlo: ${item.meals.joinToString(", ") { it.name }.ifEmpty { "nic" }}", 12)
                 if (item.lessons.isNotEmpty()) Muted("lekce: ${item.lessons.joinToString(", ") { "${it.name} ${it.count}×" }}", 12)
+                camp.lessonsTotal(item.lessons)?.let { Muted("lekce celkem: $it", 12) }
                 if (item.diet.isNotBlank()) {
                     Text("alergie a dieta: ${item.diet}", color = P.cleanup.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }

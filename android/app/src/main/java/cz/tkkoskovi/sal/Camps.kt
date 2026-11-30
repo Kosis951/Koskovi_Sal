@@ -991,6 +991,7 @@ private fun CampPaymentSheet(token: String, onDismiss: () -> Unit) {
                 InfoLine("Jídlo", registration.meals.joinToString(", ") { it.name }.ifEmpty { "bez jídla" })
             }
             registration.lessons.forEach { InfoLine("Lekce · ${it.name}", "${it.count} × ${money(it.price, it.currency)}") }
+            data.camp.lessonsTotal(registration.lessons)?.let { InfoLine("Lekce celkem (na místě)", it) }
             FieldNote("Přihlášku najdeš v Info v Moje přihlášky. Potřebuješ něco změnit? Ozvi se organizátorovi.")
         }
         if (data.cancellation != null) {

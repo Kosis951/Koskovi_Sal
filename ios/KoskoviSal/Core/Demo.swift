@@ -390,7 +390,10 @@ enum Demo {
             partnerName: partner,
             isCouple: !partner.isEmpty,
             days: camp.days.map(\.date),
-            lessons: [CampLesson(count: 3, name: "Jirka Novák", price: 900, trainerId: "t1")],
+            lessons: [
+                CampLesson(count: 3, name: "Jirka Novák", price: 900, trainerId: "t1"),
+                CampLesson(count: 1, name: "Massimo", price: 80, trainerId: "t2", currency: "EUR"),
+            ],
             meals: Array(camp.meals.prefix(2)),
             accommodation: own ? "own" : "camp",
             note: own ? "Přijedu autem." : "",
