@@ -113,6 +113,9 @@ jobs:
           shot 08-sprava-soustredeni -tab admin -open admin-camps
           shot 09-prihlasky -tab admin -open admin-registrations
           shot 10-upravit -tab admin -open admin-edit
+          for part in days trainers price places meals info cancel publish; do
+            shot "10-upravit-$part" -tab admin -open admin-edit -part "$part"
+          done
 
       - name: Uložení do větve ios-previews
         run: |

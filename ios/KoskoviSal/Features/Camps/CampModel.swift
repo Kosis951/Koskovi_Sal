@@ -225,7 +225,7 @@ struct Camp: Decodable, Identifiable, Hashable {
             "notice": notice ?? "",
             "payBy": payBy ?? NSNull(),
             "payNote": payNote ?? "",
-            "phoneRequired": phoneRequired ?? false,
+            "phoneRequired": phoneRequired ?? true,
             "pricePeriod": pricePeriod ?? "day",
             "sections": (sections ?? []).map { ["id": $0.id, "text": $0.text, "title": $0.title] },
             "wholeOnly": wholeOnly ?? false,
