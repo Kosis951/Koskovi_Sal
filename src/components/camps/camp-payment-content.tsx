@@ -4,11 +4,14 @@ import { CircleCheck, Copy } from "lucide-react";
 import { useState } from "react";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { buttonDanger, noticeTone } from "@/components/ui/styles";
+import type { OwnPlanLesson } from "@/lib/camp-plan";
 import type { CampPayment } from "@/lib/camp-payment";
 import {
   arrivalText,
   formatCampDay,
   formatCzk,
+  formatPrice,
+  lessonsTotal,
   type CampCancellation,
   type CampRegistration,
   type PublicCamp,
@@ -20,6 +23,7 @@ export function CampPaymentContent({
   camp,
   cancellation,
   hint,
+  lessonPlan,
   onCancelled,
   payment,
   registration,
@@ -34,18 +38,21 @@ export function CampPaymentContent({
   onCancelled: () => void;
   // How to find this page again.
   hint: string;
+  // When the person has their lessons; empty until it is published.
+  lessonPlan?: OwnPlanLesson[];
   payment: CampPayment | null;
   registration: CampRegistration;
   token: string;
 }) {
   const [isCancelling, setIsCancelling] = useState(false);
   const [error, setError] = useState("");
-  const lessonsAmount = registration.lessons.reduce((sum, lesson) => sum + lesson.count * lesson.price, 0);
+  const lessonsText = lessonsTotal(registration.lessons, camp.eurRate);
 
   async function cancel() {
     try {
       const response = await fetch(`${apiBase}/api/soustredeni/platba/${token}/zrusit`, {
         body: JSON.stringify({ fee: cancellation?.fee }),
+        credentials: apiBase ? "include" : "same-origin",
         headers: { "Content-Type": "application/json" },
         method: "POST",
       });
@@ -96,7 +103,10 @@ export function CampPaymentContent({
               <PayRow label="Částka" strong value={formatCzk(payment.amount)} />
               <PayRow copy label="Číslo účtu" value={payment.account} />
               <PayRow copy label="Variabilní symbol" value={payment.variableSymbol} />
+              <PayRow copy label="Zpráva pro příjemce" value={payment.message} />
+              {payment.payBy ? <PayRow label="Zaplať do" value={formatCampDay(payment.payBy)} /> : null}
             </dl>
+            {payment.payNote ? <p className="mt-2 text-sm text-ink-muted">{payment.payNote}</p> : null}
             <p className="mt-3 text-xs text-ink-soft">{hint}</p>
           </div>
         </section>
@@ -110,6 +120,27 @@ export function CampPaymentContent({
           Za soustředění se předem nic neplatí.
         </p>
       )}
+
+      {lessonPlan && lessonPlan.length > 0 ? (
+        <section className="rounded-xl border border-line bg-surface p-5">
+          <h2 className="text-lg font-black">Tvoje lekce</h2>
+          <div className="mt-3 grid gap-4 text-sm">
+            {[...new Set(lessonPlan.map((lesson) => lesson.date))].map((date) => (
+              <div key={date}>
+                <h3 className="font-semibold capitalize text-ink-muted">{formatCampDay(date)}</h3>
+                <dl className="mt-1 grid gap-1">
+                  {lessonPlan
+                    .filter((lesson) => lesson.date === date)
+                    .map((lesson) => (
+                      <PayRow key={`${lesson.start}${lesson.trainer}`} label={`${lesson.start}–${lesson.end}`} value={lesson.trainer} />
+                    ))}
+                </dl>
+              </div>
+            ))}
+          </div>
+          <p className="mt-3 text-xs text-ink-soft">Časy se můžou ještě změnit, před soustředěním se sem podívej znovu.</p>
+        </section>
+      ) : null}
 
       <section className="rounded-xl border border-line bg-surface p-5">
         <h2 className="text-lg font-black">Tvoje přihláška</h2>
@@ -134,10 +165,10 @@ export function CampPaymentContent({
             <PayRow
               key={lesson.trainerId}
               label={`Lekce · ${lesson.name}`}
-              value={`${lesson.count} × ${formatCzk(lesson.price)}`}
+              value={`${lesson.count} × ${formatPrice(lesson.price, lesson.currency)}`}
             />
           ))}
-          {lessonsAmount > 0 ? <PayRow label="Lekce celkem (na místě)" value={formatCzk(lessonsAmount)} /> : null}
+          {lessonsText ? <PayRow label="Lekce celkem (na místě)" value={lessonsText} /> : null}
         </dl>
         <p className="mt-3 text-xs text-ink-soft">Potřebuješ něco změnit? Ozvi se organizátorovi.</p>
       </section>

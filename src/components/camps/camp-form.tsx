@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, BedDouble, Check, Minus, Plus } from "lucide-react";
+import { AlertTriangle, BedDouble, Check, ChevronDown, Minus, Plus } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { buttonPrimary, chipClass, noticeTone } from "@/components/ui/styles";
 import {
@@ -8,14 +8,18 @@ import {
   campAmount,
   campArrivals,
   campDepartures,
+  campHealthChoices,
   cancelFeeText,
   dayProgram,
   formatCampDay,
   formatCzk,
+  formatPrice,
   freeForDays,
+  lessonLimit,
+  lessonsTotal,
   plural,
+  priceUnit,
   sortedDays,
-  trainerLessons,
   type Accommodation,
   type FreePlaces,
   type PublicCamp,
@@ -47,7 +51,7 @@ export function CampForm({
   profile: CampPerson;
 }) {
   const days = sortedDays(camp);
-  const [person, setPerson] = useState({ ...profile, note: "", phone: "", website: "" });
+  const [person, setPerson] = useState({ ...profile, diet: "", note: "", phone: "", website: "" });
   const [isCouple, setIsCouple] = useState(false);
   const [chosen, setChosen] = useState(() => new Set(days.map((day) => day.date)));
   const [lessons, setLessons] = useState<Record<string, number>>({});
@@ -55,12 +59,13 @@ export function CampForm({
   const [meals, setMeals] = useState(() => new Set(camp.meals.map((meal) => meal.id)));
   const [arrival, setArrival] = useState<string>("day");
   const [departure, setDeparture] = useState<string>("day");
+  const [health, setHealth] = useState("");
   const [consent, setConsent] = useState(false);
   const [error, setError] = useState("");
   const [isSending, setIsSending] = useState(false);
   const chosenDays = days.map((day) => day.date).filter((date) => chosen.has(date));
   const trainers = camp.trainers.map((trainer) => {
-    const max = trainerLessons(camp, trainer, chosenDays);
+    const max = lessonLimit(camp, trainer, chosenDays);
 
     return { ...trainer, count: Math.min(lessons[trainer.id] ?? 0, max), max };
   });
@@ -72,8 +77,13 @@ export function CampForm({
   // Nobody fits into the camp's accommodation any more (or not both of them).
   const isFull = left !== null && left < people && chosenDays.length > 0;
   const pricePerDay = isOwn ? camp.ownPricePerDay : camp.pricePerDay;
-  const amount = campAmount(camp, chosenDays.length, isCouple, accommodation);
-  const lessonsAmount = trainers.reduce((sum, trainer) => sum + trainer.count * trainer.price, 0);
+  const amount = campAmount(camp, {
+    accommodation,
+    days: chosenDays.length,
+    isCouple,
+    meals: [...meals],
+  });
+  const lessonsText = lessonsTotal(trainers, camp.eurRate);
   const set = (change: Partial<typeof person>) => setPerson((current) => ({ ...current, ...change }));
 
   function toggleDay(date: string) {
@@ -102,10 +112,12 @@ export function CampForm({
           consent,
           days: chosenDays,
           departure,
+          health,
           isCouple,
           lessons: Object.fromEntries(trainers.map((trainer) => [trainer.id, trainer.count])),
           meals: camp.meals.map((meal) => meal.id).filter((id) => meals.has(id)),
         }),
+        credentials: apiBase ? "include" : "same-origin",
         headers: { "Content-Type": "application/json" },
         method: "POST",
       });
@@ -132,12 +144,41 @@ export function CampForm({
   return (
     <form className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]" onSubmit={send}>
       <div className="grid grid-cols-1 gap-5">
-        {camp.description ? (
+        {camp.notice ? (
+          <p
+            className={`flex items-start gap-3 whitespace-pre-line rounded-xl border-2 p-4 text-sm font-semibold ${noticeTone.warning}`}
+          >
+            <AlertTriangle className="mt-0.5 shrink-0" size={20} />
+            <span className="min-w-0 [overflow-wrap:anywhere]">{camp.notice}</span>
+          </p>
+        ) : null}
+
+        {camp.description || camp.arrivalInfo || camp.departureInfo ? (
           <Card title="O soustředění">
-            <p className="whitespace-pre-line text-sm leading-relaxed text-ink-muted [overflow-wrap:anywhere]">
-              {camp.description}
-            </p>
+            {camp.description ? (
+              <p className="whitespace-pre-line text-sm leading-relaxed text-ink-muted [overflow-wrap:anywhere]">
+                {camp.description}
+              </p>
+            ) : null}
+            {camp.arrivalInfo ? <InfoRow label="Příjezd" value={camp.arrivalInfo} /> : null}
+            {camp.departureInfo ? <InfoRow label="Odjezd" value={camp.departureInfo} /> : null}
           </Card>
+        ) : null}
+
+        {camp.sections.length > 0 ? (
+          <section className="overflow-hidden rounded-xl border border-line bg-surface">
+            {camp.sections.map((section) => (
+              <details className="group border-b border-line last:border-b-0" key={section.id}>
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 font-semibold sm:px-5 [&::-webkit-details-marker]:hidden">
+                  {section.title}
+                  <ChevronDown className="shrink-0 text-ink-soft transition group-open:rotate-180" size={17} />
+                </summary>
+                <p className="whitespace-pre-line px-4 pb-4 text-sm leading-relaxed text-ink-muted [overflow-wrap:anywhere] sm:px-5">
+                  {section.text}
+                </p>
+              </details>
+            ))}
+          </section>
         ) : null}
 
         {isFull ? (
@@ -148,7 +189,7 @@ export function CampForm({
           note={
             pricePerDay === undefined
               ? "cena bez ubytování dohodou"
-              : `${formatCzk(pricePerDay)} za den a ${camp.pricePer === "couple" ? "pár" : "osobu"}`
+              : `${formatCzk(pricePerDay)} ${priceUnit(camp)}`
           }
           title="Které dny přijedeš"
         >
@@ -163,6 +204,7 @@ export function CampForm({
                     isOn ? "border-accent bg-training" : "border-line bg-subtle hover:border-accent"
                   }`}
                   key={day.date}
+                  disabled={camp.wholeOnly}
                   onClick={() => toggleDay(day.date)}
                   type="button"
                 >
@@ -192,6 +234,13 @@ export function CampForm({
               );
             })}
           </div>
+          {camp.wholeOnly ? (
+            <p className="text-sm text-ink-muted">Soustředění jde jen celé.</p>
+          ) : camp.pricePeriod === "camp" && chosenDays.length > 0 && chosenDays.length < days.length ? (
+            <p className="text-sm text-ink-muted">
+              Cena je poměrná podle počtu dní ({chosenDays.length} z {days.length}).
+            </p>
+          ) : null}
           {chosenDays.length > 0 ? (
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="field-label">
@@ -237,15 +286,19 @@ export function CampForm({
               {isOwn
                 ? camp.ownPricePerDay === undefined
                   ? "Částku bez ubytování s tebou domluví organizátor."
-                  : `Bez ubytování je to ${formatCzk(camp.ownPricePerDay)} za den.`
+                  : `Bez ubytování je to ${formatCzk(camp.ownPricePerDay)} ${priceUnit(camp)}.`
                 : "Ubytování je v ceně."}
+              {camp.places > 0 ? ` Kapacita ubytování je ${camp.places} míst.` : ""}
             </p>
           </Card>
         ) : null}
 
         {camp.meals.length > 0 ? (
           <Card note="v ceně" title="Jídlo a další">
-            <p className="text-sm text-ink-muted">Všechno je v ceně. Odškrtni, co nechceš, ať víme, kolik toho objednat.</p>
+            <p className="text-sm text-ink-muted">
+              Všechno je v ceně. Odškrtni, co nechceš
+              {camp.meals.some((meal) => meal.discount) ? ", cena se o to sníží (částka je za osobu)." : ", ať víme, kolik toho objednat."}
+            </p>
             <div className="flex flex-wrap gap-2">
               {camp.meals.map((meal) => {
                 const isOn = meals.has(meal.id);
@@ -270,6 +323,7 @@ export function CampForm({
                   >
                     {isOn ? <Check size={15} /> : null}
                     {meal.name}
+                    {meal.discount ? ` (${isOn ? "" : "−"}${formatCzk(meal.discount)})` : ""}
                   </button>
                 );
               })}
@@ -280,7 +334,8 @@ export function CampForm({
         {trainers.length > 0 ? (
           <Card note="platí se na místě" title="Lekce s trenéry">
             <p className="text-sm text-ink-muted">
-              Kolik lekcí bys u koho chtěl/a. Je to předběžné, organizátor je potvrdí podle počtu přihlášek.
+              Kolik lekcí bys u koho chtěl/a{camp.maxLessons > 0 ? `, nejvýš ${camp.maxLessons} u jednoho trenéra` : ""}. Je
+              to předběžné, organizátor je potvrdí podle počtu přihlášek.
             </p>
             <ul className="divide-y divide-line">
               {trainers.map((trainer) => (
@@ -288,7 +343,11 @@ export function CampForm({
                   <div className="min-w-0 flex-1 basis-40">
                     <p className="font-semibold">{trainer.name}</p>
                     <p className="text-xs text-ink-muted">
-                      {formatCzk(trainer.price)} za lekci · učí{" "}
+                      {formatPrice(trainer.price, trainer.currency)}
+                      {trainer.currency === "EUR" && camp.eurRate
+                        ? ` (asi ${formatCzk(Math.round(trainer.price * camp.eurRate))})`
+                        : ""}{" "}
+                      za lekci · učí{" "}
                       {trainer.days.map((date) => formatCampDay(date)).join(", ") || "zatím neurčeno"}
                     </p>
                   </div>
@@ -335,16 +394,49 @@ export function CampForm({
               />
             ) : null}
             <Field label="E-mail" maxLength={120} onChange={(email) => set({ email })} required type="email" value={person.email} />
-            <Field label="Telefon (nepovinné)" maxLength={30} onChange={(phone) => set({ phone })} type="tel" value={person.phone} />
+            <Field
+              label={camp.phoneRequired ? "Telefon" : "Telefon (nepovinné)"}
+              maxLength={30}
+              onChange={(phone) => set({ phone })}
+              required={camp.phoneRequired}
+              type="tel"
+              value={person.phone}
+            />
             <Field label="Klub (nepovinné)" maxLength={80} onChange={(club) => set({ club })} value={person.club} />
           </div>
+          {camp.meals.length > 0 ? (
+            <Field
+              label="Alergie a dieta (nepovinné)"
+              maxLength={300}
+              onChange={(diet) => set({ diet })}
+              value={person.diet}
+            />
+          ) : null}
+          {camp.asksHealth ? (
+            <div className="grid gap-1.5">
+              <p className="field-label">Zdravotní způsobilost{isCouple ? " (oba)" : ""}</p>
+              <div className="flex flex-wrap gap-2">
+                {campHealthChoices.map((choice) => (
+                  <button
+                    aria-pressed={health === choice.value}
+                    className={chipClass(health === choice.value)}
+                    key={choice.value}
+                    onClick={() => setHealth(choice.value)}
+                    type="button"
+                  >
+                    {choice.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
           <label className="field-label">
             Poznámka (nepovinné)
             <textarea
               className="field-input mt-1"
               maxLength={600}
               onChange={(event) => set({ note: event.target.value })}
-              placeholder={camp.meals.length > 0 ? "např. vegetariánské jídlo, s kým na pokoj" : undefined}
+              placeholder="např. s kým chceš na pokoj"
               rows={3}
               value={person.note}
             />
@@ -385,7 +477,7 @@ export function CampForm({
               }
             />
           ) : null}
-          {lessonsAmount > 0 ? <Row label="Lekce (na místě)" muted value={formatCzk(lessonsAmount)} /> : null}
+          {lessonsText ? <Row label="Lekce (na místě)" muted value={lessonsText} /> : null}
         </dl>
         <div className="flex items-baseline justify-between gap-3 border-t border-line pt-3">
           <span className="font-semibold">{amount === null ? "Cena" : "Zaplatíš teď"}</span>
@@ -409,16 +501,20 @@ export function CampForm({
             onChange={(event) => setConsent(event.target.checked)}
             type="checkbox"
           />
-          <span>Souhlasím, aby klub použil tyhle údaje k pořádání soustředění.</span>
+          <span>
+            Souhlasím{camp.sections.length > 0 || camp.cancelFees.length > 0 ? " s podmínkami soustředění a s tím" : ""}, aby klub
+            použil tyhle údaje k pořádání soustředění.
+          </span>
         </label>
         {error ? <p className={`rounded-lg border px-3 py-2 text-sm ${noticeTone.error}`}>{error}</p> : null}
         <button
           className={buttonPrimary}
-          disabled={isSending || chosenDays.length === 0 || !consent || !accommodation || isClosed}
+          disabled={isSending || chosenDays.length === 0 || !consent || (camp.asksHealth && !health) || !accommodation || isClosed}
           type="submit"
         >
           {isSending ? "Odesílám…" : !accommodation ? "Obsazeno" : isOwn ? "Odeslat (vlastní ubytování)" : "Odeslat přihlášku"}
         </button>
+        {camp.payBy ? <p className="text-xs text-ink-soft">Zaplať do {formatCampDay(camp.payBy)}</p> : null}
         {camp.deadline ? (
           <p className="text-xs text-ink-soft">Přihlášky do {formatCampDay(camp.deadline)}</p>
         ) : null}
@@ -445,7 +541,7 @@ function FullNotice({ camp, left }: { camp: PublicCamp; left: number }) {
             ? `Na soustředění můžeš přijet s vlastním ubytováním${
                 camp.ownPricePerDay === undefined
                   ? " – upravenou částku bez ubytování s tebou domluvíme."
-                  : `, cena bez ubytování je ${formatCzk(camp.ownPricePerDay)} za den a ${camp.pricePer === "couple" ? "pár" : "osobu"}.`
+                  : `, cena bez ubytování je ${formatCzk(camp.ownPricePerDay)} ${priceUnit(camp)}.`
               }`
             : "Zkus vybrat jiné dny, nebo se ozvi organizátorovi, kdyby se nějaké místo uvolnilo."}
         </p>
@@ -463,6 +559,14 @@ function Card({ children, note, title }: { children: ReactNode; note?: string; t
       </div>
       {children}
     </section>
+  );
+}
+
+function InfoRow({ label, value }: { label: string; value: string }) {
+  return (
+    <p className="text-sm">
+      <span className="font-semibold">{label}:</span> <span className="text-ink-muted">{value}</span>
+    </p>
   );
 }
 

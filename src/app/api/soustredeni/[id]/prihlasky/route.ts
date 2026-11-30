@@ -1,9 +1,10 @@
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
+import { getUserProfile, updateUserProfile } from "@/lib/admin-users-db";
 import { requireCampManager } from "@/lib/api-auth";
 import { getAdminAccess } from "@/lib/auth";
-import { isCampActive, isCampVisible } from "@/lib/camps";
-import { addRegistration, campTodayKey, campViewer, getCamp, getRegistrations, parseRegistration } from "@/lib/camps-db";
+import { isCampActive, isCampVisible, pricedCamp } from "@/lib/camps";
+import { addRegistration, campTodayKey, campViewer, getCamp, getRegistrations, parseRegistration, withClub } from "@/lib/camps-db";
 import { campsSitePreflight, withCampsSite } from "@/lib/camps-site";
 import { getClientIp } from "@/lib/login-rate-limit";
 import { isRateLimited } from "@/lib/simple-rate-limit";
@@ -21,7 +22,7 @@ export async function GET(_request: NextRequest, context: RouteContext) {
   }
 
   return NextResponse.json(
-    { registrations: getRegistrations((await context.params).id) },
+    { registrations: withClub(getRegistrations((await context.params).id)) },
     { headers: { "Cache-Control": "no-store" } },
   );
 }
@@ -41,7 +42,9 @@ async function register(request: NextRequest, context: RouteContext) {
     return NextResponse.json({ message: "Přihlášky na tohle soustředění nejsou spuštěné." }, { status: 409 });
   }
 
-  if (!isCampVisible(camp, campViewer(access), campTodayKey())) {
+  const viewer = campViewer(access);
+
+  if (!isCampVisible(camp, viewer, campTodayKey())) {
     return NextResponse.json(
       {
         message: access
@@ -59,13 +62,15 @@ async function register(request: NextRequest, context: RouteContext) {
     return NextResponse.json({ message: "Přihlášku se nepodařilo odeslat." }, { status: 400 });
   }
 
-  const input = parseRegistration(camp, payload);
+  const isExternal = !viewer.isClubMember;
+  const priced = pricedCamp(camp, isExternal);
+  const input = parseRegistration(priced, payload);
 
   if (typeof input === "string") {
     return NextResponse.json({ message: input }, { status: 400 });
   }
 
-  const added = addRegistration(camp, input, access?.username);
+  const added = addRegistration(priced, input, isExternal, access?.username);
 
   if (added === "full") {
     return NextResponse.json(
@@ -87,6 +92,16 @@ async function register(request: NextRequest, context: RouteContext) {
       { message: "S tímhle jménem a e-mailem už přihláška existuje. Když ji chceš změnit, ozvi se organizátorovi." },
       { status: 409 },
     );
+  }
+
+  // An account without a name gets it from here, so that its lessons can be
+  // found in the visiting trainer's schedule (a filled in name stays).
+  if (access) {
+    const profile = getUserProfile(access.username);
+
+    if (!profile.firstName && !profile.lastName) {
+      await updateUserProfile(access.username, { ...profile, firstName: input.firstName, lastName: input.lastName });
+    }
   }
 
   return NextResponse.json({ message: "Přihláška je odeslaná.", token: added.token });

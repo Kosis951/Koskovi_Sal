@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getUserProfile, isEmailTaken, updateUserProfile } from "@/lib/admin-users-db";
 import { requireSession } from "@/lib/api-auth";
+import { withCampsSite } from "@/lib/camps-site";
 import { emailMessage, isEmail } from "@/lib/registration";
 import { maxPhoneInputLength, normalizePhone } from "@/lib/whatsapp";
 
@@ -8,8 +9,9 @@ export const dynamic = "force-dynamic";
 
 const maxNameLength = 60;
 
-// The signed-in account's own profile.
-export async function GET() {
+// The signed-in account's own profile (also for the camps' site, to fill in the
+// registration).
+async function readProfile() {
   const auth = await requireSession();
 
   if (auth.error) {
@@ -98,3 +100,5 @@ export async function PUT(request: NextRequest) {
 
   return NextResponse.json({ message: "Profil je uložený.", profile });
 }
+
+export const GET = withCampsSite(readProfile);

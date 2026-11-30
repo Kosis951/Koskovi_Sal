@@ -5,9 +5,10 @@ import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { BackToInfo } from "@/components/camps/back-to-info";
 import { CampForm, type CampPerson } from "@/components/camps/camp-form";
+import { ExternalNotice } from "@/components/camps/external-notice";
 import { AppHeader, type HeaderSession } from "@/components/ui/app-header";
 import { eyebrow, noticeTone, pageContainer } from "@/components/ui/styles";
-import { logoutAdmin } from "@/lib/admin-auth-client";
+import { loginAdmin, logoutAdmin } from "@/lib/admin-auth-client";
 import { campStyles, formatCampRange, type FreePlaces, type PublicCamp } from "@/lib/camps";
 
 // /soustredeni/<id>: what the camp is and the registration for it.
@@ -58,6 +59,23 @@ export function CampPage({
             </p>
           ) : null}
 
+          {camp.isExternal ? (
+            <ExternalNotice
+              isSignedIn={Boolean(session)}
+              signIn={async (username, password) => {
+                try {
+                  await loginAdmin(username, password);
+                } catch (error) {
+                  return error instanceof Error ? error.message : "Přihlášení se nepodařilo.";
+                }
+
+                // Everything again, with the person's prices and details.
+                window.location.reload();
+
+                return null;
+              }}
+            />
+          ) : null}
           <CampForm
             camp={camp}
             freePlaces={freePlaces}

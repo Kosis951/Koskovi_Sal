@@ -108,6 +108,7 @@ jobs:
           state 04-prihlaska
           shot 05-obsazeno -tab info -open register -full
           shot 06-platba -tab info -open payment
+          shot 11-aktualizace -tab calendar -open update
           shot 07-sprava -tab admin
           shot 08-sprava-soustredeni -tab admin -open admin-camps
           shot 09-prihlasky -tab admin -open admin-registrations

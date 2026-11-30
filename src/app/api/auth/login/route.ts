@@ -6,6 +6,7 @@ import {
   normalizeUsername,
   verifyAdminPassword,
 } from "@/lib/auth";
+import { campsSitePreflight, withCampsSite } from "@/lib/camps-site";
 import {
   clearLoginFailures,
   getClientIp,
@@ -15,7 +16,7 @@ import {
 
 const maxCredentialLength = 200;
 
-export async function POST(request: NextRequest) {
+async function login(request: NextRequest) {
   const { password, username } = (await request.json()) as {
     password?: unknown;
     username?: unknown;
@@ -70,3 +71,7 @@ function invalidCredentialsResponse() {
     { status: 401 },
   );
 }
+
+// Also from the camps' site.
+export const POST = withCampsSite(login);
+export const OPTIONS = campsSitePreflight;

@@ -10,11 +10,11 @@ export const campsSiteUrl = process.env.NEXT_PUBLIC_CAMPS_SITE_URL || "https://s
 // The iPhone app in the App Store.
 export const appStoreUrl = "https://apps.apple.com/cz/app/id6839238048";
 
-// CORS headers for a request from the apps' site, none for anyone else.
+// CORS headers for a request from our other sites, none for anyone else.
 export function appSiteCors(request: Request): Record<string, string> {
-  const origin = new URL(appSiteUrl).origin;
+  const origin = request.headers.get("origin") ?? "";
 
-  return request.headers.get("origin") === origin
+  return [appSiteUrl, campsSiteUrl].some((url) => new URL(url).origin === origin)
     ? { "Access-Control-Allow-Credentials": "true", "Access-Control-Allow-Origin": origin, Vary: "Origin" }
     : { Vary: "Origin" };
 }

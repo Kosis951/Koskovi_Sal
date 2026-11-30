@@ -26,7 +26,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
 
   return (
     <CampPage
-      camp={toPublicCamp(camp)}
+      camp={toPublicCamp(camp, !viewer.isClubMember)}
       freePlaces={getFreePlaces(camp)}
       initialSession={access ? { permissions: access.permissions, role: access.role, username: access.username } : null}
       isPreview={!isActive}

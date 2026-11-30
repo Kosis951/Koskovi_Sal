@@ -5,6 +5,9 @@ export type CampPayment = {
   account: string;
   amount: number;
   message: string;
+  // The last day to pay, and how else.
+  payBy?: string;
+  payNote: string;
   // The payment QR code as SVG, and the text in it.
   qrSvg: string;
   qrText: string;
@@ -34,6 +37,8 @@ export async function paymentOf(camp: Camp, registration: CampRegistration): Pro
     account: camp.account,
     amount,
     message,
+    payBy: registration.cancelledAt ? undefined : camp.payBy,
+    payNote: camp.payNote,
     qrSvg: await QRCode.toString(qrText, {
       color: { dark: "#003758", light: "#ffffff" },
       errorCorrectionLevel: "M",
