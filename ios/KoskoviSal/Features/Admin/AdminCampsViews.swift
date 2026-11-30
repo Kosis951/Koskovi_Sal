@@ -82,6 +82,7 @@ struct AdminCampsView: View {
                     var camp = Camp()
                     camp.isPlanned = true
                     camp.pricePeriod = "camp"
+                    camp.phoneRequired = true
                     camp.meals = [CampMeal(id: "obedy", name: "Obědy"), CampMeal(id: "svaciny", name: "Svačiny")]
                     editing = camp
                 } label: {
@@ -322,6 +323,9 @@ struct AdminCampRegistrationsView: View {
                         Text("lekce: \(registration.lessons.map { "\($0.name) \($0.count)×" }.joined(separator: ", "))")
                             .font(.caption)
                             .foregroundStyle(Theme.inkMuted)
+                    }
+                    if let diet = registration.diet, !diet.isEmpty {
+                        Text("alergie a dieta: \(diet)").font(.caption.weight(.semibold)).foregroundStyle(Theme.cleanup.ink)
                     }
                     if let health = Camp.healthChoices.first(where: { $0.0 == registration.health })?.1 {
                         Text("způsobilost: \(health)").font(.caption).foregroundStyle(Theme.inkMuted)
@@ -575,6 +579,10 @@ struct AdminCampEditView: View {
                         .background(Capsule().stroke(Theme.accent, lineWidth: 1.5))
                 }
             }
+            ToggleCard(
+                title: "Telefon je povinný",
+                isOn: Binding(get: { camp.phoneRequired ?? false }, set: { camp.phoneRequired = $0 })
+            )
             ToggleCard(
                 title: "Ptát se na zdravotní způsobilost",
                 detail: "Vyberou si: v evidenci ČSTS, nebo doložím na místě.",

@@ -51,7 +51,7 @@ export function CampForm({
   profile: CampPerson;
 }) {
   const days = sortedDays(camp);
-  const [person, setPerson] = useState({ ...profile, note: "", phone: "", website: "" });
+  const [person, setPerson] = useState({ ...profile, diet: "", note: "", phone: "", website: "" });
   const [isCouple, setIsCouple] = useState(false);
   const [chosen, setChosen] = useState(() => new Set(days.map((day) => day.date)));
   const [lessons, setLessons] = useState<Record<string, number>>({});
@@ -288,6 +288,7 @@ export function CampForm({
                   ? "Částku bez ubytování s tebou domluví organizátor."
                   : `Bez ubytování je to ${formatCzk(camp.ownPricePerDay)} ${priceUnit(camp)}.`
                 : "Ubytování je v ceně."}
+              {camp.places > 0 ? ` Kapacita ubytování je ${camp.places} míst.` : ""}
             </p>
           </Card>
         ) : null}
@@ -393,9 +394,24 @@ export function CampForm({
               />
             ) : null}
             <Field label="E-mail" maxLength={120} onChange={(email) => set({ email })} required type="email" value={person.email} />
-            <Field label="Telefon (nepovinné)" maxLength={30} onChange={(phone) => set({ phone })} type="tel" value={person.phone} />
+            <Field
+              label={camp.phoneRequired ? "Telefon" : "Telefon (nepovinné)"}
+              maxLength={30}
+              onChange={(phone) => set({ phone })}
+              required={camp.phoneRequired}
+              type="tel"
+              value={person.phone}
+            />
             <Field label="Klub (nepovinné)" maxLength={80} onChange={(club) => set({ club })} value={person.club} />
           </div>
+          {camp.meals.length > 0 ? (
+            <Field
+              label="Alergie a dieta (nepovinné)"
+              maxLength={300}
+              onChange={(diet) => set({ diet })}
+              value={person.diet}
+            />
+          ) : null}
           {camp.asksHealth ? (
             <div className="grid gap-1.5">
               <p className="field-label">Zdravotní způsobilost{isCouple ? " (oba)" : ""}</p>
@@ -420,7 +436,7 @@ export function CampForm({
               className="field-input mt-1"
               maxLength={600}
               onChange={(event) => set({ note: event.target.value })}
-              placeholder={camp.meals.length > 0 ? "např. vegetariánské jídlo, s kým na pokoj" : undefined}
+              placeholder="např. s kým chceš na pokoj"
               rows={3}
               value={person.note}
             />

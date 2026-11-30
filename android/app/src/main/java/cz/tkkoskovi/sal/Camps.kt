@@ -152,6 +152,8 @@ data class Camp(
     // The last day to pay, and how else.
     val payBy: String? = null,
     val payNote: String = "",
+    // The phone has to be filled in.
+    val phoneRequired: Boolean = false,
     // People say how it is with their health certificate.
     val asksHealth: Boolean = false,
     // Lessons one registration may ask one trainer for; 0: no limit.
@@ -252,6 +254,7 @@ data class Camp(
         put("notice", notice)
         put("payBy", payBy)
         put("payNote", payNote)
+        put("phoneRequired", phoneRequired)
         put("pricePeriod", pricePeriod)
         put("sections", sections.map { mapOf("id" to it.id, "text" to it.text, "title" to it.title) })
         put("wholeOnly", wholeOnly)
@@ -314,6 +317,8 @@ data class CampRegistration(
     val variableSymbol: String = "",
     val paidAt: String? = null,
     val cancelledAt: String? = null,
+    // Allergies and what they do not eat.
+    val diet: String = "",
     // "csts" or "bring".
     val health: String? = null,
     // Coming later on the first day, leaving earlier on the last one.
@@ -593,6 +598,7 @@ private fun CampRegisterSheet(initial: Camp, session: SessionModel, onDismiss: (
     var note by remember { mutableStateOf("") }
     var arrival by remember { mutableStateOf("day") }
     var departure by remember { mutableStateOf("day") }
+    var diet by remember { mutableStateOf("") }
     var health by remember { mutableStateOf("") }
     var consent by remember { mutableStateOf(false) }
     var sending by remember { mutableStateOf(false) }
@@ -608,7 +614,8 @@ private fun CampRegisterSheet(initial: Camp, session: SessionModel, onDismiss: (
     val amount = camp.amount(days.size, isCouple, accommodation ?: "camp", meals)
     fun count(trainer: CampTrainer) = minOf(lessons[trainer.id] ?: 0, camp.lessonLimit(trainer, days))
     val lessonsText = camp.lessonsTotal(camp.trainers.map { CampLesson(count(it), it.name, it.price, it.id, it.currency) })
-    val ready = days.isNotEmpty() && accommodation != null && consent && (!camp.asksHealth || health.isNotEmpty()) && firstName.isNotBlank() && lastName.isNotBlank() &&
+    val ready = days.isNotEmpty() && accommodation != null && consent && (!camp.asksHealth || health.isNotEmpty()) &&
+        (!camp.phoneRequired || phone.count { it.isDigit() } >= 9) && firstName.isNotBlank() && lastName.isNotBlank() &&
         "@" in email && (!isCouple || partnerName.isNotBlank())
 
     // The places left now.
@@ -652,6 +659,7 @@ private fun CampRegisterSheet(initial: Camp, session: SessionModel, onDismiss: (
                             "days" to days,
                             "email" to email.trim(),
                             "firstName" to firstName,
+                            "diet" to diet,
                             "health" to health,
                             "isCouple" to isCouple,
                             "lastName" to lastName,
@@ -808,8 +816,9 @@ private fun CampRegisterSheet(initial: Camp, session: SessionModel, onDismiss: (
             Field("Příjmení", lastName, { lastName = it }, placeholder = "Nováková")
             if (isCouple) Field("Partner/ka (jméno a příjmení)", partnerName, { partnerName = it }, placeholder = "jméno")
             Field("E-mail", email, { email = it }, placeholder = "jana@seznam.cz", keyboard = KeyboardType.Email)
-            Field("Telefon (nepovinné)", phone, { phone = it }, placeholder = "777 123 456", keyboard = KeyboardType.Phone)
+            Field(if (camp.phoneRequired) "Telefon" else "Telefon (nepovinné)", phone, { phone = it }, placeholder = "777 123 456", keyboard = KeyboardType.Phone)
             Field("Klub (nepovinné)", club, { club = it }, placeholder = "TK Koškovi")
+            if (camp.meals.isNotEmpty()) Field("Alergie a dieta (nepovinné)", diet, { diet = it }, placeholder = "např. bez lepku")
             if (camp.asksHealth) {
                 Text(
                     "Zdravotní způsobilost${if (isCouple) " (oba)" else ""}",
@@ -825,7 +834,7 @@ private fun CampRegisterSheet(initial: Camp, session: SessionModel, onDismiss: (
                 "Poznámka (nepovinné)",
                 note,
                 { note = it },
-                placeholder = if (camp.meals.isEmpty()) "cokoli důležitého" else "např. vegetariánské jídlo, s kým na pokoj",
+                placeholder = "např. s kým chceš na pokoj",
                 singleLine = false,
                 minLines = 2,
             )

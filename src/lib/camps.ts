@@ -137,6 +137,8 @@ export type Camp = {
   // The last day to pay, and how else ("nebo v hotovosti Šárce").
   payBy?: string;
   payNote: string;
+  // The phone has to be filled in.
+  phoneRequired: boolean;
   place: string;
   // Places to sleep (people); 0: no limit.
   places: number;
@@ -180,6 +182,8 @@ export type CampRegistration = {
   createdAt: string;
   days: string[];
   departure: CampDeparture;
+  // Allergies and what they do not eat.
+  diet: string;
   email: string;
   firstName: string;
   health?: CampHealth;

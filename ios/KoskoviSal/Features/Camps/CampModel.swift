@@ -101,6 +101,8 @@ struct Camp: Decodable, Identifiable, Hashable {
     // The last day to pay, and how else.
     var payBy: String?
     var payNote: String?
+    // The phone has to be filled in.
+    var phoneRequired: Bool?
     // People say how it is with their health certificate.
     var asksHealth: Bool?
     // Lessons one registration may ask one trainer for; 0: no limit.
@@ -223,6 +225,7 @@ struct Camp: Decodable, Identifiable, Hashable {
             "notice": notice ?? "",
             "payBy": payBy ?? NSNull(),
             "payNote": payNote ?? "",
+            "phoneRequired": phoneRequired ?? false,
             "pricePeriod": pricePeriod ?? "day",
             "sections": (sections ?? []).map { ["id": $0.id, "text": $0.text, "title": $0.title] },
             "wholeOnly": wholeOnly ?? false,
@@ -290,6 +293,8 @@ struct CampRegistration: Decodable, Identifiable, Hashable {
     let variableSymbol: String
     let paidAt: String?
     let cancelledAt: String?
+    // Allergies and what they do not eat.
+    var diet: String?
     // "csts" or "bring".
     var health: String?
     // Coming later on the first day, leaving earlier on the last one.

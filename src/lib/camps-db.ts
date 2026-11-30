@@ -93,6 +93,7 @@ function fromRow(row: CampRow): Camp {
       | "notice"
       | "ownAccommodation"
       | "payNote"
+      | "phoneRequired"
       | "places"
       | "pricePeriod"
       | "sections"
@@ -114,6 +115,7 @@ function fromRow(row: CampRow): Camp {
     notice: "",
     ownAccommodation: "full",
     payNote: "",
+    phoneRequired: false,
     places: 0,
     pricePeriod: "day",
     sections: [],
@@ -346,6 +348,7 @@ export function parseCamp(value: unknown, id?: string): Omit<Camp, "id"> | strin
     ownPricePerDay: hasOwnPrice ? toCount(input.ownPricePerDay, 100000) : undefined,
     payBy: isDateKey(input.payBy) ? input.payBy : undefined,
     payNote: text("payNote", 200),
+    phoneRequired: input.phoneRequired === true,
     place: text("place", 120),
     places: toCount(input.places, 10000),
     pricePer: input.pricePer === "couple" ? "couple" : "person",
@@ -413,6 +416,7 @@ type RegistrationRow = {
   created_at: string;
   days: string;
   departure: string;
+  diet: string;
   email: string;
   first_name: string;
   health: string;
@@ -443,6 +447,7 @@ function toRegistration(row: RegistrationRow): CampRegistration {
     createdAt: row.created_at,
     days: JSON.parse(row.days) as string[],
     departure: campDepartures.find((item) => item.value === row.departure)?.value ?? "day",
+    diet: row.diet,
     email: row.email,
     firstName: row.first_name,
     health: campHealthChoices.find((choice) => choice.value === row.health)?.value,
@@ -472,6 +477,7 @@ type RegistrationInput = Pick<
   | "club"
   | "days"
   | "departure"
+  | "diet"
   | "email"
   | "firstName"
   | "health"
@@ -504,6 +510,10 @@ export function parseRegistration(camp: Camp, value: unknown): RegistrationInput
 
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
     return "Vyplň platný e-mail.";
+  }
+
+  if (camp.phoneRequired && text("phone", 30).replace(/\D/g, "").length < 9) {
+    return "Vyplň telefon.";
   }
 
   if (isCouple && !partnerName) {
@@ -555,6 +565,7 @@ export function parseRegistration(camp: Camp, value: unknown): RegistrationInput
     club: text("club", 80),
     days,
     departure: campDepartures.find((item) => item.value === input.departure)?.value ?? "day",
+    diet: text("diet", 300),
     email,
     firstName,
     health: camp.asksHealth ? health : undefined,
@@ -627,8 +638,8 @@ export function addRegistration(camp: Camp, input: RegistrationInput, isExternal
     db.prepare(
         `INSERT INTO camp_registrations (camp_id, token, username, first_name, last_name, email, phone, club,
            partner_name, is_couple, days, lessons, note, accommodation, meals, amount, amount_open, arrival, departure,
-           is_external, health, variable_symbol, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?)`,
+           is_external, health, diet, variable_symbol, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?)`,
       ).run(
         camp.id,
         token,
@@ -651,6 +662,7 @@ export function addRegistration(camp: Camp, input: RegistrationInput, isExternal
         input.departure,
         isExternal && camp.externalMode !== "none" ? 1 : 0,
         input.health ?? "",
+        input.diet,
         new Date().toISOString(),
       );
 

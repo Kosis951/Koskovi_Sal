@@ -57,6 +57,7 @@ function emptyCamp(): Camp {
     maxLessons: 5,
     notice: "",
     payNote: "",
+    phoneRequired: true,
     pricePeriod: "camp",
     sections: [],
     wholeOnly: false,
@@ -538,6 +539,15 @@ function CampEditor({
               ))}
           </div>
         ) : null}
+        <label className="flex items-center gap-3 text-sm font-semibold">
+          <input
+            checked={camp.phoneRequired}
+            className="h-4 w-4 accent-[var(--k-brand)]"
+            onChange={(event) => set({ phoneRequired: event.target.checked })}
+            type="checkbox"
+          />
+          Telefon je povinný
+        </label>
         <label className="flex items-start gap-3 text-sm font-semibold">
           <input
             checked={camp.asksHealth}
@@ -1508,6 +1518,9 @@ function CampRegistrations({ camp, onChange }: { camp: ListedCamp; onChange: () 
                         : ""}
                     </p>
                   ) : null}
+                  {registration.diet ? (
+                    <p className="text-sm font-semibold text-cleanup-ink">alergie a dieta: {registration.diet}</p>
+                  ) : null}
                   {registration.health ? <p className="text-sm text-ink-muted">způsobilost: {healthText(registration)}</p> : null}
                   {registration.note ? <p className="text-sm text-ink-muted">„{registration.note}“</p> : null}
                 </div>
@@ -1758,6 +1771,7 @@ function PeopleTable({ camp, registrations }: { camp: Camp; registrations: CampR
         ...days.map((day) => (registration.days.includes(day.date) ? "✓" : "")),
         arrivalText(registration),
         ...camp.meals.map((meal) => (registration.meals.some((chosen) => chosen.id === meal.id) ? "✓" : "")),
+        index === 0 || !registration.diet ? registration.diet : `viz ${registration.lastName}`,
         ...(camp.asksHealth ? [healthText(registration)] : []),
         registration.phone,
         registration.email,
@@ -1780,6 +1794,7 @@ function PeopleTable({ camp, registrations }: { camp: Camp; registrations: CampR
         ...days.map((day) => count((registration) => registration.days.includes(day.date))),
         "",
         ...camp.meals.map((meal) => count((registration) => registration.meals.some((chosen) => chosen.id === meal.id))),
+        "",
         ...(camp.asksHealth ? [""] : []),
         "",
         "",
@@ -1793,6 +1808,7 @@ function PeopleTable({ camp, registrations }: { camp: Camp; registrations: CampR
         ...days.map((day) => formatCampDay(day.date)),
         "Příjezd a odjezd",
         ...camp.meals.map((meal) => meal.name),
+        "Alergie a dieta",
         ...(camp.asksHealth ? ["Způsobilost"] : []),
         "Telefon",
         "E-mail",
@@ -1869,6 +1885,7 @@ function downloadCsv(camp: Camp, registrations: CampRegistration[]) {
       "Zaplaceno",
       "Zrušeno",
       "Storno",
+      "Alergie a dieta",
       "Poznámka",
     ],
     ...registrations.map((registration) => [
@@ -1891,6 +1908,7 @@ function downloadCsv(camp: Camp, registrations: CampRegistration[]) {
       registration.paidAt ? "ano" : "",
       registration.cancelledAt ? "ano" : "",
       registration.cancelPercent === undefined ? "" : registration.cancelFee,
+      registration.diet,
       registration.note,
     ]),
   ];

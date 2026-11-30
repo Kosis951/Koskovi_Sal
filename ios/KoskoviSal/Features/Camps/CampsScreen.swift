@@ -150,6 +150,7 @@ struct CampRegisterView: View {
     @State private var note = ""
     @State private var arrival = "day"
     @State private var departure = "day"
+    @State private var diet = ""
     @State private var health = ""
     @State private var consent = false
     @State private var isPrefilled = false
@@ -180,6 +181,7 @@ struct CampRegisterView: View {
 
     private var isReady: Bool {
         !days.isEmpty && accommodation != nil && consent && (camp.asksHealth != true || !health.isEmpty)
+            && (camp.phoneRequired != true || phone.filter(\.isNumber).count >= 9)
             && !firstName.trimmingCharacters(in: .whitespaces).isEmpty
             && !lastName.trimmingCharacters(in: .whitespaces).isEmpty
             && email.contains("@")
@@ -411,10 +413,13 @@ struct CampRegisterView: View {
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
             }
-            FieldBox(label: "Telefon (nepovinné)") {
+            FieldBox(label: camp.phoneRequired == true ? "Telefon" : "Telefon (nepovinné)") {
                 TextField("777 123 456", text: $phone).keyboardType(.phonePad).textContentType(.telephoneNumber)
             }
             FieldBox(label: "Klub (nepovinné)") { TextField("TK Koškovi", text: $club) }
+            if !camp.meals.isEmpty {
+                FieldBox(label: "Alergie a dieta (nepovinné)") { TextField("např. bez lepku", text: $diet) }
+            }
             if camp.asksHealth == true {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Zdravotní způsobilost\(isCouple ? " (oba)" : "")").font(.footnote.weight(.semibold)).foregroundStyle(Theme.inkMuted)
@@ -425,7 +430,7 @@ struct CampRegisterView: View {
             }
             NoteField(
                 label: "Poznámka (nepovinné)",
-                placeholder: camp.meals.isEmpty ? "cokoli důležitého" : "např. vegetariánské jídlo, s kým na pokoj",
+                placeholder: "např. s kým chceš na pokoj",
                 text: $note
             )
         }
@@ -500,6 +505,7 @@ struct CampRegisterView: View {
                     "days": days,
                     "email": email.trimmingCharacters(in: .whitespaces),
                     "firstName": firstName,
+                    "diet": diet,
                     "health": health,
                     "isCouple": isCouple,
                     "lastName": lastName,

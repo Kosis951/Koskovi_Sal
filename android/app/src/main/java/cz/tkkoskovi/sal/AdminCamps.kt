@@ -83,6 +83,7 @@ fun AdminCamps(onBack: () -> Unit) {
                         isPlanned = true,
                         maxLessons = 5,
                         pricePeriod = "camp",
+                        phoneRequired = true,
                         meals = listOf(CampMeal("obedy", "Obědy"), CampMeal("svaciny", "Svačiny")),
                     )
                 }
@@ -335,6 +336,9 @@ private fun RegistrationCard(
                 }
                 if (camp.meals.isNotEmpty()) Muted("jídlo: ${item.meals.joinToString(", ") { it.name }.ifEmpty { "nic" }}", 12)
                 if (item.lessons.isNotEmpty()) Muted("lekce: ${item.lessons.joinToString(", ") { "${it.name} ${it.count}×" }}", 12)
+                if (item.diet.isNotBlank()) {
+                    Text("alergie a dieta: ${item.diet}", color = P.cleanup.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
                 Camp.healthChoices.firstOrNull { it.first == item.health }?.let { Muted("způsobilost: ${it.second}", 12) }
                 if (item.note.isNotBlank()) Muted("„${item.note}“", 12)
             }
@@ -554,6 +558,7 @@ private fun CampEditSheet(initial: Camp, onDismiss: () -> Unit, onDone: (String)
                         }
                     }
             }
+            ToggleRow("Telefon je povinný", camp.phoneRequired) { camp = camp.copy(phoneRequired = it) }
             ToggleRow("Ptát se na zdravotní způsobilost", camp.asksHealth, "Vyberou si: v evidenci ČSTS, nebo doložím na místě.") {
                 camp = camp.copy(asksHealth = it)
             }
