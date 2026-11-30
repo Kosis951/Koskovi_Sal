@@ -240,13 +240,27 @@ enum Demo {
         camp.days = days
         camp.trainers = [
             CampTrainer(id: "t1", name: "Jirka Novák", price: 900, days: days.map(\.date)),
-            CampTrainer(id: "t2", name: "Marie Veselá", price: 1200, days: [days[1].date]),
+            CampTrainer(id: "t2", name: "Massimo", price: 80, days: [days[1].date], currency: "EUR"),
         ]
         camp.meals = [CampMeal(id: "obedy", name: "Obědy"), CampMeal(id: "svaciny", name: "Svačiny"), CampMeal(id: "vecere", name: "Večeře")]
-        camp.pricePerDay = 1000
+        camp.pricePerDay = 3200
+        camp.pricePeriod = "camp"
+        camp.arrivalInfo = "v pátek do 14:15, seminář od 14:45"
+        camp.departureInfo = "v neděli asi v 18:30"
+        camp.notice = "Vstup do haly je povolen pouze po přezutí!"
+        camp.sections = [
+            CampSection(id: "s1", title: "Co s sebou", text: "Obuv na pohybovou průpravu\nŠvihadlo\nKarimatka"),
+            CampSection(id: "s2", title: "Podmínky účasti", text: "Dodržovat stanovený plán."),
+        ]
+        camp.asksHealth = true
+        camp.payBy = day(12)
         camp.places = 40
         camp.isOpen = true
         camp.deadline = day(10)
+        camp.maxLessons = 5
+        camp.eurRate = 25.5
+        camp.externalMode = "price"
+        camp.externalDay = 1400
         camp.cancelFees = [CampCancelFee(daysBefore: 14, percent: 50), CampCancelFee(daysBefore: 1, percent: 100)]
         camp.account = "19-2000145399/0800"
         camp.registrationCount = 3
@@ -277,7 +291,11 @@ enum Demo {
                 variableSymbol: "26000001"
             ),
             registration: campRegistrations[0],
-            cancellation: CampPaymentResponse.Cancellation(fee: 0, percent: 0)
+            cancellation: CampPaymentResponse.Cancellation(fee: 0, percent: 0),
+            lessonPlan: [
+                CampPlanLesson(date: camp.days[0].date, start: "16:30", end: "17:15", trainer: "Jirka Novák"),
+                CampPlanLesson(date: camp.days[0].date, start: "18:00", end: "18:45", trainer: "Jirka Novák"),
+            ]
         )
     }
 

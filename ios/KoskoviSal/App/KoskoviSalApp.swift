@@ -54,6 +54,8 @@ struct RootView: View {
         .task { await schedule.load() }
         .task { await info.load() }
         .task { await CampModel.shared.load() }
+        .task { await AppUpdate.shared.check() }
+        .overlay(alignment: .bottom) { AppUpdateBar().ignoresSafeArea(.keyboard) }
         // Pulling any screen down also checks the account and whether the
         // visiting trainer's schedule was published.
         .environment(\.refreshApp, refreshApp)
@@ -88,6 +90,7 @@ struct RootView: View {
                 Task { await schedule.load() }
                 Task { await info.load() }
                 Task { await CampModel.shared.load() }
+                Task { await AppUpdate.shared.check() }
             }
         }
     }

@@ -11,7 +11,19 @@ struct AdminUsersView: View {
     @State private var editing: AdminUser?
     @State private var isAdding = false
 
-    private var filtered: [AdminUser] {
+    @State private var group = "all"
+
+    private var filtered: [AdminUser] { found.filter { matches($0, group) } }
+
+    private func matches(_ user: AdminUser, _ group: String) -> Bool {
+        group == "all" || (user.clubMember == true) == (group == "club")
+    }
+
+    private func title(_ group: String, _ label: String) -> (String, String) {
+        (group, "\(label) (\(found.filter { matches($0, group) }.count))")
+    }
+
+    private var found: [AdminUser] {
         let query = search.trimmingCharacters(in: .whitespaces).lowercased()
         guard !query.isEmpty else { return users }
         return users.filter {
@@ -52,6 +64,14 @@ struct AdminUsersView: View {
                     }
                     .card()
                     .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Theme.accent, lineWidth: 1.5))
+                }
+
+                // To find who still lacks the label.
+                if users.contains(where: { $0.clubMember != nil }) {
+                    ChoicePills(
+                        options: [title("all", "Všichni"), title("club", "TK"), title("others", "Bez TK")],
+                        selection: $group
+                    )
                 }
 
                 ForEach(filtered) { user in

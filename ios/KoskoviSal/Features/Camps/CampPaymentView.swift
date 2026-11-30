@@ -111,6 +111,17 @@ struct CampPaymentView: View {
             NoticeBanner(text: "Za soustředění se předem nic neplatí.")
         }
 
+        if let lessons = found.lessonPlan, !lessons.isEmpty {
+            VStack(spacing: 10) {
+                CardHead(title: "Tvoje lekce")
+                ForEach(lessons, id: \.self) { lesson in
+                    InfoLine(label: "\(Dates.shortDay(lesson.date)) · \(lesson.start)–\(lesson.end)", value: lesson.trainer)
+                }
+                FieldNote(text: "Časy se můžou ještě změnit, před soustředěním se sem podívej znovu.")
+            }
+            .card()
+        }
+
         VStack(spacing: 10) {
             CardHead(title: "Tvoje přihláška")
             InfoLine(label: "Kdo", value: registration.name)
@@ -125,7 +136,7 @@ struct CampPaymentView: View {
                 InfoLine(label: "Jídlo", value: registration.meals.isEmpty ? "bez jídla" : registration.meals.map(\.name).joined(separator: ", "))
             }
             ForEach(registration.lessons, id: \.trainerId) { lesson in
-                InfoLine(label: "Lekce · \(lesson.name)", value: "\(lesson.count) × \(Camp.czk(lesson.price))")
+                InfoLine(label: "Lekce · \(lesson.name)", value: "\(lesson.count) × \(Camp.money(lesson.price, lesson.currency))")
             }
             FieldNote(text: "Přihlášku najdeš v Info v Moje přihlášky. Potřebuješ něco změnit? Ozvi se organizátorovi.")
         }
@@ -155,6 +166,9 @@ struct CampPaymentView: View {
             CopyLine(label: "Částka", value: Camp.czk(payment.amount), copied: String(payment.amount))
             CopyLine(label: "Číslo účtu", value: payment.account)
             CopyLine(label: "Variabilní symbol", value: payment.variableSymbol)
+            if let message = payment.message { CopyLine(label: "Zpráva", value: message) }
+            if let payBy = payment.payBy { InfoLine(label: "Zaplať do", value: Dates.shortDay(payBy)) }
+            if let note = payment.payNote, !note.isEmpty { FieldNote(text: note) }
         }
         .card()
     }

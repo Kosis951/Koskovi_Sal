@@ -81,6 +81,8 @@ struct AdminCampsView: View {
                 Button {
                     var camp = Camp()
                     camp.isPlanned = true
+                    camp.pricePeriod = "camp"
+                    camp.phoneRequired = true
                     camp.meals = [CampMeal(id: "obedy", name: "Obědy"), CampMeal(id: "svaciny", name: "Svačiny")]
                     editing = camp
                 } label: {
@@ -154,6 +156,29 @@ struct AdminCampRegistrationsView: View {
     @State private var pricing: CampRegistration?
     @State private var amount = ""
     @State private var deleting: CampRegistration?
+    @State private var filter = "all"
+
+    // The club's members first, then the others, by surname.
+    private var listed: [CampRegistration] {
+        registrations
+            .filter { matches($0, filter) }
+            .sorted {
+                ($0.isClub == true) != ($1.isClub == true)
+                    ? $0.isClub == true
+                    : $0.lastName.localizedCompare($1.lastName) == .orderedAscending
+            }
+    }
+
+    private func matches(_ registration: CampRegistration, _ filter: String) -> Bool {
+        switch filter {
+        case "unpaid": return registration.owes != nil
+        case "paid": return registration.paidAt != nil
+        case "cancelled": return registration.cancelledAt != nil
+        default: return true
+        }
+    }
+
+    private static let filters = [("all", "Všechny přihlášky"), ("unpaid", "Nezaplacené"), ("paid", "Zaplacené"), ("cancelled", "Zrušené")]
 
     private var active: [CampRegistration] { registrations.filter { $0.cancelledAt == nil } }
 
@@ -163,7 +188,22 @@ struct AdminCampRegistrationsView: View {
                 AdminState(isLoading: isLoading, error: error, isEmpty: registrations.isEmpty, emptyText: "Zatím se nikdo nepřihlásil.")
                 if !registrations.isEmpty {
                     overview
-                    ForEach(registrations) { card($0) }
+                    MenuField(
+                        label: "Ukázat",
+                        options: Self.filters.map { option in
+                            (option.0, "\(option.1) (\(registrations.filter { matches($0, option.0) }.count))")
+                        },
+                        selection: $filter
+                    )
+                    .card()
+                    if filter == "unpaid" {
+                        Text("Chybí \(Camp.czk(registrations.compactMap(\.owes).reduce(0, +)))")
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(Theme.busy.ink)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    ForEach(listed) { card($0) }
+                    if listed.isEmpty { FieldNote(text: "Žádná taková přihláška.") }
                 }
             }
             .padding(16)
@@ -235,6 +275,14 @@ struct AdminCampRegistrationsView: View {
                     ForEach(camp.trainers) { trainer in
                         let wanted = active.flatMap(\.lessons).filter { $0.trainerId == trainer.id }.reduce(0) { $0 + $1.count }
                         InfoLine(label: trainer.name, value: "\(wanted) z \(camp.lessons(of: trainer))")
+                        // Who wants how many.
+                        ForEach(active.filter { registration in registration.lessons.contains { $0.trainerId == trainer.id } }) { registration in
+                            InfoLine(
+                                label: "   \(registration.name)",
+                                value: "\(registration.lessons.first { $0.trainerId == trainer.id }?.count ?? 0)×"
+                            )
+                        }
+                        if trainer.id != camp.trainers.last?.id { Divider() }
                     }
                 }
                 .card()
@@ -246,7 +294,13 @@ struct AdminCampRegistrationsView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(registration.name).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                    HStack(spacing: 6) {
+                        Text(registration.name).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                        if registration.isClub == true { Badge(text: "TK", style: Theme.training) }
+                    }
+                    if registration.isExternal == true {
+                        Text("externí cena").font(.caption.weight(.semibold)).foregroundStyle(Theme.cleanup.ink)
+                    }
                     Text([registration.email, registration.phone, registration.club].filter { !$0.isEmpty }.joined(separator: " · "))
                         .font(.caption)
                         .foregroundStyle(Theme.inkMuted)
@@ -269,6 +323,12 @@ struct AdminCampRegistrationsView: View {
                         Text("lekce: \(registration.lessons.map { "\($0.name) \($0.count)×" }.joined(separator: ", "))")
                             .font(.caption)
                             .foregroundStyle(Theme.inkMuted)
+                    }
+                    if let diet = registration.diet, !diet.isEmpty {
+                        Text("alergie a dieta: \(diet)").font(.caption.weight(.semibold)).foregroundStyle(Theme.cleanup.ink)
+                    }
+                    if let health = Camp.healthChoices.first(where: { $0.0 == registration.health })?.1 {
+                        Text("způsobilost: \(health)").font(.caption).foregroundStyle(Theme.inkMuted)
                     }
                     if !registration.note.isEmpty {
                         Text("„\(registration.note)“").font(.caption).foregroundStyle(Theme.inkMuted)
@@ -310,6 +370,12 @@ struct AdminCampRegistrationsView: View {
                 Menu {
                     if registration.cancelledAt == nil && registration.paidAt == nil {
                         Button(registration.isAmountOpen ? "Zadat částku" : "Změnit částku", systemImage: "pencil") { ask(registration) }
+                        if (camp.externalMode ?? "none") != "none" {
+                            let isExternal = registration.isExternal == true
+                            Button(isExternal ? "Dát cenu TK" : "Dát externí cenu", systemImage: "tag") {
+                                Task { await send(registration, ["isExternal": !isExternal]) }
+                            }
+                        }
                         if camp.places > 0 || registration.accommodation == "own" {
                             let isOwn = registration.accommodation == "own"
                             Button(isOwn ? "Dát s ubytováním" : "Dát bez ubytování", systemImage: "bed.double") {
@@ -410,6 +476,7 @@ struct AdminCampEditView: View {
     @State private var from = Date()
     @State private var to = Date()
     @State private var deadline = Date()
+    @State private var rate = ""
     @State private var isSaving = false
     @State private var isDeleting = false
     @State private var error: String?
@@ -421,6 +488,7 @@ struct AdminCampEditView: View {
         _from = State(initialValue: last)
         _to = State(initialValue: last)
         _deadline = State(initialValue: camp.deadline.flatMap(Dates.date) ?? Date())
+        _rate = State(initialValue: camp.eurRate.map { String(format: "%g", $0) } ?? "")
     }
 
     var body: some View {
@@ -433,6 +501,7 @@ struct AdminCampEditView: View {
             onPrimary: { Task { await save() } }
         ) {
             basics
+            infoCard
             daysCard
             trainersCard
             accommodationCard
@@ -461,6 +530,79 @@ struct AdminCampEditView: View {
             NoteField(label: "Popis (nepovinné)", text: $camp.description)
         }
         .card()
+    }
+
+    private func text(_ key: WritableKeyPath<Camp, String?>) -> Binding<String> {
+        Binding(get: { camp[keyPath: key] ?? "" }, set: { camp[keyPath: key] = $0 })
+    }
+
+    private var infoCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            CardHead(title: "Informace pro účastníky")
+            FieldBox(label: "Příjezd (nepovinné)") { TextField("v pátek do 14:15", text: text(\.arrivalInfo)) }
+            FieldBox(label: "Odjezd (nepovinné)") { TextField("v neděli asi v 18:30", text: text(\.departureInfo)) }
+            NoteField(label: "Důležité upozornění (ukáže se výrazně)", placeholder: "Vstup do haly jen po přezutí!", text: text(\.notice))
+            ForEach(Array((camp.sections ?? []).enumerated()), id: \.element.id) { index, section in
+                Divider()
+                HStack(alignment: .bottom, spacing: 10) {
+                    FieldBox(label: "Nadpis oddílu") { TextField("Co s sebou", text: section_(index, \.title)) }
+                    Button {
+                        camp.sections?.removeAll { $0.id == section.id }
+                    } label: {
+                        Image(systemName: "trash").foregroundStyle(Theme.busy.ink).frame(width: 36, height: 48)
+                    }
+                    .accessibilityLabel("Odebrat oddíl")
+                }
+                FieldBox(label: "Text") {
+                    TextField("text", text: section_(index, \.text), axis: .vertical)
+                        .lineLimit(3...14)
+                        .padding(.vertical, 12)
+                }
+            }
+            if (camp.sections ?? []).count < 10 {
+                Menu {
+                    ForEach(["Co s sebou", "Zdravotní způsobilost", "Podmínky účasti", "Jiný oddíl"], id: \.self) { title in
+                        Button(title) {
+                            let added = CampSection(
+                                id: "s\(Int(Date().timeIntervalSince1970 * 1000))",
+                                title: title == "Jiný oddíl" ? "" : title,
+                                text: ""
+                            )
+                            camp.sections = (camp.sections ?? []) + [added]
+                        }
+                    }
+                } label: {
+                    Label("Přidat oddíl", systemImage: "plus")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.accent)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(Capsule().stroke(Theme.accent, lineWidth: 1.5))
+                }
+            }
+            ToggleCard(
+                title: "Telefon je povinný",
+                isOn: Binding(get: { camp.phoneRequired ?? false }, set: { camp.phoneRequired = $0 })
+            )
+            ToggleCard(
+                title: "Ptát se na zdravotní způsobilost",
+                detail: "Vyberou si: v evidenci ČSTS, nebo doložím na místě.",
+                isOn: Binding(get: { camp.asksHealth ?? false }, set: { camp.asksHealth = $0 })
+            )
+        }
+        .card()
+    }
+
+    private func section_(_ index: Int, _ key: WritableKeyPath<CampSection, String>) -> Binding<String> {
+        Binding(
+            get: {
+                let sections = camp.sections ?? []
+                return sections.indices.contains(index) ? sections[index][keyPath: key] : ""
+            },
+            set: { value in
+                guard camp.sections?.indices.contains(index) == true else { return }
+                camp.sections?[index][keyPath: key] = value
+            }
+        )
     }
 
     private var daysCard: some View {
@@ -510,7 +652,7 @@ struct AdminCampEditView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .bottom, spacing: 10) {
                         FieldBox(label: "Jméno") { TextField("jméno", text: $trainer.name) }
-                        NumberBox(label: "Lekce (Kč)", value: $trainer.price).frame(width: 110)
+                        NumberBox(label: "Lekce (\(trainer.currency == "EUR" ? "€" : "Kč"))", value: $trainer.price).frame(width: 110)
                         Button {
                             let id = trainer.id
                             camp.trainers.removeAll { $0.id == id }
@@ -518,6 +660,18 @@ struct AdminCampEditView: View {
                             Image(systemName: "trash").foregroundStyle(Theme.busy.ink).frame(width: 36, height: 48)
                         }
                         .accessibilityLabel("Odebrat trenéra")
+                    }
+                    HStack(alignment: .bottom, spacing: 10) {
+                        MenuField(label: "Měna", options: [("CZK", "Kč"), ("EUR", "€")], selection: Binding(
+                            get: { trainer.currency ?? "CZK" },
+                            set: { trainer.currency = $0 }
+                        ))
+                        if camp.externalMode == "price" {
+                            NumberBox(label: "Pro externí (0 = stejně)", value: Binding(
+                                get: { trainer.externalPrice ?? 0 },
+                                set: { trainer.externalPrice = $0 == 0 ? nil : $0 }
+                            ))
+                        }
                     }
                     Text("Učí ve dnech · celkem \(camp.lessons(of: trainer)) lekcí").font(.caption).foregroundStyle(Theme.inkMuted)
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 8)], spacing: 8) {
@@ -539,12 +693,25 @@ struct AdminCampEditView: View {
                     id: "t\(Int(Date().timeIntervalSince1970 * 1000))",
                     name: "",
                     price: camp.trainers.last?.price ?? 0,
-                    days: camp.days.map(\.date)
+                    days: camp.days.map(\.date),
+                    currency: "CZK"
                 ))
             } label: {
                 Label("Přidat trenéra", systemImage: "plus")
             }
             .buttonStyle(SecondaryButtonStyle())
+            NumberBox(label: "Nejvíc lekcí u jednoho trenéra (0 = bez limitu)", value: Binding(
+                get: { camp.maxLessons ?? 5 },
+                set: { camp.maxLessons = min($0, 100) }
+            ))
+            if camp.trainers.contains(where: { $0.currency == "EUR" }) {
+                FieldBox(label: "Kurz (Kč za 1 €)") {
+                    TextField("např. 25", text: $rate)
+                        .keyboardType(.decimalPad)
+                        .onChange(of: rate) { camp.eurRate = Double(rate.replacingOccurrences(of: ",", with: ".")) }
+                }
+                FieldNote(text: "S kurzem se u lekcí v eurech ukáže i přibližná cena v korunách.")
+            }
         }
         .card()
     }
@@ -563,7 +730,7 @@ struct AdminCampEditView: View {
                     )
                 )
                 if camp.ownPricePerDay != nil {
-                    NumberBox(label: "Bez ubytování za den (Kč)", value: Binding(
+                    NumberBox(label: "Bez ubytování (Kč)", value: Binding(
                         get: { camp.ownPricePerDay ?? 0 },
                         set: { camp.ownPricePerDay = $0 }
                     ))
@@ -592,6 +759,10 @@ struct AdminCampEditView: View {
                     }
                     .accessibilityLabel("Odebrat položku")
                 }
+                NumberBox(label: "Sleva bez \(meal.name.isEmpty ? "položky" : meal.name) (Kč za osobu)", value: Binding(
+                    get: { meal.discount ?? 0 },
+                    set: { meal.discount = $0 == 0 ? nil : $0 }
+                ))
             }
             if camp.meals.count < 12 {
                 Button {
@@ -601,7 +772,7 @@ struct AdminCampEditView: View {
                 }
                 .buttonStyle(SecondaryButtonStyle())
             }
-            FieldNote(text: "Lidé mají všechno zaškrtnuté a můžou odebrat, co nechtějí. Cena se tím nemění.")
+            FieldNote(text: "Lidé mají všechno zaškrtnuté a můžou odebrat, co nechtějí. Slevu zaplatí méně (za osobu a celé soustředění), bez slevy se cena nemění.")
         }
         .card()
     }
@@ -609,8 +780,42 @@ struct AdminCampEditView: View {
     private var priceCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             CardHead(title: "Cena a platba")
-            NumberBox(label: "Cena za den (Kč)", value: $camp.pricePerDay)
+            NumberBox(label: "Cena (Kč)", value: $camp.pricePerDay)
+            ChoicePills(options: [("camp", "Za soustředění"), ("day", "Za den")], selection: Binding(
+                get: { camp.pricePeriod ?? "day" },
+                set: { camp.pricePeriod = $0 }
+            ))
+            ToggleCard(
+                title: "Jen na celé soustředění",
+                detail: "Dny nejdou vybírat. Jinak se cena za celé soustředění poměrně krátí podle dní.",
+                isOn: Binding(get: { camp.wholeOnly ?? false }, set: { camp.wholeOnly = $0 })
+            )
             ChoicePills(options: [("person", "Za osobu"), ("couple", "Za pár")], selection: $camp.pricePer)
+            MenuField(label: "Ceny pro externí (bez označení TK Koškovi)", options: Camp.externalModes, selection: Binding(
+                get: { camp.externalMode ?? "none" },
+                set: { camp.externalMode = $0 }
+            ))
+            if camp.externalMode == "price" {
+                NumberBox(label: "Externí cena (Kč, 0 = stejně)", value: optional(\.externalDay))
+                if camp.ownAccommodation != "never" && camp.ownPricePerDay != nil {
+                    NumberBox(label: "Externí bez ubytování (Kč, 0 = stejně)", value: optional(\.externalOwnDay))
+                }
+                FieldNote(text: "Cenu lekce pro externí vyplníš u každého trenéra.")
+            } else if camp.externalMode == "surcharge" {
+                NumberBox(label: "Přirážka k ceně (Kč)", value: optional(\.externalDay))
+                NumberBox(label: "Přirážka za lekci (v měně trenéra)", value: optional(\.externalLesson))
+            }
+            ToggleCard(title: "Splatnost", isOn: Binding(
+                get: { camp.payBy != nil },
+                set: { camp.payBy = $0 ? (camp.sortedDays.first?.date ?? Dates.todayKey()) : nil }
+            ))
+            if let payBy = camp.payBy {
+                DateField(label: "Zaplatit do", date: Binding(
+                    get: { Dates.date(payBy) ?? Date() },
+                    set: { camp.payBy = Dates.key($0) }
+                ))
+            }
+            FieldBox(label: "Poznámka k platbě (nepovinné)") { TextField("nebo v hotovosti na místě", text: text(\.payNote)) }
             FieldBox(label: "Jiné číslo účtu (nepovinné)") {
                 TextField("prázdné = společný účet", text: Binding(get: { camp.account ?? "" }, set: { camp.account = $0 }))
                     .keyboardType(.numbersAndPunctuation)
@@ -627,6 +832,10 @@ struct AdminCampEditView: View {
             FieldNote(text: "QR kód je jen na soustředění. Lekce se doplácejí na místě.")
         }
         .card()
+    }
+
+    private func optional(_ key: WritableKeyPath<Camp, Int?>) -> Binding<Int> {
+        Binding(get: { camp[keyPath: key] ?? 0 }, set: { camp[keyPath: key] = $0 == 0 ? nil : $0 })
     }
 
     private var cancelCard: some View {
