@@ -125,7 +125,7 @@ struct CampPaymentView: View {
                 InfoLine(label: "Jídlo", value: registration.meals.isEmpty ? "bez jídla" : registration.meals.map(\.name).joined(separator: ", "))
             }
             ForEach(registration.lessons, id: \.trainerId) { lesson in
-                InfoLine(label: "Lekce · \(lesson.name)", value: "\(lesson.count) × \(Camp.czk(lesson.price))")
+                InfoLine(label: "Lekce · \(lesson.name)", value: "\(lesson.count) × \(Camp.money(lesson.price, lesson.currency))")
             }
             FieldNote(text: "Přihlášku najdeš v Info v Moje přihlášky. Potřebuješ něco změnit? Ozvi se organizátorovi.")
         }

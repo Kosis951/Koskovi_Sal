@@ -156,13 +156,17 @@ tap("Přihlášky")
 shot("48-prihlasky")
 scroll()
 shot("49-prihlasky-dole")
+tap("Všechny přihlášky", contains=True)
+tap("Nezaplacené", contains=True)
+scroll()
+shot("49b-nezaplacene")
 start("admin")
 tap("Správa")
 scroll()
 tap("Dny, ceny, přihlášky a platby")
 tap("Upravit")
 shot("50-upravit")
-for n in range(1, 5):
+for n in range(1, 9):
     scroll()
     shot(f"51-upravit-{n}")
 

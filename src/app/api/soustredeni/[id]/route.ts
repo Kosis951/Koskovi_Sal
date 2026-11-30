@@ -14,11 +14,10 @@ const missing = () => NextResponse.json({ message: "Soustředění nenalezeno." 
 // A camp this person can register for, with the places left on each day.
 export async function GET(_request: NextRequest, context: RouteContext) {
   const camp = getCamp((await context.params).id);
+  const viewer = campViewer(getAdminAccess(await cookies()));
 
-  return camp &&
-    isCampActive(camp, campTodayKey()) &&
-    isCampVisible(camp, campViewer(getAdminAccess(await cookies())), campTodayKey())
-    ? NextResponse.json({ camp: toPublicCamp(camp), freePlaces: getFreePlaces(camp) }, { headers: { "Cache-Control": "no-store" } })
+  return camp && isCampActive(camp, campTodayKey()) && isCampVisible(camp, viewer, campTodayKey())
+    ? NextResponse.json({ camp: toPublicCamp(camp, !viewer.isClubMember), freePlaces: getFreePlaces(camp) }, { headers: { "Cache-Control": "no-store" } })
     : missing();
 }
 
@@ -34,7 +33,25 @@ export async function PUT(request: NextRequest, context: RouteContext) {
   const saved = getCamp(id);
   // What an older app does not know and leaves out stays.
   const input = parseCamp(
-    { cancelFees: saved?.cancelFees, publicFrom: saved?.publicFrom, vsPrefix: saved?.vsPrefix, ...payload },
+    {
+      cancelFees: saved?.cancelFees,
+      eurRate: saved?.eurRate,
+      externalDay: saved?.externalDay,
+      externalLesson: saved?.externalLesson,
+      externalMode: saved?.externalMode,
+      externalOwnDay: saved?.externalOwnDay,
+      maxLessons: saved?.maxLessons,
+      publicFrom: saved?.publicFrom,
+      vsPrefix: saved?.vsPrefix,
+      ...payload,
+      trainers: Array.isArray(payload?.trainers)
+        ? (payload.trainers as Array<Record<string, unknown> | null>).map((trainer) => {
+            const known = saved?.trainers.find((other) => other.id === trainer?.id);
+
+            return { currency: known?.currency, externalPrice: known?.externalPrice, ...trainer };
+          })
+        : undefined,
+    },
     id,
   );
 

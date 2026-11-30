@@ -18,9 +18,25 @@ export type CampTrainer = {
   days: string[];
   id: string;
   name: string;
+  currency: CampCurrency;
+  // One lesson for people outside the club (external prices); undefined: the
+  // same as `price`.
+  externalPrice?: number;
   // One lesson, paid on the spot.
   price: number;
 };
+
+export type CampCurrency = "CZK" | "EUR";
+
+// What people outside the club (without the "TK Koškovi" label) pay: the same,
+// their own prices, or a fixed surcharge.
+export const externalModes = [
+  { label: "Stejné ceny pro všechny", value: "none" },
+  { label: "Vlastní ceny", value: "price" },
+  { label: "Pevná přirážka", value: "surcharge" },
+] as const;
+
+export type ExternalMode = (typeof externalModes)[number]["value"];
 
 // Who sees the camp and may register: the club's members ("TK Koškovi"),
 // everybody signed in, or everybody.
@@ -75,10 +91,21 @@ export type Camp = {
   // The last day to register.
   deadline?: string;
   description: string;
+  // CZK for 1 EUR, to show lessons in euros in crowns too.
+  eurRate?: number;
+  // Per day for people outside the club: the price, or the surcharge.
+  externalDay?: number;
+  // The surcharge for a lesson (in the trainer's currency).
+  externalLesson?: number;
+  externalMode: ExternalMode;
+  // Their price per day without the accommodation.
+  externalOwnDay?: number;
   id: string;
   isOpen: boolean;
   // Shown among the planned events before the registrations start.
   isPlanned: boolean;
+  // Lessons one registration may ask one trainer for; 0: no limit.
+  maxLessons: number;
   meals: CampMeal[];
   ownAccommodation: OwnAccommodation;
   // Per day without the accommodation; undefined: the amount is agreed with
@@ -99,10 +126,14 @@ export type Camp = {
   vsPrefix: string;
 };
 
-// What everybody sees (the account is only on one's own payment).
-export type PublicCamp = Omit<Camp, "account" | "vsPrefix">;
+// What people see: the prices are the ones they pay (isExternal: higher, as
+// they are not the club's members); the account is only on one's own payment.
+export type PublicCamp = Omit<
+  Camp,
+  "account" | "externalDay" | "externalLesson" | "externalMode" | "externalOwnDay" | "vsPrefix"
+> & { isExternal: boolean };
 
-export type CampLesson = { count: number; name: string; price: number; trainerId: string };
+export type CampLesson = { count: number; currency: CampCurrency; name: string; price: number; trainerId: string };
 
 export type Accommodation = "camp" | "own";
 
@@ -123,7 +154,11 @@ export type CampRegistration = {
   id: number;
   // The amount is still to be agreed.
   isAmountOpen: boolean;
+  // A member of the club (only for the camps' managers).
+  isClub?: boolean;
   isCouple: boolean;
+  // Pays the prices for people outside the club.
+  isExternal: boolean;
   lastName: string;
   lessons: CampLesson[];
   meals: CampMeal[];
@@ -161,7 +196,7 @@ export function sortedDays(camp: Pick<Camp, "days">) {
 }
 
 // Registration is possible: open, before the deadline and before the camp ends.
-export function isCampActive(camp: PublicCamp, todayKey: string) {
+export function isCampActive(camp: Pick<Camp, "days" | "deadline" | "isOpen">, todayKey: string) {
   const last = sortedDays(camp).at(-1);
 
   return Boolean(
@@ -273,6 +308,54 @@ export function isCampVisible(camp: Pick<Camp, "audience" | "publicFrom">, viewe
     viewer.isManager ||
     (camp.audience === "members" ? viewer.isSignedIn : viewer.isClubMember)
   );
+}
+
+// The camp with the prices this person pays.
+export function pricedCamp<T extends Camp>(camp: T, isExternal: boolean): T {
+  if (!isExternal || camp.externalMode === "none") {
+    return camp;
+  }
+
+  const isSurcharge = camp.externalMode === "surcharge";
+  const day = camp.externalDay ?? 0;
+
+  return {
+    ...camp,
+    ownPricePerDay: isSurcharge
+      ? camp.ownPricePerDay === undefined
+        ? undefined
+        : camp.ownPricePerDay + day
+      : camp.externalOwnDay ?? camp.ownPricePerDay,
+    pricePerDay: isSurcharge ? camp.pricePerDay + day : camp.externalDay ?? camp.pricePerDay,
+    trainers: camp.trainers.map((trainer) => ({
+      ...trainer,
+      price: isSurcharge ? trainer.price + (camp.externalLesson ?? 0) : trainer.externalPrice ?? trainer.price,
+    })),
+  };
+}
+
+// How many lessons one registration may ask the trainer for.
+export function lessonLimit(camp: Pick<Camp, "days" | "maxLessons">, trainer: CampTrainer, days?: string[]) {
+  const given = trainerLessons(camp, trainer, days);
+
+  return camp.maxLessons > 0 ? Math.min(given, camp.maxLessons) : given;
+}
+
+export function formatPrice(price: number, currency: CampCurrency) {
+  return currency === "EUR" ? `${new Intl.NumberFormat("cs-CZ").format(price)} €` : formatCzk(price);
+}
+
+// "1 800 Kč + 120 € (asi 4 800 Kč)"; empty when there are none.
+export function lessonsTotal(lessons: Array<{ count: number; currency: CampCurrency; price: number }>, eurRate?: number) {
+  const sum = (currency: CampCurrency) =>
+    lessons
+      .filter((lesson) => lesson.currency === currency)
+      .reduce((total, lesson) => total + lesson.count * lesson.price, 0);
+  const czk = sum("CZK");
+  const eur = sum("EUR");
+  const text = [czk > 0 ? formatCzk(czk) : "", eur > 0 ? formatPrice(eur, "EUR") : ""].filter(Boolean).join(" + ");
+
+  return eur > 0 && eurRate ? `${text} (asi ${formatCzk(Math.round(czk + eur * eurRate))})` : text;
 }
 
 // How many lessons a trainer gives at the camp (on the given days).

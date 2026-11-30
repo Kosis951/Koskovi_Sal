@@ -9,6 +9,8 @@ import {
   arrivalText,
   formatCampDay,
   formatCzk,
+  formatPrice,
+  lessonsTotal,
   type CampCancellation,
   type CampRegistration,
   type PublicCamp,
@@ -40,12 +42,13 @@ export function CampPaymentContent({
 }) {
   const [isCancelling, setIsCancelling] = useState(false);
   const [error, setError] = useState("");
-  const lessonsAmount = registration.lessons.reduce((sum, lesson) => sum + lesson.count * lesson.price, 0);
+  const lessonsText = lessonsTotal(registration.lessons, camp.eurRate);
 
   async function cancel() {
     try {
       const response = await fetch(`${apiBase}/api/soustredeni/platba/${token}/zrusit`, {
         body: JSON.stringify({ fee: cancellation?.fee }),
+        credentials: apiBase ? "include" : "same-origin",
         headers: { "Content-Type": "application/json" },
         method: "POST",
       });
@@ -134,10 +137,10 @@ export function CampPaymentContent({
             <PayRow
               key={lesson.trainerId}
               label={`Lekce · ${lesson.name}`}
-              value={`${lesson.count} × ${formatCzk(lesson.price)}`}
+              value={`${lesson.count} × ${formatPrice(lesson.price, lesson.currency)}`}
             />
           ))}
-          {lessonsAmount > 0 ? <PayRow label="Lekce celkem (na místě)" value={formatCzk(lessonsAmount)} /> : null}
+          {lessonsText ? <PayRow label="Lekce celkem (na místě)" value={lessonsText} /> : null}
         </dl>
         <p className="mt-3 text-xs text-ink-soft">Potřebuješ něco změnit? Ozvi se organizátorovi.</p>
       </section>

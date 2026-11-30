@@ -12,10 +12,12 @@ import {
   dayProgram,
   formatCampDay,
   formatCzk,
+  formatPrice,
   freeForDays,
+  lessonLimit,
+  lessonsTotal,
   plural,
   sortedDays,
-  trainerLessons,
   type Accommodation,
   type FreePlaces,
   type PublicCamp,
@@ -60,7 +62,7 @@ export function CampForm({
   const [isSending, setIsSending] = useState(false);
   const chosenDays = days.map((day) => day.date).filter((date) => chosen.has(date));
   const trainers = camp.trainers.map((trainer) => {
-    const max = trainerLessons(camp, trainer, chosenDays);
+    const max = lessonLimit(camp, trainer, chosenDays);
 
     return { ...trainer, count: Math.min(lessons[trainer.id] ?? 0, max), max };
   });
@@ -73,7 +75,7 @@ export function CampForm({
   const isFull = left !== null && left < people && chosenDays.length > 0;
   const pricePerDay = isOwn ? camp.ownPricePerDay : camp.pricePerDay;
   const amount = campAmount(camp, chosenDays.length, isCouple, accommodation);
-  const lessonsAmount = trainers.reduce((sum, trainer) => sum + trainer.count * trainer.price, 0);
+  const lessonsText = lessonsTotal(trainers, camp.eurRate);
   const set = (change: Partial<typeof person>) => setPerson((current) => ({ ...current, ...change }));
 
   function toggleDay(date: string) {
@@ -106,6 +108,7 @@ export function CampForm({
           lessons: Object.fromEntries(trainers.map((trainer) => [trainer.id, trainer.count])),
           meals: camp.meals.map((meal) => meal.id).filter((id) => meals.has(id)),
         }),
+        credentials: apiBase ? "include" : "same-origin",
         headers: { "Content-Type": "application/json" },
         method: "POST",
       });
@@ -280,7 +283,8 @@ export function CampForm({
         {trainers.length > 0 ? (
           <Card note="platí se na místě" title="Lekce s trenéry">
             <p className="text-sm text-ink-muted">
-              Kolik lekcí bys u koho chtěl/a. Je to předběžné, organizátor je potvrdí podle počtu přihlášek.
+              Kolik lekcí bys u koho chtěl/a{camp.maxLessons > 0 ? `, nejvýš ${camp.maxLessons} u jednoho trenéra` : ""}. Je
+              to předběžné, organizátor je potvrdí podle počtu přihlášek.
             </p>
             <ul className="divide-y divide-line">
               {trainers.map((trainer) => (
@@ -288,7 +292,11 @@ export function CampForm({
                   <div className="min-w-0 flex-1 basis-40">
                     <p className="font-semibold">{trainer.name}</p>
                     <p className="text-xs text-ink-muted">
-                      {formatCzk(trainer.price)} za lekci · učí{" "}
+                      {formatPrice(trainer.price, trainer.currency)}
+                      {trainer.currency === "EUR" && camp.eurRate
+                        ? ` (asi ${formatCzk(Math.round(trainer.price * camp.eurRate))})`
+                        : ""}{" "}
+                      za lekci · učí{" "}
                       {trainer.days.map((date) => formatCampDay(date)).join(", ") || "zatím neurčeno"}
                     </p>
                   </div>
@@ -385,7 +393,7 @@ export function CampForm({
               }
             />
           ) : null}
-          {lessonsAmount > 0 ? <Row label="Lekce (na místě)" muted value={formatCzk(lessonsAmount)} /> : null}
+          {lessonsText ? <Row label="Lekce (na místě)" muted value={lessonsText} /> : null}
         </dl>
         <div className="flex items-baseline justify-between gap-3 border-t border-line pt-3">
           <span className="font-semibold">{amount === null ? "Cena" : "Zaplatíš teď"}</span>

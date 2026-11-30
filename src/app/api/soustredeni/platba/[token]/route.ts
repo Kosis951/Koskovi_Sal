@@ -16,7 +16,7 @@ async function read(_request: NextRequest, context: { params: Promise<{ token: s
 
   return NextResponse.json(
     {
-      camp: toPublicCamp(found.camp),
+      camp: toPublicCamp(found.camp, found.registration.isExternal),
       cancellation: cancellationOf(found.camp, found.registration, campTodayKey()),
       payment: await paymentOf(found.camp, found.registration),
       registration: found.registration,

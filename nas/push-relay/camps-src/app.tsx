@@ -3,11 +3,13 @@
 // Everything is read from the web and sent to it; nothing is kept here. Built
 // by scripts/build-app-site.mts. Addresses: #/ (the list), #/akce/<id>,
 // #/prihlaska/<token> (after #, so the secret token stays in the browser).
-import { CalendarDays, ChevronLeft, ChevronRight, MapPin, Moon, Music, Sun, Tent } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, LogIn, LogOut, MapPin, Moon, Music, Sun, Tent } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { CampForm } from "@/components/camps/camp-form";
+import { CampForm, type CampPerson } from "@/components/camps/camp-form";
 import { CampPaymentContent } from "@/components/camps/camp-payment-content";
+import { ExternalNotice } from "@/components/camps/external-notice";
+import { LoginForm } from "@/components/dashboard/login-form";
 import { eyebrow, noticeTone, pageContainer } from "@/components/ui/styles";
 import type { PlannedItem } from "@/lib/announcements";
 import type { CampPayment } from "@/lib/camp-payment";
@@ -19,6 +21,7 @@ import {
   type CampCancellation,
   type CampRegistration,
   type FreePlaces,
+  type MyCamp,
   type PublicCamp,
 } from "@/lib/camps";
 
@@ -26,11 +29,12 @@ const web = document.documentElement.dataset.web || "https://sal.tkkoskovi.cz";
 const tokensKey = "koskovi-prihlasky";
 
 type ListedCamp = PublicCamp & { freePlaces: FreePlaces; isActive: boolean };
-type Overview = { camps: ListedCamp[]; planned: PlannedItem[] };
+type Overview = { camps: ListedCamp[]; mine?: MyCamp[]; planned: PlannedItem[] };
+type Session = { authenticated?: boolean; clubMember?: boolean; displayName?: string | null; username?: string | null } | null;
 type Payment = { camp: PublicCamp; cancellation: CampCancellation | null; payment: CampPayment | null; registration: CampRegistration };
 
 async function getJson<T>(path: string): Promise<T> {
-  const response = await fetch(`${web}${path}`, { cache: "no-store" });
+  const response = await fetch(`${web}${path}`, { cache: "no-store", credentials: "include" });
   const data = (await response.json().catch(() => ({}))) as T & { message?: string };
 
   if (!response.ok) {
@@ -42,6 +46,37 @@ async function getJson<T>(path: string): Promise<T> {
 
 const message = (error: unknown) =>
   error instanceof TypeError || !(error instanceof Error) ? "Nepodařilo se spojit se serverem, zkuste to za chvíli." : error.message;
+
+// Into the web's account (its cookie is shared with this site); an error
+// message, or null.
+async function signIn(username: string, password: string) {
+  try {
+    const response = await fetch(`${web}/api/auth/login`, {
+      body: JSON.stringify({ password, username }),
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      method: "POST",
+    });
+
+    if (!response.ok) {
+      const data = (await response.json().catch(() => ({}))) as { message?: string };
+
+      return data.message ?? "Přihlášení se nepodařilo.";
+    }
+  } catch (error) {
+    return message(error);
+  }
+
+  // Everything again, with the person's camps and prices.
+  window.location.reload();
+
+  return null;
+}
+
+async function signOut() {
+  await fetch(`${web}/api/auth/logout`, { credentials: "include", method: "POST" }).catch(() => undefined);
+  window.location.reload();
+}
 
 // The registrations sent from this browser.
 function savedTokens(): string[] {
@@ -82,14 +117,23 @@ function useRoute() {
 
 function App() {
   const [section, id = ""] = useRoute();
+  const [session, setSession] = useState<Session>(null);
+
+  useEffect(() => {
+    getJson<Session>("/api/auth/session").then(
+      (found) => setSession(found?.authenticated ? found : null),
+      () => undefined,
+    );
+  }, []);
 
   return (
     <div className="flex min-h-screen flex-col bg-page text-ink">
-      <Header />
+      <Header session={session} />
       <main className={`${pageContainer} flex-1 py-5 lg:py-8`}>
-        {section === "akce" && id ? <CampDetail id={id} key={id} /> : null}
+        {section === "prihlaseni" ? <SignIn /> : null}
+        {section === "akce" && id ? <CampDetail id={id} key={id} session={session} /> : null}
         {section === "prihlaska" && id ? <Registration key={id} token={id} /> : null}
-        {(section === "akce" || section === "prihlaska") && id ? null : <List />}
+        {section === "prihlaseni" || ((section === "akce" || section === "prihlaska") && id) ? null : <List />}
       </main>
       <footer className={`${pageContainer} pb-8 text-center text-xs text-ink-soft`}>
         TK Koškovi ·{" "}
@@ -109,7 +153,7 @@ function App() {
   );
 }
 
-function Header() {
+function Header({ session }: { session: Session }) {
   const [isDark, setIsDark] = useState(() => document.documentElement.classList.contains("dark"));
 
   function toggle() {
@@ -147,6 +191,25 @@ function Header() {
         >
           {isDark ? <Sun size={18} /> : <Moon size={18} />}
         </button>
+        {session ? (
+          <button
+            className="inline-flex h-9 min-w-0 items-center gap-2 rounded-full border border-accent-soft/70 px-3.5 text-sm font-medium text-accent-soft transition hover:bg-white/10 hover:text-white"
+            onClick={() => void signOut()}
+            title="Odhlásit se"
+            type="button"
+          >
+            <span className="max-w-32 truncate max-sm:hidden">{session.displayName || session.username}</span>
+            <LogOut aria-label="Odhlásit se" className="shrink-0" size={16} />
+          </button>
+        ) : (
+          <a
+            className="inline-flex h-9 items-center gap-2 rounded-full border border-accent-soft/70 px-3.5 text-sm font-medium text-accent-soft transition hover:bg-white/10 hover:text-white"
+            href="#/prihlaseni"
+          >
+            <LogIn size={16} />
+            <span className="max-sm:hidden">Přihlásit</span>
+          </a>
+        )}
       </div>
     </header>
   );
@@ -177,6 +240,33 @@ function ErrorNote({ text }: { text: string }) {
   return <p className={`rounded-lg border px-3 py-2 text-sm font-semibold ${noticeTone.error}`}>{text}</p>;
 }
 
+function SignIn() {
+  return (
+    <div className="mx-auto grid max-w-md grid-cols-1 gap-5">
+      <Back />
+      <Title small="TK Koškovi">Přihlášení</Title>
+      <section className="rounded-xl border border-line bg-surface p-4 sm:p-5">
+        <p className="mb-3 text-sm text-ink-muted">
+          Stejným účtem jako na sal.tkkoskovi.cz a v aplikaci. Členové klubu uvidí svoje ceny a soustředění jen pro klub.
+        </p>
+        <LoginForm
+          onLogin={async (username, password) => {
+            window.history.replaceState(null, "", "#/");
+
+            const error = await signIn(username, password);
+
+            if (error) {
+              window.history.replaceState(null, "", "#/prihlaseni");
+            }
+
+            return error;
+          }}
+        />
+      </section>
+    </div>
+  );
+}
+
 // --- The list ---
 
 function List() {
@@ -186,24 +276,34 @@ function List() {
 
   useEffect(() => {
     document.title = "Soustředění a akce | TK Koškovi";
-    getJson<Overview>("/api/soustredeni/verejne").then(setOverview, (reason) => setError(message(reason)));
 
-    const today = new Date().toISOString().slice(0, 10);
+    async function load() {
+      let own: string[] = [];
 
-    void Promise.all(
-      savedTokens().map((token) =>
-        getJson<Payment>(`/api/soustredeni/platba/${encodeURIComponent(token)}`).then(
-          (payment) => ({ ...payment, token }),
-          () => null,
+      try {
+        const found = await getJson<Overview>("/api/soustredeni/verejne");
+
+        setOverview(found);
+        own = (found.mine ?? []).map((item) => item.token);
+      } catch (reason) {
+        setError(message(reason));
+      }
+
+      const today = new Date().toISOString().slice(0, 10);
+      const found = await Promise.all(
+        // The account's, and those sent from this browser.
+        [...new Set([...own, ...savedTokens()])].map((token) =>
+          getJson<Payment>(`/api/soustredeni/platba/${encodeURIComponent(token)}`).then(
+            (payment) => ({ ...payment, token }),
+            () => null,
+          ),
         ),
-      ),
-    ).then((found) =>
-      setMine(
-        found.flatMap((item) =>
-          item && item.camp.days.some((day) => day.date >= today) ? [item] : [],
-        ),
-      ),
-    );
+      );
+
+      setMine(found.flatMap((item) => (item && item.camp.days.some((day) => day.date >= today) ? [item] : [])));
+    }
+
+    void load();
   }, []);
 
   return (
@@ -316,7 +416,7 @@ function Row({
 
 // --- A camp and the registration for it ---
 
-function CampDetail({ id }: { id: string }) {
+function CampDetail({ id, session }: { id: string; session: Session }) {
   const [camp, setCamp] = useState<ListedCamp | null>(null);
   const [error, setError] = useState("");
 
@@ -329,7 +429,12 @@ function CampDetail({ id }: { id: string }) {
           if (found) {
             document.title = `${found.title} | TK Koškovi`;
             // The web may be an older one for a while.
-            setCamp({ ...found, cancelFees: found.cancelFees ?? [] });
+            setCamp({
+              ...found,
+              cancelFees: found.cancelFees ?? [],
+              maxLessons: found.maxLessons ?? 0,
+              trainers: found.trainers.map((trainer) => ({ ...trainer, currency: trainer.currency ?? "CZK" })),
+            });
           } else {
             setError("Tahle akce už není vypsaná.");
           }
@@ -343,11 +448,31 @@ function CampDetail({ id }: { id: string }) {
     void load();
   }, [load]);
 
+  // The signed-in person's details, before the form shows.
+  const [profile, setProfile] = useState<CampPerson | null>(null);
+
+  useEffect(() => {
+    const empty = { club: "", email: "", firstName: "", lastName: "", partnerName: "" };
+
+    getJson<{ profile: Partial<Record<keyof CampPerson, string>> }>("/api/account/profile").then(
+      (data) =>
+        setProfile({
+          ...empty,
+          email: data.profile.email ?? "",
+          firstName: data.profile.firstName ?? "",
+          lastName: data.profile.lastName ?? "",
+          partnerName: data.profile.partnerName ?? "",
+        }),
+      // Nobody is signed in.
+      () => setProfile(empty),
+    );
+  }, []);
+
   return (
     <div className="mx-auto grid max-w-5xl grid-cols-1 gap-5">
       <Back />
       {error ? <ErrorNote text={error} /> : null}
-      {camp ? (
+      {camp && profile ? (
         <>
           <div>
             <Title small={camp.isActive ? "Přihláška na soustředění" : "Soustředění"}>{camp.title}</Title>
@@ -362,6 +487,7 @@ function CampDetail({ id }: { id: string }) {
               {camp.isOpen ? "Přihlášky už skončily." : "Přihlášky teď nejsou spuštěné, podívejte se sem později."}
             </p>
           )}
+          {camp.isExternal ? <ExternalNotice isSignedIn={session !== null} signIn={signIn} /> : null}
           <CampForm
             apiBase={web}
             camp={camp}
@@ -372,7 +498,7 @@ function CampDetail({ id }: { id: string }) {
               saveToken(token);
               window.location.hash = `#/prihlaska/${token}`;
             }}
-            profile={{ club: "", email: "", firstName: "", lastName: "", partnerName: "" }}
+            profile={{ ...profile, club: session?.clubMember ? "TK Koškovi" : "" }}
           />
         </>
       ) : error ? null : (

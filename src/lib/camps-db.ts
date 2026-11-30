@@ -7,6 +7,9 @@ import {
   campAudiences,
   campDepartures,
   campStyles,
+  externalModes,
+  lessonLimit,
+  pricedCamp,
   cancellationOf,
   isCampActive,
   isCampVisible,
@@ -19,7 +22,6 @@ import {
   ownAccommodationModes,
   sortedDays,
   toIban,
-  trainerLessons,
   type Accommodation,
   type Camp,
   type CampCancelFee,
@@ -72,13 +74,28 @@ type CampRow = { data: string; id: string; is_open: number };
 
 function fromRow(row: CampRow): Camp {
   const data = JSON.parse(row.data) as Partial<Camp> &
-    Omit<Camp, "audience" | "cancelFees" | "id" | "isOpen" | "isPlanned" | "meals" | "ownAccommodation" | "places" | "vsPrefix">;
+    Omit<
+      Camp,
+      | "audience"
+      | "cancelFees"
+      | "externalMode"
+      | "id"
+      | "isOpen"
+      | "isPlanned"
+      | "maxLessons"
+      | "meals"
+      | "ownAccommodation"
+      | "places"
+      | "vsPrefix"
+    >;
 
   return {
     // What camps saved before these existed lack.
     audience: "all",
     cancelFees: [],
+    externalMode: "none",
     isPlanned: false,
+    maxLessons: 5,
     meals: [],
     ownAccommodation: "full",
     places: 0,
@@ -86,14 +103,22 @@ function fromRow(row: CampRow): Camp {
     ...data,
     id: row.id,
     isOpen: row.is_open === 1,
+    trainers: data.trainers.map((trainer) => ({ ...trainer, currency: trainer.currency ?? "CZK" })),
   };
 }
 
-export function toPublicCamp(camp: Camp): PublicCamp {
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- left out on purpose
-  const { account, vsPrefix, ...rest } = camp;
+// The camp as that person sees it, with their prices.
+export function toPublicCamp(camp: Camp, isExternal: boolean): PublicCamp {
+  const priced = pricedCamp(camp, isExternal);
+  /* eslint-disable @typescript-eslint/no-unused-vars -- left out on purpose */
+  const { account, externalDay, externalLesson, externalMode, externalOwnDay, vsPrefix, ...rest } = priced;
 
-  return rest;
+  return {
+    ...rest,
+    isExternal: isExternal && externalMode !== "none",
+    trainers: rest.trainers.map(({ externalPrice, ...trainer }) => trainer),
+  };
+  /* eslint-enable @typescript-eslint/no-unused-vars */
 }
 
 // The nearest first.
@@ -117,7 +142,7 @@ export function getActiveCamps(viewer: CampViewer) {
 
   return getCamps()
     .filter((camp) => isCampActive(camp, today) && isCampVisible(camp, viewer, today))
-    .map(toPublicCamp);
+    .map((camp) => toPublicCamp(camp, !viewer.isClubMember));
 }
 
 // The camps this person may know about that are not over yet: announced ones,
@@ -130,7 +155,7 @@ export function getPlannedCamps(viewer: CampViewer) {
       (camp) =>
         (camp.isOpen || camp.isPlanned) && (sortedDays(camp).at(-1)?.date ?? "") >= today && isCampVisible(camp, viewer, today),
     )
-    .map((camp) => ({ ...toPublicCamp(camp), isActive: isCampActive(camp, today) }));
+    .map((camp) => ({ ...toPublicCamp(camp, !viewer.isClubMember), isActive: isCampActive(camp, today) }));
 }
 
 export function getCamp(id: string) {
@@ -181,6 +206,8 @@ export function parseCamp(value: unknown, id?: string): Omit<Camp, "id"> | strin
         .map((day) => day.date)
         .filter((date) => Array.isArray(trainer.days) && trainer.days.includes(date)),
       id: typeof trainer.id === "string" && /^[\w-]{1,40}$/.test(trainer.id) ? trainer.id : randomUUID(),
+      currency: trainer.currency === "EUR" ? "EUR" : "CZK",
+      externalPrice: typeof trainer.externalPrice === "number" ? toCount(trainer.externalPrice, 100000) : undefined,
       name,
       price: toCount(trainer.price, 100000),
     });
@@ -243,6 +270,9 @@ export function parseCamp(value: unknown, id?: string): Omit<Camp, "id"> | strin
   }
 
   const hasOwnPrice = typeof input.ownPricePerDay === "number";
+  const optionalCount = (value: unknown) => (typeof value === "number" ? toCount(value, 100000) : undefined);
+  const externalMode = externalModes.find((mode) => mode.value === input.externalMode)?.value ?? "none";
+  const eurRate = typeof input.eurRate === "number" && input.eurRate > 0 ? Math.min(input.eurRate, 1000) : undefined;
 
   if (isOpen && (pricePerDay > 0 || (hasOwnPrice && toCount(input.ownPricePerDay, 100000) > 0)) && !account && !getDefaultAccount()) {
     return "Pro spuštění přihlášek vyplň číslo účtu, na který se bude platit.";
@@ -256,8 +286,14 @@ export function parseCamp(value: unknown, id?: string): Omit<Camp, "id"> | strin
     days,
     deadline: isDateKey(input.deadline) ? input.deadline : undefined,
     description: text("description", maxCampTextLength),
+    eurRate,
+    externalDay: optionalCount(input.externalDay),
+    externalLesson: optionalCount(input.externalLesson),
+    externalMode,
+    externalOwnDay: optionalCount(input.externalOwnDay),
     isOpen,
     isPlanned: input.isPlanned === true,
+    maxLessons: typeof input.maxLessons === "number" ? toCount(input.maxLessons, 100) : 5,
     meals,
     ownAccommodation: ownAccommodationModes.find((mode) => mode.value === input.ownAccommodation)?.value ?? "full",
     ownPricePerDay: hasOwnPrice ? toCount(input.ownPricePerDay, 100000) : undefined,
@@ -329,6 +365,7 @@ type RegistrationRow = {
   first_name: string;
   id: number;
   is_couple: number;
+  is_external: number;
   last_name: string;
   lessons: string;
   meals: string;
@@ -358,8 +395,12 @@ function toRegistration(row: RegistrationRow): CampRegistration {
     id: row.id,
     isAmountOpen: row.amount_open === 1,
     isCouple: row.is_couple === 1,
+    isExternal: row.is_external === 1,
     lastName: row.last_name,
-    lessons: JSON.parse(row.lessons) as CampLesson[],
+    lessons: (JSON.parse(row.lessons) as CampLesson[]).map((lesson) => ({
+      ...lesson,
+      currency: lesson.currency ?? "CZK",
+    })),
     meals: JSON.parse(row.meals) as CampMeal[],
     note: row.note,
     paidAt: row.paid_at ?? undefined,
@@ -432,11 +473,19 @@ export function parseRegistration(camp: Camp, value: unknown): RegistrationInput
       continue;
     }
 
-    if (count > trainerLessons(camp, trainer, days)) {
-      return `${trainer.name} ve vybraných dnech tolik lekcí neučí.`;
+    if (count > lessonLimit(camp, trainer, days)) {
+      return camp.maxLessons > 0 && count > camp.maxLessons
+        ? `U jednoho trenéra si můžeš přát nejvýš ${camp.maxLessons} lekcí.`
+        : `${trainer.name} ve vybraných dnech tolik lekcí neučí.`;
     }
 
-    lessons.push({ count, name: trainer.name, price: trainer.price, trainerId: trainer.id });
+    lessons.push({
+      count,
+      currency: trainer.currency,
+      name: trainer.name,
+      price: trainer.price,
+      trainerId: trainer.id,
+    });
   }
 
   return {
@@ -482,8 +531,9 @@ export function getFreePlaces(camp: Pick<Camp, "days" | "id" | "places">): FreeP
 }
 
 // Returns the secret address of the registration; "twice" when the same person
-// is already registered, "full" when that accommodation is not possible.
-export function addRegistration(camp: Camp, input: RegistrationInput, username?: string) {
+// is already registered, "full" when that accommodation is not possible. The
+// camp has the prices the person pays (pricedCamp).
+export function addRegistration(camp: Camp, input: RegistrationInput, isExternal: boolean, username?: string) {
   const db = getDb();
 
   return db.transaction((): { token: string } | "full" | "twice" => {
@@ -510,8 +560,8 @@ export function addRegistration(camp: Camp, input: RegistrationInput, username?:
     db.prepare(
         `INSERT INTO camp_registrations (camp_id, token, username, first_name, last_name, email, phone, club,
            partner_name, is_couple, days, lessons, note, accommodation, meals, amount, amount_open, arrival, departure,
-           variable_symbol, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?)`,
+           is_external, variable_symbol, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?)`,
       ).run(
         camp.id,
         token,
@@ -532,6 +582,7 @@ export function addRegistration(camp: Camp, input: RegistrationInput, username?:
         amount === null ? 1 : 0,
         input.arrival,
         input.departure,
+        isExternal && camp.externalMode !== "none" ? 1 : 0,
         new Date().toISOString(),
       );
 
@@ -613,12 +664,36 @@ export function getRegistrations(campId: string) {
   ).map(toRegistration);
 }
 
-// { paid }, { cancelled }, { amount } (as agreed) or { accommodation } (with the
-// amount that belongs to it, unless it is paid); what is left out stays.
+// Whether they are the club's members: by the label of their account, or the
+// club they wrote.
+export function withClub(registrations: CampRegistration[]): CampRegistration[] {
+  return registrations.map((registration) => ({
+    ...registration,
+    isClub:
+      isClubMember(registration.username) ||
+      /^(tk|tanecni klub)?\s*koskovi\b/.test(
+        registration.club
+          .normalize("NFD")
+          .replace(/\p{M}+/gu, "")
+          .trim()
+          .toLowerCase(),
+      ),
+  }));
+}
+
+// { paid }, { cancelled }, { amount } (as agreed), { accommodation } or
+// { isExternal } (with the amount that belongs to it, unless it is paid); what
+// is left out stays.
 export function updateRegistration(
   camp: Camp,
   id: number,
-  change: { accommodation?: Accommodation; amount?: number; cancelled?: boolean; paid?: boolean },
+  change: {
+    accommodation?: Accommodation;
+    amount?: number;
+    cancelled?: boolean;
+    isExternal?: boolean;
+    paid?: boolean;
+  },
 ) {
   const db = getDb();
   const now = new Date().toISOString();
@@ -641,11 +716,28 @@ export function updateRegistration(
     set("cancel_fee", 0);
   }
 
-  if (change.accommodation !== undefined && change.accommodation !== registration.accommodation) {
-    set("accommodation", change.accommodation);
+  const accommodation = change.accommodation ?? registration.accommodation;
+  const isExternal = change.isExternal ?? registration.isExternal;
+  const priced = pricedCamp(camp, isExternal);
+
+  if (isExternal !== registration.isExternal) {
+    set("is_external", isExternal ? 1 : 0);
+    set(
+      "lessons",
+      JSON.stringify(
+        registration.lessons.map((lesson) => ({
+          ...lesson,
+          price: priced.trainers.find((trainer) => trainer.id === lesson.trainerId)?.price ?? lesson.price,
+        })),
+      ),
+    );
+  }
+
+  if (accommodation !== registration.accommodation || isExternal !== registration.isExternal) {
+    set("accommodation", accommodation);
 
     if (!registration.paidAt) {
-      const amount = campAmount(camp, registration.days.length, registration.isCouple, change.accommodation);
+      const amount = campAmount(priced, registration.days.length, registration.isCouple, accommodation);
 
       set("amount", amount ?? 0);
       set("amount_open", amount === null ? 1 : 0);

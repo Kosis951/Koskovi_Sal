@@ -1,15 +1,16 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { appSiteUrl, campsSiteUrl } from "@/lib/app-site";
 
-// The camps' site reads the web's data without any cookie, so it is always
-// "nobody signed in".
-
+// The camps' site shares the site tkkoskovi.cz with the web, so the web's
+// cookie goes along: people signed in there see the same as on the web. Only
+// for these two origins.
 function corsHeaders(request: Request): Record<string, string> {
   const origin = request.headers.get("origin") ?? "";
   const isOurs = [campsSiteUrl, appSiteUrl].some((url) => new URL(url).origin === origin);
 
   return isOurs
     ? {
+        "Access-Control-Allow-Credentials": "true",
         "Access-Control-Allow-Headers": "Content-Type",
         "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
         "Access-Control-Allow-Origin": origin,

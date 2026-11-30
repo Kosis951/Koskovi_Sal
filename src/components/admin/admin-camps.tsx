@@ -10,6 +10,9 @@ import {
   audienceText,
   campAudiences,
   campStyles,
+  externalModes,
+  formatPrice,
+  lessonsTotal,
   dayProgram,
   formatCampDay,
   formatCampRange,
@@ -44,6 +47,8 @@ function emptyCamp(): Camp {
   return {
     // The one all camps share.
     account: "",
+    externalMode: "none",
+    maxLessons: 5,
     // First the club, others when the manager says so.
     audience: "club",
     cancelFees: [],
@@ -309,7 +314,16 @@ function CampEditor({
 
     try {
       const response = await fetch(camp.id ? `/api/soustredeni/${camp.id}` : "/api/soustredeni", {
-        body: JSON.stringify({ ...camp, publicFrom: camp.publicFrom ?? null }),
+        body: JSON.stringify({
+          ...camp,
+          // Said, so that the server does not keep the saved ones.
+          eurRate: camp.eurRate ?? null,
+          externalDay: camp.externalDay ?? null,
+          externalLesson: camp.externalLesson ?? null,
+          externalOwnDay: camp.externalOwnDay ?? null,
+          publicFrom: camp.publicFrom ?? null,
+          trainers: camp.trainers.map((trainer) => ({ ...trainer, externalPrice: trainer.externalPrice ?? null })),
+        }),
         headers: { "Content-Type": "application/json" },
         method: camp.id ? "PUT" : "POST",
       });
@@ -478,7 +492,32 @@ function CampEditor({
                   value={trainer.name}
                 />
               </label>
-              <NumberField label="Lekce (Kč)" max={100000} onChange={(price) => setTrainer(trainer.id, { price })} value={trainer.price} wide />
+              <NumberField
+                label={`Lekce (${trainer.currency === "EUR" ? "€" : "Kč"})`}
+                max={100000}
+                onChange={(price) => setTrainer(trainer.id, { price })}
+                value={trainer.price}
+              />
+              {camp.externalMode === "price" ? (
+                <NumberField
+                  label="Pro externí"
+                  max={100000}
+                  onChange={(price) => setTrainer(trainer.id, { externalPrice: price || undefined })}
+                  placeholder="stejně"
+                  value={trainer.externalPrice ?? 0}
+                />
+              ) : null}
+              <label className="field-label w-24">
+                Měna
+                <select
+                  className="field-input mt-1"
+                  onChange={(event) => setTrainer(trainer.id, { currency: event.target.value === "EUR" ? "EUR" : "CZK" })}
+                  value={trainer.currency}
+                >
+                  <option value="CZK">Kč</option>
+                  <option value="EUR">€</option>
+                </select>
+              </label>
               <button
                 aria-label={`Odebrat ${trainer.name}`}
                 className="inline-flex h-11 w-11 items-center justify-center rounded-full text-ink-muted transition hover:bg-busy hover:text-busy-ink"
@@ -522,6 +561,7 @@ function CampEditor({
               trainers: [
                 ...camp.trainers,
                 {
+                  currency: "CZK",
                   days: days.map((day) => day.date),
                   id: `t${Date.now().toString(36)}`,
                   name: "",
@@ -535,6 +575,37 @@ function CampEditor({
           <Plus size={15} />
           Přidat trenéra
         </button>
+        <div className="flex flex-wrap items-end gap-3">
+          <NumberField
+            label="Nejvíc lekcí u trenéra"
+            max={100}
+            onChange={(maxLessons) => set({ maxLessons })}
+            placeholder="bez limitu"
+            value={camp.maxLessons}
+            wide
+          />
+          {camp.trainers.some((trainer) => trainer.currency === "EUR") ? (
+            <label className="field-label w-36">
+              Kurz (Kč za 1 €)
+              <input
+                className="field-input mt-1"
+                inputMode="decimal"
+                min={0}
+                onChange={(event) => set({ eurRate: Number(event.target.value) || undefined })}
+                placeholder="např. 25"
+                step="0.01"
+                type="number"
+                value={camp.eurRate ?? ""}
+              />
+            </label>
+          ) : null}
+        </div>
+        <p className="text-xs text-ink-muted">
+          Limit platí pro jednu přihlášku u jednoho trenéra (0 = bez limitu).
+          {camp.trainers.some((trainer) => trainer.currency === "EUR")
+            ? " S kurzem se u lekcí v eurech ukáže i přibližná cena v korunách."
+            : ""}
+        </p>
       </section>
 
       <section className={cardClass}>
@@ -657,6 +728,69 @@ function CampEditor({
             ))}
           </div>
         </div>
+        <div className="grid gap-1.5">
+          <p className="field-label">Ceny pro externí tanečníky (bez označení TK Koškovi)</p>
+          <div className="flex flex-wrap gap-2">
+            {externalModes.map((mode) => (
+              <button
+                aria-pressed={camp.externalMode === mode.value}
+                className={chipClass(camp.externalMode === mode.value)}
+                key={mode.value}
+                onClick={() => set({ externalMode: mode.value })}
+                type="button"
+              >
+                {mode.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        {camp.externalMode === "price" ? (
+          <>
+            <div className="flex flex-wrap gap-3">
+              <NumberField
+                label="Externí za den (Kč)"
+                max={100000}
+                onChange={(price) => set({ externalDay: price || undefined })}
+                placeholder="stejně"
+                value={camp.externalDay ?? 0}
+                wide
+              />
+              {camp.ownAccommodation === "never" || camp.ownPricePerDay === undefined ? null : (
+                <NumberField
+                  label="Bez ubytování (Kč)"
+                  max={100000}
+                  onChange={(price) => set({ externalOwnDay: price || undefined })}
+                  placeholder="stejně"
+                  value={camp.externalOwnDay ?? 0}
+                  wide
+                />
+              )}
+            </div>
+            <p className="text-xs text-ink-muted">Cenu lekce pro externí vyplníš u každého trenéra.</p>
+          </>
+        ) : camp.externalMode === "surcharge" ? (
+          <div className="flex flex-wrap gap-3">
+            <NumberField
+              label="Přirážka za den (Kč)"
+              max={100000}
+              onChange={(price) => set({ externalDay: price || undefined })}
+              value={camp.externalDay ?? 0}
+              wide
+            />
+            <NumberField
+              label="Přirážka za lekci"
+              max={100000}
+              onChange={(price) => set({ externalLesson: price || undefined })}
+              value={camp.externalLesson ?? 0}
+              wide
+            />
+          </div>
+        ) : null}
+        {camp.externalMode === "none" ? null : (
+          <p className="text-xs text-ink-muted">
+            Členové uvidí svoje ceny po přihlášení (na webu, v aplikaci i na webu soustředění), ostatní externí.
+          </p>
+        )}
         <p className="text-xs text-ink-muted">
           QR kód je jen na soustředění. Lekce se doplácejí na místě, v přihlášce se ukážou informativně.
         </p>
@@ -859,12 +993,14 @@ function NumberField({
   label,
   max,
   onChange,
+  placeholder = "0",
   value,
   wide = false,
 }: {
   label: string;
   max: number;
   onChange: (value: number) => void;
+  placeholder?: string;
   value: number;
   wide?: boolean;
 }) {
@@ -879,7 +1015,7 @@ function NumberField({
         onChange={(event) => onChange(Math.min(Math.max(Math.round(Number(event.target.value)) || 0, 0), max))}
         type="number"
         value={value === 0 ? "" : value}
-        placeholder="0"
+        placeholder={placeholder}
       />
     </label>
   );
@@ -891,6 +1027,8 @@ function CampRegistrations({ camp, onChange }: { camp: ListedCamp; onChange: () 
   const [registrations, setRegistrations] = useState<CampRegistration[] | null>(null);
   const [deleting, setDeleting] = useState<CampRegistration | null>(null);
   const [error, setError] = useState("");
+  const [view, setView] = useState<"lessons" | "list" | "people">("list");
+  const [filter, setFilter] = useState<RegistrationFilter>("all");
 
   const load = useCallback(async () => {
     const response = await fetch(`/api/soustredeni/${camp.id}/prihlasky`, { cache: "no-store" });
@@ -946,8 +1084,35 @@ function CampRegistrations({ camp, onChange }: { camp: ListedCamp; onChange: () 
   const isOpenAmount = active.filter((registration) => registration.isAmountOpen).length;
   const paid = active.filter((registration) => registration.paidAt).reduce((sum, registration) => sum + registration.amount, 0);
 
+  const unpaid = registrations.filter((registration) => owes(registration) !== null);
+  const owed = unpaid.reduce((sum, registration) => sum + (owes(registration) ?? 0), 0);
+  const listed = clubFirst(registrations.filter((registration) => matchesFilter(registration, filter)));
+
   return (
     <div className="mt-4 grid gap-4 border-t border-line pt-4">
+      <div className="flex flex-wrap gap-2">
+        {(
+          [
+            ["list", "Přihlášky"],
+            ["people", "Lidé a ubytování"],
+            ["lessons", "Lekce"],
+          ] as const
+        ).map(([value, label]) => (
+          <button
+            aria-pressed={view === value}
+            className={chipClass(view === value)}
+            key={value}
+            onClick={() => setView(value)}
+            type="button"
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {view === "people" ? <PeopleTable camp={camp} registrations={active} /> : null}
+      {view === "lessons" ? <LessonsTable camp={camp} registrations={active} /> : null}
+      {view !== "list" ? null : (
+        <>
       {error ? <p className={`rounded-lg border px-3 py-2 text-sm ${noticeTone.error}`}>{error}</p> : null}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm">
@@ -957,11 +1122,11 @@ function CampRegistrations({ camp, onChange }: { camp: ListedCamp; onChange: () 
         <button
           className={buttonSecondary}
           disabled={registrations.length === 0}
-          onClick={() => downloadCsv(camp, registrations)}
+          onClick={() => downloadCsv(camp, clubFirst(registrations))}
           type="button"
         >
           <Download size={15} />
-          Stáhnout tabulku
+          Stáhnout vše
         </button>
       </div>
 
@@ -1055,18 +1220,56 @@ function CampRegistrations({ camp, onChange }: { camp: ListedCamp; onChange: () 
         ) : null}
       </div>
 
-      {registrations.length === 0 ? (
-        <p className="text-sm text-ink-muted">Zatím se nikdo nepřihlásil.</p>
+      <div className="flex flex-wrap items-center gap-2">
+        {registrationFilters.map((item) => (
+          <button
+            aria-pressed={filter === item.value}
+            className={chipClass(filter === item.value)}
+            key={item.value}
+            onClick={() => setFilter(item.value)}
+            type="button"
+          >
+            {item.label} ({registrations.filter((registration) => matchesFilter(registration, item.value)).length})
+          </button>
+        ))}
+        {filter === "unpaid" && unpaid.length > 0 ? (
+          <>
+            <span className="text-sm font-semibold text-busy-ink">chybí {formatCzk(owed)}</span>
+            <button
+              className={chipClass(false)}
+              onClick={() =>
+                void navigator.clipboard?.writeText([...new Set(unpaid.map((item) => item.email))].join(", "))
+              }
+              type="button"
+            >
+              Kopírovat e-maily
+            </button>
+          </>
+        ) : null}
+      </div>
+      {listed.length === 0 ? (
+        <p className="text-sm text-ink-muted">
+          {registrations.length === 0 ? "Zatím se nikdo nepřihlásil." : "Žádná taková přihláška."}
+        </p>
       ) : (
         <ul className="divide-y divide-line">
-          {registrations.map((registration) => (
+          {listed.map((registration) => (
             <li className={`grid gap-2 py-3 ${registration.cancelledAt ? "opacity-50" : ""}`} key={registration.id}>
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="font-semibold">
                     {registration.firstName} {registration.lastName}
                     {registration.isCouple ? ` a ${registration.partnerName}` : ""}
-                    {registration.club ? <span className="font-normal text-ink-muted"> · {registration.club}</span> : null}
+                    {registration.isClub ? (
+                      <span className="ml-2 rounded-full bg-accent px-2 py-0.5 text-[11px] font-semibold text-white">TK</span>
+                    ) : registration.club ? (
+                      <span className="font-normal text-ink-muted"> · {registration.club}</span>
+                    ) : null}
+                    {registration.isExternal ? (
+                      <span className="ml-2 rounded-full bg-cleanup px-2 py-0.5 text-[11px] font-semibold text-cleanup-ink">
+                        externí cena
+                      </span>
+                    ) : null}
                   </p>
                   <p className="text-sm text-ink-muted [overflow-wrap:anywhere]">
                     {registration.email}
@@ -1111,6 +1314,15 @@ function CampRegistrations({ camp, onChange }: { camp: ListedCamp; onChange: () 
                 {registration.cancelledAt || registration.paidAt ? null : (
                   <button className={chipClass(false)} onClick={() => askAmount(registration)} type="button">
                     {registration.isAmountOpen ? "Zadat částku" : "Změnit částku"}
+                  </button>
+                )}
+                {camp.externalMode === "none" || registration.cancelledAt || registration.paidAt ? null : (
+                  <button
+                    className={chipClass(false)}
+                    onClick={() => void send(registration, "PATCH", { isExternal: !registration.isExternal })}
+                    type="button"
+                  >
+                    {registration.isExternal ? "Dát cenu TK" : "Dát externí cenu"}
                   </button>
                 )}
                 {registration.cancelledAt || registration.paidAt || (camp.places === 0 && registration.accommodation === "camp") ? null : (
@@ -1160,19 +1372,266 @@ function CampRegistrations({ camp, onChange }: { camp: ListedCamp; onChange: () 
       >
         {deleting ? `${deleting.firstName} ${deleting.lastName} – smažou se i údaje. Nejde to vrátit.` : null}
       </ConfirmDialog>
+        </>
+      )}
     </div>
+  );
+}
+
+// --- Lists of registrations ---
+
+type RegistrationFilter = "all" | "cancelled" | "paid" | "unpaid";
+
+const registrationFilters: Array<{ label: string; value: RegistrationFilter }> = [
+  { label: "Všechny", value: "all" },
+  { label: "Nezaplacené", value: "unpaid" },
+  { label: "Zaplacené", value: "paid" },
+  { label: "Zrušené", value: "cancelled" },
+];
+
+// What is still to be paid (0: to be agreed); null: nothing.
+function owes(registration: CampRegistration) {
+  if (registration.paidAt) {
+    return null;
+  }
+
+  if (registration.cancelledAt) {
+    return registration.cancelFee > 0 ? registration.cancelFee : null;
+  }
+
+  return registration.isAmountOpen || registration.amount > 0 ? registration.amount : null;
+}
+
+function matchesFilter(registration: CampRegistration, filter: RegistrationFilter) {
+  return filter === "all"
+    ? true
+    : filter === "unpaid"
+      ? owes(registration) !== null
+      : filter === "paid"
+        ? Boolean(registration.paidAt)
+        : Boolean(registration.cancelledAt);
+}
+
+// The club's members first, then the others, by surname.
+function clubFirst(registrations: CampRegistration[]) {
+  return [...registrations].sort(
+    (left, right) =>
+      Number(right.isClub ?? false) - Number(left.isClub ?? false) ||
+      left.lastName.localeCompare(right.lastName, "cs") ||
+      left.firstName.localeCompare(right.firstName, "cs"),
+  );
+}
+
+type Cell = number | string;
+
+// A table on the page, the club's members above the others, also to download.
+function GroupedTable({
+  camp,
+  foot,
+  head,
+  name,
+  rows,
+}: {
+  camp: Camp;
+  foot?: Cell[];
+  head: string[];
+  // What the downloaded file is called.
+  name: string;
+  rows: Array<{ cells: Cell[]; isClub: boolean }>;
+}) {
+  const groups = [
+    { rows: rows.filter((row) => row.isClub), title: "TK Koškovi" },
+    { rows: rows.filter((row) => !row.isClub), title: "Ostatní" },
+  ].filter((group) => group.rows.length > 0);
+
+  return (
+    <div className="grid grid-cols-1 gap-3">
+      <div className="flex justify-end">
+        <button
+          className={buttonSecondary}
+          disabled={rows.length === 0}
+          onClick={() =>
+            downloadTable(`${camp.title} ${name}`, [
+              ["", ...head],
+              ...groups.flatMap((group) => [
+                [`${group.title} (${group.rows.length})`],
+                ...group.rows.map((row) => ["", ...row.cells]),
+              ]),
+              ...(foot ? [["", ...foot]] : []),
+            ])
+          }
+          type="button"
+        >
+          <Download size={15} />
+          Stáhnout tabulku
+        </button>
+      </div>
+      {rows.length === 0 ? (
+        <p className="text-sm text-ink-muted">Zatím nic.</p>
+      ) : (
+        <div className="overflow-x-auto rounded-lg border border-line">
+          <table className="w-full text-sm">
+            <thead className="bg-subtle text-left text-xs text-ink-muted">
+              <tr>
+                {head.map((label, index) => (
+                  <th className="whitespace-nowrap px-3 py-2 font-semibold" key={index}>
+                    {label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            {groups.map((group) => (
+              <tbody className="divide-y divide-line" key={group.title}>
+                <tr className="bg-brand-soft">
+                  <td className="px-3 py-1.5 text-xs font-bold uppercase text-brand" colSpan={head.length}>
+                    {group.title} ({group.rows.length})
+                  </td>
+                </tr>
+                {group.rows.map((row, index) => (
+                  <tr key={index}>
+                    {row.cells.map((value, column) => (
+                      <td
+                        className={`px-3 py-2 align-top ${column === 0 ? "font-semibold" : "text-ink-muted"} ${
+                          column === 0 || String(value).length <= 24 ? "whitespace-nowrap" : "min-w-44"
+                        }`}
+                        key={column}
+                      >
+                        {value}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            ))}
+            {foot ? (
+              <tfoot className="border-t-2 border-line font-bold">
+                <tr>
+                  {foot.map((value, index) => (
+                    <td className="px-3 py-2" key={index}>
+                      {value}
+                    </td>
+                  ))}
+                </tr>
+              </tfoot>
+            ) : null}
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Everybody who comes (a couple is two rows) and where they sleep.
+function PeopleTable({ camp, registrations }: { camp: Camp; registrations: CampRegistration[] }) {
+  const days = sortedDays(camp);
+  const people = clubFirst(registrations).flatMap((registration) =>
+    [
+      `${registration.lastName} ${registration.firstName}`,
+      ...(registration.isCouple ? [registration.partnerName] : []),
+    ].map((name, index) => ({
+      cells: [
+        name,
+        registration.isCouple ? (index === 0 ? registration.partnerName : `${registration.firstName} ${registration.lastName}`) : "",
+        registration.club,
+        registration.accommodation === "own" ? "vlastní" : "ano",
+        ...days.map((day) => (registration.days.includes(day.date) ? "✓" : "")),
+        arrivalText(registration),
+        ...camp.meals.map((meal) => (registration.meals.some((chosen) => chosen.id === meal.id) ? "✓" : "")),
+        registration.phone,
+        registration.email,
+        registration.note,
+      ],
+      isClub: registration.isClub ?? false,
+    })),
+  );
+  const count = (test: (registration: CampRegistration) => boolean) =>
+    registrations.filter(test).reduce((sum, registration) => sum + (registration.isCouple ? 2 : 1), 0);
+
+  return (
+    <GroupedTable
+      camp={camp}
+      foot={[
+        `Celkem ${people.length}`,
+        "",
+        "",
+        `${count((registration) => registration.accommodation === "camp")}${camp.places > 0 ? ` z ${camp.places}` : ""}`,
+        ...days.map((day) => count((registration) => registration.days.includes(day.date))),
+        "",
+        ...camp.meals.map((meal) => count((registration) => registration.meals.some((chosen) => chosen.id === meal.id))),
+        "",
+        "",
+        "",
+      ]}
+      head={[
+        "Jméno",
+        "Partner/ka",
+        "Klub",
+        "Ubytování",
+        ...days.map((day) => formatCampDay(day.date)),
+        "Příjezd a odjezd",
+        ...camp.meals.map((meal) => meal.name),
+        "Telefon",
+        "E-mail",
+        "Poznámka",
+      ]}
+      name="lidé a ubytování"
+      rows={people}
+    />
+  );
+}
+
+// Who wants how many lessons with whom.
+function LessonsTable({ camp, registrations }: { camp: Camp; registrations: CampRegistration[] }) {
+  const wanting = clubFirst(registrations).filter((registration) => registration.lessons.length > 0);
+  const countOf = (registration: CampRegistration, id: string) =>
+    registration.lessons.find((lesson) => lesson.trainerId === id)?.count ?? 0;
+
+  return (
+    <GroupedTable
+      camp={camp}
+      foot={[
+        "Celkem",
+        ...camp.trainers.map(
+          (trainer) =>
+            `${wanting.reduce((sum, registration) => sum + countOf(registration, trainer.id), 0)} z ${trainerLessons(camp, trainer)}`,
+        ),
+        wanting.reduce((sum, registration) => sum + registration.lessons.reduce((total, lesson) => total + lesson.count, 0), 0),
+        "",
+        "",
+        "",
+      ]}
+      head={[
+        "Kdo",
+        ...camp.trainers.map((trainer) => `${trainer.name} (${formatPrice(trainer.price, trainer.currency)})`),
+        "Lekcí",
+        "Cena lekcí",
+        "Dny",
+        "Poznámka",
+      ]}
+      name="lekce"
+      rows={wanting.map((registration) => ({
+        cells: [
+          `${registration.lastName} ${registration.firstName}${registration.isCouple ? ` a ${registration.partnerName}` : ""}`,
+          ...camp.trainers.map((trainer) => countOf(registration, trainer.id) || ""),
+          registration.lessons.reduce((total, lesson) => total + lesson.count, 0),
+          lessonsTotal(registration.lessons, camp.eurRate),
+          [registration.days.map((date) => formatCampDay(date)).join(", "), arrivalText(registration)].filter(Boolean).join(" · "),
+          registration.note,
+        ],
+        isClub: registration.isClub ?? false,
+      }))}
+    />
   );
 }
 
 // A table for Excel (semicolons, UTF-8 with a mark).
 function downloadCsv(camp: Camp, registrations: CampRegistration[]) {
-  // A cell starting like a formula would be run by Excel.
-  const cell = (value: number | string) => `"${String(value).replace(/^([=+\-@\t])/, "'$1").replaceAll('"', '""')}"`;
   const rows: Array<Array<number | string>> = [
     [
       "Jméno",
       "Příjmení",
       "Partner/ka",
+      "TK Koškovi",
       "Klub",
       "E-mail",
       "Telefon",
@@ -1192,6 +1651,7 @@ function downloadCsv(camp: Camp, registrations: CampRegistration[]) {
       registration.firstName,
       registration.lastName,
       registration.isCouple ? registration.partnerName : "",
+      registration.isClub ? "ano" : "",
       registration.club,
       registration.email,
       registration.phone,
@@ -1210,13 +1670,20 @@ function downloadCsv(camp: Camp, registrations: CampRegistration[]) {
       registration.note,
     ]),
   ];
+
+  downloadTable(camp.title, rows);
+}
+
+function downloadTable(title: string, rows: Cell[][]) {
+  // A cell starting like a formula would be run by Excel.
+  const cell = (value: Cell) => `"${String(value).replace(/^([=+\-@\t])/, "'$1").replaceAll('"', '""')}"`;
   const url = URL.createObjectURL(
     new Blob([`﻿${rows.map((row) => row.map(cell).join(";")).join("\r\n")}`], { type: "text/csv;charset=utf-8" }),
   );
   const link = document.createElement("a");
 
   link.href = url;
-  link.download = `${camp.title.replace(/[^\p{L}\p{N} -]+/gu, "").trim() || "soustredeni"}.csv`;
+  link.download = `${title.replace(/[^\p{L}\p{N} -]+/gu, "").trim() || "soustredeni"}.csv`;
   link.click();
   URL.revokeObjectURL(url);
 }

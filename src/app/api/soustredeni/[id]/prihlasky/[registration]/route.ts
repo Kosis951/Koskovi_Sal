@@ -8,8 +8,8 @@ type RouteContext = { params: Promise<{ id: string; registration: string }> };
 
 const missing = () => NextResponse.json({ message: "Přihláška nenalezena." }, { status: 404 });
 
-// { paid: boolean }, { cancelled: boolean }, { amount: number } or
-// { accommodation: "camp" | "own" }
+// { paid: boolean }, { cancelled: boolean }, { amount: number },
+// { isExternal: boolean } or { accommodation: "camp" | "own" }
 export async function PATCH(request: NextRequest, context: RouteContext) {
   const auth = await requireCampManager();
 
@@ -30,6 +30,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       payload?.accommodation === "camp" || payload?.accommodation === "own" ? payload.accommodation : undefined,
     amount: typeof payload?.amount === "number" && payload.amount >= 0 ? payload.amount : undefined,
     cancelled: typeof payload?.cancelled === "boolean" ? payload.cancelled : undefined,
+    isExternal: typeof payload?.isExternal === "boolean" ? payload.isExternal : undefined,
     paid: typeof payload?.paid === "boolean" ? payload.paid : undefined,
   });
 

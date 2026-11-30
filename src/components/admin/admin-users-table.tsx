@@ -8,6 +8,7 @@ import {
   buttonDanger,
   buttonPrimary,
   buttonSecondary,
+  chipClass,
   noticeTone,
 } from "@/components/ui/styles";
 import type { AdminRole } from "@/lib/admin-auth-client";
@@ -52,6 +53,15 @@ function pickUsers(data: unknown) {
   return { trainerRequests: value.trainerRequests ?? [], users: value.users ?? [] };
 }
 
+// For searching without accents.
+function fold(text: string) {
+  return text
+    .normalize("NFD")
+    .replace(/\p{M}+/gu, "")
+    .toLowerCase()
+    .trim();
+}
+
 const requestDate = new Intl.DateTimeFormat("cs-CZ", { day: "numeric", hour: "2-digit", minute: "2-digit", month: "numeric" });
 
 const roleBadge: Record<AdminRole, { className: string; label: string }> = {
@@ -73,6 +83,15 @@ export function AdminUsersTable({
   const { trainerRequests, users } = data;
   const [expanded, setExpanded] = useState("");
   const [result, setResult] = useState<{ message: string; ok: boolean } | null>(null);
+  const [filter, setFilter] = useState<"all" | "club" | "others">("all");
+  const [search, setSearch] = useState("");
+  const query = fold(search);
+  const found = users.filter(
+    (user) => !query || fold([user.username, user.displayName, user.email].filter(Boolean).join(" ")).includes(query),
+  );
+  const inFilter = (user: AdminUser, value: typeof filter) =>
+    value === "all" || (value === "club" ? user.clubMember : !user.clubMember);
+  const shown = found.filter((user) => inFilter(user, filter));
 
   const save: SaveUser = async (body, successMessage, method = "POST") => {
     const response = await sendJson("/api/admin-users", method, body);
@@ -144,6 +163,34 @@ export function AdminUsersTable({
         </section>
       ) : null}
 
+      <div className="flex flex-wrap items-center gap-2">
+        {(
+          [
+            ["all", "Všichni"],
+            ["club", "TK Koškovi"],
+            ["others", "Bez označení"],
+          ] as const
+        ).map(([value, label]) => (
+          <button
+            aria-pressed={filter === value}
+            className={chipClass(filter === value)}
+            key={value}
+            onClick={() => setFilter(value)}
+            type="button"
+          >
+            {label} ({found.filter((user) => inFilter(user, value)).length})
+          </button>
+        ))}
+        <input
+          aria-label="Hledat uživatele"
+          className="field-input min-w-40 flex-1"
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="Hledat jméno nebo e-mail"
+          type="search"
+          value={search}
+        />
+      </div>
+
       <div className="overflow-hidden rounded-xl border border-line bg-surface">
         <div className="hidden grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_40px] gap-3 border-b border-line bg-subtle px-4 py-2 pr-[8.5rem] text-xs font-semibold uppercase text-ink-muted md:grid">
           <span>Uživatel</span>
@@ -152,8 +199,13 @@ export function AdminUsersTable({
           <span />
         </div>
         {isLoading ? <p className="px-4 py-6 text-sm text-ink-muted">Načítám…</p> : null}
+        {!isLoading && shown.length === 0 ? (
+          <p className="px-4 py-6 text-sm text-ink-muted">
+            {filter === "others" && !query ? "Všichni mají označení TK Koškovi." : "Nikdo takový."}
+          </p>
+        ) : null}
         <ul className="divide-y divide-line">
-          {users.map((user) => (
+          {shown.map((user) => (
             <UserRow
               isExpanded={expanded === user.username}
               key={user.username}

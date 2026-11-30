@@ -28,7 +28,7 @@ export default async function Page({ params }: { params: Promise<{ token: string
 
   return (
     <CampPaymentPage
-      camp={toPublicCamp(found.camp)}
+      camp={toPublicCamp(found.camp, found.registration.isExternal)}
       cancellation={cancellationOf(found.camp, found.registration, campTodayKey())}
       initialSession={access ? { permissions: access.permissions, role: access.role, username: access.username } : null}
       payment={await paymentOf(found.camp, found.registration)}

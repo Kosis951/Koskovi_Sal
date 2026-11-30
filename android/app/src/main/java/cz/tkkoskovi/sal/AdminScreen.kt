@@ -897,9 +897,12 @@ private fun AdminUsers(onBack: () -> Unit) {
     var adding by remember { mutableStateOf(false) }
     var requests by remember { mutableStateOf<List<TrainerRequest>>(emptyList()) }
     val query = search.trim().lowercase()
-    val filtered = if (query.isEmpty()) users else users.filter {
+    val found = if (query.isEmpty()) users else users.filter {
         listOf(it.username, it.displayName.orEmpty(), it.email.orEmpty()).joinToString(" ").lowercase().contains(query)
     }
+    var group by remember { mutableStateOf("all") }
+    fun matches(user: AdminUser, value: String) = value == "all" || (user.clubMember == true) == (value == "club")
+    val filtered = found.filter { matches(it, group) }
 
     suspend fun load() {
         loading = true
@@ -956,6 +959,16 @@ private fun AdminUsers(onBack: () -> Unit) {
                         }
                     }
                 }
+            }
+        }
+        // To find who still lacks the label.
+        if (users.any { it.clubMember != null }) {
+            item {
+                ChoicePills(
+                    listOf("all" to "Všichni", "club" to "TK", "others" to "Bez TK")
+                        .map { (value, label) -> value to "$label (${found.count { matches(it, value) }})" },
+                    group,
+                ) { group = it }
             }
         }
         filtered.forEach { user ->

@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
+import java.text.Collator
 
 @Serializable
 private data class RegistrationsResponse(val registrations: List<CampRegistration> = emptyList())
@@ -80,6 +81,7 @@ fun AdminCamps(onBack: () -> Unit) {
                 HeaderButton(Icons.Rounded.Add, "Nové soustředění") {
                     editing = Camp(
                         isPlanned = true,
+                        maxLessons = 5,
                         meals = listOf(CampMeal("obedy", "Obědy"), CampMeal("svaciny", "Svačiny")),
                     )
                 }
@@ -195,6 +197,17 @@ private fun AdminCampRegistrations(camp: Camp, onBack: () -> Unit, onChange: () 
     LaunchedEffect(Unit) { load() }
 
     val active = registrations.filter { it.cancelledAt == null }
+    var filter by remember { mutableStateOf("all") }
+    fun matches(item: CampRegistration, value: String) = when (value) {
+        "unpaid" -> item.owes != null
+        "paid" -> item.paidAt != null
+        "cancelled" -> item.cancelledAt != null
+        else -> true
+    }
+    // The club's members first, then the others, by surname.
+    val listed = registrations
+        .filter { matches(it, filter) }
+        .sortedWith(compareByDescending<CampRegistration> { it.isClub }.thenBy(Collator.getInstance(Dates.czech)) { it.lastName })
     ScreenScaffold(header = { SubHeader(camp.title, "Přihlášky", onBack) }, onRefresh = { load() }) {
         item { ListState(loading, error, registrations.isEmpty(), "Zatím se nikdo nepřihlásil.") }
         if (registrations.isNotEmpty()) {
@@ -231,11 +244,35 @@ private fun AdminCampRegistrations(camp: Camp, onBack: () -> Unit, onChange: () 
                         camp.trainers.forEach { trainer ->
                             val wanted = active.flatMap { it.lessons }.filter { it.trainerId == trainer.id }.sumOf { it.count }
                             InfoLine(trainer.name, "$wanted z ${camp.lessons(trainer)}")
+                            // Who wants how many.
+                            active.forEach { item ->
+                                item.lessons.firstOrNull { it.trainerId == trainer.id }?.let { InfoLine("   ${item.name}", "${it.count}×") }
+                            }
+                            if (trainer.id != camp.trainers.last().id) HorizontalDivider(color = P.line)
                         }
                     }
                 }
             }
-            registrations.forEach { registration ->
+            item {
+                Card {
+                    MenuField(
+                        "Ukázat",
+                        listOf("all" to "Všechny přihlášky", "unpaid" to "Nezaplacené", "paid" to "Zaplacené", "cancelled" to "Zrušené")
+                            .map { (value, label) -> value to "$label (${registrations.count { matches(it, value) }})" },
+                        filter,
+                    ) { filter = it }
+                    if (filter == "unpaid") {
+                        Text(
+                            "Chybí ${czk(registrations.sumOf { it.owes ?: 0 })}",
+                            color = P.busy.ink,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
+            if (listed.isEmpty()) item { FieldNote("Žádná taková přihláška.") }
+            listed.forEach { registration ->
                 item(key = registration.id) {
                     RegistrationCard(
                         camp,
@@ -279,7 +316,14 @@ private fun RegistrationCard(
     Card(Modifier.alpha(if (cancelled) 0.6f else 1f), padding = 14) {
         Row(verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(item.name, color = P.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(item.name, color = P.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f, fill = false))
+                    if (item.isClub) {
+                        Spacer(Modifier.width(6.dp))
+                        Badge("TK", P.training)
+                    }
+                }
+                if (item.isExternal) Text("externí cena", color = P.cleanup.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 SelectionContainer { Muted(listOf(item.email, item.phone, item.club).filter { it.isNotBlank() }.joinToString(" · "), 12) }
                 Muted(item.days.joinToString(", ") { Dates.shortDay(it) }, 12)
                 if (item.arrivalText.isNotEmpty()) {
@@ -336,6 +380,11 @@ private fun RegistrationCard(
                     )
                     if (!cancelled && item.paidAt == null) {
                         option(if (item.isAmountOpen) "Zadat částku" else "Změnit částku", onAmount)
+                        if (camp.externalMode != "none") {
+                            option(if (item.isExternal) "Dát cenu TK" else "Dát externí cenu") {
+                                onChange(mapOf("isExternal" to !item.isExternal))
+                            }
+                        }
                         if (camp.places > 0 || item.accommodation == "own") {
                             val own = item.accommodation == "own"
                             option(if (own) "Dát s ubytováním" else "Dát bez ubytování") {
@@ -405,6 +454,7 @@ private fun CampEditSheet(initial: Camp, onDismiss: () -> Unit, onDone: (String)
     val next = initial.sortedDays.lastOrNull()?.let { Dates.addDays(1, it.date) } ?: Dates.todayKey()
     var from by remember { mutableStateOf(next) }
     var to by remember { mutableStateOf(next) }
+    var rate by remember { mutableStateOf(initial.eurRate?.toString()?.removeSuffix(".0").orEmpty()) }
     var saving by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -500,7 +550,13 @@ private fun CampEditSheet(initial: Camp, onDismiss: () -> Unit, onDone: (String)
                     }
                     RemoveButton("Odebrat trenéra") { camp = camp.copy(trainers = camp.trainers.filter { it.id != trainer.id }) }
                 }
-                NumberField("Lekce (Kč)", trainer.price) { value -> setTrainer(trainer.id) { it.copy(price = value) } }
+                NumberField("Lekce (${if (trainer.currency == "EUR") "€" else "Kč"})", trainer.price) { value -> setTrainer(trainer.id) { it.copy(price = value) } }
+                ChoicePills(listOf("CZK" to "Kč", "EUR" to "€"), trainer.currency) { value -> setTrainer(trainer.id) { it.copy(currency = value) } }
+                if (camp.externalMode == "price") {
+                    NumberField("Lekce pro externí (0 = stejně)", trainer.externalPrice ?: 0) { value ->
+                        setTrainer(trainer.id) { it.copy(externalPrice = value.takeIf { price -> price > 0 }) }
+                    }
+                }
                 Muted("Učí ve dnech · celkem ${camp.lessons(trainer)} lekcí", 12)
                 ChipGrid(camp.sortedDays) { day, modifier ->
                     val on = day.date in trainer.days
@@ -519,6 +575,18 @@ private fun CampEditSheet(initial: Camp, onDismiss: () -> Unit, onDone: (String)
                         camp.days.map { it.date },
                     ),
                 )
+            }
+        }
+
+        Card {
+            CardHead("Lekce")
+            NumberField("Nejvíc lekcí u jednoho trenéra (0 = bez limitu)", camp.maxLessons) { camp = camp.copy(maxLessons = it.coerceAtMost(100)) }
+            if (camp.trainers.any { it.currency == "EUR" }) {
+                Field("Kurz (Kč za 1 €)", rate, { value ->
+                    rate = value.filter { it.isDigit() || it == '.' || it == ',' }.take(7)
+                    camp = camp.copy(eurRate = rate.replace(',', '.').toDoubleOrNull())
+                }, placeholder = "např. 25", keyboard = KeyboardType.Decimal)
+                FieldNote("S kurzem se u lekcí v eurech ukáže i přibližná cena v korunách.")
             }
         }
 
@@ -560,6 +628,23 @@ private fun CampEditSheet(initial: Camp, onDismiss: () -> Unit, onDone: (String)
             CardHead("Cena a platba")
             NumberField("Cena za den (Kč)", camp.pricePerDay) { camp = camp.copy(pricePerDay = it) }
             ChoicePills(listOf("person" to "Za osobu", "couple" to "Za pár"), camp.pricePer) { camp = camp.copy(pricePer = it) }
+            MenuField("Ceny pro externí (bez označení TK Koškovi)", Camp.externalModes, camp.externalMode) { camp = camp.copy(externalMode = it) }
+            if (camp.externalMode == "price") {
+                NumberField("Externí cena za den (Kč, 0 = stejně)", camp.externalDay ?: 0) { value ->
+                    camp = camp.copy(externalDay = value.takeIf { it > 0 })
+                }
+                if (camp.ownAccommodation != "never" && camp.ownPricePerDay != null) {
+                    NumberField("Externí bez ubytování (Kč, 0 = stejně)", camp.externalOwnDay ?: 0) { value ->
+                        camp = camp.copy(externalOwnDay = value.takeIf { it > 0 })
+                    }
+                }
+                FieldNote("Cenu lekce pro externí vyplníš u každého trenéra.")
+            } else if (camp.externalMode == "surcharge") {
+                NumberField("Přirážka za den (Kč)", camp.externalDay ?: 0) { value -> camp = camp.copy(externalDay = value.takeIf { it > 0 }) }
+                NumberField("Přirážka za lekci (v měně trenéra)", camp.externalLesson ?: 0) { value ->
+                    camp = camp.copy(externalLesson = value.takeIf { it > 0 })
+                }
+            }
             Field("Jiné číslo účtu (nepovinné)", camp.account.orEmpty(), { camp = camp.copy(account = it) }, placeholder = "prázdné = společný účet")
             Field(
                 "Variabilní symbol soustředění (nepovinné)",

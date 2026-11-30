@@ -172,10 +172,10 @@ struct CampRegisterView: View {
     private var amount: Int? { camp.amount(days: days.count, isCouple: isCouple, accommodation: accommodation ?? "camp") }
 
     private func count(_ trainer: CampTrainer) -> Int {
-        min(lessons[trainer.id] ?? 0, camp.lessons(of: trainer, on: chosen))
+        min(lessons[trainer.id] ?? 0, camp.lessonLimit(trainer, on: chosen))
     }
 
-    private var lessonsAmount: Int { camp.trainers.reduce(0) { $0 + count($1) * $1.price } }
+    private var lessonsText: String? { camp.lessonsTotal(camp.trainers.map { (count($0), $0.price, $0.currency) }) }
 
     private var isReady: Bool {
         !days.isEmpty && accommodation != nil && consent
@@ -206,6 +206,19 @@ struct CampRegisterView: View {
                 if let deadline = camp.deadline { InfoLine(label: "Přihlášky do", value: Dates.shortDay(deadline)) }
             }
             .card()
+            if camp.isExternal == true {
+                Label(
+                    session.isSignedIn
+                        ? "Ceny jsou pro tanečníky mimo TK Koškovi. Jsi člen a nemáš slevu? Ozvi se správci, ať tvůj účet označí."
+                        : "Ceny jsou pro tanečníky mimo TK Koškovi. Členové klubu mají slevu, přihlas se v Účtu.",
+                    systemImage: "tag"
+                )
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(Theme.training.ink)
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 14).fill(Theme.training.background))
+            }
             if isFull { fullNotice }
             daysCard
             if choices.count > 1 { accommodationCard }
@@ -312,13 +325,13 @@ struct CampRegisterView: View {
     private var trainersCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             CardHead(title: "Lekce s trenéry", note: "platí se na místě")
-            FieldNote(text: "Kolik lekcí bys u koho chtěl/a. Je to předběžné, organizátor je potvrdí podle počtu přihlášek.")
+            FieldNote(text: "Kolik lekcí bys u koho chtěl/a\((camp.maxLessons ?? 0) > 0 ? ", nejvýš \(camp.maxLessons ?? 0) u jednoho trenéra" : ""). Je to předběžné, organizátor je potvrdí podle počtu přihlášek.")
             ForEach(camp.trainers) { trainer in
-                let most = camp.lessons(of: trainer, on: chosen)
+                let most = camp.lessonLimit(trainer, on: chosen)
 
                 VStack(alignment: .leading, spacing: 6) {
                     Text(trainer.name).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
-                    Text("\(Camp.czk(trainer.price)) za lekci · učí \(trainer.days.sorted().map(Dates.shortDay).joined(separator: ", "))")
+                    Text("\(Camp.money(trainer.price, trainer.currency)) za lekci · učí \(trainer.days.sorted().map(Dates.shortDay).joined(separator: ", "))")
                         .font(.caption)
                         .foregroundStyle(Theme.inkMuted)
                     if most > 0 {
@@ -383,8 +396,8 @@ struct CampRegisterView: View {
             if camp.places > 0 || isOwn {
                 InfoLine(label: "Ubytování", value: isOwn ? "vlastní" : accommodation == nil ? "obsazené" : "v ceně")
             }
-            if lessonsAmount > 0 {
-                InfoLine(label: "Lekce (na místě)", value: Camp.czk(lessonsAmount))
+            if let lessonsText {
+                InfoLine(label: "Lekce (na místě)", value: lessonsText)
             }
             Divider()
             HStack(alignment: .firstTextBaseline) {

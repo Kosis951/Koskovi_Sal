@@ -27,6 +27,10 @@ struct CampTrainer: Decodable, Hashable, Identifiable {
     var name: String
     var price: Int
     var days: [String]
+    // "CZK" or "EUR".
+    var currency: String?
+    // For people outside the club (only for the camps' managers).
+    var externalPrice: Int?
 }
 
 struct CampMeal: Decodable, Hashable, Identifiable {
@@ -75,7 +79,19 @@ struct Camp: Decodable, Identifiable, Hashable {
     var isPlanned: Bool?
     // From this day everybody sees it, whatever the audience is.
     var publicFrom: String?
-    // Only for the camps' managers. Empty account: the one all camps share.
+    // Lessons one registration may ask one trainer for; 0: no limit.
+    var maxLessons: Int?
+    // CZK for 1 EUR.
+    var eurRate: Double?
+    // The prices are the higher ones, for people outside the club.
+    var isExternal: Bool?
+    // Only for the camps' managers: "none", "price" or "surcharge", and the
+    // prices or surcharges.
+    var externalMode: String?
+    var externalDay: Int?
+    var externalOwnDay: Int?
+    var externalLesson: Int?
+    // Empty account: the one all camps share.
     var account: String?
     // What the variable symbols of its payments start with.
     var vsPrefix: String?
@@ -88,6 +104,7 @@ struct Camp: Decodable, Identifiable, Hashable {
     static let audiences = [("club", "Jen TK Koškovi"), ("members", "Všichni přihlášení"), ("all", "Úplně všichni")]
     static let arrivals = [("day", "Od začátku programu"), ("afternoon", "Až odpoledne"), ("evening", "Až večer")]
     static let departures = [("day", "Po skončení programu"), ("evening", "Už večer"), ("afternoon", "Už odpoledne"), ("morning", "Už dopoledne")]
+    static let externalModes = [("none", "Stejné pro všechny"), ("price", "Vlastní ceny"), ("surcharge", "Pevná přirážka")]
     static let ownModes = [("full", "Až když dojdou místa"), ("always", "Kdykoli"), ("never", "Ne, pak už je plno")]
 
     var sortedDays: [CampDay] { days.sorted { $0.date < $1.date } }
@@ -117,6 +134,28 @@ struct Camp: Decodable, Identifiable, Hashable {
             .reduce(0) { $0 + $1.lessons }
     }
 
+    // How many lessons one registration may ask the trainer for.
+    func lessonLimit(_ trainer: CampTrainer, on chosen: Set<String>) -> Int {
+        let given = lessons(of: trainer, on: chosen)
+        guard let most = maxLessons, most > 0 else { return given }
+        return min(given, most)
+    }
+
+    // "1 800 Kč + 120 € (asi 4 800 Kč)"; nil when there are none.
+    func lessonsTotal(_ items: [(count: Int, price: Int, currency: String?)]) -> String? {
+        let eur = items.filter { $0.currency == "EUR" }.reduce(0) { $0 + $1.count * $1.price }
+        let czk = items.filter { $0.currency != "EUR" }.reduce(0) { $0 + $1.count * $1.price }
+        let parts = [czk > 0 ? Self.czk(czk) : nil, eur > 0 ? Self.money(eur, "EUR") : nil].compactMap { $0 }
+        guard !parts.isEmpty else { return nil }
+        let text = parts.joined(separator: " + ")
+        guard eur > 0, let eurRate else { return text }
+        return text + " (asi \(Self.czk(czk + Int((Double(eur) * eurRate).rounded()))))"
+    }
+
+    static func money(_ price: Int, _ currency: String?) -> String {
+        currency == "EUR" ? "\(czk(price).dropLast(3)) €" : czk(price)
+    }
+
     // Places left for the whole stay; nil: no limit.
     func free(on chosen: [String]) -> Int? {
         chosen.compactMap { freePlaces?[$0] }.min().map { max($0, 0) }
@@ -138,6 +177,12 @@ struct Camp: Decodable, Identifiable, Hashable {
             "cancelFees": (cancelFees ?? []).map { ["daysBefore": $0.daysBefore, "percent": $0.percent] },
             "days": days.map { ["date": $0.date, "lessons": $0.lessons, "note": $0.note ?? "", "seminars": $0.seminars] as [String: Any] },
             "description": description,
+            "eurRate": eurRate ?? NSNull(),
+            "externalDay": externalDay ?? NSNull(),
+            "externalLesson": externalLesson ?? NSNull(),
+            "externalMode": externalMode ?? "none",
+            "externalOwnDay": externalOwnDay ?? NSNull(),
+            "maxLessons": maxLessons ?? 5,
             "isOpen": isOpen,
             "isPlanned": isPlanned ?? false,
             "meals": meals.map { ["id": $0.id, "name": $0.name] },
@@ -149,7 +194,10 @@ struct Camp: Decodable, Identifiable, Hashable {
             "publicFrom": publicFrom ?? NSNull(),
             "style": style,
             "title": title,
-            "trainers": trainers.map { ["days": $0.days, "id": $0.id, "name": $0.name, "price": $0.price] as [String: Any] },
+            "trainers": trainers.map { [
+                "currency": $0.currency ?? "CZK", "days": $0.days, "externalPrice": $0.externalPrice ?? NSNull(),
+                "id": $0.id, "name": $0.name, "price": $0.price,
+            ] as [String: Any] },
             "vsPrefix": vsPrefix ?? "",
         ]
         if let deadline { result["deadline"] = deadline }
@@ -178,6 +226,7 @@ struct CampLesson: Decodable, Hashable {
     let name: String
     let price: Int
     let trainerId: String
+    var currency: String?
 }
 
 struct CampRegistration: Decodable, Identifiable, Hashable {
@@ -206,6 +255,16 @@ struct CampRegistration: Decodable, Identifiable, Hashable {
     // What the person pays after cancelling it themselves.
     var cancelFee: Int?
     var cancelPercent: Int?
+    // For the camps' managers: a member of the club; paying the external price.
+    var isClub: Bool?
+    var isExternal: Bool?
+
+    // What is still to be paid (0: to be agreed); nil: nothing.
+    var owes: Int? {
+        if paidAt != nil { return nil }
+        if cancelledAt != nil { return (cancelFee ?? 0) > 0 ? cancelFee : nil }
+        return isAmountOpen || amount > 0 ? amount : nil
+    }
 
     var arrivalText: String {
         let parts = [

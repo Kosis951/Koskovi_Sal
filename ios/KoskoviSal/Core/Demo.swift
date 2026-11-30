@@ -240,13 +240,17 @@ enum Demo {
         camp.days = days
         camp.trainers = [
             CampTrainer(id: "t1", name: "Jirka Novák", price: 900, days: days.map(\.date)),
-            CampTrainer(id: "t2", name: "Marie Veselá", price: 1200, days: [days[1].date]),
+            CampTrainer(id: "t2", name: "Massimo", price: 80, days: [days[1].date], currency: "EUR"),
         ]
         camp.meals = [CampMeal(id: "obedy", name: "Obědy"), CampMeal(id: "svaciny", name: "Svačiny"), CampMeal(id: "vecere", name: "Večeře")]
         camp.pricePerDay = 1000
         camp.places = 40
         camp.isOpen = true
         camp.deadline = day(10)
+        camp.maxLessons = 5
+        camp.eurRate = 25.5
+        camp.externalMode = "price"
+        camp.externalDay = 1400
         camp.cancelFees = [CampCancelFee(daysBefore: 14, percent: 50), CampCancelFee(daysBefore: 1, percent: 100)]
         camp.account = "19-2000145399/0800"
         camp.registrationCount = 3
