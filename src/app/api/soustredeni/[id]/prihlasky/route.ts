@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
+import { getUserProfile, updateUserProfile } from "@/lib/admin-users-db";
 import { requireCampManager } from "@/lib/api-auth";
 import { getAdminAccess } from "@/lib/auth";
 import { isCampActive, isCampVisible, pricedCamp } from "@/lib/camps";
@@ -91,6 +92,16 @@ async function register(request: NextRequest, context: RouteContext) {
       { message: "S tímhle jménem a e-mailem už přihláška existuje. Když ji chceš změnit, ozvi se organizátorovi." },
       { status: 409 },
     );
+  }
+
+  // An account without a name gets it from here, so that its lessons can be
+  // found in the visiting trainer's schedule (a filled in name stays).
+  if (access) {
+    const profile = getUserProfile(access.username);
+
+    if (!profile.firstName && !profile.lastName) {
+      await updateUserProfile(access.username, { ...profile, firstName: input.firstName, lastName: input.lastName });
+    }
   }
 
   return NextResponse.json({ message: "Přihláška je odeslaná.", token: added.token });
