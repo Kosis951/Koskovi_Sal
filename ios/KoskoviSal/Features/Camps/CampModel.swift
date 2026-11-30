@@ -336,6 +336,14 @@ struct CampPayment: Decodable, Hashable {
     var payNote: String?
 }
 
+// When the person has a lesson, once the organizer publishes it.
+struct CampPlanLesson: Decodable, Hashable {
+    let date: String
+    let start: String
+    let end: String
+    let trainer: String
+}
+
 // One's own registration with its payment; the token is its secret address.
 struct CampPaymentResponse: Decodable {
     struct Cancellation: Decodable, Hashable {
@@ -348,6 +356,7 @@ struct CampPaymentResponse: Decodable {
     let registration: CampRegistration
     // What cancelling it costs today; nil: it cannot be cancelled.
     var cancellation: Cancellation?
+    var lessonPlan: [CampPlanLesson]?
 }
 
 struct MyCamp: Decodable, Identifiable, Hashable {

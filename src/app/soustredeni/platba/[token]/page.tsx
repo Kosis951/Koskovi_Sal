@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { CampPaymentPage } from "@/components/camps/camp-payment-page";
 import { getAdminAccess } from "@/lib/auth";
 import { paymentOf } from "@/lib/camp-payment";
+import { getOwnPlanLessons } from "@/lib/camp-plan-db";
 import { cancellationOf } from "@/lib/camps";
 import { campTodayKey, getRegistrationByToken, toPublicCamp } from "@/lib/camps-db";
 
@@ -31,6 +32,7 @@ export default async function Page({ params }: { params: Promise<{ token: string
       camp={toPublicCamp(found.camp, found.registration.isExternal)}
       cancellation={cancellationOf(found.camp, found.registration, campTodayKey())}
       initialSession={access ? { permissions: access.permissions, role: access.role, username: access.username } : null}
+      lessonPlan={getOwnPlanLessons(found.camp, found.registration)}
       payment={await paymentOf(found.camp, found.registration)}
       registration={found.registration}
       token={token}

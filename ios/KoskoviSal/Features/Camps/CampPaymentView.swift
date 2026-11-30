@@ -111,6 +111,17 @@ struct CampPaymentView: View {
             NoticeBanner(text: "Za soustředění se předem nic neplatí.")
         }
 
+        if let lessons = found.lessonPlan, !lessons.isEmpty {
+            VStack(spacing: 10) {
+                CardHead(title: "Tvoje lekce")
+                ForEach(lessons, id: \.self) { lesson in
+                    InfoLine(label: "\(Dates.shortDay(lesson.date)) · \(lesson.start)–\(lesson.end)", value: lesson.trainer)
+                }
+                FieldNote(text: "Časy se můžou ještě změnit, před soustředěním se sem podívej znovu.")
+            }
+            .card()
+        }
+
         VStack(spacing: 10) {
             CardHead(title: "Tvoje přihláška")
             InfoLine(label: "Kdo", value: registration.name)

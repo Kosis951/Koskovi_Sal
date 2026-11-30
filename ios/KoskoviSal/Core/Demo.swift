@@ -291,7 +291,11 @@ enum Demo {
                 variableSymbol: "26000001"
             ),
             registration: campRegistrations[0],
-            cancellation: CampPaymentResponse.Cancellation(fee: 0, percent: 0)
+            cancellation: CampPaymentResponse.Cancellation(fee: 0, percent: 0),
+            lessonPlan: [
+                CampPlanLesson(date: camp.days[0].date, start: "16:30", end: "17:15", trainer: "Jirka Novák"),
+                CampPlanLesson(date: camp.days[0].date, start: "18:00", end: "18:45", trainer: "Jirka Novák"),
+            ]
         )
     }
 

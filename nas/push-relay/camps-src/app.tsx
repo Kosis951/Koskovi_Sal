@@ -13,6 +13,7 @@ import { LoginForm } from "@/components/dashboard/login-form";
 import { eyebrow, noticeTone, pageContainer } from "@/components/ui/styles";
 import type { PlannedItem } from "@/lib/announcements";
 import type { CampPayment } from "@/lib/camp-payment";
+import type { OwnPlanLesson } from "@/lib/camp-plan";
 import {
   campStyles,
   formatCampDay,
@@ -31,7 +32,7 @@ const tokensKey = "koskovi-prihlasky";
 type ListedCamp = PublicCamp & { freePlaces: FreePlaces; isActive: boolean };
 type Overview = { camps: ListedCamp[]; mine?: MyCamp[]; planned: PlannedItem[] };
 type Session = { authenticated?: boolean; clubMember?: boolean; displayName?: string | null; username?: string | null } | null;
-type Payment = { camp: PublicCamp; cancellation: CampCancellation | null; payment: CampPayment | null; registration: CampRegistration };
+type Payment = { camp: PublicCamp; cancellation: CampCancellation | null; lessonPlan?: OwnPlanLesson[]; payment: CampPayment | null; registration: CampRegistration };
 
 async function getJson<T>(path: string): Promise<T> {
   const response = await fetch(`${web}${path}`, { cache: "no-store", credentials: "include" });
@@ -554,6 +555,7 @@ function Registration({ token }: { token: string }) {
             camp={found.camp}
             cancellation={found.cancellation}
             hint="Stránku si uložte nebo vyfoťte. V tomhle prohlížeči ji najdete i na hlavní stránce v Moje přihlášky."
+            lessonPlan={found.lessonPlan}
             onCancelled={() => void load()}
             payment={found.payment}
             registration={found.registration}

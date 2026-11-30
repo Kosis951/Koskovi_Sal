@@ -396,6 +396,7 @@ export function deleteCamp(id: string) {
 
   return db.transaction(() => {
     db.prepare("DELETE FROM camp_registrations WHERE camp_id = ?").run(id);
+    db.prepare("DELETE FROM camp_plans WHERE camp_id = ?").run(id);
 
     return db.prepare("DELETE FROM camps WHERE id = ?").run(id).changes > 0;
   })();

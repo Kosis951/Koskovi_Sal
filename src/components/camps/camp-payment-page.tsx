@@ -8,6 +8,7 @@ import { AppHeader, type HeaderSession } from "@/components/ui/app-header";
 import { eyebrow, pageContainer } from "@/components/ui/styles";
 import { logoutAdmin } from "@/lib/admin-auth-client";
 import type { CampPayment } from "@/lib/camp-payment";
+import type { OwnPlanLesson } from "@/lib/camp-plan";
 import { formatCampRange, type CampCancellation, type CampRegistration, type PublicCamp } from "@/lib/camps";
 
 // The registration is in: what to pay and how (QR code), what it holds.
@@ -15,6 +16,7 @@ export function CampPaymentPage({
   camp,
   cancellation,
   initialSession,
+  lessonPlan,
   payment,
   registration,
   token,
@@ -22,6 +24,7 @@ export function CampPaymentPage({
   camp: PublicCamp;
   cancellation: CampCancellation | null;
   initialSession: HeaderSession;
+  lessonPlan: OwnPlanLesson[];
   payment: CampPayment | null;
   registration: CampRegistration;
   token: string;
@@ -55,6 +58,7 @@ export function CampPaymentPage({
                 ? "Když ses přihlásil/a se svým účtem, najdeš ji i v Info v Moje přihlášky."
                 : "Stránku si ulož nebo vyfoť, najdeš ji jen na téhle adrese."
             }
+            lessonPlan={lessonPlan}
             onCancelled={() => router.refresh()}
             payment={payment}
             registration={registration}

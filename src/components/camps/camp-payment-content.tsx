@@ -4,6 +4,7 @@ import { CircleCheck, Copy } from "lucide-react";
 import { useState } from "react";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { buttonDanger, noticeTone } from "@/components/ui/styles";
+import type { OwnPlanLesson } from "@/lib/camp-plan";
 import type { CampPayment } from "@/lib/camp-payment";
 import {
   arrivalText,
@@ -22,6 +23,7 @@ export function CampPaymentContent({
   camp,
   cancellation,
   hint,
+  lessonPlan,
   onCancelled,
   payment,
   registration,
@@ -36,6 +38,8 @@ export function CampPaymentContent({
   onCancelled: () => void;
   // How to find this page again.
   hint: string;
+  // When the person has their lessons; empty until it is published.
+  lessonPlan?: OwnPlanLesson[];
   payment: CampPayment | null;
   registration: CampRegistration;
   token: string;
@@ -116,6 +120,27 @@ export function CampPaymentContent({
           Za soustředění se předem nic neplatí.
         </p>
       )}
+
+      {lessonPlan && lessonPlan.length > 0 ? (
+        <section className="rounded-xl border border-line bg-surface p-5">
+          <h2 className="text-lg font-black">Tvoje lekce</h2>
+          <div className="mt-3 grid gap-4 text-sm">
+            {[...new Set(lessonPlan.map((lesson) => lesson.date))].map((date) => (
+              <div key={date}>
+                <h3 className="font-semibold capitalize text-ink-muted">{formatCampDay(date)}</h3>
+                <dl className="mt-1 grid gap-1">
+                  {lessonPlan
+                    .filter((lesson) => lesson.date === date)
+                    .map((lesson) => (
+                      <PayRow key={`${lesson.start}${lesson.trainer}`} label={`${lesson.start}–${lesson.end}`} value={lesson.trainer} />
+                    ))}
+                </dl>
+              </div>
+            ))}
+          </div>
+          <p className="mt-3 text-xs text-ink-soft">Časy se můžou ještě změnit, před soustředěním se sem podívej znovu.</p>
+        </section>
+      ) : null}
 
       <section className="rounded-xl border border-line bg-surface p-5">
         <h2 className="text-lg font-black">Tvoje přihláška</h2>

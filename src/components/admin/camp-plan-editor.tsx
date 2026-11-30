@@ -1,0 +1,593 @@
+"use client";
+
+import { Copy, Download, Lock, LockOpen, Sparkles, TriangleAlert } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { buttonPrimary, buttonSecondary, noticeTone } from "@/components/ui/styles";
+import {
+  daySlots,
+  emptyPlan,
+  makePlan,
+  planName,
+  planProblems,
+  planText,
+  slotKey,
+  suggestWindows,
+  unplacedLessons,
+  type CampPlan,
+  type PlanSettings,
+} from "@/lib/camp-plan";
+import { arrivalText, formatCampDay, plural, sortedDays, type Camp, type CampRegistration } from "@/lib/camps";
+
+type Notice = { ok: boolean; text: string } | null;
+
+const closedValue = "closed";
+
+// The timetable of the camp's lessons: made from what people asked for, then
+// moved by hand where needed.
+export function CampPlanEditor({
+  camp,
+  onDownload,
+  registrations,
+}: {
+  camp: Camp;
+  onDownload: (title: string, rows: Array<Array<number | string>>) => void;
+  registrations: CampRegistration[];
+}) {
+  const [plan, setPlan] = useState<CampPlan | null>(null);
+  const [savedAt, setSavedAt] = useState<string | undefined>();
+  const [isDirty, setIsDirty] = useState(false);
+  const [isWorking, setIsWorking] = useState(false);
+  const [seed, setSeed] = useState(1);
+  const [notice, setNotice] = useState<Notice>(null);
+
+  useEffect(() => {
+    let isCurrent = true;
+
+    void fetch(`/api/soustredeni/${camp.id}/rozpis`, { cache: "no-store" })
+      .then(async (response) => {
+        const data = (await response.json().catch(() => ({}))) as { message?: string; plan?: CampPlan | null };
+
+        if (!isCurrent) {
+          return;
+        }
+
+        if (response.ok) {
+          setPlan(data.plan ?? emptyPlan(camp));
+          setSavedAt(data.plan?.updatedAt);
+        } else {
+          setNotice({ ok: false, text: data.message ?? "Rozpis se nepodařilo načíst." });
+        }
+      })
+      .catch(() => isCurrent && setNotice({ ok: false, text: "Nepodařilo se spojit se serverem." }));
+
+    return () => {
+      isCurrent = false;
+    };
+    // Only another camp loads another plan.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [camp.id]);
+
+  // Unsaved changes are not lost by closing the page.
+  useEffect(() => {
+    if (!isDirty) {
+      return;
+    }
+
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [isDirty]);
+
+  const problems = useMemo(
+    () => (plan ? planProblems(camp, registrations, plan) : new Map<string, string[]>()),
+    [camp, plan, registrations],
+  );
+  const unplaced = useMemo(() => (plan ? unplacedLessons(camp, registrations, plan) : []), [camp, plan, registrations]);
+
+  if (!plan) {
+    return <p className="text-sm text-ink-muted">{notice?.text ?? "Načítám…"}</p>;
+  }
+
+  const days = sortedDays(camp);
+  const byId = new Map(registrations.map((registration) => [registration.id, registration]));
+  const lessonAt = new Map(plan.lessons.map((lesson) => [slotKey(lesson), lesson]));
+  const blocked = new Set(plan.blocked.map(slotKey));
+  const wanted = registrations.reduce(
+    (sum, registration) => sum + registration.lessons.reduce((total, lesson) => total + lesson.count, 0),
+    0,
+  );
+  const missing = unplaced.reduce((sum, item) => sum + item.count, 0);
+  const trainerName = (id: string) => camp.trainers.find((trainer) => trainer.id === id)?.name ?? "";
+  // Lessons outside the rows of the table (the times were changed since).
+  const shown = new Set(
+    days.flatMap((day) =>
+      daySlots(plan.settings, day.date).flatMap((slot) =>
+        camp.trainers
+          .filter((trainer) => trainer.days.includes(day.date))
+          .map((trainer) => slotKey({ ...slot, trainerId: trainer.id })),
+      ),
+    ),
+  );
+  const outside = plan.lessons.filter((lesson) => !shown.has(slotKey(lesson)) && byId.has(lesson.registrationId));
+
+  function change(next: Partial<CampPlan>) {
+    setPlan((current) => (current ? { ...current, ...next } : current));
+    setIsDirty(true);
+    setNotice(null);
+  }
+
+  function setting(next: Partial<PlanSettings>) {
+    setPlan((current) => (current ? { ...current, settings: { ...current.settings, ...next } } : current));
+    setIsDirty(true);
+  }
+
+  function make(nextSeed: number) {
+    const current = plan as CampPlan;
+
+    setIsWorking(true);
+    setNotice(null);
+    setSeed(nextSeed);
+    // First the page says it is working; it takes a second or two.
+    window.setTimeout(() => {
+      change({ lessons: makePlan(camp, registrations, current, nextSeed) });
+      setIsWorking(false);
+    }, 30);
+  }
+
+  async function save(next: Partial<CampPlan> = {}) {
+    setIsWorking(true);
+
+    try {
+      const response = await fetch(`/api/soustredeni/${camp.id}/rozpis`, {
+        body: JSON.stringify({ plan: { ...plan, ...next }, updatedAt: savedAt ?? null }),
+        headers: { "Content-Type": "application/json" },
+        method: "PUT",
+      });
+      const data = (await response.json().catch(() => ({}))) as { message?: string; plan?: CampPlan };
+
+      if (response.ok && data.plan) {
+        setPlan(data.plan);
+        setSavedAt(data.plan.updatedAt);
+        setIsDirty(false);
+      }
+
+      setNotice({ ok: response.ok, text: data.message ?? "Rozpis se nepodařilo uložit." });
+    } catch {
+      setNotice({ ok: false, text: "Nepodařilo se spojit se serverem." });
+    }
+
+    setIsWorking(false);
+  }
+
+  function choose(slot: { date: string; end: string; start: string; trainerId: string }, value: string) {
+    const current = plan as CampPlan;
+    const key = slotKey(slot);
+    const lessons = current.lessons.filter((lesson) => slotKey(lesson) !== key);
+    const others = current.blocked.filter((block) => slotKey(block) !== key);
+
+    change(
+      value === closedValue
+        ? { blocked: [...others, { date: slot.date, start: slot.start, trainerId: slot.trainerId }], lessons }
+        : {
+            blocked: others,
+            // What was put there by hand stays there.
+            lessons: value ? [...lessons, { ...slot, isLocked: true, registrationId: Number(value) }] : lessons,
+          },
+    );
+  }
+
+  function toggleLock(key: string) {
+    const current = plan as CampPlan;
+
+    change({
+      lessons: current.lessons.map((lesson) => (slotKey(lesson) === key ? { ...lesson, isLocked: !lesson.isLocked } : lesson)),
+    });
+  }
+
+  if (camp.trainers.length === 0 || wanted === 0) {
+    return (
+      <p className="text-sm text-ink-muted">
+        {camp.trainers.length === 0 ? "Soustředění nemá žádné trenéry." : "Zatím si nikdo neobjednal lekci."}
+      </p>
+    );
+  }
+
+  return (
+    <div className="grid grid-cols-1 gap-4">
+      <details className="rounded-lg border border-line p-3" open={plan.lessons.length === 0}>
+        <summary className="cursor-pointer text-sm font-semibold">Časy lekcí a pravidla</summary>
+        <div className="mt-3 grid gap-3">
+          <p className="text-sm text-ink-muted">
+            Napiš, kdy se každý den učí, třeba <strong>9:00–12:00, 13:30–18:00</strong>. Rozdělí se to na lekce. Když některý
+            trenér v tu dobu neučí, nastav mu v tabulce „neučí“.
+          </p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {days.map((day) => {
+              const count = daySlots(plan.settings, day.date).length;
+
+              return (
+                <label className="field-label" key={day.date}>
+                  <span className="capitalize">{formatCampDay(day.date)}</span>
+                  <input
+                    className="field-input mt-1"
+                    onChange={(event) => setting({ windows: { ...plan.settings.windows, [day.date]: event.target.value } })}
+                    placeholder="9:00–12:00, 13:30–18:00"
+                    value={plan.settings.windows[day.date] ?? ""}
+                  />
+                  <span className={`mt-1 block text-xs font-normal ${count === day.lessons ? "text-ink-soft" : "text-cleanup-ink"}`}>
+                    {count} {plural(count, "lekce", "lekce", "lekcí")} na trenéra
+                    {count === day.lessons ? "" : ` (u soustředění je zadáno ${day.lessons})`}
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+          <div className="flex flex-wrap items-end gap-3">
+            <Whole label="Délka lekce (min)" max={180} min={15} onChange={(lessonMinutes) => setting({ lessonMinutes })} value={plan.settings.lessonMinutes} />
+            <Whole label="Nejvýš za sebou" max={10} min={1} onChange={(maxInRow) => setting({ maxInRow })} value={plan.settings.maxInRow} />
+            <Whole
+              label="Nejvýš za den"
+              max={20}
+              min={0}
+              onChange={(maxPerDay) => setting({ maxPerDay })}
+              placeholder="bez limitu"
+              value={plan.settings.maxPerDay}
+            />
+            <button
+              className={buttonSecondary}
+              onClick={() => setting({ windows: suggestWindows(camp, plan.settings.lessonMinutes) })}
+              type="button"
+            >
+              Navrhnout časy znovu
+            </button>
+          </div>
+          <div className="flex flex-wrap items-end gap-3">
+            <Time label="Příjezd odpoledne: od" onChange={(arrivalAfternoon) => setting({ arrivalAfternoon })} value={plan.settings.arrivalAfternoon} />
+            <Time label="Příjezd večer: od" onChange={(arrivalEvening) => setting({ arrivalEvening })} value={plan.settings.arrivalEvening} />
+            <Time label="Odjezd dopoledne: do" onChange={(departureMorning) => setting({ departureMorning })} value={plan.settings.departureMorning} />
+            <Time label="Odjezd odpoledne: do" onChange={(departureAfternoon) => setting({ departureAfternoon })} value={plan.settings.departureAfternoon} />
+            <Time label="Odjezd večer: do" onChange={(departureEvening) => setting({ departureEvening })} value={plan.settings.departureEvening} />
+          </div>
+          <label className="flex items-start gap-2 text-sm">
+            <input checked={plan.settings.clubFirst} className="mt-0.5" onChange={(event) => setting({ clubFirst: event.target.checked })} type="checkbox" />
+            <span>
+              Když lekce nevyjdou na všechny, mají přednost členové TK Koškovi
+            </span>
+          </label>
+        </div>
+      </details>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <button className={buttonPrimary} disabled={isWorking} onClick={() => make(plan.lessons.length > 0 ? seed + 1 : seed)} type="button">
+          <Sparkles size={15} />
+          {isWorking ? "Pracuju…" : plan.lessons.length > 0 ? "Sestavit znovu" : "Sestavit rozpis"}
+        </button>
+        <button className={isDirty ? buttonPrimary : buttonSecondary} disabled={isWorking || !isDirty} onClick={() => void save()} type="button">
+          Uložit
+        </button>
+        {plan.lessons.length > 0 ? (
+          <button
+            className={buttonSecondary}
+            disabled={isWorking}
+            onClick={() => void save({ isPublished: !plan.isPublished })}
+            type="button"
+          >
+            {plan.isPublished ? "Skrýt lidem" : "Uložit a zveřejnit lidem"}
+          </button>
+        ) : null}
+        <span className="text-sm text-ink-muted">
+          {isDirty ? "Neuloženo. " : ""}
+          {plan.isPublished ? "Lidé vidí svoje lekce u přihlášky." : "Lidé rozpis zatím nevidí."}
+        </span>
+      </div>
+      {notice ? <p className={`rounded-lg border px-3 py-2 text-sm ${notice.ok ? noticeTone.success : noticeTone.error}`}>{notice.text}</p> : null}
+
+      {plan.lessons.length === 0 ? null : (
+        <>
+          <p className={`rounded-lg border px-3 py-2 text-sm font-semibold ${missing + problems.size === 0 ? noticeTone.success : noticeTone.warning}`}>
+            V rozpisu je {wanted - missing} z {wanted} lekcí
+            {problems.size > 0 ? `, ${problems.size} ${plural(problems.size, "má", "mají", "má")} problém (v tabulce červeně)` : ", nic se nekříží"}.
+          </p>
+          {unplaced.length > 0 ? (
+            <details className="rounded-lg border border-line p-3" open>
+              <summary className="cursor-pointer text-sm font-semibold">Nevešlo se ({missing})</summary>
+              <ul className="mt-2 grid gap-1 text-sm">
+                {unplaced.map((item) => {
+                  const person = byId.get(item.registrationId);
+
+                  return (
+                    <li key={`${item.registrationId}${item.trainerId}`}>
+                      <strong>{person ? planName(person) : ""}</strong> · {trainerName(item.trainerId)} · {item.count}{" "}
+                      {plural(item.count, "lekce", "lekce", "lekcí")}
+                      <span className="text-ink-muted"> · {item.reason}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </details>
+          ) : null}
+          {outside.length > 0 ? (
+            <div className={`rounded-lg border px-3 py-2 text-sm ${noticeTone.warning}`}>
+              Mimo nastavené časy: {outside.map((lesson) => `${planName(byId.get(lesson.registrationId) as CampRegistration)} (${formatCampDay(lesson.date)} ${lesson.start}, ${trainerName(lesson.trainerId)})`).join(", ")}. Sestav rozpis znovu, nebo časy vrať.
+              <button
+                className="ml-2 font-semibold underline"
+                onClick={() => change({ lessons: plan.lessons.filter((lesson) => shown.has(slotKey(lesson))) })}
+                type="button"
+              >
+                Odebrat
+              </button>
+            </div>
+          ) : null}
+        </>
+      )}
+
+      {days.map((day) => {
+        const trainers = camp.trainers.filter((trainer) => trainer.days.includes(day.date));
+        const slots = daySlots(plan.settings, day.date);
+
+        return trainers.length === 0 || slots.length === 0 ? null : (
+          <section key={day.date}>
+            <h3 className="mb-1 text-sm font-bold capitalize">{formatCampDay(day.date)}</h3>
+            <div className="overflow-x-auto rounded-lg border border-line">
+              <table className="w-full text-sm">
+                <thead className="bg-subtle text-left text-xs text-ink-muted">
+                  <tr>
+                    <th className="px-3 py-2 font-semibold">Čas</th>
+                    {trainers.map((trainer) => (
+                      <th className="px-2 py-2 font-semibold" key={trainer.id}>
+                        {trainer.name}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {slots.map((slot, index) => (
+                    <tr className={index > 0 && slots[index - 1].end < slot.start ? "border-t-4 border-line" : ""} key={slot.start}>
+                      <td className="whitespace-nowrap px-3 py-1.5 font-semibold tabular-nums">
+                        {slot.start}–{slot.end}
+                      </td>
+                      {trainers.map((trainer) => {
+                        const place = { ...slot, trainerId: trainer.id };
+                        const key = slotKey(place);
+                        const lesson = lessonAt.get(key);
+                        const issues = problems.get(key) ?? [];
+                        const isBlocked = blocked.has(key);
+
+                        return (
+                          <td className="min-w-44 px-2 py-1.5 align-top" key={trainer.id}>
+                            <div className="flex items-center gap-1">
+                              <select
+                                aria-label={`${formatCampDay(day.date)} ${slot.start}, ${trainer.name}`}
+                                className={`h-9 w-full min-w-0 rounded-lg border px-2 text-sm ${
+                                  issues.length > 0
+                                    ? "border-busy-line bg-busy font-semibold text-busy-ink"
+                                    : lesson
+                                      ? "border-training-line bg-training font-semibold text-training-ink"
+                                      : isBlocked
+                                        ? "border-line bg-subtle text-ink-soft"
+                                        : "border-line bg-surface text-ink-soft"
+                                }`}
+                                onChange={(event) => choose(place, event.target.value)}
+                                value={isBlocked ? closedValue : lesson ? String(lesson.registrationId) : ""}
+                              >
+                                <option value="">volno</option>
+                                <option value={closedValue}>neučí</option>
+                                {lesson && !byId.has(lesson.registrationId) ? (
+                                  <option value={lesson.registrationId}>zrušená přihláška</option>
+                                ) : null}
+                                {registrations
+                                  .filter(
+                                    (registration) =>
+                                      registration.id === lesson?.registrationId ||
+                                      registration.lessons.some((wish) => wish.trainerId === trainer.id),
+                                  )
+                                  .map((registration) => {
+                                    const wish = registration.lessons.find((item) => item.trainerId === trainer.id)?.count ?? 0;
+                                    const placed = plan.lessons.filter(
+                                      (item) => item.registrationId === registration.id && item.trainerId === trainer.id,
+                                    ).length;
+
+                                    return (
+                                      <option key={registration.id} value={registration.id}>
+                                        {planName(registration)}
+                                        {registration.id === lesson?.registrationId ? "" : ` (${placed} z ${wish})`}
+                                      </option>
+                                    );
+                                  })}
+                              </select>
+                              {lesson ? (
+                                <button
+                                  aria-label={lesson.isLocked ? "Odemknout" : "Zamknout na místě"}
+                                  aria-pressed={lesson.isLocked}
+                                  className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition hover:bg-subtle ${
+                                    lesson.isLocked ? "text-accent" : "text-ink-soft"
+                                  }`}
+                                  onClick={() => toggleLock(key)}
+                                  title={lesson.isLocked ? "Při novém sestavení zůstane" : "Zamknout na místě"}
+                                  type="button"
+                                >
+                                  {lesson.isLocked ? <Lock size={14} /> : <LockOpen size={14} />}
+                                </button>
+                              ) : null}
+                            </div>
+                            {issues.length > 0 ? (
+                              <p className="mt-0.5 flex items-start gap-1 text-xs text-busy-ink">
+                                <TriangleAlert className="mt-0.5 shrink-0" size={12} />
+                                {issues.join(", ")}
+                              </p>
+                            ) : null}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        );
+      })}
+
+      {plan.lessons.length === 0 ? null : (
+        <>
+          <section>
+            <h3 className="mb-1 text-sm font-bold">Po lidech</h3>
+            <div className="overflow-x-auto rounded-lg border border-line">
+              <table className="w-full text-sm">
+                <thead className="bg-subtle text-left text-xs text-ink-muted">
+                  <tr>
+                    <th className="px-3 py-2 font-semibold">Kdo</th>
+                    {days.map((day) => (
+                      <th className="whitespace-nowrap px-3 py-2 font-semibold" key={day.date}>
+                        {formatCampDay(day.date)}
+                      </th>
+                    ))}
+                    <th className="px-3 py-2 font-semibold">Příjezd, poznámka</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {peopleRows().map((row) => (
+                    <tr key={row.id}>
+                      <td className="whitespace-nowrap px-3 py-2 align-top font-semibold">{row.name}</td>
+                      {row.days.map((lessons, index) => (
+                        <td className="px-3 py-2 align-top text-ink-muted" key={days[index].date}>
+                          {lessons.map((lesson) => (
+                            <span className="block whitespace-nowrap" key={lesson}>
+                              {lesson}
+                            </span>
+                          ))}
+                        </td>
+                      ))}
+                      <td className="min-w-40 px-3 py-2 align-top text-ink-muted">{row.note}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+          <div className="flex flex-wrap gap-2">
+            <button className={buttonSecondary} onClick={() => onDownload(`${camp.title} rozpis lekcí`, timetableRows())} type="button">
+              <Download size={15} />
+              Stáhnout rozpis
+            </button>
+            <button
+              className={buttonSecondary}
+              onClick={() =>
+                onDownload(`${camp.title} rozpis po lidech`, [
+                  ["Kdo", ...days.map((day) => formatCampDay(day.date)), "Příjezd, poznámka"],
+                  ...peopleRows().map((row) => [row.name, ...row.days.map((lessons) => lessons.join(", ")), row.note]),
+                ])
+              }
+              type="button"
+            >
+              <Download size={15} />
+              Stáhnout po lidech
+            </button>
+            {camp.trainers.map((trainer) => (
+              <button
+                className={buttonSecondary}
+                key={trainer.id}
+                onClick={() =>
+                  void navigator.clipboard
+                    ?.writeText(planText(plan, registrations, trainer.id))
+                    .then(() => setNotice({ ok: true, text: `Rozpis pro ${trainer.name} je zkopírovaný, můžeš ho poslat nebo vložit do Rozpisu externího trenéra.` }))
+                    .catch(() => setNotice({ ok: false, text: "Kopírování se nepovedlo." }))
+                }
+                type="button"
+              >
+                <Copy size={15} />
+                Kopírovat: {trainer.name}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+
+  function peopleRows() {
+    const current = plan as CampPlan;
+
+    return registrations
+      .filter((registration) => registration.lessons.length > 0)
+      .map((registration) => ({
+        days: days.map((day) =>
+          current.lessons
+            .filter((lesson) => lesson.registrationId === registration.id && lesson.date === day.date)
+            .sort((left, right) => left.start.localeCompare(right.start))
+            .map((lesson) => `${lesson.start} ${trainerName(lesson.trainerId)}`),
+        ),
+        id: registration.id,
+        name: planName(registration),
+        note: [arrivalText(registration), registration.note].filter(Boolean).join(" · "),
+      }));
+  }
+
+  function timetableRows() {
+    const current = plan as CampPlan;
+
+    return [
+      ["Den", "Čas", ...camp.trainers.map((trainer) => trainer.name)],
+      ...days.flatMap((day) =>
+        daySlots(current.settings, day.date).map((slot) => [
+          formatCampDay(day.date),
+          `${slot.start}–${slot.end}`,
+          ...camp.trainers.map((trainer) => {
+            const person = byId.get(lessonAt.get(slotKey({ ...slot, trainerId: trainer.id }))?.registrationId ?? -1);
+
+            return person ? planName(person) : "";
+          }),
+        ]),
+      ),
+    ];
+  }
+}
+
+function Whole({
+  label,
+  max,
+  min,
+  onChange,
+  placeholder,
+  value,
+}: {
+  label: string;
+  max: number;
+  min: number;
+  onChange: (value: number) => void;
+  placeholder?: string;
+  value: number;
+}) {
+  const [text, setText] = useState(value === 0 ? "" : String(value));
+
+  return (
+    <label className="field-label w-32">
+      {label}
+      <input
+        className="field-input mt-1"
+        inputMode="numeric"
+        onBlur={() => {
+          const number = Math.min(Math.max(Math.round(Number(text)) || min, min), max);
+
+          setText(number === 0 ? "" : String(number));
+          if (number !== value) {
+            onChange(number);
+          }
+        }}
+        onChange={(event) => setText(event.target.value)}
+        placeholder={placeholder}
+        value={text}
+      />
+    </label>
+  );
+}
+
+function Time({ label, onChange, value }: { label: string; onChange: (value: string) => void; value: string }) {
+  return (
+    <label className="field-label w-40">
+      {label}
+      <input className="field-input mt-1" onChange={(event) => event.target.value && onChange(event.target.value)} type="time" value={value} />
+    </label>
+  );
+}

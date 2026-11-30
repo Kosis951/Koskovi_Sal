@@ -3,6 +3,7 @@
 import { Copy, Download, ExternalLink, Pencil, Plus, Trash2, Users } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { CampPlanEditor } from "@/components/admin/camp-plan-editor";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { buttonDanger, buttonPrimary, buttonSecondary, chipClass, noticeTone } from "@/components/ui/styles";
 import {
@@ -1250,7 +1251,7 @@ function CampRegistrations({ camp, onChange }: { camp: ListedCamp; onChange: () 
   const [registrations, setRegistrations] = useState<CampRegistration[] | null>(null);
   const [deleting, setDeleting] = useState<CampRegistration | null>(null);
   const [error, setError] = useState("");
-  const [view, setView] = useState<"lessons" | "list" | "people">("list");
+  const [view, setView] = useState<"lessons" | "list" | "people" | "plan">("list");
   const [filter, setFilter] = useState<RegistrationFilter>("all");
 
   const load = useCallback(async () => {
@@ -1309,6 +1310,7 @@ function CampRegistrations({ camp, onChange }: { camp: ListedCamp; onChange: () 
 
   const unpaid = registrations.filter((registration) => owes(registration) !== null);
   const owed = unpaid.reduce((sum, registration) => sum + (owes(registration) ?? 0), 0);
+  const planned = clubFirst(active);
   const listed = clubFirst(registrations.filter((registration) => matchesFilter(registration, filter)));
 
   return (
@@ -1319,6 +1321,7 @@ function CampRegistrations({ camp, onChange }: { camp: ListedCamp; onChange: () 
             ["list", "Přihlášky"],
             ["people", "Lidé a ubytování"],
             ["lessons", "Lekce"],
+            ["plan", "Rozpis lekcí"],
           ] as const
         ).map(([value, label]) => (
           <button
@@ -1333,6 +1336,7 @@ function CampRegistrations({ camp, onChange }: { camp: ListedCamp; onChange: () 
         ))}
       </div>
       {view === "people" ? <PeopleTable camp={camp} registrations={active} /> : null}
+      {view === "plan" ? <CampPlanEditor camp={camp} onDownload={downloadTable} registrations={planned} /> : null}
       {view === "lessons" ? <LessonsTable camp={camp} registrations={active} /> : null}
       {view !== "list" ? null : (
         <>
