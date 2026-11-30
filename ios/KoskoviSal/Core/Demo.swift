@@ -26,6 +26,9 @@ enum Demo {
     // A window to open right away ("register", "payment", "admin-camps"…).
     static var opens: String? { isOn ? value(of: "-open") : nil }
 
+    // A part of the camp's settings to open in it.
+    static var part: String? { isOn ? value(of: "-part") : nil }
+
     private static func value(of name: String) -> String? {
         let arguments = ProcessInfo.processInfo.arguments
         guard let index = arguments.firstIndex(of: name), index + 1 < arguments.count else { return nil }
@@ -242,7 +245,7 @@ enum Demo {
             CampTrainer(id: "t1", name: "Jirka Novák", price: 900, days: days.map(\.date)),
             CampTrainer(id: "t2", name: "Massimo", price: 80, days: [days[1].date], currency: "EUR"),
         ]
-        camp.meals = [CampMeal(id: "obedy", name: "Obědy"), CampMeal(id: "svaciny", name: "Svačiny"), CampMeal(id: "vecere", name: "Večeře")]
+        camp.meals = [CampMeal(id: "obedy", name: "Obědy", discount: 450), CampMeal(id: "svaciny", name: "Svačiny"), CampMeal(id: "vecere", name: "Večeře")]
         camp.pricePerDay = 3200
         camp.pricePeriod = "camp"
         camp.arrivalInfo = "v pátek do 14:15, seminář od 14:45"
