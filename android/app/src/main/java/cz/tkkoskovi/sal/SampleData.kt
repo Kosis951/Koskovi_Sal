@@ -110,6 +110,7 @@ object SampleData {
 
     fun campPayment() = """{"camp":${camp(false)},"registration":${registration(1, "Tereza", "Nováková", ""","arrival":"afternoon"""")},
         "cancellation":{"fee":0,"percent":0},
+        "lessonPlan":[{"date":"${day(20)}","start":"16:30","end":"17:15","trainer":"Jirka Novák"},{"date":"${day(21)}","start":"10:30","end":"11:15","trainer":"Jirka Novák"}],
         "payment":{"account":"19-2000145399/0800","amount":3000,"variableSymbol":"26000001",
         "qrText":"SPD*1.0*ACC:CZ6508000000192000145399*AM:3000.00*CC:CZK*X-VS:26000001*MSG:Zimni soustredeni Tereza Novakova"}}"""
 

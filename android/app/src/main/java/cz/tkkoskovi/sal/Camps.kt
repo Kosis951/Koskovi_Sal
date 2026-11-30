@@ -359,6 +359,10 @@ data class CampPayment(
     val payNote: String = "",
 )
 
+// When the person has a lesson, once the organizer publishes it.
+@Serializable
+data class CampPlanLesson(val date: String, val start: String, val end: String, val trainer: String)
+
 // One's own registration with its payment; the token is its secret address.
 @Serializable
 data class CampPaymentResponse(
@@ -367,6 +371,7 @@ data class CampPaymentResponse(
     val registration: CampRegistration,
     // What cancelling it costs today; null: it cannot be cancelled.
     val cancellation: CampCancellation? = null,
+    val lessonPlan: List<CampPlanLesson> = emptyList(),
 )
 
 @Serializable
@@ -967,6 +972,13 @@ private fun CampPaymentSheet(token: String, onDismiss: () -> Unit) {
             else -> NoticeBanner("Za soustředění se předem nic neplatí.")
         }
 
+        if (data.lessonPlan.isNotEmpty()) {
+            Card {
+                CardHead("Tvoje lekce")
+                data.lessonPlan.forEach { InfoLine("${Dates.shortDay(it.date)} · ${it.start}–${it.end}", it.trainer) }
+                FieldNote("Časy se můžou ještě změnit, před soustředěním se sem podívej znovu.")
+            }
+        }
         Card {
             CardHead("Tvoje přihláška")
             InfoLine("Kdo", registration.name)
