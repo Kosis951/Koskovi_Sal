@@ -81,8 +81,8 @@ jobs:
           shot 06-soustredeni -section camps
           defaults write -g AppleInterfaceStyle Dark
           sleep 2
-          shot 07-kalendar-tmavy -section hall
-          shot 08-denik-tmavy -section diary
+          shot 07-kalendar-tmavy -section hall -dark
+          shot 08-denik-tmavy -section diary -dark
           ls -la ../shots
 
       - name: Uložení do větve mac-previews

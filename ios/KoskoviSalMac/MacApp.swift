@@ -189,6 +189,10 @@ enum Snapshot {
 
     @MainActor
     static func take(to path: String) async {
+        // -dark: the dark look (the machine there keeps the light one).
+        if ProcessInfo.processInfo.arguments.contains("-dark") {
+            NSApp.appearance = NSAppearance(named: .darkAqua)
+        }
         let store = MacStore()
         await store.loadAll()
         let size = NSSize(width: 1280, height: 800)
