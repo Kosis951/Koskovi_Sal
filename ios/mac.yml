@@ -1,0 +1,53 @@
+# The app for the Mac (macOS, SwiftUI). Its own project, so the iPhone app's
+# builds stay as they are: `xcodegen generate --spec mac.yml`. It shares the
+# connection to the web and the data with the iPhone app; the screens are
+# its own (KoskoviSalMac).
+name: KoskoviSalMac
+options:
+  bundleIdPrefix: cz.tkkoskovi
+  deploymentTarget:
+    macOS: "14.0"
+  developmentLanguage: cs
+settings:
+  base:
+    MARKETING_VERSION: "1.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+    KOSKOVI_HOST: sal.tkkoskovi.cz
+targets:
+  KoskoviSalMac:
+    type: application
+    platform: macOS
+    sources:
+      - KoskoviSalMac
+      - KoskoviSal/Core/API.swift
+      - KoskoviSal/Core/Dates.swift
+      - KoskoviSal/Core/Models.swift
+      - KoskoviSal/Features/Schedule/ScheduleParser.swift
+      - KoskoviSal/Features/Diary/DiaryModels.swift
+      - KoskoviSal/Features/Info/InfoModels.swift
+      - path: KoskoviSal/Assets.xcassets
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: cz.tkkoskovi.sal
+        PRODUCT_NAME: KoskoviSal
+        CODE_SIGN_STYLE: Automatic
+        ENABLE_HARDENED_RUNTIME: YES
+        CODE_SIGN_ENTITLEMENTS: KoskoviSalMac/KoskoviSalMac.entitlements
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+    entitlements:
+      path: KoskoviSalMac/KoskoviSalMac.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+    info:
+      path: KoskoviSalMac/Info.plist
+      properties:
+        CFBundleDisplayName: TK Koškovi
+        CFBundleDevelopmentRegion: cs
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        KoskoviHost: $(KOSKOVI_HOST)
+        LSApplicationCategoryType: public.app-category.sports
+        ITSAppUsesNonExemptEncryption: false

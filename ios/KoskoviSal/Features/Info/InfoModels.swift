@@ -1,0 +1,64 @@
+import Foundation
+
+// What GET /api/info sends, for the iPhone and the Mac.
+
+struct Announcement: Decodable, Identifiable, Hashable {
+    let id: String
+    let title: String
+    let body: String
+    // "info", "schedule", "lessons", "hall" or "camp".
+    let kind: String
+    // "all" or "members" (signed-in people only).
+    let audience: String
+    let pinned: Bool
+    let createdAt: String
+}
+
+struct InfoSchedule: Decodable, Hashable {
+    let title: String
+    let from: String
+    let to: String
+}
+
+struct InfoToday: Decodable, Hashable {
+    let title: String
+    // "block" or "cancelled" (a regular training).
+    let kind: String
+    let start: String
+    let end: String
+}
+
+struct InfoEvent: Decodable, Hashable {
+    let title: String
+    let eventType: String
+    let from: String
+    let to: String
+}
+
+// A camp, a seminar… that is coming.
+struct PlannedItem: Decodable, Hashable {
+    let title: String
+    let from: String
+    let to: String
+    // "Přihlášky jsou spuštěné", "Seminář"…
+    let label: String
+    var isWarning = false
+    // Where it leads ("/soustredeni/<id>"), if anywhere.
+    var link: String?
+}
+
+struct InfoOverview: Decodable {
+    var announcements: [Announcement]
+    var canEdit: Bool
+    var schedule: InfoSchedule?
+    var today: [InfoToday]
+    var upcoming: [InfoEvent]
+    // `nil`: an older web, which has only `upcoming`.
+    var planned: [PlannedItem]?
+
+    var plannedItems: [PlannedItem] {
+        planned ?? upcoming.map {
+            PlannedItem(title: $0.title, from: $0.from, to: $0.to, label: $0.eventType == "seminar" ? "Seminář" : "Soustředění")
+        }
+    }
+}

@@ -1,6 +1,7 @@
 """Screenshots of the Android app on made-up data (src/debug/.../Demo.kt), taken
 in an emulator by .github/workflows/android-screenshots.yml:
     python3 android/screenshots/run.py <folder for the pictures>
+They also check that the app builds before a release.
 """
 import re
 import subprocess
@@ -130,6 +131,7 @@ shot("26-zapsat-lekci")
 start("dancer", "/info")
 shot("40-info")
 tap("Přihlášky jsou spuštěné", contains=True)
+tap("Co s sebou")
 shot("41-prihlaska")
 scroll()
 shot("42-prihlaska-dole")
@@ -143,10 +145,11 @@ scroll()
 shot("45-platba-dole")
 scroll()
 shot("45b-platba-konec")
+scroll()
 tap("Zrušit přihlášku")
 shot("45c-zrusit")
 start("dancer", "/soustredeni/zima", "--es", "full", "1")
-shot("46-obsazeno")
+shot("46-obsazene")
 start("admin")
 tap("Správa")
 scroll()
@@ -156,13 +159,17 @@ tap("Přihlášky")
 shot("48-prihlasky")
 scroll()
 shot("49-prihlasky-dole")
+tap("Všechny přihlášky", contains=True)
+tap("Nezaplacené", contains=True)
+scroll()
+shot("49b-nezaplacene")
 start("admin")
 tap("Správa")
 scroll()
 tap("Dny, ceny, přihlášky a platby")
 tap("Upravit")
 shot("50-upravit")
-for n in range(1, 5):
+for n in range(1, 9):
     scroll()
     shot(f"51-upravit-{n}")
 

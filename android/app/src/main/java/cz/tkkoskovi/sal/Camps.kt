@@ -61,6 +61,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import java.text.NumberFormat
+import kotlin.math.roundToInt
 
 // Training camps ("soustředění") as on the web (src/lib/camps.ts).
 
@@ -75,10 +76,28 @@ data class CampDay(val date: String, val lessons: Int = 0, val seminars: Int = 0
 }
 
 @Serializable
-data class CampTrainer(val id: String, val name: String = "", val price: Int = 0, val days: List<String> = emptyList())
+data class CampTrainer(
+    val id: String,
+    val name: String = "",
+    val price: Int = 0,
+    val days: List<String> = emptyList(),
+    // "CZK" or "EUR".
+    val currency: String = "CZK",
+    // For people outside the club (only for the camps' managers).
+    val externalPrice: Int? = null,
+)
 
 @Serializable
-data class CampMeal(val id: String, val name: String = "")
+data class CampMeal(
+    val id: String,
+    val name: String = "",
+    // How much less a person pays without it.
+    val discount: Int? = null,
+)
+
+// What people should know: what to bring, the conditions…
+@Serializable
+data class CampSection(val id: String, val title: String = "", val text: String = "")
 
 // Cancelling that many days before the camp (or later) costs that much.
 @Serializable
@@ -120,7 +139,36 @@ data class Camp(
     val isPlanned: Boolean = false,
     // From this day everybody sees it, whatever the audience is.
     val publicFrom: String? = null,
-    // Only for the camps' managers. Empty account: the one all camps share.
+    // "camp": the price is for the whole camp (fewer days: in proportion), else
+    // for a day.
+    val pricePeriod: String = "day",
+    // Only for all the days.
+    val wholeOnly: Boolean = false,
+    val arrivalInfo: String = "",
+    val departureInfo: String = "",
+    // Something important, shown highlighted.
+    val notice: String = "",
+    val sections: List<CampSection> = emptyList(),
+    // The last day to pay, and how else.
+    val payBy: String? = null,
+    val payNote: String = "",
+    // The phone has to be filled in.
+    val phoneRequired: Boolean = false,
+    // People say how it is with their health certificate.
+    val asksHealth: Boolean = false,
+    // Lessons one registration may ask one trainer for; 0: no limit.
+    val maxLessons: Int = 0,
+    // CZK for 1 EUR.
+    val eurRate: Double? = null,
+    // The prices are the higher ones, for people outside the club.
+    val isExternal: Boolean = false,
+    // Only for the camps' managers: "none", "price" or "surcharge", and the
+    // prices or surcharges.
+    val externalMode: String = "none",
+    val externalDay: Int? = null,
+    val externalOwnDay: Int? = null,
+    val externalLesson: Int? = null,
+    // Empty account: the one all camps share.
     val account: String? = null,
     // What the variable symbols of its payments start with.
     val vsPrefix: String = "",
@@ -137,18 +185,42 @@ data class Camp(
             if (audience == "all" || publicFrom == null) return label
             return if (publicFrom <= Dates.todayKey()) "Úplně všichni" else "$label, od ${Dates.shortDay(publicFrom)} všichni"
         }
-    val pricePerLabel get() = if (pricePer == "couple") "pár" else "osobu"
+    val isWhole get() = pricePeriod == "camp"
+
+    // "za den a osobu", "za soustředění a pár"
+    val priceUnit get() = "za ${if (isWhole) "soustředění" else "den"} a ${if (pricePer == "couple") "pár" else "osobu"}"
     val range get() = if (days.isEmpty()) "" else campRange(sortedDays.first().date, sortedDays.last().date)
 
     // The camp itself; lessons are paid on the spot. Null: to be agreed.
-    fun amount(days: Int, isCouple: Boolean, accommodation: String): Int? {
-        val perDay = (if (accommodation == "own") ownPricePerDay else pricePerDay) ?: return null
-        return perDay * days * (if (isCouple && pricePer == "person") 2 else 1)
+    fun amount(days: Int, isCouple: Boolean, accommodation: String, chosenMeals: Set<String>): Int? {
+        val price = (if (accommodation == "own") ownPricePerDay else pricePerDay) ?: return null
+        val base = if (isWhole) (price.toDouble() * days / this.days.size.coerceAtLeast(1)).roundToInt() else price * days
+        val discount = meals.filter { it.id !in chosenMeals }.sumOf { it.discount ?: 0 }
+        val total = base * (if (isCouple && pricePer == "person") 2 else 1)
+        return (total - if (days > 0) discount * (if (isCouple) 2 else 1) else 0).coerceAtLeast(0)
     }
 
     // How many lessons a trainer gives (on the given days).
     fun lessons(trainer: CampTrainer, on: Collection<String>? = null) =
         days.filter { it.date in trainer.days && (on == null || it.date in on) }.sumOf { it.lessons }
+
+    // How many lessons one registration may ask the trainer for.
+    fun lessonLimit(trainer: CampTrainer, on: Collection<String>): Int {
+        val given = lessons(trainer, on)
+        return if (maxLessons > 0) minOf(given, maxLessons) else given
+    }
+
+    // "1 800 Kč + 120 € (asi 4 800 Kč)"; null when there are none.
+    fun lessonsTotal(items: List<CampLesson>): String? {
+        val eur = items.filter { it.currency == "EUR" }.sumOf { it.count * it.price }
+        val crowns = items.filter { it.currency != "EUR" }.sumOf { it.count * it.price }
+        val text = listOfNotNull(
+            czk(crowns).takeIf { crowns > 0 },
+            money(eur, "EUR").takeIf { eur > 0 },
+        ).joinToString(" + ")
+        if (text.isEmpty()) return null
+        return if (eur > 0 && eurRate != null) "$text (asi ${czk(crowns + (eur * eurRate).roundToInt())})" else text
+    }
 
     // Places left for the whole stay; null: no limit.
     fun free(on: List<String>): Int? = on.mapNotNull { freePlaces[it] }.minOrNull()?.coerceAtLeast(0)
@@ -168,9 +240,25 @@ data class Camp(
         put("cancelFees", cancelFees.map { mapOf("daysBefore" to it.daysBefore, "percent" to it.percent) })
         put("days", days.map { mapOf("date" to it.date, "lessons" to it.lessons, "note" to it.note.orEmpty(), "seminars" to it.seminars) })
         put("description", description)
+        put("eurRate", eurRate)
+        put("externalDay", externalDay)
+        put("externalLesson", externalLesson)
+        put("externalMode", externalMode)
+        put("externalOwnDay", externalOwnDay)
+        put("maxLessons", maxLessons)
         put("isOpen", isOpen)
         put("isPlanned", isPlanned)
-        put("meals", meals.map { mapOf("id" to it.id, "name" to it.name) })
+        put("arrivalInfo", arrivalInfo)
+        put("asksHealth", asksHealth)
+        put("departureInfo", departureInfo)
+        put("notice", notice)
+        put("payBy", payBy)
+        put("payNote", payNote)
+        put("phoneRequired", phoneRequired)
+        put("pricePeriod", pricePeriod)
+        put("sections", sections.map { mapOf("id" to it.id, "text" to it.text, "title" to it.title) })
+        put("wholeOnly", wholeOnly)
+        put("meals", meals.map { mapOf("discount" to it.discount, "id" to it.id, "name" to it.name) })
         put("ownAccommodation", ownAccommodation)
         put("place", place)
         put("places", places)
@@ -180,7 +268,10 @@ data class Camp(
         put("vsPrefix", vsPrefix)
         put("style", style)
         put("title", title)
-        put("trainers", trainers.map { mapOf("days" to it.days, "id" to it.id, "name" to it.name, "price" to it.price) })
+        put("trainers", trainers.map { mapOf(
+            "currency" to it.currency, "days" to it.days, "externalPrice" to it.externalPrice,
+            "id" to it.id, "name" to it.name, "price" to it.price,
+        ) })
         deadline?.let { put("deadline", it) }
         ownPricePerDay?.let { put("ownPricePerDay", it) }
     }
@@ -190,12 +281,20 @@ data class Camp(
         val audiences = listOf("club" to "Jen TK Koškovi", "members" to "Všichni přihlášení", "all" to "Úplně všichni")
         val arrivals = listOf("day" to "Od začátku programu", "afternoon" to "Až odpoledne", "evening" to "Až večer")
         val departures = listOf("day" to "Po skončení programu", "evening" to "Už večer", "afternoon" to "Už odpoledne", "morning" to "Už dopoledne")
+        val healthChoices = listOf("csts" to "Mám platnou v evidenci ČSTS", "bring" to "Doložím ji na místě")
+        val externalModes = listOf("none" to "Stejné pro všechny", "price" to "Vlastní ceny", "surcharge" to "Pevná přirážka")
         val ownModes = listOf("full" to "Až když dojdou místa", "always" to "Kdykoli", "never" to "Ne, pak už je plno")
     }
 }
 
 @Serializable
-data class CampLesson(val count: Int = 0, val name: String = "", val price: Int = 0, val trainerId: String = "")
+data class CampLesson(
+    val count: Int = 0,
+    val name: String = "",
+    val price: Int = 0,
+    val trainerId: String = "",
+    val currency: String = "CZK",
+)
 
 @Serializable
 data class CampRegistration(
@@ -218,13 +317,28 @@ data class CampRegistration(
     val variableSymbol: String = "",
     val paidAt: String? = null,
     val cancelledAt: String? = null,
+    // Allergies and what they do not eat.
+    val diet: String = "",
+    // "csts" or "bring".
+    val health: String? = null,
     // Coming later on the first day, leaving earlier on the last one.
     val arrival: String = "day",
     val departure: String = "day",
     // What the person pays after cancelling it themselves.
     val cancelFee: Int = 0,
     val cancelPercent: Int? = null,
+    // For the camps' managers: a member of the club; paying the external price.
+    val isClub: Boolean = false,
+    val isExternal: Boolean = false,
 ) {
+    // What is still to be paid (0: to be agreed); null: nothing.
+    val owes: Int?
+        get() = when {
+            paidAt != null -> null
+            cancelledAt != null -> cancelFee.takeIf { it > 0 }
+            else -> amount.takeIf { isAmountOpen || it > 0 }
+        }
+
     val arrivalText
         get() = listOfNotNull(
             Camp.arrivals.firstOrNull { it.first == arrival && arrival != "day" }?.let { "příjezd: ${it.second.lowercase()}" },
@@ -235,7 +349,19 @@ data class CampRegistration(
 }
 
 @Serializable
-data class CampPayment(val account: String = "", val amount: Int = 0, val qrText: String = "", val variableSymbol: String = "")
+data class CampPayment(
+    val account: String = "",
+    val amount: Int = 0,
+    val qrText: String = "",
+    val variableSymbol: String = "",
+    val message: String? = null,
+    val payBy: String? = null,
+    val payNote: String = "",
+)
+
+// When the person has a lesson, once the organizer publishes it.
+@Serializable
+data class CampPlanLesson(val date: String, val start: String, val end: String, val trainer: String)
 
 // One's own registration with its payment; the token is its secret address.
 @Serializable
@@ -245,6 +371,7 @@ data class CampPaymentResponse(
     val registration: CampRegistration,
     // What cancelling it costs today; null: it cannot be cancelled.
     val cancellation: CampCancellation? = null,
+    val lessonPlan: List<CampPlanLesson> = emptyList(),
 )
 
 @Serializable
@@ -286,6 +413,9 @@ data class CampResponse(val camp: Camp? = null, val freePlaces: Map<String, Int>
 data class CampRegisterResponse(val message: String? = null, val token: String? = null)
 
 fun plural(count: Int, one: String, few: String, many: String) = if (count == 1) one else if (count in 2..4) few else many
+
+fun money(price: Int, currency: String): String =
+    if (currency == "EUR") "${NumberFormat.getIntegerInstance(Dates.czech).format(price)} €" else czk(price)
 
 fun czk(amount: Int): String = "${NumberFormat.getIntegerInstance(Dates.czech).format(amount)} Kč"
 
@@ -473,6 +603,8 @@ private fun CampRegisterSheet(initial: Camp, session: SessionModel, onDismiss: (
     var note by remember { mutableStateOf("") }
     var arrival by remember { mutableStateOf("day") }
     var departure by remember { mutableStateOf("day") }
+    var diet by remember { mutableStateOf("") }
+    var health by remember { mutableStateOf("") }
     var consent by remember { mutableStateOf(false) }
     var sending by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -484,10 +616,11 @@ private fun CampRegisterSheet(initial: Camp, session: SessionModel, onDismiss: (
     val isOwn = accommodation == "own"
     val left = camp.free(days)
     val isFull = days.isNotEmpty() && left != null && left < people
-    val amount = camp.amount(days.size, isCouple, accommodation ?: "camp")
-    fun count(trainer: CampTrainer) = minOf(lessons[trainer.id] ?: 0, camp.lessons(trainer, days))
-    val lessonsAmount = camp.trainers.sumOf { count(it) * it.price }
-    val ready = days.isNotEmpty() && accommodation != null && consent && firstName.isNotBlank() && lastName.isNotBlank() &&
+    val amount = camp.amount(days.size, isCouple, accommodation ?: "camp", meals)
+    fun count(trainer: CampTrainer) = minOf(lessons[trainer.id] ?: 0, camp.lessonLimit(trainer, days))
+    val lessonsText = camp.lessonsTotal(camp.trainers.map { CampLesson(count(it), it.name, it.price, it.id, it.currency) })
+    val ready = days.isNotEmpty() && accommodation != null && consent && (!camp.asksHealth || health.isNotEmpty()) &&
+        (!camp.phoneRequired || phone.count { it.isDigit() } >= 9) && firstName.isNotBlank() && lastName.isNotBlank() &&
         "@" in email && (!isCouple || partnerName.isNotBlank())
 
     // The places left now.
@@ -531,6 +664,8 @@ private fun CampRegisterSheet(initial: Camp, session: SessionModel, onDismiss: (
                             "days" to days,
                             "email" to email.trim(),
                             "firstName" to firstName,
+                            "diet" to diet,
+                            "health" to health,
                             "isCouple" to isCouple,
                             "lastName" to lastName,
                             "lessons" to camp.trainers.associate { it.id to count(it) },
@@ -559,19 +694,50 @@ private fun CampRegisterSheet(initial: Camp, session: SessionModel, onDismiss: (
             }
         },
     ) {
+        if (camp.notice.isNotBlank()) WarningBanner(camp.notice)
+
         Card {
             if (camp.description.isNotBlank()) Muted(camp.description, 15)
             if (camp.place.isNotBlank()) InfoLine("Místo", camp.place)
             InfoLine("Tance", camp.styleLabel)
+            if (camp.arrivalInfo.isNotBlank()) InfoLine("Příjezd", camp.arrivalInfo)
+            if (camp.departureInfo.isNotBlank()) InfoLine("Odjezd", camp.departureInfo)
             if (camp.trainers.isNotEmpty()) InfoLine("Trenéři", camp.trainers.joinToString(", ") { it.name })
             camp.deadline?.let { InfoLine("Přihlášky do", Dates.shortDay(it)) }
+        }
+
+        if (camp.sections.isNotEmpty()) {
+            Card {
+                camp.sections.forEachIndexed { index, section ->
+                    if (index > 0) HorizontalDivider(color = P.line)
+                    var open by remember(section.id) { mutableStateOf(false) }
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { open = !open }.heightIn(min = 36.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(section.title, color = P.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        Text(if (open) "Skrýt" else "Ukázat", color = P.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    if (open) Muted(section.text, 14)
+                }
+            }
+        }
+
+        if (camp.isExternal) {
+            WarningBanner(
+                if (session.isSignedIn) {
+                    "Ceny jsou pro tanečníky mimo TK Koškovi. Jsi člen a nemáš slevu? Ozvi se správci, ať tvůj účet označí."
+                } else {
+                    "Ceny jsou pro tanečníky mimo TK Koškovi. Členové klubu mají slevu, přihlas se v Účtu."
+                },
+            )
         }
 
         if (isFull) FullNotice(camp, left ?: 0)
 
         Card {
             val price = if (isOwn) camp.ownPricePerDay else camp.pricePerDay
-            CardHead("Které dny přijedeš", price?.let { "${czk(it)} za den a ${camp.pricePerLabel}" } ?: "cena dohodou")
+            CardHead("Které dny přijedeš", price?.let { "${czk(it)} ${camp.priceUnit}" } ?: "cena dohodou")
             camp.sortedDays.forEach { day ->
                 val free = camp.freePlaces[day.date]
                 ChoiceChip(
@@ -583,7 +749,12 @@ private fun CampRegisterSheet(initial: Camp, session: SessionModel, onDismiss: (
                         free?.takeIf { it > 0 }?.let { "ubytování: ${freePlacesText(it)}" },
                     ).joinToString("\n"),
                     warning = if (free != null && free <= 0) "ubytování je obsazené" else null,
-                ) { chosen = if (day.date in chosen) chosen - day.date else chosen + day.date }
+                ) { if (!camp.wholeOnly) chosen = if (day.date in chosen) chosen - day.date else chosen + day.date }
+            }
+            if (camp.wholeOnly) {
+                FieldNote("Soustředění jde jen celé.")
+            } else if (camp.isWhole && days.isNotEmpty() && days.size < camp.days.size) {
+                FieldNote("Cena je poměrná podle počtu dní (${days.size} z ${camp.days.size}).")
             }
             if (days.isNotEmpty()) {
                 MenuField("Příjezd ${Dates.shortDay(days.first())}", Camp.arrivals, arrival) { arrival = it }
@@ -599,7 +770,7 @@ private fun CampRegisterSheet(initial: Camp, session: SessionModel, onDismiss: (
                     when {
                         !isOwn -> "Ubytování je v ceně."
                         camp.ownPricePerDay == null -> "Částku bez ubytování s tebou domluví organizátor."
-                        else -> "Bez ubytování je to ${czk(camp.ownPricePerDay ?: 0)} za den."
+                        else -> "Bez ubytování je to ${czk(camp.ownPricePerDay ?: 0)} ${camp.priceUnit}."
                     },
                 )
             }
@@ -608,9 +779,15 @@ private fun CampRegisterSheet(initial: Camp, session: SessionModel, onDismiss: (
         if (camp.meals.isNotEmpty()) {
             Card {
                 CardHead("Jídlo a další", "v ceně")
-                FieldNote("Odškrtni, co nechceš, ať víme, kolik toho objednat.")
+                FieldNote(
+                    if (camp.meals.any { it.discount != null }) {
+                        "Odškrtni, co nechceš, cena se o to sníží (částka je za osobu)."
+                    } else {
+                        "Odškrtni, co nechceš, ať víme, kolik toho objednat."
+                    },
+                )
                 ChipGrid(camp.meals) { meal, modifier ->
-                    ChoiceChip(meal.name, meal.id in meals, modifier) {
+                    ChoiceChip(meal.name, meal.id in meals, modifier, detail = meal.discount?.let { czk(it) }.orEmpty()) {
                         meals = if (meal.id in meals) meals - meal.id else meals + meal.id
                     }
                 }
@@ -620,13 +797,13 @@ private fun CampRegisterSheet(initial: Camp, session: SessionModel, onDismiss: (
         if (camp.trainers.isNotEmpty()) {
             Card {
                 CardHead("Lekce s trenéry", "platí se na místě")
-                FieldNote("Kolik lekcí bys u koho chtěl/a. Je to předběžné, organizátor je potvrdí podle počtu přihlášek.")
+                FieldNote("Kolik lekcí bys u koho chtěl/a${if (camp.maxLessons > 0) ", nejvýš ${camp.maxLessons} u jednoho trenéra" else ""}. Je to předběžné, organizátor je potvrdí podle počtu přihlášek.")
                 camp.trainers.forEachIndexed { index, trainer ->
                     if (index > 0) HorizontalDivider(color = P.line)
-                    val most = camp.lessons(trainer, days)
+                    val most = camp.lessonLimit(trainer, days)
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(trainer.name, color = P.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                        Muted("${czk(trainer.price)} za lekci · učí ${trainer.days.sorted().joinToString(", ") { Dates.shortDay(it) }}", 12)
+                        Muted("${money(trainer.price, trainer.currency)} za lekci · učí ${trainer.days.sorted().joinToString(", ") { Dates.shortDay(it) }}", 12)
                         if (most > 0) {
                             CountStepper("Lekcí", count(trainer), 0..most) { lessons = lessons + (trainer.id to it) }
                         } else {
@@ -644,13 +821,25 @@ private fun CampRegisterSheet(initial: Camp, session: SessionModel, onDismiss: (
             Field("Příjmení", lastName, { lastName = it }, placeholder = "Nováková")
             if (isCouple) Field("Partner/ka (jméno a příjmení)", partnerName, { partnerName = it }, placeholder = "jméno")
             Field("E-mail", email, { email = it }, placeholder = "jana@seznam.cz", keyboard = KeyboardType.Email)
-            Field("Telefon (nepovinné)", phone, { phone = it }, placeholder = "777 123 456", keyboard = KeyboardType.Phone)
+            Field(if (camp.phoneRequired) "Telefon" else "Telefon (nepovinné)", phone, { phone = it }, placeholder = "777 123 456", keyboard = KeyboardType.Phone)
             Field("Klub (nepovinné)", club, { club = it }, placeholder = "TK Koškovi")
+            if (camp.meals.isNotEmpty()) Field("Alergie a dieta (nepovinné)", diet, { diet = it }, placeholder = "např. bez lepku")
+            if (camp.asksHealth) {
+                Text(
+                    "Zdravotní způsobilost${if (isCouple) " (oba)" else ""}",
+                    color = P.inkMuted,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Camp.healthChoices.forEach { (value, label) ->
+                    ChoiceChip(label, health == value, Modifier.fillMaxWidth()) { health = value }
+                }
+            }
             Field(
                 "Poznámka (nepovinné)",
                 note,
                 { note = it },
-                placeholder = if (camp.meals.isEmpty()) "cokoli důležitého" else "např. vegetariánské jídlo, s kým na pokoj",
+                placeholder = "např. s kým chceš na pokoj",
                 singleLine = false,
                 minLines = 2,
             )
@@ -663,7 +852,7 @@ private fun CampRegisterSheet(initial: Camp, session: SessionModel, onDismiss: (
                 amount?.let { czk(it) } ?: "dohodou",
             )
             if (camp.places > 0 || isOwn) InfoLine("Ubytování", if (isOwn) "vlastní" else if (accommodation == null) "obsazené" else "v ceně")
-            if (lessonsAmount > 0) InfoLine("Lekce (na místě)", czk(lessonsAmount))
+            lessonsText?.let { InfoLine("Lekce (na místě)", it) }
             HorizontalDivider(color = P.line)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -685,7 +874,7 @@ private fun CampRegisterSheet(initial: Camp, session: SessionModel, onDismiss: (
             if (camp.cancelFees.isNotEmpty()) {
                 FieldNote("Storno: ${camp.cancelFees.joinToString(", ") { it.text }} z ceny. Přihlášku můžeš zrušit v Moje přihlášky.")
             }
-            ToggleRow("Souhlas", consent, "Souhlasím, aby klub použil tyhle údaje k pořádání soustředění.") { consent = it }
+            ToggleRow("Souhlas", consent, "Souhlasím${if (camp.sections.isEmpty() && camp.cancelFees.isEmpty()) "" else " s podmínkami soustředění a s tím"}, aby klub použil tyhle údaje k pořádání soustředění.") { consent = it }
         }
         error?.let { ErrorBanner(it) }
     }
@@ -724,7 +913,7 @@ private fun FullNotice(camp: Camp, left: Int) {
                     camp.ownPricePerDay == null ->
                         "Na soustředění můžeš přijet s vlastním ubytováním – upravenou částku bez ubytování s tebou domluvíme."
                     else ->
-                        "Na soustředění můžeš přijet s vlastním ubytováním, cena bez ubytování je ${czk(camp.ownPricePerDay)} za den a ${camp.pricePerLabel}."
+                        "Na soustředění můžeš přijet s vlastním ubytováním, cena bez ubytování je ${czk(camp.ownPricePerDay)} ${camp.priceUnit}."
                 },
                 color = P.busy.ink,
                 fontSize = 14.sp,
@@ -783,6 +972,13 @@ private fun CampPaymentSheet(token: String, onDismiss: () -> Unit) {
             else -> NoticeBanner("Za soustředění se předem nic neplatí.")
         }
 
+        if (data.lessonPlan.isNotEmpty()) {
+            Card {
+                CardHead("Tvoje lekce")
+                data.lessonPlan.forEach { InfoLine("${Dates.shortDay(it.date)} · ${it.start}–${it.end}", it.trainer) }
+                FieldNote("Časy se můžou ještě změnit, před soustředěním se sem podívej znovu.")
+            }
+        }
         Card {
             CardHead("Tvoje přihláška")
             InfoLine("Kdo", registration.name)
@@ -794,7 +990,8 @@ private fun CampPaymentSheet(token: String, onDismiss: () -> Unit) {
             if (data.camp.meals.isNotEmpty()) {
                 InfoLine("Jídlo", registration.meals.joinToString(", ") { it.name }.ifEmpty { "bez jídla" })
             }
-            registration.lessons.forEach { InfoLine("Lekce · ${it.name}", "${it.count} × ${czk(it.price)}") }
+            registration.lessons.forEach { InfoLine("Lekce · ${it.name}", "${it.count} × ${money(it.price, it.currency)}") }
+            data.camp.lessonsTotal(registration.lessons)?.let { InfoLine("Lekce celkem (na místě)", it) }
             FieldNote("Přihlášku najdeš v Info v Moje přihlášky. Potřebuješ něco změnit? Ozvi se organizátorovi.")
         }
         if (data.cancellation != null) {
@@ -875,6 +1072,9 @@ private fun PaymentCard(payment: CampPayment, title: String = "Zaplať QR kódem
         CopyLine("Částka", czk(payment.amount), payment.amount.toString())
         CopyLine("Číslo účtu", payment.account)
         CopyLine("Variabilní symbol", payment.variableSymbol)
+        payment.message?.let { CopyLine("Zpráva", it) }
+        payment.payBy?.let { InfoLine("Zaplať do", Dates.shortDay(it)) }
+        if (payment.payNote.isNotBlank()) FieldNote(payment.payNote)
     }
 }
 
@@ -894,8 +1094,16 @@ private fun CopyLine(label: String, value: String, copied: String = value) {
             },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, color = P.inkMuted, fontSize = 14.sp, modifier = Modifier.weight(1f))
-        Text(value, color = P.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, color = P.inkMuted, fontSize = 14.sp)
+        Spacer(Modifier.width(12.dp))
+        Text(
+            value,
+            color = P.ink,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = androidx.compose.ui.text.style.TextAlign.End,
+            modifier = Modifier.weight(1f),
+        )
         Spacer(Modifier.width(8.dp))
         Icon(
             if (done) Icons.Rounded.CheckCircle else Icons.Rounded.ContentCopy,

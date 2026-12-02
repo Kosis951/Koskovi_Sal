@@ -72,7 +72,7 @@ jobs:
         env:
           KOSKOVI_HOST: ${{ vars.KOSKOVI_HOST || 'sal.tkkoskovi.cz' }}
           VERSION_CODE: ${{ github.run_number }}
-          VERSION_NAME: "1.0.${{ github.run_number }}"
+          VERSION_NAME: "1.1.0"
         run: |
           set -o pipefail
           gradle --no-daemon assembleRelease 2>&1 | tee "$RUNNER_TEMP/build.log"

@@ -51,6 +51,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -815,6 +816,15 @@ internal fun AddBookingSheet(hall: HallModel, date: String, onDismiss: () -> Uni
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 TimePicker("Od", start, Modifier.weight(1f)) { start = it }
                 TimePicker("Do", end, Modifier.weight(1f)) { end = it }
+            }
+            // The whole day the hall is open.
+            hall.hours(day)?.let { hours ->
+                TextButton(onClick = {
+                    start = hours.start
+                    end = hours.end
+                }) {
+                    Text("Celý den podle otevírací doby (${hours.start}–${hours.end})", fontWeight = FontWeight.SemiBold)
+                }
             }
         }
         Card {
