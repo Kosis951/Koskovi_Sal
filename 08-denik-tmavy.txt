@@ -1,0 +1,2 @@
+snapshot: start /Users/runner/work/Koskovi_Sal/Koskovi_Sal/ios/../shots/08-denik-tmavy.png
+snapshot: uloženo

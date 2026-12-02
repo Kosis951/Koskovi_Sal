@@ -1,0 +1,2 @@
+snapshot: start /Users/runner/work/Koskovi_Sal/Koskovi_Sal/ios/../shots/07-kalendar-tmavy.png
+snapshot: uloženo

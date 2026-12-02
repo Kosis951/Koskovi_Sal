@@ -1,0 +1,2 @@
+snapshot: start /Users/runner/work/Koskovi_Sal/Koskovi_Sal/ios/../shots/06-soustredeni.png
+snapshot: uloženo
