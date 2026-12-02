@@ -108,6 +108,27 @@ export type UserProfile = {
   phone?: string;
 };
 
+// The name of the account's accepted partner (partners-db.ts), if any.
+function linkedPartnerName(key: string) {
+  const row = getDb()
+    .prepare("SELECT from_user, to_user FROM partnerships WHERE status = 'accepted'")
+    .all()
+    .find((item) => {
+      const pair = item as { from_user: string; to_user: string };
+      return normalizeUsername(pair.from_user) === key || normalizeUsername(pair.to_user) === key;
+    }) as { from_user: string; to_user: string } | undefined;
+
+  if (!row) {
+    return undefined;
+  }
+
+  const other = normalizeUsername(row.from_user) === key ? row.to_user : row.from_user;
+  const user = readStoredAdminUsersSync().find((item) => !item.deleted && normalizeUsername(item.username) === normalizeUsername(other));
+  const name = [user?.firstName, user?.lastName].filter(Boolean).join(" ");
+
+  return name || user?.displayName || other;
+}
+
 export function getUserProfile(username: string): UserProfile {
   const key = normalizeUsername(username);
   const user = readStoredAdminUsersSync().find(
@@ -120,7 +141,8 @@ export function getUserProfile(username: string): UserProfile {
     firstName: user?.firstName,
     lastName: user?.lastName,
     scheduleLink: user?.scheduleLink,
-    partnerName: user?.partnerName,
+    // The linked partner's name (accounts of their own, no names written in).
+    partnerName: linkedPartnerName(key),
     phone: user?.phone,
     scheduleName: user?.scheduleName,
   };
@@ -494,6 +516,18 @@ function removeAccountData(key: string, name: string) {
       db.prepare("DELETE FROM partnerships WHERE id = ?").run(row.id);
     }
   }
+
+  // The diaries of their couples, and the trainer's access to others'.
+  for (const row of db.prepare("SELECT DISTINCT couple FROM diary_entries UNION SELECT DISTINCT couple FROM diary_trainers").all() as {
+    couple: string;
+  }[]) {
+    if (row.couple.split("|").includes(key)) {
+      db.prepare("DELETE FROM diary_entries WHERE couple = ?").run(row.couple);
+      db.prepare("DELETE FROM diary_trainers WHERE couple = ?").run(row.couple);
+    }
+  }
+
+  db.prepare("DELETE FROM diary_trainers WHERE trainer = ?").run(key);
 
   // The phones stay subscribed to what they chose, but belong to nobody.
   for (const row of db.prepare("SELECT token, username FROM native_push_devices WHERE username IS NOT NULL").all() as {

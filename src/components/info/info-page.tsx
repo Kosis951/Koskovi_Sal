@@ -18,12 +18,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { MyCampLink } from "@/components/camps/my-camp-link";
+import { StudentsCard } from "@/components/diary/diary-view";
 import { AppHeader, type HeaderSession } from "@/components/ui/app-header";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Sheet } from "@/components/ui/sheet";
 import { buttonPrimary, chipClass, eyebrow, noticeTone, pageContainer } from "@/components/ui/styles";
 import { logoutAdmin } from "@/lib/admin-auth-client";
 import { campsSiteUrl } from "@/lib/app-site";
+import { can } from "@/lib/permissions";
 import {
   announcementHref,
   announcementKinds,
@@ -154,6 +156,8 @@ export function InfoPage({
               {notice.text}
             </p>
           ) : null}
+
+          {session && can.haveLessonCalendar(session) ? <StudentsCard /> : null}
 
           <section className="grid gap-2.5" aria-label="Právě teď">
             {overview.schedule ? (

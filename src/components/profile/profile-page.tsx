@@ -6,6 +6,7 @@ import { useState, type FormEvent } from "react";
 import { LoginForm } from "@/components/dashboard/login-form";
 import { AppHeader, profileChangeEvent, type HeaderSession } from "@/components/ui/app-header";
 import { can } from "@/lib/permissions";
+import { PartnerCard } from "@/components/profile/partner-card";
 import { RegisterForm } from "@/components/profile/register-form";
 import { DeleteAccountForm } from "@/components/ui/delete-account-form";
 import { PasswordChangeForm } from "@/components/ui/password-change-form";
@@ -73,6 +74,7 @@ export function ProfilePage({
                   isTrainer={can.haveLessonCalendar(initialSession)}
                 />
               </section>
+              {can.haveLessonCalendar(initialSession) ? null : <PartnerCard />}
               <section className="rounded-xl border border-line bg-surface p-4 sm:p-5">
                 <h2 className="mb-3 text-lg font-black">Změna hesla</h2>
                 <PasswordChangeForm />
@@ -93,7 +95,6 @@ export function ProfilePage({
 
 function ProfileForm({ initialProfile, isTrainer }: { initialProfile: UserProfile; isTrainer: boolean }) {
   const [displayName, setDisplayName] = useState(initialProfile.displayName ?? "");
-  const [partnerName, setPartnerName] = useState(initialProfile.partnerName ?? "");
   const [phone, setPhone] = useState(initialProfile.phone ? formatPhone(initialProfile.phone) : "");
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -105,7 +106,7 @@ function ProfileForm({ initialProfile, isTrainer }: { initialProfile: UserProfil
 
     try {
       const response = await fetch("/api/account/profile", {
-        body: JSON.stringify({ displayName, partnerName: isTrainer ? "" : partnerName, phone }),
+        body: JSON.stringify({ displayName, phone }),
         headers: { "Content-Type": "application/json" },
         method: "PUT",
       });
@@ -149,21 +150,6 @@ function ProfileForm({ initialProfile, isTrainer }: { initialProfile: UserProfil
             : "Uvidí ho trenér u tvých lekcí. Bez něj se ukazuje název účtu."}
         </span>
       </label>
-      {isTrainer ? null : (
-        <label className="field-label">
-          Partner / partnerka (nepovinné)
-          <input
-            className="field-input mt-1"
-            maxLength={60}
-            onChange={(event) => setPartnerName(event.target.value)}
-            placeholder="Petr Novák"
-            value={partnerName}
-          />
-          <span className="mt-1 block text-xs font-normal text-ink-soft">
-            Předvyplní se, když budeš žádat o lekci v páru.
-          </span>
-        </label>
-      )}
       <label className="field-label">
         Telefon (nepovinné)
         <input

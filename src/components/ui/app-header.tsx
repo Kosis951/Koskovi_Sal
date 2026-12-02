@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  NotebookPen,
   Bell,
   CalendarDays,
   ChevronDown,
@@ -42,7 +43,7 @@ export function AppHeader({
   session,
 }: {
   // "none": a page outside the tabs (the profile).
-  activeTab: "hall" | "admin" | "app" | "info" | "lessons" | "none";
+  activeTab: "hall" | "admin" | "app" | "diary" | "info" | "lessons" | "none";
   onChangePassword?: () => void;
   onLogin?: () => void;
   onLogout: () => void;
@@ -61,6 +62,7 @@ export function AppHeader({
     { active: activeTab === "hall", href: "/", icon: CalendarDays, label: "Kalendář sálu" },
     { active: activeTab === "lessons", href: lessonsHref, icon: GraduationCap, label: "Lekce" },
     { active: activeTab === "info", href: "/info", icon: Megaphone, label: "Info" },
+    ...(session?.username ? [{ active: activeTab === "diary", href: "/denik", icon: NotebookPen, label: "Deník" }] : []),
     {
       active: activeTab === "app",
       // Not needed inside the installed app.
@@ -106,6 +108,11 @@ export function AppHeader({
           <Link className={tabClass(activeTab === "info")} href="/info">
             Info
           </Link>
+          {session?.username ? (
+            <Link className={tabClass(activeTab === "diary")} href="/denik">
+              Deník
+            </Link>
+          ) : null}
           {/* Not needed inside the installed app. */}
           <Link
             className={`${tabClass(activeTab === "app")} [@media(display-mode:standalone)]:hidden`}
