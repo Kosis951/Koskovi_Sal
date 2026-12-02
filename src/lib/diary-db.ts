@@ -24,6 +24,9 @@ import { getPartnerMap } from "@/lib/partners-db";
 
 type EntryRow = {
   author: string;
+  coach_at: string | null;
+  coach_by: string | null;
+  coach_note: string;
   couple: string;
   created_at: string;
   date: string;
@@ -127,6 +130,9 @@ function toEntry(row: EntryRow, members: string[], names = createNameLookup()): 
   return {
     author: row.author,
     authorName: names.name(row.author),
+    coachAt: row.coach_at ?? undefined,
+    coachName: row.coach_by ? names.name(row.coach_by) : undefined,
+    coachNote: row.coach_note ?? "",
     createdAt: row.created_at,
     date: row.date,
     editedAt: row.edited_at ?? undefined,
@@ -225,11 +231,12 @@ function getRow(couple: DiaryCouple, id: number) {
   return getDb().prepare("SELECT * FROM diary_entries WHERE couple = ? AND id = ?").get(couple.key, id) as EntryRow | undefined;
 }
 
-// Anybody who sees the diary may change it; who did stays written.
-export function updateEntry(couple: DiaryCouple, id: number, editor: string, input: DiaryInput) {
+// The couple may change any entry, a trainer only theirs (to the couple's
+// ones they add a note, setCoachNote); who changed it stays written.
+export function updateEntry(couple: DiaryCouple, id: number, editor: string, input: DiaryInput, isMember: boolean) {
   const row = getRow(couple, id);
 
-  if (!row) {
+  if (!row || (!isMember && normalizeUsername(row.author) !== normalizeUsername(editor))) {
     return false;
   }
 
@@ -243,6 +250,21 @@ export function updateEntry(couple: DiaryCouple, id: number, editor: string, inp
        WHERE id = ?`,
     )
     .run(input.date, input.kind, input.style, input.minutes, input.intensity, input.note, JSON.stringify(next), new Date().toISOString(), id);
+
+  return true;
+}
+
+// A trainer's note to an entry ("" removes it).
+export function setCoachNote(couple: DiaryCouple, id: number, trainer: string, note: string) {
+  if (!getRow(couple, id)) {
+    return false;
+  }
+
+  const text = note.replace(/\r\n?/g, "\n").trim().slice(0, maxDiaryNoteLength);
+
+  getDb()
+    .prepare("UPDATE diary_entries SET coach_note = ?, coach_by = ?, coach_at = ? WHERE id = ?")
+    .run(text, text ? trainer : null, text ? new Date().toISOString() : null, id);
 
   return true;
 }
