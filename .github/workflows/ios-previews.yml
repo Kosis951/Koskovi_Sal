@@ -114,6 +114,9 @@ jobs:
           shot 09-prihlasky -tab admin -open admin-registrations
           shot 10-upravit -tab admin -open admin-edit
           shot 12-rozpis -tab admin -open admin-plan
+          shot 13-denik -tab info -open diary
+          shot 13-denik-zapis -tab info -open diary -part entry
+          shot 14-info -tab info
           shot 12-rozpis-casy -tab admin -open admin-plan -part settings
           for part in days trainers price places meals info cancel publish; do
             shot "10-upravit-$part" -tab admin -open admin-edit -part "$part"

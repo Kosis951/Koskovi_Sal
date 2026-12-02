@@ -359,6 +359,42 @@ enum Demo {
         )
     }
 
+    static var diary: Diary {
+        func entry(_ id: Int, _ days: Int, _ kind: String, _ style: String, _ minutes: Int, _ intensity: Int, _ note: String, trainer: Bool = false) -> DiaryEntry {
+            DiaryEntry(
+                author: trainer ? "trener" : "tereza", authorName: trainer ? "Jirka Novák" : "Tereza Nováková",
+                date: Dates.addDays(-days, to: today), editors: id == 2 ? ["Martin Dvořák"] : [], id: id, intensity: intensity,
+                isTrainer: trainer, kind: kind, minutes: minutes, note: note, source: nil, style: style
+            )
+        }
+        let weeks = (0..<8).map { index in
+            DiaryWeek(
+                lat: Double([120, 90, 150, 60, 180, 120, 150, 90][index]), minutes: [270, 200, 330, 150, 360, 300, 330, 240][index],
+                start: Dates.addDays((index - 7) * 7, to: DiaryText.weekStart(today)), stt: Double([120, 90, 150, 60, 150, 150, 150, 120][index]),
+                units: [4, 3, 5, 2, 5, 4, 5, 3][index]
+            )
+        }
+
+        return Diary(
+            couple: Diary.Couple(isMember: true, key: "demo", name: "Tereza Nováková a Martin Dvořák"),
+            entries: [
+                entry(1, 0, "plan", "both", 0, 0, "Po: kondice 45 min\nSt: standard – variace valčíku\nPá: latina – jive", trainer: true),
+                entry(2, 1, "trenink", "lat", 90, 8, "Jive a samba, kondice na konci."),
+                entry(3, 2, "lekce", "stt", 45, 7, "Lekce · Jirka Novák"),
+                entry(4, 4, "trenink", "both", 120, 6, "Celé sestavy."),
+            ],
+            stats: DiaryStats(averageIntensity: 7.2, lat: 540, load: 8_640, minutes: 1_230, stt: 570, units: 17, weeks: weeks),
+            toLog: [DiaryItem(date: Dates.addDays(-3, to: today), end: "17:45", range: nil, source: "demo|1", start: "17:00", title: "Lekce · Jirka Novák")],
+            trainerOptions: [DiaryPerson(name: "Jirka Novák", username: "trener")],
+            trainers: [DiaryPerson(name: "Jirka Novák", username: "trener")],
+            upcoming: [
+                DiaryItem(date: Dates.addDays(2, to: today), end: "18:45", range: nil, source: "demo|2", start: "18:00", title: "Lekce · Jirka Novák"),
+                DiaryItem(date: day(20), end: "", range: "\(Dates.shortDay(day(20))) – \(Dates.shortDay(day(22)))", source: "demo|3", start: "", title: camp.title),
+            ],
+            username: "tereza"
+        )
+    }
+
     static var campPayment: CampPaymentResponse {
         CampPaymentResponse(
             camp: camp,

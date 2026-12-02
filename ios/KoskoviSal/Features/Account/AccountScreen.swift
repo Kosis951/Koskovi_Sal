@@ -311,10 +311,6 @@ struct ProfileView: View {
                         }
                     }
                     FieldNote(text: "Podle příjmení najdeme tvoje lekce v rozpisu externího trenéra.")
-                    FieldBox(label: "Partner/ka bez vlastního účtu") {
-                        TextField("jméno", text: $partnerName)
-                    }
-                    FieldNote(text: "Když tančí s tebou na jeden účet. Partner/ka s vlastním účtem se propojí v Účtu → Partner/ka.")
                     FieldBox(label: "Jméno v rozpisu (jen když tě trenér píše jinak)") {
                         TextField("např. Novák", text: $scheduleName)
                             .autocorrectionDisabled()
@@ -386,7 +382,6 @@ struct ProfileView: View {
                     "email": email.trimmingCharacters(in: .whitespaces),
                     "firstName": firstName.trimmingCharacters(in: .whitespaces),
                     "lastName": lastName.trimmingCharacters(in: .whitespaces),
-                    "partnerName": partnerName.trimmingCharacters(in: .whitespaces),
                     "phone": phone.trimmingCharacters(in: .whitespaces),
                     "scheduleName": wantedScheduleName,
                 ],

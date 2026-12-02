@@ -151,6 +151,13 @@ struct InfoScreen: View {
 
                     if let overview = model.overview {
                         VStack(spacing: 14) {
+                            if session.isSignedIn && !TourModel.shared.isActive {
+                                if session.permissions.lessons == "trainer" {
+                                    StudentsSection()
+                                } else {
+                                    DiaryLinkCard()
+                                }
+                            }
                             nowCards(overview)
                             if !TourModel.shared.isActive && !CampModel.shared.mine.isEmpty {
                                 SectionTitle(text: "Moje přihlášky", systemImage: "checkmark.seal")
@@ -215,6 +222,10 @@ struct InfoScreen: View {
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
+            // Only for pictures of these screens (Demo).
+            .navigationDestination(isPresented: .constant(Demo.opens == "diary")) {
+                DiaryScreen(coupleKey: nil).toolbar(.visible, for: .navigationBar)
+            }
             .tourOverlay(.info)
             .refreshable {
                 async let info: Void = model.load()
