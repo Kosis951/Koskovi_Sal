@@ -276,6 +276,14 @@ function bookingKind(booking) {
     return { label: "Trénink", style: "training" };
   }
 
+  // A block of a visiting trainer's schedule (its seminars stay seminars).
+  if (booking.id.startsWith("rozpis-")) {
+    return {
+      label: booking.id.includes("-seminar-") ? "Seminář" : "Externí trenér",
+      style: booking.status === "maintenance" ? "busy" : "event",
+    };
+  }
+
   if (booking.status === "maintenance") {
     return { label: "Obsazeno", style: "busy" };
   }
