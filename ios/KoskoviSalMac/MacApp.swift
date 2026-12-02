@@ -3,6 +3,7 @@ import SwiftUI
 
 @main
 struct KoskoviMacApp: App {
+    @NSApplicationDelegateAdaptor(SnapshotDelegate.self) private var snapshots
     @State private var store = MacStore()
 
     var body: some Scene {
@@ -10,10 +11,7 @@ struct KoskoviMacApp: App {
             MacRoot()
                 .environment(store)
                 .frame(minWidth: 980, minHeight: 640)
-                .task {
-                    await store.loadAll()
-                    await Snapshot.takeIfAsked()
-                }
+                .task { await store.loadAll() }
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1280, height: 800)
@@ -173,31 +171,55 @@ struct WebSectionView: View {
     }
 }
 
-// For the previews on GitHub (-snapshot <file>): the window draws itself into
-// a picture and the app quits (the machine there may not record the screen).
-enum Snapshot {
-    @MainActor
-    static func takeIfAsked() async {
+// For the previews on GitHub (-snapshot <file>): the app draws the section
+// into a window of its own off the screen, saves the picture and quits. The
+// machine there may not show (or record) windows on its screen.
+final class SnapshotDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
         guard let path = MacStore.argument("-snapshot") else { return }
-        try? await Task.sleep(for: .seconds(4))
-        let windows = NSApplication.shared.windows
-        print("snapshot: \(windows.count) oken, viditelná: \(windows.filter(\.isVisible).count)")
-        guard let window = windows.first(where: { $0.isVisible }) ?? windows.first,
-              let view = window.contentView?.superview ?? window.contentView,
-              let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
-            print("snapshot: žádné okno k vyfocení")
+        Snapshot.log("start \(path)")
+        Task { @MainActor in await Snapshot.take(to: path) }
+    }
+}
+
+enum Snapshot {
+    static func log(_ text: String) {
+        FileHandle.standardError.write(Data("snapshot: \(text)\n".utf8))
+    }
+
+    @MainActor
+    static func take(to path: String) async {
+        let store = MacStore()
+        await store.loadAll()
+        let size = NSSize(width: 1280, height: 800)
+        let view = NSHostingView(rootView: MacRoot().environment(store).frame(width: size.width, height: size.height))
+        view.frame = NSRect(origin: .zero, size: size)
+        let window = NSWindow(
+            contentRect: NSRect(origin: NSPoint(x: -20_000, y: -20_000), size: size),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
+        window.contentView = view
+        window.orderBack(nil)
+        try? await Task.sleep(for: .seconds(3))
+        view.layoutSubtreeIfNeeded()
+        view.display()
+
+        guard let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
+            log("obrázek se nepodařilo připravit")
             exit(1)
         }
         view.cacheDisplay(in: view.bounds, to: bitmap)
+        guard let data = bitmap.representation(using: .png, properties: [:]) else {
+            log("obrázek se nepodařilo vytvořit")
+            exit(1)
+        }
         do {
-            guard let data = bitmap.representation(using: .png, properties: [:]) else {
-                print("snapshot: obrázek se nepodařilo vytvořit")
-                exit(1)
-            }
             try data.write(to: URL(fileURLWithPath: path))
-            print("snapshot: uloženo \(path) (\(Int(view.bounds.width))×\(Int(view.bounds.height)))")
+            log("uloženo")
         } catch {
-            print("snapshot: zápis selhal: \(error)")
+            log("zápis selhal: \(error)")
         }
         exit(0)
     }
