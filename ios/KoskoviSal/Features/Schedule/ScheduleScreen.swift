@@ -49,7 +49,8 @@ final class ScheduleModel {
             if isTour || showsTour {
                 // The guide's made-up schedule goes, even if loading fails.
                 self.schedule = nil
-                days = []
+                entries = []
+                parsed = [:]
                 showsTour = isTour
             }
 
