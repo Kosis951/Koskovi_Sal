@@ -6,9 +6,8 @@ import {
   formatDayKey,
   lessonRequestKinds,
   nameKey,
-  parseSchedule,
 } from "@/lib/public-schedule";
-import { getPublicSchedule } from "@/lib/public-schedule-db";
+import { getPublishedScheduleDays } from "@/lib/public-schedule-db";
 import { addScheduleRequest, getScheduleRequests } from "@/lib/schedule-requests-db";
 import { isRateLimited } from "@/lib/simple-rate-limit";
 import { maxPhoneInputLength, normalizePhone } from "@/lib/whatsapp";
@@ -87,25 +86,24 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // The lesson has to be in the published schedule and not over yet.
-  const schedule = getPublicSchedule();
-
-  if (!schedule.published) {
-    return NextResponse.json({ message: "Rozpis teď není zveřejněný." }, { status: 403 });
-  }
-
+  // The lesson has to be in a published schedule and not over yet.
   const parts = Object.fromEntries(pragueNow.formatToParts(new Date()).map((part) => [part.type, part.value]));
   const todayKey = `${parts.year}-${parts.month}-${parts.day}`;
   const nowTime = `${parts.hour}:${parts.minute}`;
   const lessonName = text("lessonName");
-  const days = parseSchedule(schedule.body, todayKey);
+  const published = getPublishedScheduleDays(todayKey);
+
+  if (published.length === 0) {
+    return NextResponse.json({ message: "Rozpis teď není zveřejněný." }, { status: 403 });
+  }
+
+  const isRow = (item: { kind: string; start?: string; text: string }) =>
+    item.kind === "lesson" && item.start === payload?.start && nameKey(item.text) === nameKey(lessonName);
+  // The rules count from the first day of the lesson's own schedule.
+  const days =
+    published.find((item) => item.days.some((day) => day.dateKey === payload?.date && day.rows.some(isRow)))?.days ?? [];
   const day = days.find((item) => item.dateKey === payload?.date);
-  const row = day?.rows.find(
-    (item) =>
-      item.kind === "lesson" &&
-      item.start === payload?.start &&
-      nameKey(item.text) === nameKey(lessonName),
-  );
+  const row = day?.rows.find(isRow);
 
   if (!day?.dateKey || !row?.start || !row.end) {
     return NextResponse.json({ message: "Tahle lekce už v rozpisu není." }, { status: 404 });

@@ -13,28 +13,38 @@ import {
 } from "@/lib/public-schedule";
 import { linkSuggestion, myLessonKeys } from "@/lib/my-lessons";
 import { getSwapsFor } from "@/lib/schedule-swaps-db";
-import { getPublicSchedule, savePublicSchedule } from "@/lib/public-schedule-db";
+import {
+  deletePublicSchedule,
+  getPublicSchedule,
+  getPublicScheduleById,
+  getPublicSchedules,
+  getPublishedScheduleDays,
+  savePublicSchedule,
+} from "@/lib/public-schedule-db";
 
 export const dynamic = "force-dynamic";
 
 const pragueDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Prague" });
 const shortDay = new Intl.DateTimeFormat("cs-CZ", { day: "numeric", month: "numeric", weekday: "short" });
 
-// Public: the schedule once it is published (the header asks whether to show
-// its tab). Hall managers also get the unpublished draft. A signed-in dancer
-// also gets their own lessons in it ("date|start", partner's included) and,
-// until they said whether lessons found by their name are theirs, the row to
-// ask about.
+// Public: the published schedules (the header asks whether to show the tab).
+// Hall managers also get the unpublished drafts. The top-level fields are the
+// nearest schedule, for apps that know only one; `schedules` has them all. A
+// signed-in dancer also gets their own lessons in them ("date|start",
+// partner's included) and, until they said whether lessons found by their
+// name are theirs, the row to ask about.
 export async function GET() {
-  const schedule = getPublicSchedule();
   const access = getAdminAccess(await cookies());
   const canEdit = can.editSchedule(access);
-  const days = access && schedule.published ? parseSchedule(schedule.body, pragueDate.format(new Date())) : [];
+  const schedule = getPublicSchedule(canEdit);
+  const schedules = getPublicSchedules().filter((item) => item.published || canEdit);
+  const days = access ? getPublishedScheduleDays().flatMap((item) => item.days) : [];
 
   return NextResponse.json(
     schedule.published || canEdit
       ? {
           ...schedule,
+          schedules,
           ...(access && schedule.published
             ? {
                 linkSuggestion: linkSuggestion(access.username, days),
@@ -43,14 +53,75 @@ export async function GET() {
               }
             : {}),
         }
-      : { body: "", published: false, title: schedule.title },
+      : { body: "", published: false, schedules: [], title: schedule.title },
     { headers: { "Cache-Control": "no-store" } },
   );
 }
 
-// { title, body, published, cancelTrainings } – hall managers only. A
-// published schedule puts one block per day into the hall calendar; an
-// unpublished one takes them out again.
+async function syncCalendar(
+  actor: string,
+  schedule: { body: string; cancelTrainings: boolean; id: number; published: boolean; title: string },
+) {
+  const sync = await syncScheduleBookings({
+    actor,
+    blocks: schedule.published ? getScheduleBlocks(parseSchedule(schedule.body, pragueDate.format(new Date()))) : [],
+    cancelTrainings: schedule.cancelTrainings,
+    scheduleId: schedule.id,
+    title: schedule.title,
+  });
+
+  // Logged like any other change, so it is in the history and today's
+  // changes go out as notifications.
+  for (const [action, list] of [
+    ["booking.create", sync.created],
+    ["booking.update", sync.updated],
+    ["booking.delete", sync.removed],
+  ] as const) {
+    for (const booking of list) {
+      await appendAuditLog({
+        action,
+        actor,
+        bookingId: booking.id,
+        details: {
+          booking,
+          date: booking.date,
+          end: booking.end,
+          previousBooking: sync.previous.find((old) => old.id === booking.id),
+          start: booking.start,
+          title: booking.title,
+        },
+      });
+    }
+  }
+
+  return sync;
+}
+
+// ?id= – removes a schedule and its blocks from the hall calendar.
+export async function DELETE(request: NextRequest) {
+  const auth = await requireScheduleEditor();
+
+  if (auth.error) {
+    return auth.error;
+  }
+
+  const id = Number(request.nextUrl.searchParams.get("id"));
+  const schedule = Number.isInteger(id) ? getPublicScheduleById(id) : null;
+
+  if (!schedule) {
+    return NextResponse.json({ message: "Rozpis nebyl nalezen." }, { status: 404 });
+  }
+
+  await syncCalendar(auth.access.username, { ...schedule, published: false });
+  deletePublicSchedule(id);
+
+  return NextResponse.json({ message: `Rozpis „${schedule.title}“ je smazaný.` });
+}
+
+// { id, title, body, published, cancelTrainings } – hall managers only. Id
+// "new" makes another schedule; without an id (older apps) the nearest one
+// is saved. A published schedule puts one block per day into the hall
+// calendar; an unpublished one takes them out again.
 export async function PUT(request: NextRequest) {
   const auth = await requireScheduleEditor();
 
@@ -84,37 +155,19 @@ export async function PUT(request: NextRequest) {
   }
 
   const actor = auth.access.username;
-  const schedule = savePublicSchedule({ body, cancelTrainings, published, title }, actor);
-  const sync = await syncScheduleBookings({
-    actor,
-    blocks: published ? getScheduleBlocks(parseSchedule(body, pragueDate.format(new Date()))) : [],
-    cancelTrainings,
-    title: schedule.title,
-  });
+  const id =
+    payload?.id === "new"
+      ? undefined
+      : typeof payload?.id === "number"
+        ? payload.id
+        : getPublicSchedule(true).id || undefined;
 
-  // Logged like any other change, so it is in the history and today's
-  // changes go out as notifications.
-  for (const [action, list] of [
-    ["booking.create", sync.created],
-    ["booking.update", sync.updated],
-    ["booking.delete", sync.removed],
-  ] as const) {
-    for (const booking of list) {
-      await appendAuditLog({
-        action,
-        actor,
-        bookingId: booking.id,
-        details: {
-          booking,
-          date: booking.date,
-          end: booking.end,
-          previousBooking: sync.previous.find((old) => old.id === booking.id),
-          start: booking.start,
-          title: booking.title,
-        },
-      });
-    }
+  if (id !== undefined && !getPublicScheduleById(id)) {
+    return NextResponse.json({ message: "Rozpis mezitím někdo smazal." }, { status: 404 });
   }
+
+  const schedule = savePublicSchedule({ body, cancelTrainings, id, published, title }, actor);
+  const sync = await syncCalendar(actor, schedule);
 
   const skipped = sync.skipped.map(
     ({ conflict, date }) =>

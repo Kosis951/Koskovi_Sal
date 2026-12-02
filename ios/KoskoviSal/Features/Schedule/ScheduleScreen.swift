@@ -6,9 +6,19 @@ import SwiftUI
 @Observable
 final class ScheduleModel {
     private(set) var schedule: PublicScheduleResponse?
-    private(set) var days: [ScheduleDay] = []
+    // The published schedules, one per trainer, and their parsed days.
+    private(set) var entries: [ScheduleEntry] = []
+    private var parsed: [Int: [ScheduleDay]] = [:]
+    // The trainer whose schedule is shown.
+    var selectedID: Int?
     private var showsTour = false
     var error: String?
+
+    var selected: ScheduleEntry? { entries.first { $0.id == selectedID } ?? entries.first }
+    // The shown trainer's days.
+    var days: [ScheduleDay] { selected.flatMap { parsed[$0.id] } ?? [] }
+    // All trainers' days (the dancer's own lessons).
+    var allDays: [ScheduleDay] { entries.flatMap { parsed[$0.id] ?? [] } }
 
     var isPublished: Bool { schedule?.published == true }
     // The server's list of the dancer's lessons (nil: an older web).
@@ -39,7 +49,8 @@ final class ScheduleModel {
             if isTour || showsTour {
                 // The guide's made-up schedule goes, even if loading fails.
                 self.schedule = nil
-                days = []
+                entries = []
+                parsed = [:]
                 showsTour = isTour
             }
 
@@ -52,8 +63,16 @@ final class ScheduleModel {
             }
 
             self.schedule = schedule
-            // Hall managers also get the unpublished draft; that is for Správa only.
-            days = schedule.published ? ScheduleParser.parse(schedule.body, todayKey: Dates.todayKey()) : []
+            // Hall managers also get the unpublished drafts; those are for Správa only.
+            let published = (schedule.schedules ?? []).filter(\.published)
+            entries = !published.isEmpty
+                ? published
+                : schedule.published ? [ScheduleEntry(id: 0, title: schedule.title, body: schedule.body, published: true)] : []
+            let today = Dates.todayKey()
+            parsed = Dictionary(uniqueKeysWithValues: entries.map { ($0.id, ScheduleParser.parse($0.body, todayKey: today)) })
+            if !entries.contains(where: { $0.id == selectedID }) {
+                selectedID = entries.first?.id
+            }
             error = nil
         } catch {
             self.error = error.localizedDescription
@@ -115,6 +134,8 @@ struct ScheduleScreen: View {
     @State private var notice: String?
     @State private var isLinking = false
     @State private var isAnswering = false
+    // The day shown (nil: today or the next day of the schedule; "all").
+    @State private var dayChoice: String?
 
     struct RequestTarget: Identifiable {
         let id = UUID()
@@ -165,7 +186,14 @@ struct ScheduleScreen: View {
                         .card(padding: 14)
                     }
 
-                    ForEach(model.days) { day in
+                    if model.entries.count > 1 {
+                        trainerPicker
+                    }
+                    if model.days.count > 1, model.days.allSatisfy({ $0.dateKey != nil }) {
+                        dayPicker
+                    }
+
+                    ForEach(shownDays) { day in
                         VStack(alignment: .leading, spacing: 8) {
                             if let date = day.dateKey {
                                 HStack {
@@ -207,7 +235,7 @@ struct ScheduleScreen: View {
             .pageBackground()
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(spacing: 0) {
-                    BrandHeader(title: "Lekce", subtitle: model.isPublished ? model.schedule?.title : "Externí trenér")
+                    BrandHeader(title: "Lekce", subtitle: model.isPublished ? model.selected?.title ?? model.schedule?.title : "Externí trenér")
                     LessonsSwitcher()
                 }
             }
@@ -301,7 +329,7 @@ struct ScheduleScreen: View {
             suggestionCard
         }
         if session.isSignedIn {
-            let mine = model.days.flatMap { day in
+            let mine = model.allDays.flatMap { day in
                 day.rows.filter { isMine(day.dateKey, $0) }.map { (date: day.dateKey, row: $0) }
             }
             if !mine.isEmpty || session.scheduleName != nil {
@@ -355,6 +383,86 @@ struct ScheduleScreen: View {
                 }
                 .buttonStyle(.plain)
             }
+        }
+    }
+
+    // One day at a time, so the schedule needs no long scrolling.
+    private var shownKey: String {
+        let keys = model.days.compactMap(\.dateKey)
+        guard keys.count > 1, keys.count == model.days.count else { return "all" }
+        if let dayChoice, dayChoice == "all" || keys.contains(dayChoice) { return dayChoice }
+        return keys.first { $0 >= Dates.todayKey() } ?? "all"
+    }
+
+    private var shownDays: [ScheduleDay] {
+        let key = shownKey
+        return key == "all" ? model.days : model.days.filter { $0.dateKey == key }
+    }
+
+    private var trainerPicker: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(model.entries) { entry in
+                    let isOn = entry.id == model.selected?.id
+
+                    Button {
+                        model.selectedID = entry.id
+                        dayChoice = nil
+                    } label: {
+                        Text(entry.title)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(isOn ? Color.white : Theme.ink)
+                            .padding(.horizontal, 14)
+                            .frame(height: 36)
+                            .background(Capsule().fill(isOn ? Theme.accent : Theme.surface))
+                            .overlay(Capsule().stroke(isOn ? Theme.accent : Theme.line, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 1)
+        }
+    }
+
+    private var dayPicker: some View {
+        let shown = shownKey
+        let today = Dates.todayKey()
+
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(model.days.compactMap(\.dateKey), id: \.self) { key in
+                    let isOn = key == shown
+
+                    Button { dayChoice = key } label: {
+                        VStack(spacing: 1) {
+                            Text(key == today ? "Dnes" : Dates.shortWeekday(key))
+                                .font(.caption2.weight(.bold))
+                                .textCase(.uppercase)
+                                .opacity(isOn ? 0.85 : 0.7)
+                            Text("\(Dates.dayNumber(key)). \(Int(key.suffix(5).prefix(2)) ?? 0).")
+                                .font(.subheadline.weight(.heavy).monospacedDigit())
+                        }
+                        .foregroundStyle(isOn ? Color.white : Theme.ink)
+                        .padding(.horizontal, 12)
+                        .frame(height: 46)
+                        .background(RoundedRectangle(cornerRadius: 12).fill(isOn ? Theme.accent : Theme.surface))
+                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(isOn ? Theme.accent : Theme.line, lineWidth: 1))
+                        .opacity(key < today && !isOn ? 0.6 : 1)
+                    }
+                    .buttonStyle(.plain)
+                }
+                Button { dayChoice = "all" } label: {
+                    Text("Všechny dny")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(shown == "all" ? Color.white : Theme.inkMuted)
+                        .padding(.horizontal, 12)
+                        .frame(height: 46)
+                        .background(RoundedRectangle(cornerRadius: 12).fill(shown == "all" ? Theme.accent : Theme.surface))
+                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(shown == "all" ? Theme.accent : Theme.line, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 1)
         }
     }
 

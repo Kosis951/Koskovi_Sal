@@ -670,6 +670,12 @@ internal fun BookingDetailSheet(
     var title by remember { mutableStateOf(booking.title) }
     var start by remember { mutableStateOf(booking.start) }
     var end by remember { mutableStateOf(booking.end) }
+    // Type and day: not for a regular training, a lesson or the visiting
+    // trainer's block (that one follows the schedule).
+    val canMove = !booking.isTraining && !booking.id.startsWith("rozpis-") && booking.bookingKind != "individual-lesson"
+    val kind = if (booking.isBusy) "obsazeno" else if (booking.eventType == "soustredeni") "soustredeni" else "seminar"
+    var eventType by remember { mutableStateOf(kind) }
+    var day by remember { mutableStateOf(booking.date) }
     var confirmDelete by remember { mutableStateOf(false) }
     val canEdit = session.canEdit(booking)
     val style = P.style(booking)
@@ -697,8 +703,9 @@ internal fun BookingDetailSheet(
             } else {
                 perform {
                     if (title.trim() != booking.title) hall.rename(booking, title.trim())
-                    if (start != booking.start || end != booking.end) hall.move(booking, start, end)
-                    "Změny jsou uložené."
+                    if (canMove && eventType != kind) hall.setKind(booking, eventType)
+                    if (start != booking.start || end != booking.end || day != booking.date) hall.move(booking, start, end, day)
+                    if (day != booking.date) "Akce je přesunutá na ${Dates.dayTitle(day)}." else "Změny jsou uložené."
                 }
             }
         },
@@ -706,6 +713,14 @@ internal fun BookingDetailSheet(
         if (editing) {
             Card {
                 Field("Název", title, { title = it })
+                if (canMove) {
+                    ChoicePills(
+                        listOf("seminar" to "Seminář", "soustredeni" to "Soustředění", "obsazeno" to "Obsazeno"),
+                        eventType,
+                    ) { eventType = it }
+                    if (eventType == "obsazeno" && !booking.isBusy) FieldNote("Pravidelné tréninky v té době odpadnou.")
+                    DateField("Den", day) { day = it }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     TimePicker("Od", start, Modifier.weight(1f)) { start = it }
                     TimePicker("Do", end, Modifier.weight(1f)) { end = it }

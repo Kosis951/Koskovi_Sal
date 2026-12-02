@@ -195,8 +195,16 @@ class HallModel {
         load()
     }
 
-    suspend fun move(booking: Booking, start: String, end: String) {
-        Api.send<MessageResponse>("PUT", "/api/bookings/${Api.segment(booking.id)}/time", mapOf("end" to end, "start" to start))
+    // With `date` the booking also moves to that day.
+    suspend fun move(booking: Booking, start: String, end: String, date: String = booking.date) {
+        val body = mapOf("end" to end, "start" to start) + (if (date != booking.date) mapOf("date" to date) else emptyMap())
+        Api.send<MessageResponse>("PUT", "/api/bookings/${Api.segment(booking.id)}/time", body)
+        load()
+    }
+
+    // Seminar, camp or "Obsazeno" (which cancels the trainings at that time).
+    suspend fun setKind(booking: Booking, eventType: String) {
+        Api.send<MessageResponse>("PUT", "/api/bookings/${Api.segment(booking.id)}/kind", mapOf("eventType" to eventType))
         load()
     }
 

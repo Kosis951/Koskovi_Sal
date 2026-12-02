@@ -5,12 +5,26 @@ private struct ScheduleDraft: Decodable {
     let body: String
     let published: Bool
     let cancelTrainings: Bool?
+    // All schedules (one per trainer); nil from an older web.
+    var schedules: [ScheduleEntry]? = nil
+}
+
+private struct ScheduleSaved: Decodable {
+    let message: String?
+    let schedule: ScheduleEntry?
 }
 
 // The visiting trainer's schedule: plain text as the trainer sends it. The
 // text is edited in its own full-screen window, so the page never scrolls
 // inside the text; saving stays at the bottom of the screen.
 struct AdminScheduleView: View {
+    @State private var entries: [ScheduleEntry] = []
+    // The schedule being edited; nil for a new one.
+    @State private var selectedID: Int?
+    @State private var switchTarget: ScheduleEntry??
+    @State private var isDeleting = false
+    // The web knows more schedules (an older one only one).
+    @State private var hasList = false
     @State private var title = ""
     @State private var text = ""
     @State private var published = false
@@ -45,6 +59,10 @@ struct AdminScheduleView: View {
                         Label("Oznámit lidem v Info", systemImage: "megaphone")
                     }
                     .buttonStyle(SecondaryButtonStyle())
+                }
+
+                if hasList {
+                    schedulePicker
                 }
 
                 VStack(spacing: 12) {
@@ -96,8 +114,32 @@ struct AdminScheduleView: View {
                     }
                     .card()
                 }
+
+                if hasList, selectedID != nil {
+                    Button(role: .destructive) { isDeleting = true } label: {
+                        Label("Smazat rozpis", systemImage: "trash")
+                    }
+                    .buttonStyle(SecondaryButtonStyle())
+                }
             }
             .padding(16)
+        }
+        .confirmationDialog(
+            "Rozpis má neuložené změny. Zahodit je?",
+            isPresented: Binding(get: { switchTarget != nil }, set: { if !$0 { switchTarget = nil } }),
+            titleVisibility: .visible
+        ) {
+            Button("Zahodit změny", role: .destructive) {
+                if let target = switchTarget { open(target) }
+                switchTarget = nil
+            }
+        }
+        .confirmationDialog(
+            "Smazat rozpis „\(title)“? Zmizí i jeho bloky z kalendáře sálu.",
+            isPresented: $isDeleting,
+            titleVisibility: .visible
+        ) {
+            Button("Smazat", role: .destructive) { Task { await remove() } }
         }
         .scrollDismissesKeyboard(.interactively)
         .pageBackground()
@@ -167,14 +209,86 @@ struct AdminScheduleView: View {
         return "Uložit"
     }
 
-    private func load() async {
+    // One chip per trainer's schedule, and a new one.
+    private var schedulePicker: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(entries) { entry in
+                    chip(entry.title, detail: entry.published ? "zveřejněno" : "koncept", isOn: entry.id == selectedID) {
+                        select(entry)
+                    }
+                }
+                chip(selectedID == nil ? "Nový rozpis" : "+ Další", detail: nil, isOn: selectedID == nil) {
+                    select(nil)
+                }
+            }
+            .padding(.horizontal, 1)
+        }
+    }
+
+    private func chip(_ text: String, detail: String?, isOn: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(text).font(.subheadline.weight(.semibold)).lineLimit(1)
+                if let detail { Text(detail).font(.caption2).opacity(0.8) }
+            }
+            .foregroundStyle(isOn ? Color.white : Theme.ink)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 40)
+            .background(Capsule().fill(isOn ? Theme.accent : Theme.surface))
+            .overlay(Capsule().stroke(isOn ? Theme.accent : Theme.line, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func select(_ entry: ScheduleEntry?) {
+        guard entry?.id != selectedID else { return }
+        if hasChanges {
+            switchTarget = .some(entry)
+        } else {
+            open(entry)
+        }
+    }
+
+    private func open(_ entry: ScheduleEntry?) {
+        selectedID = entry?.id
+        title = entry?.title ?? ""
+        text = entry?.body ?? ""
+        published = entry?.published ?? false
+        cancelTrainings = entry?.cancelTrainings ?? false
+        saved = current
+    }
+
+    private func load(select id: Int? = nil) async {
         do {
             let draft = try await API.get("/api/rozpis", as: ScheduleDraft.self)
-            title = draft.title
-            text = draft.body
-            published = draft.published
-            cancelTrainings = draft.cancelTrainings ?? false
-            saved = current
+            if let list = draft.schedules {
+                hasList = true
+                entries = list
+                open(list.first { $0.id == (id ?? selectedID) } ?? list.first)
+            } else {
+                // An older web: one schedule.
+                entries = []
+                title = draft.title
+                text = draft.body
+                published = draft.published
+                cancelTrainings = draft.cancelTrainings ?? false
+                saved = current
+            }
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func remove() async {
+        guard let id = selectedID else { return }
+
+        do {
+            let response = try await API.send("DELETE", "/api/rozpis?id=\(id)", as: MessageResponse.self)
+            notice = response.message ?? "Smazáno."
+            error = nil
+            selectedID = nil
+            await load()
         } catch {
             self.error = error.localizedDescription
         }
@@ -185,20 +299,22 @@ struct AdminScheduleView: View {
         defer { isSaving = false }
 
         do {
-            let response = try await API.send(
-                "PUT",
-                "/api/rozpis",
-                body: [
-                    "body": text,
-                    "cancelTrainings": cancelTrainings,
-                    "published": published,
-                    "title": title.trimmingCharacters(in: .whitespaces),
-                ],
-                as: MessageResponse.self
-            )
+            var body: [String: Any] = [
+                "body": text,
+                "cancelTrainings": cancelTrainings,
+                "published": published,
+                "title": title.trimmingCharacters(in: .whitespaces),
+            ]
+            if hasList {
+                body["id"] = selectedID.map { $0 as Any } ?? "new"
+            }
+            let response = try await API.send("PUT", "/api/rozpis", body: body, as: ScheduleSaved.self)
             saved = current
             notice = response.message ?? "Uloženo."
             error = nil
+            if hasList {
+                await load(select: response.schedule?.id)
+            }
         } catch {
             self.error = error.localizedDescription
         }

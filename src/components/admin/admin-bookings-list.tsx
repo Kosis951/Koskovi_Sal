@@ -4,6 +4,7 @@ import { ChevronDown, Pencil, Save, Search, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { formatDateCz, useAdminBookings } from "@/components/admin/admin-data";
 import { isRecurringBookingId } from "@/components/booking-dashboard-utils";
+import { BookingKindPicker, isMovableBooking } from "@/components/dashboard/booking-kind-picker";
 import { getBookingKind } from "@/components/dashboard/calendar-events";
 import { useBookingActions, type BookingActions } from "@/components/dashboard/use-booking-actions";
 import { chipClass, noticeTone } from "@/components/ui/styles";
@@ -261,8 +262,9 @@ function BookingEditor({
   booking: Booking;
 }) {
   const [title, setTitle] = useState(booking.title);
-  const [time, setTime] = useState({ end: booking.end, start: booking.start });
+  const [time, setTime] = useState({ date: booking.date, end: booking.end, start: booking.start });
   const { pendingId } = actions;
+  const canMove = isMovableBooking(booking);
   const smallButton =
     "inline-flex h-10 items-center justify-center gap-1.5 rounded-md px-3 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50";
 
@@ -270,7 +272,12 @@ function BookingEditor({
     // The columns follow the width of the list the editor sits in (the
     // overview card is much narrower than the "Akce" page), not the window.
     <div className="@container border-t border-line bg-subtle">
-    <div className="grid grid-cols-1 gap-3 px-4 py-4 @md:grid-cols-2 @md:items-end @3xl:grid-cols-[1fr_1fr_1fr_auto]">
+    {canMove ? (
+      <div className="px-4 pt-4">
+        <BookingKindPicker actions={actions} booking={booking} />
+      </div>
+    ) : null}
+    <div className="grid grid-cols-1 gap-3 px-4 py-4 @md:grid-cols-2 @md:items-end @3xl:grid-cols-[1fr_1fr_1.3fr_auto]">
       <label className="field-label">
         Trenér
         <select
@@ -306,6 +313,18 @@ function BookingEditor({
           <Save size={15} />
         </button>
       </div>
+      <div className="grid gap-2">
+      {canMove ? (
+        <label className="field-label">
+          Den
+          <input
+            className="field-input mt-1 min-h-10"
+            onChange={(event) => setTime({ ...time, date: event.target.value })}
+            type="date"
+            value={time.date}
+          />
+        </label>
+      ) : null}
       <div className="flex items-end gap-2">
         <label className="field-label flex-1">
           Od
@@ -326,19 +345,20 @@ function BookingEditor({
           />
         </label>
         <button
-          aria-label="Uložit čas"
+          aria-label={time.date !== booking.date ? "Přesunout akci" : "Uložit čas"}
           className={`${smallButton} bg-brand text-on-brand hover:bg-brand-hover`}
           disabled={
-            (time.start === booking.start && time.end === booking.end) ||
+            (time.start === booking.start && time.end === booking.end && time.date === booking.date) ||
             pendingId.time === booking.id
           }
           onClick={() =>
-            actions.updateTime(booking.id, time, { end: booking.end, start: booking.start })
+            actions.updateTime(booking.id, time, { date: booking.date, end: booking.end, start: booking.start })
           }
           type="button"
         >
           <Save size={15} />
         </button>
+      </div>
       </div>
       <button
         className={`${smallButton} border border-busy-line bg-busy text-busy-ink hover:brightness-95`}

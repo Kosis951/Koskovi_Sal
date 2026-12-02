@@ -267,6 +267,17 @@ struct PublicScheduleResponse: Decodable {
     var linkSuggestion: String? = nil
     // Swaps of lessons between couples (schedule-swaps-db.ts on the web).
     var swaps: [ScheduleSwap]? = nil
+    // Every trainer's schedule (more can come at once); nil: an older web,
+    // then the fields above are the only one.
+    var schedules: [ScheduleEntry]? = nil
+}
+
+struct ScheduleEntry: Codable, Identifiable, Hashable {
+    let id: Int
+    var title: String
+    var body: String
+    var published: Bool
+    var cancelTrainings: Bool? = nil
 }
 
 struct ScheduleSwap: Decodable, Identifiable, Hashable {

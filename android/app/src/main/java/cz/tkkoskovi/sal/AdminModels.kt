@@ -110,7 +110,12 @@ data class ScheduleDraft(
     val body: String = "",
     val published: Boolean = false,
     val cancelTrainings: Boolean? = null,
+    // All schedules (one per trainer); null from an older web.
+    val schedules: List<ScheduleEntry>? = null,
 )
+
+@Serializable
+data class ScheduleSaved(val message: String? = null, val schedule: ScheduleEntry? = null)
 
 // Audit log entries; the details are loose JSON, only a few parts are shown.
 @Serializable

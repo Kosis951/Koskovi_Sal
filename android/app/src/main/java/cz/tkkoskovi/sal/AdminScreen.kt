@@ -1,6 +1,8 @@
 package cz.tkkoskovi.sal
 
 import androidx.compose.material.icons.rounded.Campaign
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material.icons.rounded.Search
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.window.DialogProperties
@@ -567,8 +569,25 @@ private fun HolidaySheet(onDismiss: () -> Unit, onDone: () -> Unit) {
 
 private data class ScheduleDraftState(val title: String, val text: String, val published: Boolean, val cancelTrainings: Boolean)
 
+// A trainer's schedule in the list of schedules.
+@Composable
+private fun ScheduleChip(text: String, detail: String?, on: Boolean, onClick: () -> Unit) {
+    Column(
+        Modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (on) P.accent else P.surface)
+            .border(1.dp, if (on) P.accent else P.line, RoundedCornerShape(50))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 7.dp),
+    ) {
+        Text(text, color = if (on) Color.White else P.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        detail?.let { Text(it, color = if (on) Color.White.copy(alpha = 0.8f) else P.inkMuted, fontSize = 11.sp) }
+    }
+}
+
 // The text is edited in its own full-screen window, so the page never scrolls
 // inside the text; saving stays at the bottom of the screen.
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AdminSchedule(session: SessionModel, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
@@ -583,23 +602,55 @@ private fun AdminSchedule(session: SessionModel, onBack: () -> Unit) {
     var announcing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
+    // More schedules at once (one per trainer); the one edited, null = new.
+    var entries by remember { mutableStateOf<List<ScheduleEntry>?>(null) }
+    var selectedId by remember { mutableStateOf<Int?>(null) }
+    var switchTo by remember { mutableStateOf<ScheduleEntry?>(null) }
+    var switchToNew by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
     val days = remember(text) { ScheduleParser.parse(text, Dates.todayKey()) }
     val lessonCount = days.sumOf { day -> day.rows.count { it.kind == RowKind.Lesson } }
     val current = ScheduleDraftState(title, text, published, cancelTrainings)
     val loaded = saved != null
     val hasChanges = loaded && saved != current
 
-    suspend fun load() {
+    fun open(entry: ScheduleEntry?) {
+        selectedId = entry?.id
+        title = entry?.title.orEmpty()
+        text = entry?.body.orEmpty()
+        published = entry?.published ?: false
+        cancelTrainings = entry?.cancelTrainings ?: false
+        saved = ScheduleDraftState(title, text, published, cancelTrainings)
+    }
+
+    suspend fun load(select: Int? = selectedId) {
         runCatching { Api.get<ScheduleDraft>("/api/rozpis") }
             .onSuccess {
-                title = it.title
-                text = it.body
-                published = it.published
-                cancelTrainings = it.cancelTrainings ?: false
-                saved = ScheduleDraftState(it.title, it.body, it.published, it.cancelTrainings ?: false)
+                val list = it.schedules
+                entries = list
+                if (list != null) {
+                    open(list.firstOrNull { entry -> entry.id == select } ?: list.firstOrNull())
+                } else {
+                    // An older web: one schedule.
+                    title = it.title
+                    text = it.body
+                    published = it.published
+                    cancelTrainings = it.cancelTrainings ?: false
+                    saved = ScheduleDraftState(it.title, it.body, it.published, it.cancelTrainings ?: false)
+                }
                 error = null
             }
             .onFailure { error = it.message }
+    }
+
+    fun select(entry: ScheduleEntry?) {
+        if (entry?.id == selectedId) return
+        if (hasChanges) {
+            switchTo = entry
+            switchToNew = entry == null
+        } else {
+            open(entry)
+        }
     }
 
     LaunchedEffect(Unit) { load() }
@@ -629,7 +680,7 @@ private fun AdminSchedule(session: SessionModel, onBack: () -> Unit) {
                     val sending = current
                     scope.launch {
                         runCatching {
-                            Api.send<MessageResponse>(
+                            Api.send<ScheduleSaved>(
                                 "PUT",
                                 "/api/rozpis",
                                 mapOf(
@@ -637,13 +688,14 @@ private fun AdminSchedule(session: SessionModel, onBack: () -> Unit) {
                                     "cancelTrainings" to sending.cancelTrainings,
                                     "published" to sending.published,
                                     "title" to sending.title.trim(),
-                                ),
+                                ) + (if (entries != null) mapOf("id" to (selectedId ?: "new")) else emptyMap()),
                             )
                         }
                             .onSuccess {
                                 saved = sending
                                 notice = it.message ?: "Uloženo."
                                 error = null
+                                if (entries != null) load(it.schedule?.id)
                             }
                             .onFailure { error = it.message }
                         saving = false
@@ -656,6 +708,16 @@ private fun AdminSchedule(session: SessionModel, onBack: () -> Unit) {
         error?.let { item { ErrorBanner(it) } }
         if (saved?.published == true && session.canEditNews) {
             item { SecondaryButton("Oznámit lidem v Info", icon = Icons.Rounded.Campaign) { announcing = true } }
+        }
+        entries?.let { list ->
+            item {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    list.forEach { entry ->
+                        ScheduleChip(entry.title, if (entry.published) "zveřejněno" else "koncept", entry.id == selectedId) { select(entry) }
+                    }
+                    ScheduleChip(if (selectedId == null) "Nový rozpis" else "+ Další", null, selectedId == null) { select(null) }
+                }
+            }
         }
         item {
             Card {
@@ -719,6 +781,45 @@ private fun AdminSchedule(session: SessionModel, onBack: () -> Unit) {
                         }
                     }
                 }
+            }
+        }
+        if (entries != null && selectedId != null) {
+            item { SecondaryButton("Smazat rozpis", icon = Icons.Rounded.Delete) { deleting = true } }
+        }
+    }
+
+    if (switchTo != null || switchToNew) {
+        ConfirmDialog(
+            title = "Rozpis má neuložené změny. Zahodit je?",
+            confirm = "Zahodit změny",
+            onDismiss = {
+                switchTo = null
+                switchToNew = false
+            },
+        ) {
+            open(switchTo)
+            switchTo = null
+            switchToNew = false
+        }
+    }
+
+    if (deleting) {
+        ConfirmDialog(
+            title = "Smazat rozpis „$title“?",
+            confirm = "Smazat",
+            text = "Zmizí i jeho bloky z kalendáře sálu.",
+            onDismiss = { deleting = false },
+        ) {
+            deleting = false
+            val id = selectedId
+            scope.launch {
+                runCatching { Api.send<MessageResponse>("DELETE", "/api/rozpis?id=$id") }
+                    .onSuccess {
+                        notice = it.message ?: "Smazáno."
+                        error = null
+                        load(null)
+                    }
+                    .onFailure { error = it.message }
             }
         }
     }

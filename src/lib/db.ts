@@ -7,7 +7,7 @@ const require = createRequire(import.meta.url);
 export type Statement = {
   all: (...parameters: unknown[]) => unknown[];
   get: (...parameters: unknown[]) => unknown;
-  run: (...parameters: unknown[]) => { changes: number };
+  run: (...parameters: unknown[]) => { changes: number; lastInsertRowid: number | bigint };
 };
 
 export type Database = {
@@ -17,7 +17,7 @@ export type Database = {
   transaction: <T extends (...args: never[]) => unknown>(fn: T) => T;
 };
 
-const schemaVersion = 33;
+const schemaVersion = 34;
 
 // Regular trainings that existed before they became editable. `weekday` is
 // ISO (1 = Monday … 7 = Sunday); `alternate_title` is used every other week.
@@ -253,6 +253,26 @@ function migrate(db: Database) {
         ALTER TABLE trainer_lessons ADD COLUMN moved_from TEXT;
         ALTER TABLE trainer_lessons ADD COLUMN move_until TEXT;
         ALTER TABLE trainer_lessons ADD COLUMN move_state TEXT;
+      `);
+    }
+
+    // More visiting trainers' schedules at once (was only id 1).
+    if (version < 34) {
+      db.exec(`
+        CREATE TABLE public_schedule_new (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          title TEXT NOT NULL,
+          body TEXT NOT NULL,
+          published INTEGER NOT NULL DEFAULT 0,
+          updated_at TEXT,
+          updated_by TEXT,
+          published_at TEXT,
+          cancel_trainings INTEGER NOT NULL DEFAULT 0
+        );
+        INSERT INTO public_schedule_new (id, title, body, published, updated_at, updated_by, published_at, cancel_trainings)
+          SELECT id, title, body, published, updated_at, updated_by, published_at, cancel_trainings FROM public_schedule;
+        DROP TABLE public_schedule;
+        ALTER TABLE public_schedule_new RENAME TO public_schedule;
       `);
     }
 

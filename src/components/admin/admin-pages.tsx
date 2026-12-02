@@ -72,9 +72,9 @@ export function AdminHolidaysPage() {
 export function AdminSchedulePage() {
   return (
     <AdminLayout
-      description="Veřejný rozpis lekcí externího trenéra. Po zveřejnění ho na stránce Externí trenér uvidí všichni, i bez přihlášení."
+      description="Veřejné rozpisy lekcí externích trenérů, každý trenér má svůj. Po zveřejnění je na stránce Externí trenér uvidí všichni, i bez přihlášení."
       section="schedule"
-      title="Rozpis externího trenéra"
+      title="Rozpisy externích trenérů"
     >
       <AdminSchedule />
     </AdminLayout>

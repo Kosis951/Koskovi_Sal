@@ -5,8 +5,7 @@ import {
 import { normalizeUsername, readStoredAdminUsersSync } from "@/lib/auth";
 import { rowOwners } from "@/lib/my-lessons";
 import { getPartnerMap } from "@/lib/partners-db";
-import { parseSchedule } from "@/lib/public-schedule";
-import { getPublicSchedule } from "@/lib/public-schedule-db";
+import { getPublishedScheduleDays } from "@/lib/public-schedule-db";
 import {
   getLessonReminderDevices,
   isPushConfigured,
@@ -182,59 +181,55 @@ async function checkLessons(now: PragueNow) {
     return;
   }
 
-  const schedule = getPublicSchedule();
-  const today = schedule.published
-    ? parseSchedule(schedule.body, now.dateKey).find((day) => day.dateKey === now.dateKey)
-    : undefined;
-
-  if (!today) {
-    return;
-  }
-
   const users = readStoredAdminUsersSync();
   const partners = getPartnerMap();
 
-  for (const row of today.rows) {
-    if (row.kind !== "lesson" || !row.start || !row.end) {
-      continue;
+  // Every published schedule (more trainers can come at once).
+  for (const { days, schedule } of getPublishedScheduleDays(now.dateKey)) {
+    const today = days.find((day) => day.dateKey === now.dateKey);
+
+    for (const row of today?.rows ?? []) {
+      if (row.kind !== "lesson" || !row.start || !row.end) {
+        continue;
+      }
+
+      const minutesLeft = toMinutes(row.start) - now.minutes;
+
+      if (minutesLeft <= 0 || minutesLeft > lessonReminderMinutes) {
+        continue;
+      }
+
+      // The dancers whose lesson it is (their name, or confirmed surname, and partners).
+      const owners = new Set([...rowOwners(row.text, users, partners)].map(normalizeUsername));
+      const due = devices.filter(
+        (device) =>
+          owners.has(normalizeUsername(device.username!)) && !readPushState(lessonKey(device.token, now.dateKey, row.start!)),
+      );
+
+      if (due.length === 0) {
+        continue;
+      }
+
+      for (const device of due) {
+        writePushState(lessonKey(device.token, now.dateKey, row.start), new Date().toISOString());
+      }
+
+      const time = `${row.start}–${row.end}`;
+      const delivered = await sendLessonReminder(due, {
+        body: `${time} · ${row.text}`,
+        lesson: {
+          endsAt: pragueEpoch(now.dateKey, row.end),
+          startsAt: pragueEpoch(now.dateKey, row.start),
+          time,
+          title: schedule.title || "Lekce",
+        },
+        tag: `lesson-${now.dateKey}-${row.start}`,
+        title: minutesLeft >= 55 ? "Za hodinu máš lekci" : `Za ${minutesLeft} min máš lekci`,
+        url: "/rozpis",
+      });
+
+      console.info(`[push] lekce ${time} ${row.text} → ${delivered}/${due.length}`);
     }
-
-    const minutesLeft = toMinutes(row.start) - now.minutes;
-
-    if (minutesLeft <= 0 || minutesLeft > lessonReminderMinutes) {
-      continue;
-    }
-
-    // The dancers whose lesson it is (their name, or confirmed surname, and partners).
-    const owners = new Set([...rowOwners(row.text, users, partners)].map(normalizeUsername));
-    const due = devices.filter(
-      (device) =>
-        owners.has(normalizeUsername(device.username!)) && !readPushState(lessonKey(device.token, now.dateKey, row.start!)),
-    );
-
-    if (due.length === 0) {
-      continue;
-    }
-
-    for (const device of due) {
-      writePushState(lessonKey(device.token, now.dateKey, row.start), new Date().toISOString());
-    }
-
-    const time = `${row.start}–${row.end}`;
-    const delivered = await sendLessonReminder(due, {
-      body: `${time} · ${row.text}`,
-      lesson: {
-        endsAt: pragueEpoch(now.dateKey, row.end),
-        startsAt: pragueEpoch(now.dateKey, row.start),
-        time,
-        title: schedule.title || "Lekce",
-      },
-      tag: `lesson-${now.dateKey}-${row.start}`,
-      title: minutesLeft >= 55 ? "Za hodinu máš lekci" : `Za ${minutesLeft} min máš lekci`,
-      url: "/rozpis",
-    });
-
-    console.info(`[push] lekce ${time} ${row.text} → ${delivered}/${due.length}`);
   }
 }
 

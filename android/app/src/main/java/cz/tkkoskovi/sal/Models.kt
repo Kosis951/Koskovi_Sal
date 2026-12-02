@@ -238,6 +238,18 @@ data class PublicScheduleResponse(
     // until they answer, a row found by their name to confirm.
     val mine: List<String>? = null,
     val linkSuggestion: String? = null,
+    // Every trainer's schedule (more can come at once); null: an older web,
+    // then the fields above are the only one.
+    val schedules: List<ScheduleEntry>? = null,
+)
+
+@Serializable
+data class ScheduleEntry(
+    val id: Int,
+    val title: String = "",
+    val body: String = "",
+    val published: Boolean = false,
+    val cancelTrainings: Boolean? = null,
 )
 
 // --- Account ---

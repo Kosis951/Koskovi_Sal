@@ -1,5 +1,5 @@
 import { bookingToRow, getDb } from "@/lib/db";
-import type { Booking } from "@/lib/schedule";
+import type { Booking, HallEventType } from "@/lib/schedule";
 import type { ScheduleBlock } from "@/lib/public-schedule";
 
 const recurringHorizonDays = 28;
@@ -380,22 +380,28 @@ export async function updateBooking(id: string, input: BookingInput) {
   });
 }
 
-export async function updateBookingTime(id: string, start: string, end: string) {
+// A one-off booking can also move to another day (`date`); a regular
+// training only within its own day.
+export async function updateBookingTime(id: string, start: string, end: string, date?: string) {
   return withDatabaseLock(async () => {
-    const bookings = await readBookings();
-    const index = bookings.findIndex((booking) => booking.id === id);
+    const stored = await readBookings();
+    const found = stored.find((booking) => booking.id === id);
 
-    if (index === -1) {
+    if (!found) {
       return { booking: null, conflict: null, notFound: true };
     }
 
-    const previousBooking = bookings[index];
     const candidate: Booking = {
-      ...previousBooking,
+      ...found,
+      date: date && !id.startsWith("recurring-") ? date : found.date,
       end,
       start,
       updatedAt: new Date().toISOString(),
     };
+    // "Obsazeno" takes the place of the trainings at its new time.
+    const bookings = removeRecurringConflicts(stored, candidate, id);
+    const index = bookings.findIndex((booking) => booking.id === id);
+    const previousBooking = bookings[index];
     const conflict = findBookingConflict(bookings, candidate, id);
 
     if (conflict) {
@@ -424,6 +430,36 @@ export async function updateBookingTime(id: string, start: string, end: string) 
 
     bookings[index] = candidate;
     await writeBookings(bookings);
+
+    return { booking: candidate, conflict: null, notFound: false };
+  });
+}
+
+// Seminar, camp or "Obsazeno" (which cancels the trainings at that time). A
+// title that only named the old type follows the new one.
+export async function updateBookingKind(id: string, eventType: HallEventType, actor: string) {
+  return withDatabaseLock(async () => {
+    const stored = await readBookings();
+    const found = stored.find((booking) => booking.id === id);
+
+    if (!found) {
+      return { booking: null, conflict: null, notFound: true };
+    }
+
+    const labels: Record<HallEventType, string> = { obsazeno: "Obsazeno", seminar: "Seminář", soustredeni: "Soustředění" };
+    const isTypeTitle = Object.values(labels).includes(found.title);
+    const candidate: Booking = {
+      ...found,
+      eventType,
+      status: eventType === "obsazeno" ? "maintenance" : "confirmed",
+      title: isTypeTitle ? labels[eventType] : found.title,
+      updatedAt: new Date().toISOString(),
+      updatedBy: actor,
+    };
+    // The time stays, so there is no new collision to check.
+    const bookings = removeRecurringConflicts(stored, candidate, id);
+
+    await writeBookings(bookings.map((booking) => (booking.id === id ? candidate : booking)));
 
     return { booking: candidate, conflict: null, notFound: false };
   });
@@ -1315,6 +1351,15 @@ export function isScheduleBookingId(id: string) {
   return id.startsWith("rozpis-");
 }
 
+// The first schedule's blocks are "rozpis-<date…>", the others' "rozpis-s<id>-<date…>".
+function scheduleBookingId(scheduleId: number, key: string) {
+  return scheduleId <= 1 ? `rozpis-${key}` : `rozpis-s${scheduleId}-${key}`;
+}
+
+function isBookingOfSchedule(bookingId: string, scheduleId: number) {
+  return scheduleId <= 1 ? /^rozpis-\d/.test(bookingId) : bookingId.startsWith(`rozpis-s${scheduleId}-`);
+}
+
 // Makes the hall calendar match the schedule: a booking per block from today
 // on, changed or removed when the schedule changes. A block that collides
 // with another one-off booking is left out (`skipped`). With
@@ -1324,14 +1369,16 @@ export async function syncScheduleBookings(input: {
   actor: string;
   blocks: ScheduleBlock[];
   cancelTrainings: boolean;
+  scheduleId: number;
   title: string;
 }) {
   return withDatabaseLock(async () => {
     const bookings = await readBookings();
     const today = getTodayPragueDateKey();
     const now = new Date().toISOString();
-    const previous = bookings.filter((booking) => isScheduleBookingId(booking.id));
-    const others = bookings.filter((booking) => !isScheduleBookingId(booking.id));
+    const previous = bookings.filter((booking) => isBookingOfSchedule(booking.id, input.scheduleId));
+    const others = bookings.filter((booking) => !isBookingOfSchedule(booking.id, input.scheduleId));
+    // Other schedules' blocks count too: the hall is one.
     const oneOff = others.filter((booking) => !isRecurringBooking(booking));
     const next: Booking[] = [];
     const skipped: Array<{ conflict: Booking; date: string }> = [];
@@ -1341,7 +1388,7 @@ export async function syncScheduleBookings(input: {
         continue;
       }
 
-      const id = `rozpis-${block.key}`;
+      const id = scheduleBookingId(input.scheduleId, block.key);
       const old = previous.find((booking) => booking.id === id);
       const candidate: Booking = {
         bookingKind: "hall",

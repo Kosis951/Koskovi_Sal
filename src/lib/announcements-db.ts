@@ -16,8 +16,8 @@ import { sortedDays } from "@/lib/camps";
 import { campViewer, getActiveCamps, getFreePlaces, getMyCamps, getPlannedCamps } from "@/lib/camps-db";
 import { getDb } from "@/lib/db";
 import { can } from "@/lib/permissions";
-import { addDaysToKey, parseSchedule } from "@/lib/public-schedule";
-import { getPublicSchedule } from "@/lib/public-schedule-db";
+import { addDaysToKey } from "@/lib/public-schedule";
+import { getPublishedSchedules, scheduleRange } from "@/lib/public-schedule-db";
 import { getTodayItems } from "@/lib/push-notifications";
 
 const maxListed = 50;
@@ -216,19 +216,21 @@ function plannedItems(access: AdminAccess | null, upcoming: InfoOverview["upcomi
   ].sort((left, right) => left.from.localeCompare(right.from));
 }
 
+// The published schedules still to come, as one line (titles together).
 function scheduleNow(todayKey: string): InfoOverview["schedule"] {
-  const schedule = getPublicSchedule();
+  const ahead = getPublishedSchedules()
+    .map((schedule) => ({ range: scheduleRange(schedule, todayKey), title: schedule.title || "Externí trenér" }))
+    .filter((item) => item.range.to && item.range.to >= todayKey);
 
-  if (!schedule.published) {
+  if (ahead.length === 0) {
     return null;
   }
 
-  const days = parseSchedule(schedule.body, todayKey)
-    .flatMap((day) => day.dateKey ?? [])
-    .sort();
-  const to = days.at(-1);
-
-  return to && to >= todayKey ? { from: days[0], title: schedule.title || "Externí trenér", to } : null;
+  return {
+    from: ahead.map((item) => item.range.from).sort()[0],
+    title: [...new Set(ahead.map((item) => item.title))].join(" · "),
+    to: ahead.map((item) => item.range.to).sort().at(-1) as string,
+  };
 }
 
 // Camps and seminars, the days of one event together.

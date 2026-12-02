@@ -3,8 +3,8 @@ import { getAdminUsers } from "@/lib/admin-users-db";
 import { createNameLookup, normalizeUsername, readStoredAdminUsersSync } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { myLessonKeys, rowOwners } from "@/lib/my-lessons";
-import { addDaysToKey, parseSchedule, swapLessonTexts, type ScheduleDay } from "@/lib/public-schedule";
-import { getPublicSchedule, savePublicSchedule } from "@/lib/public-schedule-db";
+import { addDaysToKey, swapLessonTexts, type ScheduleDay } from "@/lib/public-schedule";
+import { getPublishedScheduleDays, savePublicSchedule } from "@/lib/public-schedule-db";
 import { sendToUsers } from "@/lib/push";
 import { addScheduleRequest } from "@/lib/schedule-requests-db";
 import { getPartnerMap } from "@/lib/partners-db";
@@ -85,9 +85,8 @@ const has = (list: string[], username: string) => list.some((item) => normalizeU
 // The account's swaps (asked or asking), the open ones and those of the last days.
 export function getSwapsFor(username: string): ScheduleSwap[] {
   const names = createNameLookup();
-  const schedule = getPublicSchedule();
   const { today } = now();
-  const days = schedule.published ? parseSchedule(schedule.body, today) : [];
+  const days = getPublishedScheduleDays(today).flatMap((item) => item.days);
 
   return rows()
     .filter((row) => {
@@ -130,19 +129,28 @@ async function scheduleEditors() {
 
 // Asks for a swap of the account's lesson (a) with another (b).
 export async function requestSwap(username: string, a: { date: string; start: string }, b: { date: string; start: string }) {
-  const schedule = getPublicSchedule();
+  const { today } = now();
+  const published = getPublishedScheduleDays(today);
 
-  if (!schedule.published) {
+  if (published.length === 0) {
     return { error: "Rozpis teď není zveřejněný." };
   }
 
-  const { today } = now();
-  const days = parseSchedule(schedule.body, today);
+  // Both lessons have to be with the same trainer (one schedule).
+  const days = published.find((item) => findLesson(item.days, a.date, a.start))?.days ?? [];
   const own = findLesson(days, a.date, a.start);
   const other = findLesson(days, b.date, b.start);
 
-  if (!own || !other) {
+  if (!own) {
     return { error: "Tahle lekce už v rozpisu není." };
+  }
+
+  if (!other) {
+    return {
+      error: published.some((item) => findLesson(item.days, b.date, b.start))
+        ? "Prohodit jde jen lekce u stejného trenéra."
+        : "Tahle lekce už v rozpisu není.",
+    };
   }
 
   if (!myLessonKeys(username, days).includes(`${own.date}|${own.start}`)) {
@@ -265,18 +273,18 @@ export async function answerSwap(id: string, username: string, action: string) {
 
   // Everybody said yes: the names change places in the schedule, if both
   // lessons are still as they were and there is time.
-  const schedule = getPublicSchedule();
   const { today } = now();
-  const body = schedule.published && today <= swapUntilKey(row.a_date, row.b_date)
+  const schedule = getPublishedScheduleDays(today).find((item) => findLesson(item.days, row.a_date, row.a_start))?.schedule;
+  const body = schedule && today <= swapUntilKey(row.a_date, row.b_date)
     ? swapLessonTexts(schedule.body, today, { date: row.a_date, start: row.a_start, text: row.a_text }, { date: row.b_date, start: row.b_start, text: row.b_text })
     : null;
 
-  if (!body) {
+  if (!body || !schedule) {
     db.prepare("UPDATE schedule_swaps SET status = 'declined', done_at = ? WHERE id = ?").run(stamp, id);
     return { error: "Rozpis se mezitím změnil nebo už je pozdě, lekce se neprohodily. Domluvte se s organizátorem." };
   }
 
-  savePublicSchedule({ body, cancelTrainings: schedule.cancelTrainings, published: true, title: schedule.title }, "prohození lekcí");
+  savePublicSchedule({ body, cancelTrainings: schedule.cancelTrainings, id: schedule.id, published: true, title: schedule.title }, "prohození lekcí");
   db.prepare("UPDATE schedule_swaps SET status = 'done', done_at = ? WHERE id = ?").run(stamp, id);
 
   const text = `${row.a_text} má teď ${dayText(row.b_date)} ${row.b_start}, ${row.b_text} ${dayText(row.a_date)} ${row.a_start}.`;

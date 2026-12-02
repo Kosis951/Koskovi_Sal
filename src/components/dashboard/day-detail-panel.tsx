@@ -5,6 +5,7 @@ import {
   longDateFormatter,
   type DayAvailabilitySegment,
 } from "@/components/booking-dashboard-utils";
+import { BookingKindPicker, isMovableBooking } from "@/components/dashboard/booking-kind-picker";
 import type { BookingActions } from "@/components/dashboard/use-booking-actions";
 import { buttonSecondary, eyebrow, noticeTone } from "@/components/ui/styles";
 import type { RecurringCancellationNotice } from "@/lib/bookings-db";
@@ -146,6 +147,7 @@ export function DayDetailPanel({
                 <SegmentEditor
                   actions={actions}
                   availableTrainers={availableTrainers}
+                  booking={bookings.find((booking) => booking.id === segment.bookingId)}
                   onDeleted={() => onExpandedBookingChange("")}
                   segment={segment}
                 />
@@ -191,6 +193,7 @@ export function DayDetailPanel({
       ) : null}
 
       <StatusMessage tone="error">{messages.delete}</StatusMessage>
+      <StatusMessage tone="success">{messages.kind}</StatusMessage>
       <StatusMessage tone="success">{messages.trainer}</StatusMessage>
       <StatusMessage tone="warning">{messages.time}</StatusMessage>
       <StatusMessage tone="warning">{messages.title}</StatusMessage>
@@ -235,29 +238,34 @@ function CleanupButton({
 function SegmentEditor({
   actions,
   availableTrainers,
+  booking,
   onDeleted,
   segment,
 }: {
   actions: BookingActions;
   availableTrainers: string[];
+  booking?: Booking;
   onDeleted: () => void;
   segment: BookedSegment;
 }) {
   const [titleDraft, setTitleDraft] = useState<string | null>(null);
-  const [timeDraft, setTimeDraft] = useState<{ end: string; start: string } | null>(
+  const [timeDraft, setTimeDraft] = useState<{ date?: string; end: string; start: string } | null>(
     null,
   );
   const { bookingId } = segment;
   const { pendingId } = actions;
   const title = titleDraft ?? segment.title;
-  const time = timeDraft ?? { end: segment.end, start: segment.start };
-  const isTimeChanged = time.start !== segment.start || time.end !== segment.end;
+  const canMove = isMovableBooking(booking);
+  const time = timeDraft ?? { date: booking?.date, end: segment.end, start: segment.start };
+  const isMoved = canMove && Boolean(time.date) && time.date !== booking?.date;
+  const isTimeChanged = time.start !== segment.start || time.end !== segment.end || isMoved;
   const isTitleChanged = title.trim() !== segment.title;
   const smallButton =
     "inline-flex h-9 items-center justify-center gap-1.5 rounded-md px-3 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50";
 
   return (
     <div className="grid gap-3 border-t border-line bg-subtle px-3 py-3">
+      {canMove ? <BookingKindPicker actions={actions} booking={booking} /> : null}
       <label className="field-label">
         Trenér
         <select
@@ -300,6 +308,17 @@ function SegmentEditor({
         ) : null}
       </div>
       <div className="grid gap-2">
+        {canMove ? (
+          <label className="field-label">
+            Den
+            <input
+              className="field-input mt-1 min-h-9 py-1.5 text-sm"
+              onChange={(event) => setTimeDraft({ ...time, date: event.target.value })}
+              type="date"
+              value={time.date ?? ""}
+            />
+          </label>
+        ) : null}
         <div className="grid grid-cols-2 gap-2">
           <label className="field-label">
             Od
@@ -327,6 +346,7 @@ function SegmentEditor({
             onClick={async () => {
               if (
                 await actions.updateTime(bookingId, time, {
+                  date: booking?.date,
                   end: segment.end,
                   start: segment.start,
                 })
@@ -337,7 +357,7 @@ function SegmentEditor({
             type="button"
           >
             <Save size={13} />
-            {pendingId.time === bookingId ? "Ukládám…" : "Uložit čas"}
+            {pendingId.time === bookingId ? "Ukládám…" : isMoved ? "Přesunout akci" : "Uložit čas"}
           </button>
         ) : null}
       </div>

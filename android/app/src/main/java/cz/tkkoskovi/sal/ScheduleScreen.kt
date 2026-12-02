@@ -22,6 +22,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.Text
@@ -43,9 +46,19 @@ import kotlinx.coroutines.launch
 class ScheduleModel {
     var schedule by mutableStateOf<PublicScheduleResponse?>(null)
         private set
-    var days by mutableStateOf<List<ScheduleDay>>(emptyList())
+    // The published schedules, one per trainer, and their parsed days.
+    var entries by mutableStateOf<List<ScheduleEntry>>(emptyList())
         private set
+    private var parsed by mutableStateOf<Map<Int, List<ScheduleDay>>>(emptyMap())
+    // The trainer whose schedule is shown.
+    var selectedId by mutableStateOf<Int?>(null)
     var error by mutableStateOf<String?>(null)
+
+    val selected: ScheduleEntry? get() = entries.firstOrNull { it.id == selectedId } ?: entries.firstOrNull()
+    // The shown trainer's days.
+    val days: List<ScheduleDay> get() = selected?.let { parsed[it.id] }.orEmpty()
+    // All trainers' days (the dancer's own lessons).
+    val allDays: List<ScheduleDay> get() = entries.flatMap { parsed[it.id].orEmpty() }
 
     val isPublished get() = schedule?.published == true
 
@@ -67,8 +80,14 @@ class ScheduleModel {
         runCatching { Api.get<PublicScheduleResponse>("/api/rozpis") }
             .onSuccess {
                 schedule = it
-                // Hall managers also get the unpublished draft; that is for Správa only.
-                days = if (it.published) ScheduleParser.parse(it.body, Dates.todayKey()) else emptyList()
+                // Hall managers also get the unpublished drafts; those are for Správa only.
+                val published = it.schedules.orEmpty().filter { entry -> entry.published }
+                entries = published.ifEmpty {
+                    if (it.published) listOf(ScheduleEntry(0, it.title, it.body, true)) else emptyList()
+                }
+                val today = Dates.todayKey()
+                parsed = entries.associate { entry -> entry.id to ScheduleParser.parse(entry.body, today) }
+                if (entries.none { entry -> entry.id == selectedId }) selectedId = entries.firstOrNull()?.id
                 error = null
             }
             .onFailure { error = it.message }
@@ -83,6 +102,8 @@ fun ScheduleScreen(model: ScheduleModel, session: SessionModel, onSignIn: () -> 
     var requesting by remember { mutableStateOf<RowRef?>(null) }
     var naming by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
+    // The day shown (null: today or the next day of the schedule; "all").
+    var dayChoice by remember { mutableStateOf<String?>(null) }
     val today = Dates.todayKey()
     val now = Dates.minutes(Dates.nowTime())
     val name = session.scheduleName
@@ -99,7 +120,7 @@ fun ScheduleScreen(model: ScheduleModel, session: SessionModel, onSignIn: () -> 
     }
 
     ScreenScaffold(header = {
-        BrandHeader("Lekce", model.schedule?.title?.takeIf { model.isPublished && it.isNotBlank() } ?: "Externí trenér")
+        BrandHeader("Lekce", (model.selected?.title ?: model.schedule?.title)?.takeIf { model.isPublished && it.isNotBlank() } ?: "Externí trenér")
         LessonsSwitcher(session)
     }, onRefresh = { model.load() }) {
         model.error?.let { item { ErrorBanner(it) } }
@@ -151,11 +172,11 @@ fun ScheduleScreen(model: ScheduleModel, session: SessionModel, onSignIn: () -> 
                 if (!session.isSignedIn) {
                     Muted("Přihlas se a propoj účet se svým jménem v rozpisu – tvoje lekce se tu ukážou samy.")
                     SecondaryButton("Přihlásit se", onClick = onSignIn)
-                } else if (name == null && model.days.none { day -> day.rows.any { isMine(day, it) } }) {
+                } else if (name == null && model.allDays.none { day -> day.rows.any { isMine(day, it) } }) {
                     Muted("Najdeme tě podle příjmení z profilu, nebo napiš, jak tě trenér v rozpisu píše.")
                     SecondaryButton("Napsat jméno z rozpisu") { naming = true }
                 } else {
-                    val mine = model.days.flatMap { day -> day.rows.filter { isMine(day, it) }.map { RowRef(day, it) } }
+                    val mine = model.allDays.flatMap { day -> day.rows.filter { isMine(day, it) }.map { RowRef(day, it) } }
                     if (mine.isEmpty()) {
                         Muted("V rozpisu teď nejsi (hledáme „${name.orEmpty()}“).")
                     }
@@ -210,8 +231,94 @@ fun ScheduleScreen(model: ScheduleModel, session: SessionModel, onSignIn: () -> 
             }
         }
 
-        model.days.forEachIndexed { index, day ->
-            item(key = "day-$index") {
+        // More trainers: one chip each.
+        if (model.entries.size > 1) {
+            item(key = "trainers") {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    model.entries.forEach { entry ->
+                        val on = entry.id == model.selected?.id
+                        Text(
+                            entry.title,
+                            color = if (on) Color.White else P.ink,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(if (on) P.accent else P.surface)
+                                .border(1.dp, if (on) P.accent else P.line, RoundedCornerShape(50))
+                                .clickable {
+                                    model.selectedId = entry.id
+                                    dayChoice = null
+                                }
+                                .padding(horizontal = 14.dp, vertical = 9.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        // One day at a time, so the schedule needs no long scrolling.
+        val keys = model.days.mapNotNull { it.dateKey }
+        val canPick = keys.size > 1 && keys.size == model.days.size
+        val shown = when {
+            !canPick -> "all"
+            dayChoice == "all" || dayChoice in keys -> dayChoice!!
+            else -> keys.firstOrNull { it >= today } ?: "all"
+        }
+        if (canPick) {
+            item(key = "days") {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    keys.forEach { key ->
+                        val on = key == shown
+                        Column(
+                            Modifier
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (on) P.accent else P.surface)
+                                .border(1.dp, if (on) P.accent else P.line, RoundedCornerShape(12.dp))
+                                .clickable { dayChoice = key }
+                                .alpha(if (key < today && !on) 0.6f else 1f)
+                                .padding(horizontal = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Text(
+                                if (key == today) "DNES" else Dates.shortWeekday(key).uppercase(),
+                                color = if (on) Color.White.copy(alpha = 0.85f) else P.inkMuted,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                "${Dates.dayNumber(key)}. ${key.substring(5, 7).toInt()}.",
+                                color = if (on) Color.White else P.ink,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Black,
+                            )
+                        }
+                    }
+                    Box(
+                        Modifier
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (shown == "all") P.accent else P.surface)
+                            .border(1.dp, if (shown == "all") P.accent else P.line, RoundedCornerShape(12.dp))
+                            .clickable { dayChoice = "all" }
+                            .padding(horizontal = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            "Všechny dny",
+                            color = if (shown == "all") Color.White else P.inkMuted,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            }
+        }
+
+        model.days.filter { shown == "all" || it.dateKey == shown }.forEachIndexed { index, day ->
+            item(key = "day-${model.selected?.id}-${day.dateKey ?: index}") {
                 Card {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(

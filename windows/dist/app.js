@@ -104,6 +104,9 @@ const state = {
   hours: [],
   info: null,
   schedule: null,
+  // The trainer's schedule shown (id) and the day ("" = today or next, "all").
+  scheduleDay: "",
+  scheduleId: null,
   section: "hall",
   selected: todayKey(),
   session: null,
@@ -385,11 +388,28 @@ function dayDetail(day) {
 
 // --- Rozpis ---
 
-function viewSchedule() {
-  const schedule = state.schedule;
-  const name = state.session?.scheduleName ?? "";
+// "4.12." → the nearest such date ("2026-12-04").
+function scheduleDayKey(title) {
+  const match = title.match(/^(\d{1,2})\.\s*(\d{1,2})\./);
+  if (!match) return "";
+  const today = todayKey();
+  const year = Number(today.slice(0, 4));
+  const keys = [year - 1, year, year + 1].map(
+    (candidate) => `${candidate}-${match[2].padStart(2, "0")}-${match[1].padStart(2, "0")}`,
+  );
+  const distance = (key) => Math.abs(Date.parse(`${key}T12:00:00`) - Date.parse(`${today}T12:00:00`));
+  return keys.sort((left, right) => distance(left) - distance(right))[0];
+}
 
-  if (!schedule || !schedule.published || !schedule.body) {
+function viewSchedule() {
+  const answer = state.schedule;
+  const name = state.session?.scheduleName ?? "";
+  // More trainers at once: one schedule each (an older web has only one).
+  const published = (answer?.schedules ?? []).filter((item) => item.published && item.body);
+  const entries = published.length ? published : answer?.published && answer.body ? [{ ...answer, id: 0 }] : [];
+  const schedule = entries.find((item) => item.id === state.scheduleId) ?? entries[0];
+
+  if (!schedule) {
     return `${header("Rozpis", "Lekce na soustředění a seminářích")}
       <div class="body">${errorBox()}<div class="empty"><strong>Rozpis zatím není zveřejněný</strong>Jakmile ho trenéři vydají, objeví se tady.</div></div>`;
   }
@@ -410,7 +430,32 @@ function viewSchedule() {
   }
 
   const isMine = (text) => name && text.toLocaleLowerCase("cs").includes(name.toLocaleLowerCase("cs"));
-  const swaps = (schedule.swaps ?? []).filter((swap) => swap.status === "pending");
+  const swaps = (answer.swaps ?? []).filter((swap) => swap.status === "pending");
+  // One day at a time: today, or the next day of the schedule.
+  days.forEach((day) => (day.key = scheduleDayKey(day.title)));
+  const canPick = days.length > 1 && days.every((day) => day.key);
+  const today = todayKey();
+  const shown = !canPick
+    ? "all"
+    : state.scheduleDay === "all" || days.some((day) => day.key === state.scheduleDay)
+      ? state.scheduleDay
+      : (days.find((day) => day.key >= today)?.key ?? "all");
+  const trainerChips =
+    entries.length > 1
+      ? `<div class="chips">${entries
+          .map((item) => `<button class="chip ${item.id === schedule.id ? "on" : ""}" data-schedule="${item.id}">${esc(item.title)}</button>`)
+          .join("")}</div>`
+      : "";
+  const dayChips = canPick
+    ? `<div class="chips">${days
+        .map(
+          (day) =>
+            `<button class="chip ${day.key === shown ? "on" : ""}" data-sday="${day.key}" style="${day.key < today && day.key !== shown ? "opacity:.6" : ""}">${
+              day.key === today ? "Dnes" : esc(weekdayShort(day.key))
+            } ${esc(dayShort(day.key))}</button>`,
+        )
+        .join("")}<button class="chip ${shown === "all" ? "on" : ""}" data-sday="all">Všechny dny</button></div>`
+    : "";
 
   return `${header(schedule.title || "Rozpis", schedule.updatedAt ? `Aktualizováno ${fmt({ day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(schedule.updatedAt))}` : "")}
     <div class="body">${errorBox()}
@@ -422,8 +467,10 @@ function viewSchedule() {
             <button class="link" data-web="/rozpis" style="margin-top:8px">Potvrdit na webu</button></div>`
           : ""
       }
+      ${trainerChips}${dayChips}
       <div class="cols">
         ${days
+          .filter((day) => shown === "all" || day.key === shown)
           .map(
             (day) => `<div class="card"><div class="card-title">${icon("schedule")}${esc(day.title)}</div>
               ${day.lines
@@ -772,10 +819,19 @@ function viewAccount() {
 // --- Events ---
 
 document.addEventListener("click", async (event) => {
-  const target = event.target.closest("[data-go],[data-day],[data-action],[data-web],[data-par],[data-edit],[data-delete]");
+  const target = event.target.closest(
+    "[data-go],[data-day],[data-action],[data-web],[data-par],[data-edit],[data-delete],[data-schedule],[data-sday]",
+  );
   if (!target) return;
 
-  if (target.dataset.go) {
+  if (target.dataset.schedule !== undefined) {
+    state.scheduleId = Number(target.dataset.schedule);
+    state.scheduleDay = "";
+    render();
+  } else if (target.dataset.sday) {
+    state.scheduleDay = target.dataset.sday;
+    render();
+  } else if (target.dataset.go) {
     go(target.dataset.go);
   } else if (target.dataset.web) {
     openWeb(target.dataset.web);
