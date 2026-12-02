@@ -63,9 +63,11 @@ jobs:
             shift
             pkill -x KoskoviSal || true
             sleep 2
-            open -n "$app" --args -demo "$@"
-            sleep 12
-            screencapture -x "../shots/$name.png"
+            "$app/Contents/MacOS/KoskoviSal" -demo -snapshot "$PWD/../shots/$name.png" "$@" &
+            pid=$!
+            for i in $(seq 1 40); do kill -0 $pid 2>/dev/null || break; sleep 1; done
+            kill $pid 2>/dev/null || true
+            test -f "../shots/$name.png" || screencapture -x "../shots/$name.png"
           }
           shot 01-kalendar -section hall
           shot 02-rozpis -section schedule
@@ -74,6 +76,7 @@ jobs:
           shot 05-ucet -section account
           shot 06-soustredeni -section camps
           defaults write -g AppleInterfaceStyle Dark
+          sleep 2
           shot 07-kalendar-tmavy -section hall
           shot 08-denik-tmavy -section diary
           ls -la ../shots
