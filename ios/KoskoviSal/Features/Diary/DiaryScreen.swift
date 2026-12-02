@@ -11,6 +11,10 @@ struct DiaryPerson: Decodable, Hashable {
 struct DiaryEntry: Decodable, Identifiable, Hashable {
     let author: String
     let authorName: String
+    // A trainer's note to the entry.
+    var coachAt: String?
+    var coachName: String?
+    var coachNote: String?
     let date: String
     let editors: [String]
     let id: Int
@@ -131,6 +135,7 @@ struct DiaryScreen: View {
     @State private var draft: DiaryDraft?
     @State private var deleting: DiaryEntry?
     @State private var isChoosing = false
+    @State private var coaching: DiaryEntry?
 
     var body: some View {
         ScrollView {
@@ -145,6 +150,7 @@ struct DiaryScreen: View {
                 }
                 if let diary {
                     head(diary)
+                    fromTrainers(diary.entries)
                     statsCard(diary.stats)
                     HStack(spacing: 10) {
                         Button {
@@ -183,6 +189,11 @@ struct DiaryScreen: View {
                 }
             }
         }
+        .sheet(item: $coaching) { entry in
+            CoachNoteEditor(entry: entry) { note in
+                await send("PUT", "/api/denik/\(entry.id)", ["coachNote": note])
+            }
+        }
         .alert("Smazat záznam?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { entry in
             Button("Smazat", role: .destructive) {
                 Task { await send("DELETE", "/api/denik/\(entry.id)\(query)", nil) }
@@ -211,6 +222,40 @@ struct DiaryScreen: View {
             }
         }
         .card()
+    }
+
+    // The latest plan and notes of the trainers, above everything.
+    @ViewBuilder private func fromTrainers(_ entries: [DiaryEntry]) -> some View {
+        let plan = entries.first { $0.kind == "plan" }
+        let notes = entries
+            .filter { !($0.coachNote ?? "").isEmpty && $0.coachAt != nil }
+            .sorted { ($0.coachAt ?? "") > ($1.coachAt ?? "") }
+            .prefix(3)
+
+        if plan != nil || !notes.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                Label("Od trenéra", systemImage: "text.bubble.fill").font(.headline)
+                if let plan {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Tréninkový plán od \(Dates.shortDay(plan.date)) · \(plan.authorName)").font(.caption.weight(.semibold))
+                        Text(plan.note).font(.subheadline)
+                    }
+                }
+                ForEach(Array(notes)) { entry in
+                    Divider().overlay(Theme.training.line)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("K záznamu \(Dates.shortDay(entry.date)) (\(DiaryText.kind(entry.kind).lowercased())) · \(entry.coachName ?? "")")
+                            .font(.caption.weight(.semibold))
+                        Text(entry.coachNote ?? "").font(.subheadline)
+                    }
+                }
+            }
+            .foregroundStyle(Theme.training.ink)
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.training.background))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.training.line, lineWidth: 1))
+        }
     }
 
     private func statsCard(_ stats: DiaryStats) -> some View {
@@ -321,7 +366,9 @@ struct DiaryScreen: View {
     }
 
     private func entryCard(_ entry: DiaryEntry, _ diary: Diary) -> some View {
-        let canDelete = diary.couple.isMember || entry.author.lowercased() == diary.username.lowercased()
+        let canEdit = diary.couple.isMember || entry.author.lowercased() == diary.username.lowercased()
+        // A trainer adds a note to the couple's entries.
+        let canCoach = !diary.couple.isMember && !entry.isTrainer
         let details = [
             entry.style == "none" ? "" : DiaryText.style(entry.style),
             entry.minutes > 0 ? DiaryText.hours(entry.minutes) : "",
@@ -336,13 +383,18 @@ struct DiaryScreen: View {
                 }
                 Spacer()
                 Menu {
-                    Button("Upravit", systemImage: "pencil") {
-                        draft = DiaryDraft(
-                            id: entry.id, date: Dates.date(entry.date) ?? Date(), kind: entry.kind, style: entry.style,
-                            minutes: entry.minutes, intensity: entry.intensity, note: entry.note
-                        )
+                    if canCoach {
+                        Button("Poznámka trenéra", systemImage: "text.bubble") { coaching = entry }
                     }
-                    if canDelete {
+                    if canEdit {
+                        Button("Upravit", systemImage: "pencil") {
+                            draft = DiaryDraft(
+                                id: entry.id, date: Dates.date(entry.date) ?? Date(), kind: entry.kind, style: entry.style,
+                                minutes: entry.minutes, intensity: entry.intensity, note: entry.note
+                            )
+                        }
+                    }
+                    if canEdit {
                         Button("Smazat", systemImage: "trash", role: .destructive) { deleting = entry }
                     }
                 } label: {
@@ -351,6 +403,17 @@ struct DiaryScreen: View {
                 .accessibilityLabel("Možnosti záznamu")
             }
             if !entry.note.isEmpty { Text(entry.note).font(.subheadline).foregroundStyle(Theme.ink) }
+            if let note = entry.coachNote, !note.isEmpty {
+                VStack(alignment: .leading, spacing: 3) {
+                    Label("Poznámka trenéra · \(entry.coachName ?? "")", systemImage: "text.bubble.fill").font(.caption.weight(.semibold))
+                    Text(note).font(.subheadline)
+                }
+                .foregroundStyle(Theme.training.ink)
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 10).fill(Theme.training.background))
+                .overlay(alignment: .leading) { Rectangle().fill(Theme.accent).frame(width: 4).clipShape(RoundedRectangle(cornerRadius: 2)) }
+            }
             Text((entry.isTrainer ? "Trenér: " : "Zapsal/a: ") + entry.authorName
                 + (entry.editors.isEmpty ? "" : " · doplnil/a: \(entry.editors.joined(separator: ", "))"))
                 .font(.caption)
@@ -394,6 +457,43 @@ struct DiaryScreen: View {
             self.error = error.localizedDescription
             return false
         }
+    }
+}
+
+// A trainer's note to the couple's entry.
+private struct CoachNoteEditor: View {
+    let entry: DiaryEntry
+    let onSave: (String) async -> Bool
+    @Environment(\.dismiss) private var dismiss
+    @State private var note = ""
+    @State private var isSaving = false
+
+    var body: some View {
+        BrandSheet(
+            title: "Poznámka trenéra",
+            subtitle: "\(Dates.shortDay(entry.date)) · \(DiaryText.kind(entry.kind))",
+            primaryTitle: "Uložit",
+            isWorking: isSaving,
+            onPrimary: {
+                Task {
+                    isSaving = true
+                    if await onSave(note) { dismiss() }
+                    isSaving = false
+                }
+            }
+        ) {
+            VStack(alignment: .leading, spacing: 10) {
+                if !entry.note.isEmpty { Text(entry.note).font(.subheadline).foregroundStyle(Theme.inkMuted) }
+                FieldBox(label: "Poznámka") {
+                    TextField("Co zlepšit, na co se zaměřit…", text: $note, axis: .vertical)
+                        .lineLimit(3...12)
+                        .padding(.vertical, 12)
+                }
+                FieldNote(text: "Pár ji uvidí u záznamu a nahoře v deníku. Prázdná poznámka se smaže.")
+            }
+            .card()
+        }
+        .onAppear { note = entry.coachNote ?? "" }
     }
 }
 

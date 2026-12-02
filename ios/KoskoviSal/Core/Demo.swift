@@ -363,6 +363,8 @@ enum Demo {
         func entry(_ id: Int, _ days: Int, _ kind: String, _ style: String, _ minutes: Int, _ intensity: Int, _ note: String, trainer: Bool = false) -> DiaryEntry {
             DiaryEntry(
                 author: trainer ? "trener" : "tereza", authorName: trainer ? "Jirka Novák" : "Tereza Nováková",
+                coachAt: id == 2 ? today : nil, coachName: id == 2 ? "Jirka Novák" : nil,
+                coachNote: id == 2 ? "Víc práce na rytmu v jive, variace už jsou dobré." : nil,
                 date: Dates.addDays(-days, to: today), editors: id == 2 ? ["Martin Dvořák"] : [], id: id, intensity: intensity,
                 isTrainer: trainer, kind: kind, minutes: minutes, note: note, source: nil, style: style
             )
