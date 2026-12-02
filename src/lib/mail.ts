@@ -35,7 +35,7 @@ ${
   try {
     const response = await fetch("https://api.resend.com/emails", {
       body: JSON.stringify({
-        from: process.env.MAIL_FROM || "TK Koškovi <noreply@tkkoskovi.cz>",
+        from: process.env.MAIL_FROM || "TK Koškovi <aplikace@tkkoskovi.cz>",
         html,
         subject: input.subject,
         text,
