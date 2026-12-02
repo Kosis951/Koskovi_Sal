@@ -25,6 +25,10 @@ export const maxDiaryNoteLength = 3000;
 export type DiaryEntry = {
   author: string;
   authorName: string;
+  // A trainer's note to the entry, who wrote it and when.
+  coachAt?: string;
+  coachName?: string;
+  coachNote: string;
   createdAt: string;
   date: string;
   // Who changed it later (names), the last one at editedAt.

@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarClock, ChevronLeft, NotebookPen, Pencil, Plus, Trash2, UsersRound } from "lucide-react";
+import { CalendarClock, ChevronLeft, MessageSquareText, NotebookPen, Pencil, Plus, Trash2, UsersRound } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -225,6 +225,8 @@ export function DiaryView({ coupleKey, isTrainer = false }: { coupleKey: string 
         </p>
       ) : null}
 
+      <FromTrainers entries={diary.entries} />
+
       {draft ? (
         <EntryForm draft={draft} isMember={diary.couple.isMember} onCancel={() => setDraft(null)} onChange={setDraft} onSubmit={save} />
       ) : (
@@ -313,9 +315,11 @@ export function DiaryView({ coupleKey, isTrainer = false }: { coupleKey: string 
             </h3>
             {entries.map((entry) => (
               <EntryCard
-                canDelete={diary.couple.isMember || entry.author.toLowerCase() === diary.username.toLowerCase()}
+                canEdit={diary.couple.isMember || entry.author.toLowerCase() === diary.username.toLowerCase()}
                 entry={entry}
+                isTrainerView={!diary.couple.isMember}
                 key={entry.id}
+                onCoachNote={(coachNote) => send("PUT", `/api/denik/${entry.id}`, { coachNote, par: coupleKey ?? undefined })}
                 onDelete={() => setDeleting(entry)}
                 onEdit={() =>
                   setDraft({
@@ -375,18 +379,64 @@ function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 
+// The latest plan and notes of the trainers, above everything.
+function FromTrainers({ entries }: { entries: DiaryEntry[] }) {
+  const plan = entries.find((entry) => entry.kind === "plan");
+  const notes = entries
+    .filter((entry) => entry.coachNote && entry.coachAt)
+    .sort((left, right) => (right.coachAt ?? "").localeCompare(left.coachAt ?? ""))
+    .slice(0, 3);
+
+  if (!plan && notes.length === 0) {
+    return null;
+  }
+
+  return (
+    <section className="rounded-xl border border-training-line bg-training p-4 text-training-ink sm:p-5">
+      <h2 className="flex items-center gap-2 text-lg font-black">
+        <MessageSquareText size={18} />
+        Od trenéra
+      </h2>
+      {plan ? (
+        <div className="mt-3">
+          <p className="text-xs font-semibold">
+            Tréninkový plán od <span className="capitalize">{formatCampDay(plan.date)}</span> · {plan.authorName}
+          </p>
+          <p className="mt-1 whitespace-pre-line text-sm">{plan.note}</p>
+        </div>
+      ) : null}
+      {notes.map((entry) => (
+        <div className="mt-3 border-t border-training-line pt-3" key={entry.id}>
+          <p className="text-xs font-semibold">
+            K záznamu <span className="capitalize">{formatCampDay(entry.date)}</span> ({kindLabel(entry.kind).toLowerCase()}) ·{" "}
+            {entry.coachName}
+          </p>
+          <p className="mt-1 whitespace-pre-line text-sm">{entry.coachNote}</p>
+        </div>
+      ))}
+    </section>
+  );
+}
+
 function EntryCard({
-  canDelete,
+  canEdit,
   entry,
+  isTrainerView,
+  onCoachNote,
   onDelete,
   onEdit,
 }: {
-  canDelete: boolean;
+  canEdit: boolean;
   entry: DiaryEntry;
+  // A trainer looking at a student's diary: notes to the couple's entries.
+  isTrainerView: boolean;
+  onCoachNote: (note: string) => Promise<boolean>;
   onDelete: () => void;
   onEdit: () => void;
 }) {
   const isPlan = entry.kind === "plan";
+  const [coachDraft, setCoachDraft] = useState<string | null>(null);
+  const canAddNote = isTrainerView && !entry.isTrainer;
 
   return (
     <article className={`rounded-xl border p-4 ${isPlan ? "border-training-line bg-training" : "border-line bg-surface"}`}>
@@ -406,10 +456,23 @@ function EntryCard({
           </p>
         </div>
         <div className="flex shrink-0">
-          <button aria-label="Upravit" className="inline-flex h-9 w-9 items-center justify-center rounded-full text-ink-muted hover:bg-subtle" onClick={onEdit} type="button">
-            <Pencil size={15} />
-          </button>
-          {canDelete ? (
+          {canAddNote ? (
+            <button
+              aria-label="Poznámka trenéra"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full text-accent hover:bg-subtle"
+              onClick={() => setCoachDraft(entry.coachNote)}
+              title="Poznámka trenéra"
+              type="button"
+            >
+              <MessageSquareText size={15} />
+            </button>
+          ) : null}
+          {canEdit ? (
+            <button aria-label="Upravit" className="inline-flex h-9 w-9 items-center justify-center rounded-full text-ink-muted hover:bg-subtle" onClick={onEdit} type="button">
+              <Pencil size={15} />
+            </button>
+          ) : null}
+          {canEdit ? (
             <button aria-label="Smazat" className="inline-flex h-9 w-9 items-center justify-center rounded-full text-ink-muted hover:bg-busy hover:text-busy-ink" onClick={onDelete} type="button">
               <Trash2 size={15} />
             </button>
@@ -417,6 +480,45 @@ function EntryCard({
         </div>
       </div>
       {entry.note ? <p className="mt-2 whitespace-pre-line text-sm">{entry.note}</p> : null}
+      {coachDraft !== null ? (
+        <form
+          className="mt-3 grid gap-2"
+          onSubmit={async (event) => {
+            event.preventDefault();
+
+            if (await onCoachNote(coachDraft)) {
+              setCoachDraft(null);
+            }
+          }}
+        >
+          <textarea
+            aria-label="Poznámka trenéra"
+            autoFocus
+            className="field-input"
+            maxLength={maxDiaryNoteLength}
+            onChange={(event) => setCoachDraft(event.target.value)}
+            placeholder="Co zlepšit, na co se zaměřit…"
+            rows={3}
+            value={coachDraft}
+          />
+          <div className="flex gap-2">
+            <button className={buttonPrimary} type="submit">
+              Uložit poznámku
+            </button>
+            <button className={buttonSecondary} onClick={() => setCoachDraft(null)} type="button">
+              Zpět
+            </button>
+          </div>
+        </form>
+      ) : entry.coachNote ? (
+        <div className="mt-3 rounded-lg border-l-4 border-accent bg-training px-3 py-2 text-training-ink">
+          <p className="flex items-center gap-1.5 text-xs font-semibold">
+            <MessageSquareText size={13} />
+            Poznámka trenéra · {entry.coachName}
+          </p>
+          <p className="mt-1 whitespace-pre-line text-sm">{entry.coachNote}</p>
+        </div>
+      ) : null}
       <p className="mt-2 text-xs text-ink-soft">
         {entry.isTrainer ? "Trenér: " : "Zapsal/a: "}
         {entry.authorName}
