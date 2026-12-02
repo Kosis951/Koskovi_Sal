@@ -232,8 +232,26 @@ struct EditBookingView: View {
     @State private var title: String
     @State private var start: String
     @State private var end: String
+    @State private var eventType: String
+    @State private var day: Date
     @State private var isSaving = false
     @State private var error: String?
+
+    private static let eventTypes = [
+        ("seminar", "Seminář"),
+        ("soustredeni", "Soustředění"),
+        ("obsazeno", "Obsazeno"),
+    ]
+
+    // Type and day: not for a regular training, a lesson or the visiting
+    // trainer's block (that one follows the schedule).
+    private var canMove: Bool {
+        !booking.isTraining && !booking.id.hasPrefix("rozpis-") && booking.bookingKind != "individual-lesson"
+    }
+
+    private static func kind(of booking: Booking) -> String {
+        booking.isBusy ? "obsazeno" : booking.eventType == "soustredeni" ? "soustredeni" : "seminar"
+    }
 
     init(booking: Booking, model: HallModel, onSaved: @escaping () -> Void) {
         self.booking = booking
@@ -242,6 +260,8 @@ struct EditBookingView: View {
         _title = State(initialValue: booking.title)
         _start = State(initialValue: booking.start)
         _end = State(initialValue: booking.end)
+        _eventType = State(initialValue: Self.kind(of: booking))
+        _day = State(initialValue: Dates.date(booking.date) ?? Date())
     }
 
     var body: some View {
@@ -256,6 +276,13 @@ struct EditBookingView: View {
             VStack(spacing: 14) {
                 FieldBox(label: "Název") {
                     TextField("Název akce", text: $title)
+                }
+                if canMove {
+                    ChoicePills(options: Self.eventTypes, selection: $eventType)
+                    if eventType == "obsazeno", !booking.isBusy {
+                        FieldNote(text: "Pravidelné tréninky v té době odpadnou.")
+                    }
+                    DateField(label: "Den", date: $day)
                 }
                 HStack(spacing: 12) {
                     TimeField(label: "Od", selection: $start, options: timeChoices(including: booking.start))
@@ -290,8 +317,12 @@ struct EditBookingView: View {
             if newTitle != booking.title {
                 try await model.rename(booking, to: newTitle)
             }
-            if start != booking.start || end != booking.end {
-                try await model.move(booking, start: start, end: end)
+            if canMove, eventType != Self.kind(of: booking) {
+                try await model.setKind(booking, to: eventType)
+            }
+            let date = canMove ? Dates.key(day) : booking.date
+            if start != booking.start || end != booking.end || date != booking.date {
+                try await model.move(booking, start: start, end: end, date: date)
             }
             dismiss()
             onSaved()

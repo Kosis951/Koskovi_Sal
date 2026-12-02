@@ -1,12 +1,12 @@
 "use client";
 
-import { ExternalLink, Megaphone, Save } from "lucide-react";
+import { ExternalLink, Megaphone, Plus, Save, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useAdminAccess } from "@/components/admin/admin-layout";
 import { ScheduleRequests, ScheduleWhatsApp } from "@/components/admin/admin-schedule-messages";
 import { ScheduleView } from "@/components/schedule/schedule-view";
-import { buttonPrimary, buttonSecondary, noticeTone } from "@/components/ui/styles";
+import { buttonPrimary, buttonSecondary, chipClass, noticeTone } from "@/components/ui/styles";
 import { can } from "@/lib/permissions";
 import {
   cancelUntilKey,
@@ -40,9 +40,20 @@ function todayKey() {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Prague" }).format(new Date());
 }
 
-// Správa → Rozpis: the visiting trainer's schedule as text, with a live
-// preview of the public page.
+type SavedSchedule = {
+  body: string;
+  cancelTrainings: boolean;
+  id: number;
+  published: boolean;
+  title: string;
+};
+
+// Správa → Rozpis: the visiting trainers' schedules as text (more at once,
+// one tab each), with a live preview of the public page.
 export function AdminSchedule() {
+  const [schedules, setSchedules] = useState<SavedSchedule[]>([]);
+  // The schedule being edited; "new" for one not saved yet.
+  const [selectedId, setSelectedId] = useState<number | "new">("new");
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [published, setPublished] = useState(false);
@@ -57,18 +68,67 @@ export function AdminSchedule() {
   const unreadable = days.flatMap((day) => day.rows.filter((row) => row.kind === "note"));
   const blocks = getScheduleBlocks(days).filter((block) => block.date >= todayKey());
 
+  const selected = schedules.find((schedule) => schedule.id === selectedId);
+  const isDirty = selected
+    ? selected.title !== title ||
+      selected.body !== body ||
+      selected.published !== published ||
+      selected.cancelTrainings !== cancelTrainings
+    : Boolean(title.trim() || body.trim());
+
+  function open(schedule: SavedSchedule | undefined) {
+    setSelectedId(schedule?.id ?? "new");
+    setTitle(schedule?.title ?? "");
+    setBody(schedule?.body ?? "");
+    setPublished(schedule?.published ?? false);
+    setSavedPublished(schedule?.published ?? false);
+    setCancelTrainings(schedule?.cancelTrainings ?? false);
+  }
+
+  function switchTo(schedule: SavedSchedule | undefined) {
+    if (isDirty && !window.confirm("Rozpis má neuložené změny. Zahodit je?")) {
+      return;
+    }
+
+    setNotice(null);
+    open(schedule);
+  }
+
+  async function load(selectId?: number) {
+    const data = (await fetch("/api/rozpis", { cache: "no-store" }).then((response) => response.json())) as {
+      schedules?: SavedSchedule[];
+    };
+    const list = data.schedules ?? [];
+
+    setSchedules(list);
+    open(list.find((schedule) => schedule.id === selectId) ?? list[0]);
+  }
+
+  async function remove() {
+    if (!selected || !window.confirm(`Smazat rozpis „${selected.title}“? Zmizí i jeho bloky z kalendáře sálu.`)) {
+      return;
+    }
+
+    const response = await fetch(`/api/rozpis?id=${selected.id}`, { method: "DELETE" });
+    const data = (await response.json().catch(() => ({}))) as { message?: string };
+
+    setNotice({ text: data.message ?? (response.ok ? "Smazáno." : "Smazat se nepodařilo."), tone: response.ok ? "success" : "error" });
+
+    if (response.ok) {
+      await load();
+    }
+  }
+
   useEffect(() => {
     let isCancelled = false;
 
     void fetch("/api/rozpis", { cache: "no-store" })
       .then((response) => response.json())
-      .then((data: { body?: string; cancelTrainings?: boolean; published?: boolean; title?: string }) => {
+      .then((data: { schedules?: SavedSchedule[] }) => {
         if (!isCancelled) {
-          setTitle(data.title ?? "");
-          setBody(data.body ?? "");
-          setPublished(data.published === true);
-          setSavedPublished(data.published === true);
-          setCancelTrainings(data.cancelTrainings === true);
+          const list = data.schedules ?? [];
+          setSchedules(list);
+          open(list[0]);
           setIsLoaded(true);
         }
       })
@@ -90,17 +150,18 @@ export function AdminSchedule() {
 
     try {
       const response = await fetch("/api/rozpis", {
-        body: JSON.stringify({ body, cancelTrainings, published, title }),
+        body: JSON.stringify({ body, cancelTrainings, id: selectedId, published, title }),
         headers: { "Content-Type": "application/json" },
         method: "PUT",
       });
       const data = (await response.json().catch(() => ({}))) as {
         message?: string;
+        schedule?: SavedSchedule;
         skipped?: number;
       };
 
-      if (response.ok) {
-        setSavedPublished(published);
+      if (response.ok && data.schedule) {
+        await load(data.schedule.id);
       }
 
       setNotice({
@@ -119,6 +180,32 @@ export function AdminSchedule() {
   return (
     <div className="grid grid-cols-1 gap-5">
     <ScheduleRequests />
+    <div aria-label="Rozpisy" className="flex flex-wrap items-center gap-1.5" role="tablist">
+      {schedules.map((schedule) => (
+        <button
+          aria-selected={schedule.id === selectedId}
+          className={chipClass(schedule.id === selectedId)}
+          key={schedule.id}
+          onClick={() => schedule.id !== selectedId && switchTo(schedule)}
+          role="tab"
+          type="button"
+        >
+          {schedule.title}
+          <span className="ml-1.5 text-xs font-normal opacity-80">
+            {schedule.published ? "zveřejněno" : "koncept"}
+          </span>
+        </button>
+      ))}
+      {selectedId === "new" && schedules.length > 0 ? (
+        <span className={chipClass(true)}>Nový rozpis</span>
+      ) : null}
+      {selectedId !== "new" ? (
+        <button className={chipClass(false)} onClick={() => switchTo(undefined)} type="button">
+          <Plus className="mr-1" size={14} />
+          Další rozpis
+        </button>
+      ) : null}
+    </div>
     <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
       <form className="grid gap-4 rounded-xl border border-line bg-surface p-4 sm:p-5" onSubmit={save}>
         <label className="field-label">
@@ -214,6 +301,12 @@ export function AdminSchedule() {
             <ExternalLink size={15} />
             Veřejná stránka
           </Link>
+          {selected ? (
+            <button className={buttonSecondary} onClick={() => void remove()} type="button">
+              <Trash2 size={15} />
+              Smazat rozpis
+            </button>
+          ) : null}
           {savedPublished && canAnnounce ? (
             <Link className={buttonSecondary} href="/info?nove=schedule">
               <Megaphone size={15} />

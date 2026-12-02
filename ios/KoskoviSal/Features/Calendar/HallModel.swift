@@ -246,13 +246,17 @@ final class HallModel {
         await load()
     }
 
-    func move(_ booking: Booking, start: String, end: String) async throws {
-        _ = try await API.send(
-            "PUT",
-            "/api/bookings/\(API.segment(booking.id))/time",
-            body: ["end": end, "start": start],
-            as: Empty.self
-        )
+    // With `date` the booking also moves to that day.
+    func move(_ booking: Booking, start: String, end: String, date: String? = nil) async throws {
+        var body = ["end": end, "start": start]
+        if let date, date != booking.date { body["date"] = date }
+        _ = try await API.send("PUT", "/api/bookings/\(API.segment(booking.id))/time", body: body, as: Empty.self)
+        await load()
+    }
+
+    // Seminar, camp or "Obsazeno" (which cancels the trainings at that time).
+    func setKind(_ booking: Booking, to eventType: String) async throws {
+        _ = try await API.send("PUT", "/api/bookings/\(API.segment(booking.id))/kind", body: ["eventType": eventType], as: Empty.self)
         await load()
     }
 

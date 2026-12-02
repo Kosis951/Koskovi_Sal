@@ -14,8 +14,8 @@ import {
 } from "@/lib/diary";
 import { getTrainers } from "@/lib/lessons-db";
 import { myLessonKeys } from "@/lib/my-lessons";
-import { addDaysToKey, parseSchedule } from "@/lib/public-schedule";
-import { getPublicSchedule } from "@/lib/public-schedule-db";
+import { addDaysToKey } from "@/lib/public-schedule";
+import { getPublishedScheduleDays } from "@/lib/public-schedule-db";
 import { getPartnerMap } from "@/lib/partners-db";
 
 // The diary is the couple's: its key is both accounts (normalised, sorted),
@@ -309,10 +309,7 @@ export function getCoupleItems(couple: DiaryCouple, logged: Set<string>) {
     }
   }
 
-  const schedule = getPublicSchedule();
-
-  if (schedule.published) {
-    const days = parseSchedule(schedule.body, today);
+  for (const { days, schedule } of getPublishedScheduleDays(today)) {
     const keys = new Set(myLessonKeys(couple.members[0], days));
 
     for (const day of days) {

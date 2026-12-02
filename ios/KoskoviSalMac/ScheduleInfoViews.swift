@@ -3,10 +3,35 @@ import SwiftUI
 // Rozpis: the visiting trainer's days next to each other.
 struct ScheduleView: View {
     @Environment(MacStore.self) private var store
+    // The day shown (nil: today or the next day of the schedule; "all").
+    @State private var dayChoice: String?
+
+    private var shownKey: String {
+        let keys = store.scheduleDays.compactMap(\.dateKey)
+        guard keys.count > 1, keys.count == store.scheduleDays.count else { return "all" }
+        if let dayChoice, dayChoice == "all" || keys.contains(dayChoice) { return dayChoice }
+        return keys.first { $0 >= Dates.todayKey() } ?? "all"
+    }
 
     var body: some View {
         VStack(spacing: 0) {
-            SectionHeader(title: "Rozpis", subtitle: store.schedule?.title ?? (MacStore.isDemo ? "Externí trenér – Massimo" : nil))
+            SectionHeader(title: "Rozpis", subtitle: store.selectedSchedule?.title) {
+                if store.scheduleEntries.count > 1 {
+                    // More trainers at once: one button each.
+                    HStack(spacing: 6) {
+                        ForEach(store.scheduleEntries) { entry in
+                            Button(entry.title) {
+                                store.scheduleID = entry.id
+                                dayChoice = nil
+                            }
+                            .buttonStyle(HeaderButtonStyle(isOn: entry.id == store.selectedSchedule?.id))
+                        }
+                    }
+                }
+            }
+            if store.scheduleDays.count > 1, store.scheduleDays.allSatisfy({ $0.dateKey != nil }) {
+                dayPicker
+            }
             if store.scheduleDays.isEmpty {
                 VStack(spacing: 10) {
                     Image(systemName: "list.bullet.rectangle").font(.system(size: 36)).foregroundStyle(Theme.accent)
@@ -16,12 +41,58 @@ struct ScheduleView: View {
             } else {
                 ScrollView {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 16, alignment: .top)], alignment: .leading, spacing: 16) {
-                        ForEach(store.scheduleDays) { day in dayCard(day) }
+                        ForEach(store.scheduleDays.filter { shownKey == "all" || $0.dateKey == shownKey }) { day in dayCard(day) }
                     }
                     .padding(24)
                 }
             }
         }
+    }
+
+    // One day at a time, or all of them.
+    private var dayPicker: some View {
+        let shown = shownKey
+        let today = Dates.todayKey()
+
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(store.scheduleDays.compactMap(\.dateKey), id: \.self) { key in
+                    let isOn = key == shown
+
+                    Button { dayChoice = key } label: {
+                        VStack(spacing: 1) {
+                            Text(key == today ? "DNES" : Dates.shortWeekday(key).uppercased())
+                                .font(.system(size: 10, weight: .bold))
+                                .opacity(0.8)
+                            Text("\(Dates.dayNumber(key)). \(Int(key.suffix(5).prefix(2)) ?? 0).")
+                                .font(.system(size: 14, weight: .heavy).monospacedDigit())
+                        }
+                        .foregroundStyle(isOn ? Color.white : Theme.ink)
+                        .padding(.horizontal, 12)
+                        .frame(height: 42)
+                        .background(RoundedRectangle(cornerRadius: 10).fill(isOn ? Theme.accent : Theme.surface))
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(isOn ? Theme.accent : Theme.line, lineWidth: 1))
+                        .opacity(key < today && !isOn ? 0.6 : 1)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                Button { dayChoice = "all" } label: {
+                    Text("Všechny dny")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(shown == "all" ? Color.white : Theme.inkMuted)
+                        .padding(.horizontal, 12)
+                        .frame(height: 42)
+                        .background(RoundedRectangle(cornerRadius: 10).fill(shown == "all" ? Theme.accent : Theme.surface))
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(shown == "all" ? Theme.accent : Theme.line, lineWidth: 1))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 24)
+            .padding(.vertical, 12)
+        }
+        .background(Theme.surface)
     }
 
     private func dayCard(_ day: ScheduleDay) -> some View {

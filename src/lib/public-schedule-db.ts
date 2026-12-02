@@ -1,10 +1,13 @@
 import { getDb } from "@/lib/db";
+import { parseSchedule, type ScheduleDay } from "@/lib/public-schedule";
 
-// The one public schedule (see public-schedule.ts for its text format).
+// The visiting trainers' schedules (see public-schedule.ts for their text
+// format). There can be more of them at once, each with its own trainer.
 export type PublicSchedule = {
   body: string;
   // The blocks in the hall calendar cancel regular trainings at that time.
   cancelTrainings: boolean;
+  id: number;
   published: boolean;
   // When it was last made public.
   publishedAt?: string;
@@ -13,11 +16,12 @@ export type PublicSchedule = {
   updatedBy?: string;
 };
 
-const defaultTitle = "Externí trenér";
+export const defaultScheduleTitle = "Externí trenér";
 
 type ScheduleRow = {
   body: string;
   cancel_trainings: number;
+  id: number;
   published: number;
   published_at: string | null;
   title: string;
@@ -25,20 +29,17 @@ type ScheduleRow = {
   updated_by: string | null;
 };
 
-export function getPublicSchedule(): PublicSchedule {
-  const row = getDb()
-    .prepare(
-      "SELECT title, body, published, published_at, cancel_trainings, updated_at, updated_by FROM public_schedule WHERE id = 1",
-    )
-    .get() as ScheduleRow | undefined;
+const pragueDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Prague" });
 
-  if (!row) {
-    return { body: "", cancelTrainings: false, published: false, title: defaultTitle };
-  }
+function todayKey() {
+  return pragueDate.format(new Date());
+}
 
+function toSchedule(row: ScheduleRow): PublicSchedule {
   return {
     body: row.body,
     cancelTrainings: row.cancel_trainings === 1,
+    id: row.id,
     published: row.published === 1,
     publishedAt: row.published === 1 ? row.published_at ?? undefined : undefined,
     title: row.title,
@@ -47,43 +48,140 @@ export function getPublicSchedule(): PublicSchedule {
   };
 }
 
+// The days a schedule covers (first, last), "" when it has none.
+export function scheduleRange(schedule: PublicSchedule, today = todayKey()) {
+  const keys = parseSchedule(schedule.body, today)
+    .flatMap((day) => day.dateKey ?? [])
+    .sort();
+
+  return { from: keys[0] ?? "", to: keys.at(-1) ?? "" };
+}
+
+// All schedules: the ones still to come by their first day, then the past
+// ones (latest first), then empty drafts.
+export function getPublicSchedules(): PublicSchedule[] {
+  const today = todayKey();
+  const rows = getDb()
+    .prepare(
+      "SELECT id, title, body, published, published_at, cancel_trainings, updated_at, updated_by FROM public_schedule ORDER BY id",
+    )
+    .all() as ScheduleRow[];
+  const ranked = rows.map((row) => {
+    const schedule = toSchedule(row);
+    return { range: scheduleRange(schedule, today), schedule };
+  });
+  const rank = (item: (typeof ranked)[number]) => (!item.range.to ? 2 : item.range.to >= today ? 0 : 1);
+
+  return ranked
+    .sort((left, right) => {
+      const byRank = rank(left) - rank(right);
+
+      if (byRank !== 0) {
+        return byRank;
+      }
+
+      return rank(left) === 1
+        ? right.range.to.localeCompare(left.range.to)
+        : left.range.from.localeCompare(right.range.from) || left.schedule.id - right.schedule.id;
+    })
+    .map((item) => item.schedule);
+}
+
+export function getPublishedSchedules() {
+  return getPublicSchedules().filter((schedule) => schedule.published);
+}
+
+export function getPublicScheduleById(id: number): PublicSchedule | null {
+  const row = getDb()
+    .prepare(
+      "SELECT id, title, body, published, published_at, cancel_trainings, updated_at, updated_by FROM public_schedule WHERE id = ?",
+    )
+    .get(id) as ScheduleRow | undefined;
+
+  return row ? toSchedule(row) : null;
+}
+
+// The schedule shown first (and to apps that know only one): the nearest
+// published one, for managers also a draft.
+export function getPublicSchedule(includeDrafts = false): PublicSchedule {
+  const all = getPublicSchedules();
+
+  return (
+    all.find((schedule) => schedule.published) ??
+    (includeDrafts ? all[0] : undefined) ?? {
+      body: "",
+      cancelTrainings: false,
+      id: 0,
+      published: false,
+      title: defaultScheduleTitle,
+    }
+  );
+}
+
+// Every published schedule with its days, for finding a dancer's lessons.
+export function getPublishedScheduleDays(today = todayKey()): Array<{ days: ScheduleDay[]; schedule: PublicSchedule }> {
+  return getPublishedSchedules().map((schedule) => ({ days: parseSchedule(schedule.body, today), schedule }));
+}
+
+// The published schedule with a lesson at that day and time.
+export function findScheduleWithLesson(date: string, start: string, today = todayKey()) {
+  return getPublishedScheduleDays(today).find(({ days }) =>
+    days.some(
+      (day) => day.dateKey === date && day.rows.some((row) => row.kind === "lesson" && row.start === start),
+    ),
+  );
+}
+
 // Publishing starts the request window; saving changes while published keeps
-// it, unpublishing ends it.
+// it, unpublishing ends it. Without an id a new schedule is made.
 export function savePublicSchedule(
-  input: { body: string; cancelTrainings: boolean; published: boolean; title: string },
+  input: { body: string; cancelTrainings: boolean; id?: number; published: boolean; title: string },
   actor: string,
 ): PublicSchedule {
   const updatedAt = new Date().toISOString();
-  const title = input.title || defaultTitle;
-  const previous = getPublicSchedule();
-  const publishedAt = input.published ? (previous.published && previous.publishedAt) || updatedAt : undefined;
+  const title = input.title || defaultScheduleTitle;
+  const previous = input.id ? getPublicScheduleById(input.id) : null;
+  const publishedAt = input.published ? (previous?.published && previous.publishedAt) || updatedAt : undefined;
+  const values = [
+    title,
+    input.body,
+    input.published ? 1 : 0,
+    publishedAt ?? null,
+    input.cancelTrainings ? 1 : 0,
+    updatedAt,
+    actor,
+  ];
+  const db = getDb();
+  let id = previous?.id;
 
-  getDb()
-    .prepare(
-      `INSERT INTO public_schedule (id, title, body, published, published_at, cancel_trainings, updated_at, updated_by)
-       VALUES (1, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(id) DO UPDATE SET title = excluded.title, body = excluded.body,
-         published = excluded.published, published_at = excluded.published_at,
-         cancel_trainings = excluded.cancel_trainings,
-         updated_at = excluded.updated_at, updated_by = excluded.updated_by`,
-    )
-    .run(
-      title,
-      input.body,
-      input.published ? 1 : 0,
-      publishedAt ?? null,
-      input.cancelTrainings ? 1 : 0,
-      updatedAt,
-      actor,
+  if (id) {
+    db.prepare(
+      `UPDATE public_schedule SET title = ?, body = ?, published = ?, published_at = ?, cancel_trainings = ?,
+         updated_at = ?, updated_by = ? WHERE id = ?`,
+    ).run(...values, id);
+  } else {
+    id = Number(
+      db
+        .prepare(
+          `INSERT INTO public_schedule (title, body, published, published_at, cancel_trainings, updated_at, updated_by)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(...values).lastInsertRowid,
     );
+  }
 
   return {
     body: input.body,
     cancelTrainings: input.cancelTrainings,
+    id,
     published: input.published,
     publishedAt,
     title,
     updatedAt,
     updatedBy: actor,
   };
+}
+
+export function deletePublicSchedule(id: number) {
+  return getDb().prepare("DELETE FROM public_schedule WHERE id = ?").run(id).changes > 0;
 }

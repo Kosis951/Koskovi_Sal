@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { isRecurringBookingId } from "@/components/booking-dashboard-utils";
+import type { HallEventType } from "@/lib/schedule";
 
 type Messages = {
   delete: string;
+  kind: string;
   time: string;
   title: string;
   trainer: string;
@@ -10,6 +12,7 @@ type Messages = {
 
 const emptyMessages: Messages = {
   delete: "",
+  kind: "",
   time: "",
   title: "",
   trainer: "",
@@ -22,6 +25,7 @@ export function useBookingActions(syncCalendar: () => Promise<void>) {
   const [pendingId, setPendingId] = useState({
     cleaning: "",
     deleting: "",
+    kind: "",
     reinstating: "",
     time: "",
     title: "",
@@ -158,16 +162,35 @@ export function useBookingActions(syncCalendar: () => Promise<void>) {
     return true;
   }
 
-  // Returns true when saved, so the editor can drop its draft.
+  // Seminar, camp or "Obsazeno".
+  async function updateKind(bookingId: string, eventType: HallEventType) {
+    setMessage("kind", "");
+
+    const result = await run("kind", bookingId, () =>
+      putJson(`/api/bookings/${bookingId}/kind`, { eventType }),
+    );
+
+    if (!result.ok) {
+      setMessage("kind", result.message ?? "Typ akce se nepodařilo změnit.");
+      return;
+    }
+
+    setMessage("kind", eventType === "obsazeno" ? "Sál je teď v tu dobu obsazený." : "Typ akce je uložený.");
+    await syncCalendar();
+  }
+
+  // Returns true when saved, so the editor can drop its draft. With `date`
+  // the booking also moves to that day.
   async function updateTime(
     bookingId: string,
-    range: { end: string; start: string },
-    current: { end: string; start: string },
+    range: { date?: string; end: string; start: string },
+    current: { date?: string; end: string; start: string },
   ) {
     const start = range.start.trim();
     const end = range.end.trim();
+    const isMoved = Boolean(range.date) && range.date !== current.date;
 
-    if (!start || !end || (start === current.start && end === current.end)) {
+    if (!start || !end || (start === current.start && end === current.end && !isMoved)) {
       return false;
     }
 
@@ -179,7 +202,7 @@ export function useBookingActions(syncCalendar: () => Promise<void>) {
     setMessage("time", "");
 
     const result = await run("time", bookingId, () =>
-      putJson(`/api/bookings/${bookingId}/time`, { end, start }),
+      putJson(`/api/bookings/${bookingId}/time`, isMoved ? { date: range.date, end, start } : { end, start }),
     );
 
     if (!result.ok) {
@@ -187,7 +210,12 @@ export function useBookingActions(syncCalendar: () => Promise<void>) {
       return false;
     }
 
-    setMessage("time", "Čas akce je uložený.");
+    setMessage(
+      "time",
+      isMoved
+        ? `Akce je přesunutá na ${new Date(`${range.date}T12:00:00`).toLocaleDateString("cs-CZ", { day: "numeric", month: "numeric", weekday: "long" })}`
+        : "Čas akce je uložený.",
+    );
     await syncCalendar();
 
     return true;
@@ -199,6 +227,7 @@ export function useBookingActions(syncCalendar: () => Promise<void>) {
     messages,
     pendingId,
     reinstate,
+    updateKind,
     updateTime,
     updateTitle,
     updateTrainer,

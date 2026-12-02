@@ -131,13 +131,16 @@ extension SectionHeader where Trailing == EmptyView {
 
 // White pill buttons on the gradient.
 struct HeaderButtonStyle: ButtonStyle {
+    // The chosen one of several (e.g. the trainer whose schedule is shown).
+    var isOn = false
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(.white)
+            .foregroundStyle(isOn ? Theme.accent : .white)
             .padding(.horizontal, 12)
             .frame(height: 30)
-            .background(Capsule().fill(.white.opacity(configuration.isPressed ? 0.28 : 0.16)))
+            .background(Capsule().fill(isOn ? Color.white : .white.opacity(configuration.isPressed ? 0.28 : 0.16)))
             .contentShape(Capsule())
     }
 }

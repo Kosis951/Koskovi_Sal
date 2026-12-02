@@ -47,7 +47,12 @@ final class MacStore {
     private(set) var cancellations: [CancellationNotice] = []
     private(set) var info: InfoOverview?
     private(set) var schedule: PublicScheduleResponse?
-    private(set) var scheduleDays: [ScheduleDay] = []
+    // The published schedules, one per trainer, and their days.
+    private(set) var scheduleEntries: [ScheduleEntry] = []
+    private var scheduleParsed: [Int: [ScheduleDay]] = [:]
+    var scheduleID: Int?
+    var selectedSchedule: ScheduleEntry? { scheduleEntries.first { $0.id == scheduleID } ?? scheduleEntries.first }
+    var scheduleDays: [ScheduleDay] { selectedSchedule.flatMap { scheduleParsed[$0.id] } ?? [] }
     private(set) var diary: Diary?
     var diaryError: String?
     var error: String?
@@ -73,7 +78,7 @@ final class MacStore {
             bookings = MacDemo.bookings
             openingHours = MacDemo.openingHours
             info = MacDemo.info
-            scheduleDays = ScheduleParser.parse(MacDemo.scheduleText, todayKey: Dates.todayKey())
+            setSchedules([ScheduleEntry(id: 0, title: "Externí trenér – Massimo", body: MacDemo.scheduleText, published: true)])
             schedule = nil
             diary = MacDemo.diary
             return
@@ -109,7 +114,21 @@ final class MacStore {
         guard !Self.isDemo else { return }
         if let response = try? await API.get("/api/rozpis", as: PublicScheduleResponse.self) {
             schedule = response
-            scheduleDays = response.published ? ScheduleParser.parse(response.body, todayKey: Dates.todayKey()) : []
+            let published = (response.schedules ?? []).filter(\.published)
+            setSchedules(
+                !published.isEmpty
+                    ? published
+                    : response.published ? [ScheduleEntry(id: 0, title: response.title, body: response.body, published: true)] : []
+            )
+        }
+    }
+
+    private func setSchedules(_ entries: [ScheduleEntry]) {
+        let today = Dates.todayKey()
+        scheduleEntries = entries
+        scheduleParsed = Dictionary(uniqueKeysWithValues: entries.map { ($0.id, ScheduleParser.parse($0.body, todayKey: today)) })
+        if !entries.contains(where: { $0.id == scheduleID }) {
+            scheduleID = entries.first?.id
         }
     }
 

@@ -25,35 +25,43 @@ import type { ScheduleSwap } from "@/lib/schedule-swaps-db";
 const lessonDay = new Intl.DateTimeFormat("cs-CZ", { day: "numeric", month: "numeric", weekday: "long" });
 const pragueDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Prague" });
 
-// /rozpis: a visiting trainer's lessons for everyone, without signing in.
+export type ScheduleTab = {
+  days: ScheduleDay[];
+  id: number;
+  // A hall manager looking at a schedule that is not published yet.
+  isDraft: boolean;
+  title: string;
+};
+
+// /rozpis: the visiting trainers' lessons for everyone, without signing in.
+// More trainers at once: one tab each.
 export function PublicSchedulePage({
   canEdit,
-  days,
   initialSession,
   initialSwaps,
-  isDraft,
   mineKeys: mineList,
   pendingKeys: initialPendingKeys,
-  requestsOpen,
-  title,
+  schedules,
 }: {
   canEdit: boolean;
-  days: ScheduleDay[];
   initialSession: HeaderSession;
   // The signed-in account's swaps of lessons.
   initialSwaps: ScheduleSwap[];
   // The signed-in account's lessons ("date|start").
   mineKeys: string[];
-  // A hall manager looking at a schedule that is not published yet.
-  isDraft: boolean;
   // Lessons someone already asked to cancel or move (lessonKey).
   pendingKeys: string[];
-  // Whether lessons can be asked to be cancelled or moved (published); which
-  // of the two depends on the date (lessonRequestKinds).
-  requestsOpen: boolean;
-  title: string;
+  schedules: ScheduleTab[];
 }) {
   const [session, setSession] = useState(initialSession);
+  const [tabId, setTabId] = useState(schedules[0]?.id ?? 0);
+  const tab = schedules.find((item) => item.id === tabId) ?? schedules[0];
+  const days = tab?.days ?? [];
+  const isDraft = tab?.isDraft ?? false;
+  // Lessons can be asked to be cancelled or moved once published; which of
+  // the two depends on the date (lessonRequestKinds).
+  const requestsOpen = Boolean(tab) && !isDraft;
+  const title = tab?.title ?? "Externí trenér";
   const [pendingKeys, setPendingKeys] = useState(() => new Set(initialPendingKeys));
   // The lesson the request form is open for.
   const [requestLesson, setRequestLesson] = useState<ScheduleLesson | null>(null);
@@ -100,6 +108,24 @@ export function PublicSchedulePage({
             ) : null}
           </div>
 
+          {schedules.length > 1 ? (
+            <div aria-label="Trenér" className="flex flex-wrap gap-1.5" role="tablist">
+              {schedules.map((item) => (
+                <button
+                  aria-selected={item.id === tab?.id}
+                  className={chipClass(item.id === tab?.id)}
+                  key={item.id}
+                  onClick={() => setTabId(item.id)}
+                  role="tab"
+                  type="button"
+                >
+                  {item.title}
+                  {item.isDraft ? " (koncept)" : ""}
+                </button>
+              ))}
+            </div>
+          ) : null}
+
           {isDraft ? (
             <p className={`rounded-lg border px-3 py-2 text-sm font-semibold ${noticeTone.warning}`}>
               Náhled: rozpis zatím není zveřejněný, ostatní ho nevidí.
@@ -128,6 +154,7 @@ export function PublicSchedulePage({
                   return kinds.cancel || kinds.move || canSwap(lesson);
                 }}
                 days={days}
+                key={tab?.id}
                 onRequest={canRequest ? setRequestLesson : undefined}
                 pendingKeys={pendingKeys}
               />

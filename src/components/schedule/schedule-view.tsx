@@ -1,7 +1,7 @@
 "use client";
 
 import { Coffee, Users, UtensilsCrossed, X } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useNow } from "@/components/dashboard/use-now";
 import { lessonKey, rowLabel, type ScheduleDay, type ScheduleRow } from "@/lib/public-schedule";
 
@@ -12,6 +12,8 @@ const dayFormatter = new Intl.DateTimeFormat("cs-CZ", {
   month: "numeric",
   weekday: "long",
 });
+const chipWeekday = new Intl.DateTimeFormat("cs-CZ", { weekday: "short" });
+const chipDate = new Intl.DateTimeFormat("cs-CZ", { day: "numeric", month: "numeric" });
 
 function toMinutes(time: string) {
   const [hours, minutes] = time.split(":").map(Number);
@@ -41,10 +43,67 @@ export function ScheduleView({
   const now = useNow();
   const todayKey = now ? toDateKey(now) : "";
   const nowMinutes = now ? now.getHours() * 60 + now.getMinutes() : -1;
+  // One day at a time (no scrolling through all of them): today, or the
+  // next day of the schedule; "all" shows every day.
+  const [picked, setPicked] = useState<string | null>(null);
+  const keys = days.map((day) => day.dateKey ?? "");
+  const canPick = days.length > 1 && keys.every(Boolean);
+  const nextDay = keys.find((key) => key >= todayKey);
+  const shown = !canPick
+    ? "all"
+    : picked && (picked === "all" || keys.includes(picked))
+      ? picked
+      : now
+        ? (nextDay ?? "all")
+        : keys[0];
+  const visible = shown === "all" ? days : days.filter((day) => day.dateKey === shown);
 
   return (
-    <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
-      {days.map((day, index) => {
+    <div className="grid gap-3">
+      {canPick ? (
+        <div aria-label="Den rozpisu" className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1" role="tablist">
+          {days.map((day) => {
+            const key = day.dateKey as string;
+            const date = new Date(`${key}T12:00:00`);
+            const isOn = shown === key;
+
+            return (
+              <button
+                aria-selected={isOn}
+                className={`flex shrink-0 flex-col items-center rounded-xl border px-3 py-1.5 text-center transition ${
+                  isOn
+                    ? "border-accent bg-accent text-white"
+                    : "border-line-strong bg-surface text-ink hover:border-accent"
+                } ${todayKey && key < todayKey && !isOn ? "opacity-60" : ""}`}
+                key={key}
+                onClick={() => setPicked(key)}
+                role="tab"
+                type="button"
+              >
+                <span className={`text-[11px] font-semibold uppercase ${isOn ? "text-white/85" : "text-ink-muted"}`}>
+                  {key === todayKey ? "Dnes" : chipWeekday.format(date)}
+                </span>
+                <span className="text-sm font-black tabular-nums">{chipDate.format(date)}</span>
+              </button>
+            );
+          })}
+          <button
+            aria-selected={shown === "all"}
+            className={`shrink-0 rounded-xl border px-3.5 text-sm font-semibold transition ${
+              shown === "all"
+                ? "border-accent bg-accent text-white"
+                : "border-line-strong bg-surface text-ink-muted hover:border-accent hover:text-ink"
+            }`}
+            onClick={() => setPicked("all")}
+            role="tab"
+            type="button"
+          >
+            Všechny dny
+          </button>
+        </div>
+      ) : null}
+    <div className={`grid grid-cols-1 items-start gap-4 ${visible.length > 1 ? "md:grid-cols-2" : ""}`}>
+      {visible.map((day, index) => {
         const isToday = Boolean(day.dateKey) && day.dateKey === todayKey;
         const isPastDay = Boolean(day.dateKey && todayKey && day.dateKey < todayKey);
 
@@ -115,6 +174,7 @@ export function ScheduleView({
           </section>
         );
       })}
+    </div>
     </div>
   );
 }
