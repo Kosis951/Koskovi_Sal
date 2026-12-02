@@ -95,6 +95,7 @@ export function ProfilePage({
 
 function ProfileForm({ initialProfile, isTrainer }: { initialProfile: UserProfile; isTrainer: boolean }) {
   const [displayName, setDisplayName] = useState(initialProfile.displayName ?? "");
+  const [email, setEmail] = useState(initialProfile.email ?? "");
   const [phone, setPhone] = useState(initialProfile.phone ? formatPhone(initialProfile.phone) : "");
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -106,7 +107,7 @@ function ProfileForm({ initialProfile, isTrainer }: { initialProfile: UserProfil
 
     try {
       const response = await fetch("/api/account/profile", {
-        body: JSON.stringify({ displayName, phone }),
+        body: JSON.stringify({ displayName, email: email.trim(), phone }),
         headers: { "Content-Type": "application/json" },
         method: "PUT",
       });
@@ -148,6 +149,22 @@ function ProfileForm({ initialProfile, isTrainer }: { initialProfile: UserProfil
           {isTrainer
             ? "Ukáže se u tvého kalendáře lekcí místo názvu účtu."
             : "Uvidí ho trenér u tvých lekcí. Bez něj se ukazuje název účtu."}
+        </span>
+      </label>
+      <label className="field-label">
+        E-mail
+        <input
+          autoComplete="email"
+          className="field-input mt-1"
+          inputMode="email"
+          maxLength={120}
+          onChange={(event) => setEmail(event.target.value)}
+          placeholder="jana@seznam.cz"
+          type="email"
+          value={email}
+        />
+        <span className="mt-1 block text-xs font-normal text-ink-soft">
+          Pošleme na něj přihlášky na soustředění a odkaz, když zapomeneš heslo.
         </span>
       </label>
       <label className="field-label">
