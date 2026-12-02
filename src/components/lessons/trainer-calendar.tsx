@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeftRight, Check, Clock3, Copy, Plus, Send, Trash2, X } from "lucide-react";
+import { ArrowLeftRight, Check, Clock3, Plus, Send, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { LoginForm } from "@/components/dashboard/login-form";
@@ -89,7 +89,7 @@ function TrainerSwitch({ current, trainers }: { current: string; trainers: Train
 
 // A trainer's lesson calendar. Signed-in people pick a free slot and send a
 // request; the trainer (and the main administrator) confirm or decline,
-// offer times and share the invite link. Not visible without signing in.
+// offer times. Not visible without signing in.
 export function TrainerCalendarPage({
   initialSession,
   trainer,
@@ -258,7 +258,7 @@ export function TrainerCalendarPage({
           {!session ? (
             <Card title="Přihlášení">
               <p className="mb-3 text-sm text-ink-muted">
-                Kalendář lekcí vidí jen přihlášení. Nemáš účet? Požádej trenéra o odkaz s pozvánkou.
+                Kalendář lekcí vidí jen přihlášení. Nemáš účet? Založíš si ho v <a className="font-semibold text-accent" href="/profil">Můj profil</a>.
               </p>
               <LoginForm onLogin={login} />
             </Card>
@@ -325,7 +325,6 @@ export function TrainerCalendarPage({
                 onDelete={(id) => send("/windows", "DELETE", { id })}
                 windows={calendar.windows}
               />
-              <InviteCard trainer={calendar.trainer} />
               {calendar.isOwnCalendar ? null : (
                 <>
                   <Card count={calendar.mine.length} title="Moje lekce u tohoto trenéra">
@@ -1107,55 +1106,6 @@ function RequestForm({
         {isSending ? "Odesílám…" : "Poslat žádost"}
       </button>
     </form>
-  );
-}
-
-// Every trainer has one permanent invite link, named after their account.
-function InviteCard({ trainer }: { trainer: string }) {
-  const [isCopied, setIsCopied] = useState(false);
-  const [origin, setOrigin] = useState("");
-  const link = origin ? `${origin}/pozvanka/${encodeURIComponent(trainer.toLowerCase())}` : "";
-
-  useEffect(() => {
-    const timeout = window.setTimeout(() => setOrigin(window.location.origin), 0);
-
-    return () => window.clearTimeout(timeout);
-  }, []);
-
-  return (
-    <Card title="Odkaz s pozvánkou">
-      <p className="text-sm text-ink-muted">
-        Pošli tento odkaz lidem, kteří k tobě mají chodit. Kdo ho otevře, založí si účet (nebo se
-        přihlásí) a uvidí tvůj kalendář. Odkaz je pořád stejný, jinde než přes odkaz trenéra se
-        zaregistrovat nejde.
-      </p>
-      <div className="mt-3 flex flex-wrap gap-2">
-        <input
-          aria-label="Odkaz s pozvánkou"
-          className="field-input min-h-10 min-w-0 flex-1 basis-56 text-sm"
-          onFocus={(event) => event.target.select()}
-          readOnly
-          value={link}
-        />
-        <button
-          className={buttonSecondary}
-          disabled={!link}
-          onClick={async () => {
-            try {
-              await navigator.clipboard.writeText(link);
-              setIsCopied(true);
-              window.setTimeout(() => setIsCopied(false), 2000);
-            } catch {
-              // Clipboard blocked: the field above can be copied by hand.
-            }
-          }}
-          type="button"
-        >
-          {isCopied ? <Check size={16} /> : <Copy size={16} />}
-          {isCopied ? "Zkopírováno" : "Kopírovat"}
-        </button>
-      </div>
-    </Card>
   );
 }
 
