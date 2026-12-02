@@ -142,6 +142,58 @@ export function parseSchedule(body: string, todayKey: string): ScheduleDay[] {
   return days.filter((day) => day.rows.length > 0 || day.dateKey);
 }
 
+// The schedule with the names of two lessons swapped (the times stay); null
+// when either is not there any more with that name.
+export function swapLessonTexts(
+  body: string,
+  todayKey: string,
+  a: { date: string; start: string; text: string },
+  b: { date: string; start: string; text: string },
+) {
+  const lines = body.split(/\r?\n/);
+  let dateKey: string | undefined;
+  const found: Record<"a" | "b", number> = { a: -1, b: -1 };
+
+  lines.forEach((line, index) => {
+    const date = dateLine.exec(line);
+
+    if (date) {
+      const key = toDateKey(Number(date[1]), Number(date[2]), date[3] ? Number(date[3]) : null, todayKey);
+
+      if (key) {
+        dateKey = key;
+        return;
+      }
+    }
+
+    const time = timeLine.exec(line);
+
+    if (!time || !isTime(time[1], time[2]) || !isTime(time[3], time[4])) {
+      return;
+    }
+
+    const start = formatTime(time[1], time[2]);
+    const text = time[5].trim();
+
+    for (const [name, lesson] of [["a", a], ["b", b]] as const) {
+      if (dateKey === lesson.date && start === lesson.start && text === lesson.text) {
+        found[name] = index;
+      }
+    }
+  });
+
+  if (found.a < 0 || found.b < 0) {
+    return null;
+  }
+
+  const replace = (line: string, from: string, to: string) => line.slice(0, line.lastIndexOf(from)) + to + line.slice(line.lastIndexOf(from) + from.length);
+
+  lines[found.a] = replace(lines[found.a], a.text, b.text);
+  lines[found.b] = replace(lines[found.b], b.text, a.text);
+
+  return lines.join("\n");
+}
+
 export type ScheduleBlock = {
   date: string;
   end: string;

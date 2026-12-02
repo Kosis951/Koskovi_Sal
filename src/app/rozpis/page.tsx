@@ -5,7 +5,9 @@ import { getAdminAccess } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { parseSchedule } from "@/lib/public-schedule";
 import { getPublicSchedule } from "@/lib/public-schedule-db";
+import { myLessonKeys } from "@/lib/my-lessons";
 import { getPendingLessonKeys } from "@/lib/schedule-requests-db";
+import { getSwapsFor } from "@/lib/schedule-swaps-db";
 
 export const dynamic = "force-dynamic";
 
@@ -24,12 +26,15 @@ export default async function RozpisPage() {
   const canEdit = can.editSchedule(access);
   const schedule = getPublicSchedule();
   const isVisible = schedule.published || canEdit;
+  const days = isVisible ? parseSchedule(schedule.body, pragueDate.format(new Date())) : [];
 
   return (
     <PublicSchedulePage
       canEdit={canEdit}
-      days={isVisible ? parseSchedule(schedule.body, pragueDate.format(new Date())) : []}
+      days={days}
       initialSession={access ? { permissions: access.permissions, role: access.role, username: access.username } : null}
+      initialSwaps={access && schedule.published ? getSwapsFor(access.username) : []}
+      mineKeys={access && schedule.published ? myLessonKeys(access.username, days) : []}
       isDraft={canEdit && !schedule.published && Boolean(schedule.body)}
       pendingKeys={schedule.published ? getPendingLessonKeys() : []}
       requestsOpen={schedule.published}

@@ -6,6 +6,7 @@ import { useState, type FormEvent } from "react";
 import { useNow } from "@/components/dashboard/use-now";
 import { LessonsSubnav } from "@/components/lessons/lessons-subnav";
 import { ScheduleView, type ScheduleLesson } from "@/components/schedule/schedule-view";
+import { SwapForm, SwapsCard } from "@/components/schedule/swaps";
 import { AppHeader, type HeaderSession } from "@/components/ui/app-header";
 import { Sheet } from "@/components/ui/sheet";
 import { buttonPrimary, chipClass, eyebrow, noticeTone, pageContainer } from "@/components/ui/styles";
@@ -14,10 +15,12 @@ import {
   cancelUntilKey,
   formatDayKey,
   lessonKey,
+  addDaysToKey,
   lessonRequestKinds,
   type LessonRequestKinds,
   type ScheduleDay,
 } from "@/lib/public-schedule";
+import type { ScheduleSwap } from "@/lib/schedule-swaps-db";
 
 const lessonDay = new Intl.DateTimeFormat("cs-CZ", { day: "numeric", month: "numeric", weekday: "long" });
 const pragueDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Prague" });
@@ -27,7 +30,9 @@ export function PublicSchedulePage({
   canEdit,
   days,
   initialSession,
+  initialSwaps,
   isDraft,
+  mineKeys: mineList,
   pendingKeys: initialPendingKeys,
   requestsOpen,
   title,
@@ -35,6 +40,10 @@ export function PublicSchedulePage({
   canEdit: boolean;
   days: ScheduleDay[];
   initialSession: HeaderSession;
+  // The signed-in account's swaps of lessons.
+  initialSwaps: ScheduleSwap[];
+  // The signed-in account's lessons ("date|start").
+  mineKeys: string[];
   // A hall manager looking at a schedule that is not published yet.
   isDraft: boolean;
   // Lessons someone already asked to cancel or move (lessonKey).
@@ -49,10 +58,15 @@ export function PublicSchedulePage({
   // The lesson the request form is open for.
   const [requestLesson, setRequestLesson] = useState<ScheduleLesson | null>(null);
   const [notice, setNotice] = useState("");
+  const [swaps, setSwaps] = useState(initialSwaps);
+  const mineKeys = new Set(mineList);
   const now = useNow();
   const canRequest = !isDraft && requestsOpen && Boolean(now);
   const todayKey = now ? pragueDate.format(now) : "";
   const kindsFor = (date: string) => lessonRequestKinds(days, date, todayKey);
+  const isMine = (lesson: ScheduleLesson) => mineKeys.has(`${lesson.date}|${lesson.start}`);
+  // The own lesson can be swapped until the day before (with a lesson on a later day, until the day before it).
+  const canSwap = (lesson: ScheduleLesson) => Boolean(session) && isMine(lesson) && todayKey <= addDaysToKey(lesson.date, -1);
   const cancelUntil = cancelUntilKey(days);
 
   async function logout() {
@@ -99,10 +113,19 @@ export function PublicSchedulePage({
                   {notice}
                 </p>
               ) : null}
+              <SwapsCard
+                onChange={(next, message) => {
+                  setSwaps(next);
+                  if (message) {
+                    setNotice(message);
+                  }
+                }}
+                swaps={swaps}
+              />
               <ScheduleView
                 canRequest={(lesson) => {
                   const kinds = kindsFor(lesson.date);
-                  return kinds.cancel || kinds.move;
+                  return kinds.cancel || kinds.move || canSwap(lesson);
                 }}
                 days={days}
                 onRequest={canRequest ? setRequestLesson : undefined}
@@ -134,6 +157,25 @@ export function PublicSchedulePage({
             key={lessonKey(requestLesson)}
             kinds={kindsFor(requestLesson.date)}
             lesson={requestLesson}
+            swap={
+              canSwap(requestLesson)
+                ? (
+                    <SwapForm
+                      days={days}
+                      lesson={requestLesson}
+                      mineKeys={mineKeys}
+                      onSent={(next, message) => {
+                        if (next) {
+                          setSwaps(next);
+                        }
+                        setRequestLesson(null);
+                        setNotice(message);
+                      }}
+                      todayKey={todayKey}
+                    />
+                  )
+                : null
+            }
             onSent={(message) => {
               setPendingKeys((current) => new Set(current).add(lessonKey(requestLesson)));
               setRequestLesson(null);
@@ -152,12 +194,15 @@ function RequestForm({
   kinds,
   lesson,
   onSent,
+  swap,
 }: {
   kinds: LessonRequestKinds;
   lesson: ScheduleLesson;
   onSent: (message: string) => void;
+  // Swapping with another couple (the own lesson, signed in).
+  swap: React.ReactNode;
 }) {
-  const [kind, setKind] = useState<"cancel" | "move">(kinds.cancel ? "cancel" : "move");
+  const [kind, setKind] = useState<"cancel" | "move" | "swap">(kinds.cancel ? "cancel" : kinds.move ? "move" : "swap");
   const [preferred, setPreferred] = useState("");
   const [requesterName, setRequesterName] = useState(lesson.lessonName);
   const [phone, setPhone] = useState("");
@@ -220,7 +265,15 @@ function RequestForm({
             Přesunout na jiný čas
           </button>
         ) : null}
+        {swap ? (
+          <button aria-pressed={kind === "swap"} className={chipClass(kind === "swap")} onClick={() => setKind("swap")} type="button">
+            Prohodit s jiným párem
+          </button>
+        ) : null}
       </div>
+      {kind === "swap" ? swap : null}
+      {kind === "swap" ? null : (
+        <>
       {!kinds.cancel ? (
         <p className="text-xs text-ink-soft">
           Zrušit lekci už přes rozpis nejde (šlo týden před příjezdem trenéra) – jen po osobní domluvě s organizátorem.
@@ -288,6 +341,8 @@ function RequestForm({
         <Send size={16} />
         {isSending ? "Odesílám…" : "Potvrdit a odeslat"}
       </button>
+        </>
+      )}
     </form>
   );
 }

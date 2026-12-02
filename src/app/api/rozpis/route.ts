@@ -12,6 +12,7 @@ import {
   parseSchedule,
 } from "@/lib/public-schedule";
 import { linkSuggestion, myLessonKeys } from "@/lib/my-lessons";
+import { getSwapsFor } from "@/lib/schedule-swaps-db";
 import { getPublicSchedule, savePublicSchedule } from "@/lib/public-schedule-db";
 
 export const dynamic = "force-dynamic";
@@ -35,7 +36,11 @@ export async function GET() {
       ? {
           ...schedule,
           ...(access && schedule.published
-            ? { linkSuggestion: linkSuggestion(access.username, days), mine: myLessonKeys(access.username, days) }
+            ? {
+                linkSuggestion: linkSuggestion(access.username, days),
+                mine: myLessonKeys(access.username, days),
+                swaps: getSwapsFor(access.username),
+              }
             : {}),
         }
       : { body: "", published: false, title: schedule.title },
