@@ -64,6 +64,10 @@ export function requireStatsViewer() {
 }
 
 // Accounts, their sections and trainer requests.
+export function requireUserViewer() {
+  return requirePermission(can.seeUsers, "Tento účet nevidí uživatele.");
+}
+
 export function requireUserManager() {
   return requirePermission(can.manageUsers, "Tento účet nemůže spravovat uživatele.");
 }
