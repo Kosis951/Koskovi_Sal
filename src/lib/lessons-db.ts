@@ -56,7 +56,9 @@ export type LessonSlotState =
   | "mine-confirmed"
   | "mine-pending"
   | "pending"
-  | "taken";
+  | "taken"
+  // Free, but opens only once the earlier lessons of that stretch are taken.
+  | "locked";
 export type LessonSlot = {
   date: string;
   end: string;
@@ -215,11 +217,14 @@ export function getTrainerCalendar(
           }),
         );
   const namedIds = new Set(dayLessons.map((lesson) => lesson.lessonId));
-  const slots = generateSlots(windows, now).map((slot): LessonSlot => {
+  const generated = generateSlots(windows, now);
+  const open = openSlotKeys(generated, active);
+  const slots = generated.map((slot): LessonSlot => {
     const lesson = active.find((item) => overlaps(item, slot));
 
     if (!lesson) {
-      return { ...slot, state: "free" };
+      // The trainer and the administrators may use any time.
+      return { ...slot, state: viewer.canManage || open.has(`${slot.date}|${slot.start}`) ? "free" : "locked" };
     }
 
     if (isMine(lesson)) {
@@ -394,6 +399,10 @@ export function requestLesson(input: {
 
     if (lessons.some((lesson) => overlaps(lesson, slot))) {
       return { error: "Termín už je obsazený.", status: 409 };
+    }
+
+    if (!openSlotKeys(generateSlots(readWindows(trainerKey), now), lessons).has(`${slot.date}|${slot.start}`)) {
+      return { error: "Lekce se obsazují postupně od začátku. Tenhle čas se odemkne, až se obsadí ty před ním.", status: 409 };
     }
 
     const pending = lessons.filter(
@@ -747,6 +756,31 @@ function rowToLesson(row: LessonRow): TrainerLesson {
     start: row.start,
     status: row.status,
   };
+}
+
+// Lessons are taken one after another from the start of each stretch of the
+// trainer's time, so no gaps are left (one lesson in the morning, one in the
+// evening): in each stretch only its first free time is open ("date|start").
+function openSlotKeys(slots: Array<{ date: string; end: string; start: string }>, lessons: TrainerLesson[]) {
+  const open = new Set<string>();
+  let previous: { date: string; end: string } | null = null;
+  let hasOpen = false;
+
+  for (const slot of slots) {
+    // A new day or a break starts a new stretch.
+    if (!previous || previous.date !== slot.date || previous.end < slot.start) {
+      hasOpen = false;
+    }
+
+    if (!hasOpen && !lessons.some((lesson) => overlaps(lesson, slot))) {
+      open.add(`${slot.date}|${slot.start}`);
+      hasOpen = true;
+    }
+
+    previous = slot;
+  }
+
+  return open;
 }
 
 // Future lesson slots from the windows, earliest first, without overlaps.

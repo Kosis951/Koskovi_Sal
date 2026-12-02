@@ -778,6 +778,7 @@ const slotStyle: Record<LessonSlot["state"], { className: string; label: string 
   "mine-pending": { className: "border-cleanup-line bg-cleanup text-cleanup-ink", label: "Čeká na potvrzení" },
   pending: { className: "border-cleanup-line bg-cleanup text-cleanup-ink", label: "" },
   taken: { className: "border-line bg-subtle text-ink-soft", label: "Obsazeno" },
+  locked: { className: "border-dashed border-line-strong bg-surface text-ink-soft", label: "Odemkne se po předchozí" },
 };
 
 // Offered slots as a list grouped by day; with `onRequest`, free slots are

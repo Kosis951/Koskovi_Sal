@@ -17,7 +17,7 @@ export type Database = {
   transaction: <T extends (...args: never[]) => unknown>(fn: T) => T;
 };
 
-const schemaVersion = 31;
+const schemaVersion = 32;
 
 // Regular trainings that existed before they became editable. `weekday` is
 // ISO (1 = Monday … 7 = Sunday); `alternate_title` is used every other week.
@@ -222,6 +222,28 @@ function migrate(db: Database) {
         ALTER TABLE diary_entries ADD COLUMN coach_note TEXT NOT NULL DEFAULT '';
         ALTER TABLE diary_entries ADD COLUMN coach_by TEXT;
         ALTER TABLE diary_entries ADD COLUMN coach_at TEXT;
+      `);
+    }
+
+    // Two couples swapping their lessons in the visiting trainer's schedule
+    // (schedule-swaps-db.ts).
+    if (version < 32) {
+      db.exec(`
+        CREATE TABLE schedule_swaps (
+          id TEXT PRIMARY KEY,
+          a_date TEXT NOT NULL,
+          a_start TEXT NOT NULL,
+          a_text TEXT NOT NULL,
+          b_date TEXT NOT NULL,
+          b_start TEXT NOT NULL,
+          b_text TEXT NOT NULL,
+          requester TEXT NOT NULL,
+          needed TEXT NOT NULL,
+          confirmed TEXT NOT NULL,
+          status TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          done_at TEXT
+        );
       `);
     }
 

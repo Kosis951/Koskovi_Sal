@@ -29,6 +29,7 @@ const blockClass: Record<LessonSlotState, string> = {
   "mine-pending": "pattern-cleanup border-cleanup-line text-cleanup-ink",
   pending: "pattern-cleanup border-cleanup-line text-cleanup-ink",
   taken: "border-line bg-subtle text-ink-soft",
+  locked: "border-dashed border-line-strong bg-surface text-ink-soft",
 };
 
 export const gridLegend: Array<{ className: string; label: string }> = [
