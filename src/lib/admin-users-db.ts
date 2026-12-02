@@ -380,6 +380,33 @@ export async function setClubMember(input: { actor: string; clubMember: boolean;
   });
 }
 
+// The account's e-mail, set by those who manage accounts ("" clears it).
+export async function setUserEmail(input: { actor: string; email: string; username: string }) {
+  return withUsersLock(async () => {
+    const now = new Date().toISOString();
+    const key = normalizeUsername(input.username);
+    const previousUser = (await readStoredUsers()).find((user) => normalizeUsername(user.username) === key);
+
+    if (previousUser ? previousUser.deleted : !isConfiguredUsername(input.username)) {
+      return false;
+    }
+
+    await writeStoredUsers([
+      {
+        ...previousUser,
+        createdAt: previousUser?.createdAt ?? now,
+        createdBy: previousUser?.createdBy ?? input.actor,
+        email: input.email || undefined,
+        updatedAt: now,
+        updatedBy: input.actor,
+        username: previousUser?.username ?? input.username.trim(),
+      },
+    ]);
+
+    return true;
+  });
+}
+
 // The main administrator's answer to a trainer request from the registration:
 // yes makes the account a trainer (own lesson calendar, own hall events).
 export async function decideTrainerRequest(input: { actor: string; approve: boolean; username: string }) {

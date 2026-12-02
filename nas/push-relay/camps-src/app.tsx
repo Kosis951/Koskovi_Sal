@@ -251,6 +251,7 @@ function SignIn() {
           Stejným účtem jako na sal.tkkoskovi.cz a v aplikaci. Členové klubu uvidí svoje ceny a soustředění jen pro klub.
         </p>
         <LoginForm
+          forgotHref={`${web}/zapomenute-heslo`}
           onLogin={async (username, password) => {
             window.history.replaceState(null, "", "#/");
 

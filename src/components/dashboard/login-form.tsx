@@ -3,9 +3,13 @@ import { useState, type FormEvent } from "react";
 import { buttonPrimary, noticeTone } from "@/components/ui/styles";
 
 // `onLogin` resolves to an error message, or null when the login succeeded.
+// `forgotHref`: where a forgotten password is asked for (another site gives
+// the web's full address).
 export function LoginForm({
+  forgotHref = "/zapomenute-heslo",
   onLogin,
 }: {
+  forgotHref?: string;
   onLogin: (username: string, password: string) => Promise<string | null>;
 }) {
   const [username, setUsername] = useState("");
@@ -69,6 +73,9 @@ export function LoginForm({
         <LogIn size={17} />
         {isSubmitting ? "Přihlašuji…" : "Přihlásit"}
       </button>
+      <a className="justify-self-center text-sm font-semibold text-accent hover:underline" href={forgotHref}>
+        Zapomenuté heslo?
+      </a>
     </form>
   );
 }
