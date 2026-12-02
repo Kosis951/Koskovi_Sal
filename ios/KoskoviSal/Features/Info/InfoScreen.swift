@@ -342,6 +342,8 @@ private struct AnnouncementCard: View {
                     .foregroundStyle(Theme.inkSoft)
                     if item.audience == "members" {
                         Text("Jen pro přihlášené").font(.caption).foregroundStyle(Theme.inkSoft)
+                    } else if item.audience == "club" {
+                        Text("Jen TK Koškovi").font(.caption).foregroundStyle(Theme.inkSoft)
                     }
                 }
                 Spacer(minLength: 4)
@@ -476,7 +478,7 @@ struct AnnouncementEditView: View {
 
             VStack(alignment: .leading, spacing: 14) {
                 Text("Kdo ho uvidí").font(.footnote.weight(.semibold)).foregroundStyle(Theme.inkMuted)
-                ChoicePills(options: [("all", "Všichni"), ("members", "Jen přihlášení")], selection: $draft.audience)
+                ChoicePills(options: [("all", "Všichni"), ("members", "Přihlášení"), ("club", "TK Koškovi")], selection: $draft.audience)
                 Toggle(isOn: $draft.pinned) {
                     Text("Připnout nahoru").font(.body.weight(.semibold))
                 }
@@ -485,7 +487,9 @@ struct AnnouncementEditView: View {
                     Toggle(isOn: $sendsPush) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Poslat upozornění").font(.body.weight(.semibold))
-                            Text(draft.audience == "members"
+                            Text(draft.audience == "club"
+                                ? "Jen členům TK Koškovi s přihlášeným účtem a zapnutými oznámeními klubu."
+                                : draft.audience == "members"
                                 ? "Na telefony s přihlášeným účtem a zapnutými oznámeními klubu."
                                 : "Všem, kdo mají zapnutá oznámení klubu.")
                                 .font(.caption)
