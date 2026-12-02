@@ -32,6 +32,7 @@ export async function POST(request: NextRequest) {
   const isSent = await sendMail({
     action: { label: "Otevřít aplikaci", url: siteUrl("/") },
     lines: ["Ahoj,", "tohle je zkušební e-mail z aplikace TK Koškovi. Když ho čteš, posílání e-mailů funguje."],
+    eyebrow: "Zkouška",
     subject: "Zkušební e-mail z aplikace TK Koškovi",
     to,
   });
