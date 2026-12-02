@@ -17,7 +17,7 @@ export type Database = {
   transaction: <T extends (...args: never[]) => unknown>(fn: T) => T;
 };
 
-const schemaVersion = 32;
+const schemaVersion = 33;
 
 // Regular trainings that existed before they became editable. `weekday` is
 // ISO (1 = Monday … 7 = Sunday); `alternate_title` is used every other week.
@@ -244,6 +244,15 @@ function migrate(db: Database) {
           created_at TEXT NOT NULL,
           done_at TEXT
         );
+      `);
+    }
+
+    // Lessons moved to fill gaps in a trainer's time (lessons-db.ts).
+    if (version < 33) {
+      db.exec(`
+        ALTER TABLE trainer_lessons ADD COLUMN moved_from TEXT;
+        ALTER TABLE trainer_lessons ADD COLUMN move_until TEXT;
+        ALTER TABLE trainer_lessons ADD COLUMN move_state TEXT;
       `);
     }
 

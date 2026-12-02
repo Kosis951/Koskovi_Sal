@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireTrainerAccess } from "@/lib/lessons-auth";
-import { changeLesson } from "@/lib/lessons-db";
+import { answerShift, changeLesson } from "@/lib/lessons-db";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +24,15 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
   const payload = (await request.json().catch(() => null)) as { action?: unknown } | null;
   const action = payload?.action;
+
+  // The dancer's answer to a move that filled a gap.
+  if (action === "accept-move" || action === "decline-move") {
+    const answer = answerShift({ accept: action === "accept-move", actor: auth.access.username, id, trainer: auth.trainer });
+
+    return "error" in answer
+      ? NextResponse.json({ message: answer.error }, { status: answer.status })
+      : NextResponse.json({ message: answer.message });
+  }
 
   if (action !== "confirm" && action !== "decline" && action !== "cancel") {
     return NextResponse.json({ message: "Neplatná akce." }, { status: 400 });
