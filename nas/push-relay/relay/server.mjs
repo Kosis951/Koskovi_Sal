@@ -7,7 +7,8 @@
 //                          Google (FCM, the service account stays here).
 //   GET  /relay/health   – what is set up.
 //   GET  /app/<name>.apk – the Android app to download (./downloads, else
-//                          the GitHub release "android-latest").
+//                          the GitHub release "android-latest"); .exe the
+//                          Windows installer (release "windows-latest").
 //   GET  /, /privacy, /support – the apps' web pages (./site), also for
 //                          app.tkkoskovi.cz.
 //   GET  / on CAMPS_HOST – the camps' site (soustredeni.tkkoskovi.cz); on the
@@ -27,6 +28,12 @@ const downloads = env.DOWNLOADS_DIR || "/downloads";
 // Where the APK comes from when ./downloads does not have it (built by the
 // repository's Android workflow).
 const releaseDownloads = (env.APK_RELEASE_URL || "https://github.com/Kosis951/Koskovi_Sal/releases/download/android-latest").replace(/\/$/, "");
+// The Windows installer comes from its own release.
+const windowsReleaseDownloads = (env.WINDOWS_RELEASE_URL || "https://github.com/Kosis951/Koskovi_Sal/releases/download/windows-latest").replace(/\/$/, "");
+
+function downloadType(name) {
+  return name.endsWith(".exe") ? "application/vnd.microsoft.portable-executable" : "application/vnd.android.package-archive";
+}
 const site = env.SITE_DIR || "/site";
 // The pages and what they are served as (built by scripts/build-app-site.mts
 // in the web's look).
@@ -524,7 +531,7 @@ function handleDownload(request, response, name) {
       "cache-control": "no-cache",
       "content-disposition": `attachment; filename="${name}"`,
       "content-length": stats.size,
-      "content-type": "application/vnd.android.package-archive",
+      "content-type": downloadType(name),
       "last-modified": stats.mtime.toUTCString(),
     });
 
@@ -540,7 +547,7 @@ function handleDownload(request, response, name) {
 
 async function downloadFromRelease(request, response, name) {
   try {
-    const upstream = await fetch(`${releaseDownloads}/${name}`, {
+    const upstream = await fetch(`${name.endsWith(".exe") ? windowsReleaseDownloads : releaseDownloads}/${name}`, {
       method: request.method === "HEAD" ? "HEAD" : "GET",
       redirect: "follow",
       signal: AbortSignal.timeout(120_000),
@@ -554,7 +561,7 @@ async function downloadFromRelease(request, response, name) {
     const headers = {
       "cache-control": "no-cache",
       "content-disposition": `attachment; filename="${name}"`,
-      "content-type": "application/vnd.android.package-archive",
+      "content-type": downloadType(name),
     };
     const length = upstream.headers.get("content-length");
     const modified = upstream.headers.get("last-modified");
@@ -584,7 +591,7 @@ const server = http.createServer((request, response) => {
     url.pathname = "/soustredeni";
   }
 
-  const apk = /^\/app\/([A-Za-z0-9._-]+\.apk)$/.exec(url.pathname);
+  const apk = /^\/app\/([A-Za-z0-9._-]+\.(?:apk|exe))$/.exec(url.pathname);
 
   if (url.pathname === "/relay/send" && request.method === "POST") {
     handleSend(request, response).catch(() => json(response, 500, { message: "Chyba relaye." }));
