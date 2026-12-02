@@ -4,6 +4,7 @@ import { getUserProfile, updateUserProfile } from "@/lib/admin-users-db";
 import { requireCampManager } from "@/lib/api-auth";
 import { getAdminAccess } from "@/lib/auth";
 import { isCampActive, isCampVisible, pricedCamp } from "@/lib/camps";
+import { sendRegistrationMail } from "@/lib/camp-mail";
 import { addRegistration, campTodayKey, campViewer, getCamp, getRegistrations, parseRegistration, withClub } from "@/lib/camps-db";
 import { campsSitePreflight, withCampsSite } from "@/lib/camps-site";
 import { getClientIp } from "@/lib/login-rate-limit";
@@ -103,6 +104,9 @@ async function register(request: NextRequest, context: RouteContext) {
       await updateUserProfile(access.username, { ...profile, firstName: input.firstName, lastName: input.lastName });
     }
   }
+
+  // What was sent and how to pay, by e-mail (the answer does not wait).
+  void sendRegistrationMail(added.token).catch((error) => console.error("E-mail přihlášky:", error));
 
   return NextResponse.json({ message: "Přihláška je odeslaná.", token: added.token });
 }

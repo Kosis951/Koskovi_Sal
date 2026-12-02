@@ -63,7 +63,7 @@ export function ForgotPasswordPage() {
       <form className="grid gap-3" onSubmit={submit}>
         <p className="text-sm text-ink-muted">Pošleme ti odkaz na nastavení nového hesla na e-mail, který máš u účtu.</p>
         <label className="field-label">
-          Jméno účtu nebo e-mail
+          Tvůj e-mail nebo jméno účtu
           <input autoComplete="username" className="field-input mt-1" onChange={(event) => setLogin(event.target.value)} required value={login} />
         </label>
         <NoticeLine notice={notice} />
