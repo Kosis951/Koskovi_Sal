@@ -1,6 +1,6 @@
 import { can, type Permissions } from "@/lib/permissions";
 import { randomUUID } from "node:crypto";
-import { getAdminUsers } from "@/lib/admin-users-db";
+import { getAdminUsers, getUserProfile } from "@/lib/admin-users-db";
 import { createNameLookup, normalizeUsername, readStoredAdminUsersSync } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 
@@ -806,11 +806,9 @@ function generateSlots(windows: TrainerWindow[], now: PragueNow) {
   return slots;
 }
 
-// The usual partner from the account's profile.
+// The linked partner (their own account).
 function getStoredPartner(usernameKey: string) {
-  return readStoredAdminUsersSync().find(
-    (user) => !user.deleted && normalizeUsername(user.username) === usernameKey,
-  )?.partnerName;
+  return getUserProfile(usernameKey).partnerName;
 }
 
 // A lesson the trainer wrote in belongs to no account.

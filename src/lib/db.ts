@@ -17,7 +17,7 @@ export type Database = {
   transaction: <T extends (...args: never[]) => unknown>(fn: T) => T;
 };
 
-const schemaVersion = 28;
+const schemaVersion = 29;
 
 // Regular trainings that existed before they became editable. `weekday` is
 // ISO (1 = Monday … 7 = Sunday); `alternate_title` is used every other week.
@@ -184,6 +184,29 @@ function migrate(db: Database) {
     // The timetables of the camps' lessons (JSON, see camp-plan.ts).
     if (version < 28) {
       db.exec("CREATE TABLE camp_plans (camp_id TEXT PRIMARY KEY, data TEXT NOT NULL);");
+    }
+
+    // The couples' training diaries (diary-db.ts).
+    if (version < 29) {
+      db.exec(`
+        CREATE TABLE diary_entries (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          couple TEXT NOT NULL,
+          date TEXT NOT NULL,
+          kind TEXT NOT NULL,
+          style TEXT NOT NULL,
+          minutes INTEGER NOT NULL,
+          intensity INTEGER NOT NULL,
+          note TEXT NOT NULL,
+          source TEXT,
+          author TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          editors TEXT NOT NULL,
+          edited_at TEXT
+        );
+        CREATE INDEX diary_entries_couple ON diary_entries (couple, date);
+        CREATE TABLE diary_trainers (couple TEXT NOT NULL, trainer TEXT NOT NULL, PRIMARY KEY (couple, trainer));
+      `);
     }
 
     db.pragma(`user_version = ${schemaVersion}`);
