@@ -171,6 +171,42 @@ struct TrainerLesson: Decodable, Identifiable, Hashable {
     let partner: String?
     let guest: String?
     let phone: String?
+    // Moved to fill a gap before it: the time before ("16:15–17:00"), until
+    // when the dancer may confirm, "asked" | "confirmed" | "declined" | "expired".
+    var movedFrom: String? = nil
+    var moveState: String? = nil
+    var moveUntil: String? = nil
+    // Where the own lesson moves if the time before it stays free.
+    var shiftTo: LessonTime? = nil
+
+    struct LessonTime: Decodable, Hashable {
+        let start: String
+        let end: String
+    }
+
+    var isAskingMove: Bool {
+        guard moveState == "asked", let until = moveUntil.flatMap(Dates.isoDate) else { return false }
+        return until > Date()
+    }
+
+    // Lessons follow each other from the start of the trainer's time: one with
+    // free time before it moves there 24 hours ahead; the dancer confirms it
+    // within an hour.
+    func moveText(isTrainer: Bool) -> String? {
+        if !isTrainer, let shift = shiftTo {
+            return "Vaše lekce bude posunuta na \(shift.start)–\(shift.end), pokud se dřívější časy nezaplní (rozhodne se 24 h předem)."
+        }
+        guard let from = movedFrom, moveState != "declined" else { return nil }
+        if isAskingMove {
+            return isTrainer
+                ? "Posunuto z \(from), čeká na potvrzení."
+                : "Lekce se posunula z \(from). Potvrď to do hodiny, jinak se domluv přímo s trenérem."
+        }
+        if moveState == "confirmed" { return "Posunuto z \(from)." }
+        return isTrainer
+            ? "Posunuto z \(from), nepotvrzeno – domluvte se."
+            : "Lekce se posunula z \(from) a nestihl/a jsi to potvrdit. Domluv se přímo s trenérem."
+    }
 
     var statusLabel: String {
         switch status {
@@ -229,4 +265,30 @@ struct PublicScheduleResponse: Decodable {
     // until they answer, a row found by their name to confirm.
     var mine: [String]? = nil
     var linkSuggestion: String? = nil
+    // Swaps of lessons between couples (schedule-swaps-db.ts on the web).
+    var swaps: [ScheduleSwap]? = nil
+}
+
+struct ScheduleSwap: Decodable, Identifiable, Hashable {
+    struct Side: Decodable, Hashable {
+        let date: String
+        let end: String
+        let start: String
+        let text: String
+    }
+
+    struct Person: Decodable, Hashable {
+        let isConfirmed: Bool
+        let name: String
+    }
+
+    let a: Side
+    let b: Side
+    let canAnswer: Bool
+    let id: String
+    let isRequester: Bool
+    let people: [Person]
+    let requesterName: String
+    // "pending" | "done" | "declined" | "cancelled"
+    let status: String
 }

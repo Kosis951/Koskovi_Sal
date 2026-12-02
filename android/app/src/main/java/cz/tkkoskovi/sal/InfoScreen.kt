@@ -195,8 +195,15 @@ fun InfoScreen(model: InfoModel, session: SessionModel) {
     var editing by remember { mutableStateOf<AnnouncementDraft?>(null) }
     var deleting by remember { mutableStateOf<Announcement?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
+    // The diary open over Info: "" the own one, else a student's couple.
+    var diary by remember { mutableStateOf<Pair<String, String>?>(null) }
     val overview = model.overview
     val canEdit = session.canEditNews && overview?.canEdit == true
+
+    diary?.let { (key, name) ->
+        DiaryScreen(key.ifEmpty { null }, name.ifEmpty { "Tréninkový deník" }) { diary = null }
+        return
+    }
 
     LaunchedEffect(Unit) { model.load() }
     LaunchedEffect(overview) { model.markSeen() }
@@ -246,6 +253,11 @@ fun InfoScreen(model: InfoModel, session: SessionModel) {
                     )
                 }
             }
+        }
+
+        if (session.isSignedIn) {
+            item { DiaryLinkCard { diary = "" to "" } }
+            item { StudentsSection { student -> diary = student.key to student.name } }
         }
 
         if (!session.isSignedIn) {
@@ -352,6 +364,7 @@ private fun AnnouncementCard(item: Announcement, onEdit: (() -> Unit)?, onDelete
                         Dates.dateTime(item.createdAt),
                         "Připnuté".takeIf { item.pinned },
                         "Jen pro přihlášené".takeIf { item.audience == "members" },
+                        "Jen TK Koškovi".takeIf { item.audience == "club" },
                     ).joinToString(" · "),
                     color = P.inkSoft,
                     fontSize = 12.sp,
@@ -484,13 +497,15 @@ fun AnnouncementSheet(draft: AnnouncementDraft, onDismiss: () -> Unit, onDone: (
         }
         Card {
             Text("Kdo ho uvidí", color = P.inkMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            ChoicePills(listOf("all" to "Všichni", "members" to "Jen přihlášení"), audience) { audience = it }
+            ChoicePills(listOf("all" to "Všichni", "members" to "Přihlášení", "club" to "TK Koškovi"), audience) { audience = it }
             ToggleRow("Připnout nahoru", pinned) { pinned = it }
             if (isNew) {
                 ToggleRow(
                     "Poslat upozornění",
                     push,
-                    if (audience == "members") {
+                    if (audience == "club") {
+                        "Jen členům TK Koškovi s přihlášeným účtem a zapnutými oznámeními klubu."
+                    } else if (audience == "members") {
                         "Na telefony s přihlášeným účtem a zapnutými oznámeními klubu."
                     } else {
                         "Všem, kdo mají zapnutá oznámení klubu."

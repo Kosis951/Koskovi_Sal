@@ -191,7 +191,15 @@ fun LessonsScreen(session: SessionModel, onSignIn: () -> Unit) {
         }
         mine.forEach { lesson ->
             item(key = "mine-${lesson.id}") {
-                LessonCard(lesson, showRequester = false) { CancelLesson(lesson) { change(lesson, "cancel") } }
+                LessonCard(lesson, showRequester = false) {
+                    if (lesson.isAskingMove) {
+                        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PrimaryButton("Potvrdit posun", Modifier.weight(1f)) { change(lesson, "accept-move") }
+                            SecondaryButton("Nechci", Modifier.weight(1f)) { change(lesson, "decline-move") }
+                        }
+                    }
+                    CancelLesson(lesson) { change(lesson, "cancel") }
+                }
             }
         }
 
@@ -312,7 +320,42 @@ private fun LessonCard(lesson: TrainerLesson, showRequester: Boolean, actions: @
             Spacer(Modifier.width(4.dp))
             Badge(lesson.statusLabel, style)
         }
+        moveText(lesson, showRequester)?.let { text ->
+            Text(
+                "! $text",
+                color = P.cleanup.ink,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(P.cleanup.background)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+            )
+        }
         if (lesson.status == "confirmed" || lesson.status == "pending") actions()
+    }
+}
+
+// Lessons follow each other from the start of the trainer's time: one with
+// free time before it moves there 24 hours ahead; the dancer confirms it
+// within an hour.
+private fun moveText(lesson: TrainerLesson, isTrainer: Boolean): String? {
+    lesson.shiftTo?.takeIf { !isTrainer }?.let {
+        return "Vaše lekce bude posunuta na ${it.start}–${it.end}, pokud se dřívější časy nezaplní (rozhodne se 24 h předem)."
+    }
+    val from = lesson.movedFrom ?: return null
+    return when {
+        lesson.moveState == "declined" -> null
+        lesson.isAskingMove ->
+            if (isTrainer) "Posunuto z $from, čeká na potvrzení."
+            else "Lekce se posunula z $from. Potvrď to do hodiny, jinak se domluv přímo s trenérem."
+        lesson.moveState == "confirmed" -> "Posunuto z $from."
+        else ->
+            if (isTrainer) "Posunuto z $from, nepotvrzeno – domluvte se."
+            else "Lekce se posunula z $from a nestihl/a jsi to potvrdit. Domluv se přímo s trenérem."
     }
 }
 

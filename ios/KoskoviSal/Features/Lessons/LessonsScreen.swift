@@ -127,7 +127,7 @@ struct LessonsScreen: View {
             EmptyCard(icon: "calendar.badge.plus", title: "Zatím žádná lekce", text: "Vyber si volný termín níže.")
         }
         ForEach(calendar.mine) { lesson in
-            LessonCard(lesson: lesson, showName: false) {
+            LessonCard(lesson: lesson, showName: false, onMove: { change(lesson, $0) }) {
                 change(lesson, "cancel")
             }
         }
@@ -385,12 +385,31 @@ struct LessonSummary: View {
 struct LessonCard: View {
     let lesson: TrainerLesson
     let showName: Bool
+    // "accept-move" / "decline-move": the dancer's answer to a move.
+    var onMove: ((String) -> Void)? = nil
     let onCancel: () -> Void
     @State private var isConfirming = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             LessonSummary(lesson: lesson, showName: showName)
+            if let text = lesson.moveText(isTrainer: showName) {
+                Label(text, systemImage: "exclamationmark.circle.fill")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Theme.cleanup.ink)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(Theme.cleanup.background))
+            }
+            if let onMove, lesson.isAskingMove {
+                HStack(spacing: 10) {
+                    Button("Potvrdit posun") { onMove("accept-move") }
+                        .buttonStyle(PrimaryButtonStyle())
+                    Button("Nechci") { onMove("decline-move") }
+                        .buttonStyle(SecondaryButtonStyle())
+                }
+            }
             HStack(spacing: 10) {
                 if showName, let phone = lesson.phone, !phone.isEmpty, let url = whatsappURL(phone: phone) {
                     Link(destination: url) {
