@@ -121,7 +121,7 @@ fn main() {
                 .and_then(|text| serde_json::from_str(&text).ok())
                 .unwrap_or_default();
             let client = reqwest::Client::builder()
-                .user_agent("TKKoskoviWindows/1.0")
+                .user_agent("TKKoskoviWindows/1.1")
                 .timeout(std::time::Duration::from_secs(20))
                 .build()?;
 
