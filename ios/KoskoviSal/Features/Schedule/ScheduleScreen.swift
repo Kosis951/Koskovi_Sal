@@ -61,6 +61,53 @@ final class ScheduleModel {
     }
 }
 
+// A swap of two lessons: valid once everybody with an account confirmed it
+// (those without one are asked through the club's managers).
+private struct SwapCard: View {
+    let swap: ScheduleSwap
+    let onAction: (String) -> Void
+
+    private var statusText: String {
+        switch swap.status {
+        case "done": return "Prohozeno"
+        case "declined": return "Odmítnuto"
+        case "cancelled": return "Zrušeno"
+        default: return "Čeká na potvrzení"
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Label("Prohození lekcí", systemImage: "arrow.left.arrow.right")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(Theme.ink)
+                Spacer()
+                Badge(text: statusText, style: swap.status == "done" ? Theme.free : swap.status == "pending" ? Theme.cleanup : Theme.busy)
+            }
+            ForEach([swap.a, swap.b], id: \.self) { side in
+                Text("\(Dates.shortDay(side.date)) \(side.start)–\(side.end) · \(side.text)")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.inkMuted)
+            }
+            if swap.status == "pending" {
+                Text(swap.people.map { "\($0.name) \($0.isConfirmed ? "✓" : "…")" }.joined(separator: ", "))
+                    .font(.caption)
+                    .foregroundStyle(Theme.inkSoft)
+                if swap.canAnswer {
+                    HStack(spacing: 10) {
+                        Button("Souhlasím") { onAction("accept") }.buttonStyle(PrimaryButtonStyle())
+                        Button("Odmítnout") { onAction("decline") }.buttonStyle(SecondaryButtonStyle())
+                    }
+                } else if swap.isRequester {
+                    Button("Zrušit prohození") { onAction("cancel") }.buttonStyle(SecondaryButtonStyle())
+                }
+            }
+        }
+        .card()
+    }
+}
+
 struct ScheduleScreen: View {
     let model: ScheduleModel
     @Environment(SessionModel.self) private var session
@@ -98,6 +145,12 @@ struct ScheduleScreen: View {
                             myLessonsCard
                         }
                         .tourTarget(.scheduleMine)
+                    }
+
+                    ForEach(model.schedule?.swaps ?? []) { swap in
+                        SwapCard(swap: swap) { action in
+                            Task { await answerSwap(swap, action) }
+                        }
                     }
 
                     if model.isPublished, !model.days.isEmpty {
@@ -189,6 +242,22 @@ struct ScheduleScreen: View {
     }
 
     // "Is this you?" – the answer links (or not) the lessons found by name.
+    // "accept" | "decline" | "cancel"
+    private func answerSwap(_ swap: ScheduleSwap, _ action: String) async {
+        do {
+            let response = try await API.send(
+                "PATCH",
+                "/api/rozpis/prohozeni/\(API.segment(swap.id))",
+                body: ["action": action],
+                as: MessageResponse.self
+            )
+            notice = response.message
+            await model.load()
+        } catch {
+            model.error = error.localizedDescription
+        }
+    }
+
     private func answer(_ confirm: Bool) async {
         isAnswering = true
         defer { isAnswering = false }
