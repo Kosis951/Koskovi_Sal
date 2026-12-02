@@ -17,7 +17,7 @@ export type Database = {
   transaction: <T extends (...args: never[]) => unknown>(fn: T) => T;
 };
 
-const schemaVersion = 34;
+const schemaVersion = 35;
 
 // Regular trainings that existed before they became editable. `weekday` is
 // ISO (1 = Monday … 7 = Sunday); `alternate_title` is used every other week.
@@ -273,6 +273,14 @@ function migrate(db: Database) {
           SELECT id, title, body, published, updated_at, updated_by, published_at, cancel_trainings FROM public_schedule;
         DROP TABLE public_schedule;
         ALTER TABLE public_schedule_new RENAME TO public_schedule;
+      `);
+    }
+
+    // A visiting trainer's own time from the schedule is no seminar (only its GROUP blocks are).
+    if (version < 35) {
+      db.exec(`
+        UPDATE bookings SET event_type = NULL
+          WHERE id LIKE 'rozpis-%' AND id NOT LIKE '%-seminar-%' AND event_type = 'seminar';
       `);
     }
 

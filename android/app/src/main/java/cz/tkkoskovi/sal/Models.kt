@@ -114,6 +114,8 @@ data class Booking(
     val kindLabel: String
         get() = when {
             isTraining -> "Trénink"
+            // A block of a visiting trainer's schedule (its seminars stay seminars).
+            id.startsWith("rozpis-") -> if ("-seminar-" in id) "Seminář" else "Externí trenér"
             isBusy -> "Obsazeno"
             eventType == "soustredeni" -> "Soustředění"
             eventType == "seminar" -> "Seminář"

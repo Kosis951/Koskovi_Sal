@@ -1396,7 +1396,8 @@ export async function syncScheduleBookings(input: {
         createdBy: old?.createdBy ?? input.actor,
         date: block.date,
         end: block.end,
-        eventType: input.cancelTrainings ? "obsazeno" : "seminar",
+        // A seminar (GROUP) is a seminar; the trainer's own time is no event type.
+        eventType: input.cancelTrainings ? "obsazeno" : block.title ? "seminar" : undefined,
         id,
         note: "Rozpis lekcí: záložka Externí trenér",
         organizer: input.title,
@@ -1418,7 +1419,8 @@ export async function syncScheduleBookings(input: {
         old.start === candidate.start &&
         old.end === candidate.end &&
         old.title === candidate.title &&
-        old.status === candidate.status;
+        old.status === candidate.status &&
+        old.eventType === candidate.eventType;
 
       next.push(isSame ? old : candidate);
     }

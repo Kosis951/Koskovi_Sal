@@ -114,6 +114,8 @@ struct Booking: Decodable, Identifiable, Hashable {
 
     var kindLabel: String {
         if isTraining { return "Trénink" }
+        // A block of a visiting trainer's schedule (its seminars stay seminars).
+        if id.hasPrefix("rozpis-") { return id.contains("-seminar-") ? "Seminář" : "Externí trenér" }
         if isBusy { return "Obsazeno" }
         switch eventType {
         case "soustredeni": return "Soustředění"

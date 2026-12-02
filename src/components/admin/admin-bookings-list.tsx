@@ -193,8 +193,15 @@ export function BookingRow({
   onToggle: () => void;
   showDate?: boolean;
 }) {
-  const badge =
+  const kindBadge =
     kindLabel[booking.bookingKind === "individual-lesson" ? "lesson" : getBookingKind(booking)];
+  // Blocks of a visiting trainer's schedule (seminars of it stay seminars).
+  const badge = booking.id.startsWith("rozpis-")
+    ? {
+        className: kindBadge.className,
+        label: booking.id.includes("-seminar-") ? "Seminář" : "Externí trenér",
+      }
+    : kindBadge;
 
   return (
     <li>
