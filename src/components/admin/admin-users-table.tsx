@@ -225,6 +225,7 @@ export function AdminUsersTable({
           ))}
         </ul>
       </div>
+      {mailOn ? <TestMail /> : null}
       <p className="text-xs text-ink-soft">
         Každý účet má práva po sekcích: kalendář sálu, lekce, rozpis, uživatelé, přehled a historie.
         Předvolby: tanečník vidí vše a objednává lekce, trenér má vlastní kalendář lekcí a přidává své
@@ -243,6 +244,34 @@ export function AdminUsersTable({
         />
       </Sheet>
     </div>
+  );
+}
+
+// Whether e-mails get out (Resend).
+function TestMail() {
+  const [to, setTo] = useState("");
+  const [result, setResult] = useState<{ message: string; ok: boolean } | null>(null);
+
+  return (
+    <form
+      className="flex flex-wrap items-end gap-2 rounded-xl border border-line bg-surface p-3"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        const response = await sendJson("/api/admin-users/zkusebni-email", "POST", { to });
+
+        setResult({ message: response.data.message ?? "Nepovedlo se.", ok: response.ok });
+      }}
+    >
+      <label className="field-label min-w-48 flex-1">
+        Zkušební e-mail na adresu
+        <input className="field-input mt-1 min-h-10" onChange={(event) => setTo(event.target.value)} required type="email" value={to} />
+      </label>
+      <button className={buttonSecondary} type="submit">
+        <Mail size={15} />
+        Poslat
+      </button>
+      {result ? <p className={`w-full rounded-lg border px-3 py-2 text-sm ${result.ok ? noticeTone.success : noticeTone.error}`}>{result.message}</p> : null}
+    </form>
   );
 }
 
