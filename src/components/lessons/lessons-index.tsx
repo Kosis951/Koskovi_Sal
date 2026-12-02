@@ -51,8 +51,11 @@ export function LessonsIndex({
             {!initialSession ? (
               <>
                 <p className="mb-3 text-sm text-ink-muted">
-                  Kalendáře lekcí vidí jen přihlášení. Nemáš účet? Požádej trenéra o odkaz s
-                  pozvánkou.
+                  Kalendáře lekcí vidí jen přihlášení. Nemáš účet? Založíš si ho v{" "}
+                  <a className="font-semibold text-accent" href="/profil">
+                    Můj profil
+                  </a>
+                  .
                 </p>
                 <LoginForm onLogin={login} />
               </>
