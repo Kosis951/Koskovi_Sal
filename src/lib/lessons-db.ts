@@ -47,6 +47,13 @@ export type TrainerLesson = {
   requester: string;
   start: string;
   status: LessonStatus;
+  // Moved to fill a gap: the time before ("16:15–17:00"), until when the
+  // dancer may answer, and "asked" | "confirmed" | "declined" | "expired".
+  movedFrom?: string;
+  moveState?: string;
+  moveUntil?: string;
+  // Where the lesson moves if the time before it stays free (the viewer's own).
+  shiftTo?: { end: string; start: string };
 };
 
 // "taken" is all other people learn about someone else's lesson.
@@ -56,9 +63,7 @@ export type LessonSlotState =
   | "mine-confirmed"
   | "mine-pending"
   | "pending"
-  | "taken"
-  // Free, but opens only once the earlier lessons of that stretch are taken.
-  | "locked";
+  | "taken";
 export type LessonSlot = {
   date: string;
   end: string;
@@ -130,6 +135,9 @@ type LessonRow = {
   id: string;
   note: string | null;
   partner_name: string | null;
+  move_state: string | null;
+  move_until: string | null;
+  moved_from: string | null;
   requester: string;
   start: string;
   status: LessonStatus;
@@ -218,13 +226,12 @@ export function getTrainerCalendar(
         );
   const namedIds = new Set(dayLessons.map((lesson) => lesson.lessonId));
   const generated = generateSlots(windows, now);
-  const open = openSlotKeys(generated, active);
+  const shifts = plannedShifts(generated, active);
   const slots = generated.map((slot): LessonSlot => {
     const lesson = active.find((item) => overlaps(item, slot));
 
     if (!lesson) {
-      // The trainer and the administrators may use any time.
-      return { ...slot, state: viewer.canManage || open.has(`${slot.date}|${slot.start}`) ? "free" : "locked" };
+      return { ...slot, state: "free" };
     }
 
     if (isMine(lesson)) {
@@ -299,7 +306,9 @@ export function getTrainerCalendar(
     lessons: viewer.canManage
       ? upcoming.filter((lesson) => lesson.status === "confirmed").map(forTrainer)
       : [],
-    mine: upcoming.filter((lesson) => isMine(lesson) && lesson.status !== "cancelled").map(named),
+    mine: upcoming
+      .filter((lesson) => isMine(lesson) && lesson.status !== "cancelled")
+      .map((lesson) => ({ ...named(lesson), shiftTo: shifts.get(lesson.id) })),
     requests: viewer.canManage
       ? upcoming.filter((lesson) => lesson.status === "pending").map(forTrainer)
       : [],
@@ -399,10 +408,6 @@ export function requestLesson(input: {
 
     if (lessons.some((lesson) => overlaps(lesson, slot))) {
       return { error: "Termín už je obsazený.", status: 409 };
-    }
-
-    if (!openSlotKeys(generateSlots(readWindows(trainerKey), now), lessons).has(`${slot.date}|${slot.start}`)) {
-      return { error: "Lekce se obsazují postupně od začátku. Tenhle čas se odemkne, až se obsadí ty před ním.", status: 409 };
     }
 
     const pending = lessons.filter(
@@ -525,7 +530,7 @@ export function changeLesson(input: {
 }) {
   const db = getDb();
   const lesson = db
-    .prepare('SELECT id, date, start, "end", requester, note, partner_name, guest_name, guest_phone, status FROM trainer_lessons WHERE id = ? AND trainer = ?')
+    .prepare('SELECT id, date, start, "end", requester, note, partner_name, guest_name, guest_phone, status, moved_from, move_until, move_state FROM trainer_lessons WHERE id = ? AND trainer = ?')
     .get(input.id, normalizeUsername(input.trainer)) as LessonRow | undefined;
 
   if (!lesson) {
@@ -578,7 +583,7 @@ function readPendingSwaps(trainerKey: string) {
 
 function readLesson(trainerKey: string, id: string) {
   const row = getDb()
-    .prepare('SELECT id, date, start, "end", requester, note, partner_name, guest_name, guest_phone, status FROM trainer_lessons WHERE id = ? AND trainer = ?')
+    .prepare('SELECT id, date, start, "end", requester, note, partner_name, guest_name, guest_phone, status, moved_from, move_until, move_state FROM trainer_lessons WHERE id = ? AND trainer = ?')
     .get(id, trainerKey) as LessonRow | undefined;
 
   return row ? rowToLesson(row) : null;
@@ -735,7 +740,7 @@ function readWindows(trainerKey: string): TrainerWindow[] {
 function readLessons(trainerKey: string, fromDate: string) {
   const rows = getDb()
     .prepare(
-      `SELECT id, date, start, "end", requester, note, partner_name, guest_name, guest_phone, status FROM trainer_lessons
+      `SELECT id, date, start, "end", requester, note, partner_name, guest_name, guest_phone, status, moved_from, move_until, move_state FROM trainer_lessons
        WHERE trainer = ? AND date >= ? ORDER BY date, start`,
     )
     .all(trainerKey, fromDate) as LessonRow[];
@@ -752,35 +757,165 @@ function rowToLesson(row: LessonRow): TrainerLesson {
     note: row.note ?? undefined,
     partner: row.partner_name ?? undefined,
     phone: row.guest_phone ?? undefined,
+    movedFrom: row.moved_from ?? undefined,
+    moveState: row.move_state ?? undefined,
+    moveUntil: row.move_until ?? undefined,
     requester: row.requester,
     start: row.start,
     status: row.status,
   };
 }
 
-// Lessons are taken one after another from the start of each stretch of the
-// trainer's time, so no gaps are left (one lesson in the morning, one in the
-// evening): in each stretch only its first free time is open ("date|start").
-function openSlotKeys(slots: Array<{ date: string; end: string; start: string }>, lessons: TrainerLesson[]) {
-  const open = new Set<string>();
-  let previous: { date: string; end: string } | null = null;
-  let hasOpen = false;
+// Lessons should follow each other from the start of the trainer's time, so
+// no gaps are left (one in the morning, one in the evening). Anybody may book
+// any time; a lesson with free time before it in the same stretch is moved
+// there 24 hours before it (dancers then have an hour to confirm it). The
+// trainer's written-in lessons and those moved already stay where they are.
+// Lesson id → the time it would move to.
+function plannedShifts(slots: Array<{ date: string; end: string; start: string }>, lessons: TrainerLesson[]) {
+  const shifts = new Map<string, { end: string; start: string }>();
+  let stretch: Array<{ date: string; end: string; start: string }> = [];
+
+  const settle = () => {
+    // Which slot each lesson holds, then the movable ones go to the earliest free.
+    const taken = stretch.map((slot) => lessons.find((lesson) => overlaps(lesson, slot)) ?? null);
+    const free = stretch.map((_, index) => taken[index] === null);
+
+    taken.forEach((lesson, index) => {
+      if (!lesson || lesson.guest || lesson.moveState || lesson.start !== stretch[index].start) {
+        return;
+      }
+
+      const target = free.findIndex((isFree, position) => isFree && position < index);
+
+      if (target >= 0) {
+        free[target] = false;
+        free[index] = true;
+        shifts.set(lesson.id, { end: stretch[target].end, start: stretch[target].start });
+      }
+    });
+    stretch = [];
+  };
 
   for (const slot of slots) {
-    // A new day or a break starts a new stretch.
-    if (!previous || previous.date !== slot.date || previous.end < slot.start) {
-      hasOpen = false;
+    const previous = stretch.at(-1);
+
+    if (previous && (previous.date !== slot.date || previous.end < slot.start)) {
+      settle();
     }
 
-    if (!hasOpen && !lessons.some((lesson) => overlaps(lesson, slot))) {
-      open.add(`${slot.date}|${slot.start}`);
-      hasOpen = true;
-    }
-
-    previous = slot;
+    stretch.push(slot);
   }
 
-  return open;
+  settle();
+
+  return shifts;
+}
+
+const minute = 60_000;
+
+// Every minute (instrumentation-node.ts): lessons that start within 24 hours
+// and have free time before them move there, and the dancers are asked to
+// confirm it within an hour; an unanswered move is reported to the trainer.
+export async function runLessonShifts(notify: (usernames: string[], title: string, body: string) => Promise<unknown>) {
+  const db = getDb();
+  const now = getPragueNow();
+  const nowMs = Date.now();
+  const names = createNameLookup();
+
+  for (const row of db
+    .prepare("SELECT id, trainer, requester, date, start, \"end\" FROM trainer_lessons WHERE move_state = 'asked' AND move_until < ?")
+    .all(new Date(nowMs).toISOString()) as Array<{ date: string; end: string; id: string; requester: string; start: string; trainer: string }>) {
+    db.prepare("UPDATE trainer_lessons SET move_state = 'expired' WHERE id = ?").run(row.id);
+    await notify(
+      [row.trainer],
+      "Posun lekce nepotvrzený",
+      `${names.name(row.requester)} nepotvrdil/a posun lekce na ${row.start} (${row.date}). Domluvte se.`,
+    );
+  }
+
+  const trainers = db.prepare("SELECT DISTINCT trainer FROM trainer_lessons WHERE date BETWEEN ? AND ?").all(
+    now.dateKey,
+    shiftDayKey(now.dateKey, 1),
+  ) as Array<{ trainer: string }>;
+
+  for (const { trainer } of trainers) {
+    const lessons = readLessons(trainer, now.dateKey).filter(isActive);
+    const shifts = plannedShifts(generateSlots(readWindows(trainer), now), lessons);
+
+    for (const lesson of lessons) {
+      const target = shifts.get(lesson.id);
+      const startsIn = pragueTimestamp(lesson.date, lesson.start) - nowMs;
+
+      if (!target || startsIn > 24 * 60 * minute || startsIn <= 0) {
+        continue;
+      }
+
+      const until = new Date(nowMs + 60 * minute).toISOString();
+
+      db.prepare(
+        `UPDATE trainer_lessons SET start = ?, "end" = ?, moved_from = ?, move_until = ?, move_state = 'asked'
+         WHERE id = ? AND move_state IS NULL`,
+      ).run(target.start, target.end, `${lesson.start}–${lesson.end}`, until, lesson.id);
+      await notify(
+        [lesson.requester],
+        "Lekce se posunula",
+        `${names.name(trainer)}: lekce z ${lesson.start} je teď v ${target.start} (${lesson.date}). Potvrď to do hodiny v aplikaci, jinak se domluv přímo s trenérem.`,
+      );
+    }
+  }
+}
+
+function shiftDayKey(key: string, days: number) {
+  const date = new Date(`${key}T12:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+// A Prague date and time as a timestamp (summer and winter time).
+function pragueTimestamp(dateKey: string, time: string) {
+  const guess = Date.parse(`${dateKey}T${time}:00Z`);
+  const shown = new Date(guess).toLocaleString("en-US", { hour12: false, timeZone: "Europe/Prague" });
+  const offset = Date.parse(`${shown} UTC`) - guess;
+
+  return guess - offset;
+}
+
+// The dancer's answer to a move: keep it, or back to the original time.
+export function answerShift(input: { accept: boolean; actor: string; id: string; trainer: string }) {
+  const trainerKey = normalizeUsername(input.trainer);
+  const row = getDb()
+    .prepare('SELECT requester, moved_from, move_state, move_until, date FROM trainer_lessons WHERE id = ? AND trainer = ?')
+    .get(input.id, trainerKey) as { date: string; move_state: string | null; move_until: string | null; moved_from: string | null; requester: string } | undefined;
+
+  if (!row || normalizeUsername(row.requester) !== normalizeUsername(input.actor)) {
+    return { error: "Tohle potvrdit nemůžeš.", status: 403 };
+  }
+
+  if (row.move_state !== "asked" || !row.move_until || row.move_until < new Date().toISOString()) {
+    return { error: "Na potvrzení už je pozdě, domluv se přímo s trenérem.", status: 409 };
+  }
+
+  if (input.accept) {
+    getDb().prepare("UPDATE trainer_lessons SET move_state = 'confirmed' WHERE id = ?").run(input.id);
+    return { message: "Posun je potvrzený." };
+  }
+
+  const [start, end] = (row.moved_from ?? "").split("–");
+  const taken = readLessons(trainerKey, row.date)
+    .filter(isActive)
+    .some((lesson) => lesson.id !== input.id && lesson.date === row.date && overlaps(lesson, { date: row.date, end, start }));
+
+  if (!start || !end || taken) {
+    getDb().prepare("UPDATE trainer_lessons SET move_state = 'declined' WHERE id = ?").run(input.id);
+    return { message: "Původní čas už je obsazený. Domluv se přímo s trenérem." };
+  }
+
+  getDb()
+    .prepare('UPDATE trainer_lessons SET start = ?, "end" = ?, move_state = \'declined\' WHERE id = ?')
+    .run(start, end, input.id);
+
+  return { message: "Lekce zůstává v původním čase." };
 }
 
 // Future lesson slots from the windows, earliest first, without overlaps.

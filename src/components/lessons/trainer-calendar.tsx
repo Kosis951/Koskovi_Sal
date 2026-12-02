@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeftRight, Check, Clock3, Plus, Send, Trash2, X } from "lucide-react";
+import { ArrowLeftRight, Check, CircleAlert, Clock3, Plus, Send, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { LoginForm } from "@/components/dashboard/login-form";
@@ -306,6 +306,7 @@ export function TrainerCalendarPage({
                 <LessonList
                   empty="Zatím žádná potvrzená lekce."
                   lessons={calendar.lessons}
+                  renderInfo={(lesson) => moveInfo(lesson, false)}
                   renderActions={(lesson) => (
                     <>
                       <WhatsAppButton phone={lesson.phone} text={lessonMessage(lesson, calendar.trainerName)} />
@@ -333,13 +334,17 @@ export function TrainerCalendarPage({
                       lessons={calendar.mine}
                       renderActions={(lesson) =>
                         lesson.status === "declined" ? null : (
-                          <CancelButton
-                            isBusy={isBusy}
-                            onCancel={() => send(`/${lesson.id}`, "PATCH", { action: "cancel" })}
-                            question={`Zrušit ${lesson.status === "pending" ? "žádost" : "lekci"} ${formatLesson(lesson)}?`}
-                          />
+                          <>
+                            <MoveButtons isBusy={isBusy} lesson={lesson} send={send} />
+                            <CancelButton
+                              isBusy={isBusy}
+                              onCancel={() => send(`/${lesson.id}`, "PATCH", { action: "cancel" })}
+                              question={`Zrušit ${lesson.status === "pending" ? "žádost" : "lekci"} ${formatLesson(lesson)}?`}
+                            />
+                          </>
                         )
                       }
+                      renderInfo={(lesson) => moveInfo(lesson, true)}
                       showStatus
                     />
                   </Card>
@@ -405,6 +410,7 @@ export function TrainerCalendarPage({
 
                     return (
                       <>
+                        <MoveButtons isBusy={isBusy} lesson={lesson} send={send} />
                         {swap?.direction === "outgoing" ? (
                           <button
                             className={`${smallButton} border border-line-strong text-ink hover:bg-subtle`}
@@ -440,9 +446,16 @@ export function TrainerCalendarPage({
                       (item) => item.direction === "outgoing" && item.mine.id === lesson.id,
                     );
 
-                    return swap
-                      ? `Prohození na ${swap.theirs.start}–${swap.theirs.end} čeká na souhlas: ${swap.otherName}`
-                      : "";
+                    return (
+                      <>
+                        {moveInfo(lesson, true)}
+                        {swap ? (
+                          <span className="block">
+                            Prohození na {swap.theirs.start}–{swap.theirs.end} čeká na souhlas: {swap.otherName}
+                          </span>
+                        ) : null}
+                      </>
+                    );
                   }}
                   showStatus
                 />
@@ -704,8 +717,8 @@ function LessonList({
   empty: string;
   lessons: TrainerLesson[];
   renderActions: (lesson: TrainerLesson) => ReactNode;
-  // Extra line under a lesson (e.g. a swap waiting for an answer).
-  renderInfo?: (lesson: TrainerLesson) => string;
+  // Extra lines under a lesson (a move, a swap waiting for an answer).
+  renderInfo?: (lesson: TrainerLesson) => ReactNode;
   showRequester?: boolean;
   showStatus?: boolean;
 }) {
@@ -729,9 +742,7 @@ function LessonList({
                 .filter(Boolean)
                 .join(" · ")}
             </p>
-            {renderInfo?.(lesson) ? (
-              <p className="text-xs font-semibold text-cleanup-ink">{renderInfo(lesson)}</p>
-            ) : null}
+            {renderInfo ? <div className="text-xs font-semibold text-cleanup-ink">{renderInfo(lesson)}</div> : null}
           </div>
           {showStatus ? (
             <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${statusBadge[lesson.status].className}`}>
@@ -742,6 +753,89 @@ function LessonList({
         </li>
       ))}
     </ul>
+  );
+}
+
+function isAskingMove(lesson: TrainerLesson) {
+  return lesson.moveState === "asked" && Boolean(lesson.moveUntil) && Date.parse(lesson.moveUntil ?? "") > Date.now();
+}
+
+const clock = new Intl.DateTimeFormat("cs-CZ", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Prague" });
+
+// Lessons follow each other from the start of the trainer's time: a lesson
+// with free time before it moves there 24 hours ahead, and the dancer
+// confirms the move within an hour.
+function moveInfo(lesson: TrainerLesson, isOwn: boolean): ReactNode {
+  const line = (text: string) => (
+    <span className="mt-0.5 flex items-start gap-1">
+      <CircleAlert className="mt-px shrink-0" size={13} />
+      <span>{text}</span>
+    </span>
+  );
+
+  if (isOwn && lesson.shiftTo) {
+    return line(
+      `Vaše lekce bude posunuta na ${lesson.shiftTo.start}–${lesson.shiftTo.end}, pokud se dřívější časy nezaplní (rozhodne se 24 h předem).`,
+    );
+  }
+
+  if (!lesson.movedFrom || lesson.moveState === "declined") {
+    return null;
+  }
+
+  if (isAskingMove(lesson)) {
+    return line(
+      isOwn
+        ? `Lekce se posunula z ${lesson.movedFrom}. Potvrď to do ${clock.format(new Date(lesson.moveUntil ?? ""))}, jinak se domluv přímo s trenérem.`
+        : `Posunuto z ${lesson.movedFrom}, čeká na potvrzení.`,
+    );
+  }
+
+  if (lesson.moveState === "expired" || lesson.moveState === "asked") {
+    return line(
+      isOwn
+        ? `Lekce se posunula z ${lesson.movedFrom} a nestihl/a jsi to potvrdit. Domluv se přímo s trenérem.`
+        : `Posunuto z ${lesson.movedFrom}, nepotvrzeno – domluvte se.`,
+    );
+  }
+
+  return <span className="mt-0.5 block font-normal text-ink-muted">Posunuto z {lesson.movedFrom}.</span>;
+}
+
+function MoveButtons({
+  isBusy,
+  lesson,
+  send,
+}: {
+  isBusy: boolean;
+  lesson: TrainerLesson;
+  send: (path: string, method: string, body?: unknown) => Promise<boolean>;
+}) {
+  if (!isAskingMove(lesson)) {
+    return null;
+  }
+
+  return (
+    <>
+      <button
+        className={`${smallButton} bg-accent text-white hover:bg-accent-hover`}
+        disabled={isBusy}
+        onClick={() => send(`/${lesson.id}`, "PATCH", { action: "accept-move" })}
+        type="button"
+      >
+        <Check size={14} />
+        Potvrdit posun
+      </button>
+      <button
+        className={`${smallButton} border border-line-strong text-ink hover:bg-subtle`}
+        disabled={isBusy}
+        onClick={() => send(`/${lesson.id}`, "PATCH", { action: "decline-move" })}
+        type="button"
+      >
+        <X size={14} />
+        Nechci
+      </button>
+    </>
   );
 }
 
@@ -778,7 +872,6 @@ const slotStyle: Record<LessonSlot["state"], { className: string; label: string 
   "mine-pending": { className: "border-cleanup-line bg-cleanup text-cleanup-ink", label: "Čeká na potvrzení" },
   pending: { className: "border-cleanup-line bg-cleanup text-cleanup-ink", label: "" },
   taken: { className: "border-line bg-subtle text-ink-soft", label: "Obsazeno" },
-  locked: { className: "border-dashed border-line-strong bg-surface text-ink-soft", label: "Odemkne se po předchozí" },
 };
 
 // Offered slots as a list grouped by day; with `onRequest`, free slots are
