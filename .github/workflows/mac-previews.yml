@@ -69,6 +69,8 @@ jobs:
             sleep 1
             pkill -x KoskoviSal || true
             cat "../$name.log" 2>/dev/null || true
+            cp "../$name.log" "../shots/$name.txt" 2>/dev/null || echo "bez výpisu" > "../shots/$name.txt"
+            ps aux | grep -i [K]oskovi >> "../shots/$name.txt" || true
             test -f "../shots/$name.png" || screencapture -x "../shots/$name.png"
           }
           shot 01-kalendar -section hall
