@@ -12,11 +12,14 @@ struct AdminUsersView: View {
     @State private var isAdding = false
 
     @State private var group = "all"
+    @State private var mailOn = false
 
     private var filtered: [AdminUser] { found.filter { matches($0, group) } }
 
     private func matches(_ user: AdminUser, _ group: String) -> Bool {
-        group == "all" || (user.clubMember == true) == (group == "club")
+        group == "noEmail"
+            ? (user.email ?? "").isEmpty && user.roleValue != .admin
+            : group == "all" || (user.clubMember == true) == (group == "club")
     }
 
     private func title(_ group: String, _ label: String) -> (String, String) {
@@ -68,10 +71,12 @@ struct AdminUsersView: View {
 
                 // To find who still lacks the label.
                 if users.contains(where: { $0.clubMember != nil }) {
-                    ChoicePills(
-                        options: [title("all", "Všichni"), title("club", "TK"), title("others", "Bez TK")],
+                    MenuField(
+                        label: "Ukázat",
+                        options: [title("all", "Všichni"), title("club", "TK Koškovi"), title("others", "Bez označení TK"), title("noEmail", "Bez e-mailu")],
                         selection: $group
                     )
+                    .card()
                 }
 
                 ForEach(filtered) { user in
@@ -90,6 +95,9 @@ struct AdminUsersView: View {
                                     .font(.caption)
                                     .foregroundStyle(Theme.inkMuted)
                                     .lineLimit(1)
+                                if (user.email ?? "").isEmpty && user.roleValue != .admin {
+                                    Text("bez e-mailu").font(.caption.weight(.semibold)).foregroundStyle(Theme.cleanup.ink)
+                                }
                             }
                             Spacer()
                             if user.clubMember == true {
@@ -118,13 +126,13 @@ struct AdminUsersView: View {
         .refreshable { await load() }
         .task { await load() }
         .sheet(item: $editing) { user in
-            AdminUserEditView(user: user) { message in
+            AdminUserEditView(user: user, mailOn: mailOn) { message in
                 notice = message
                 Task { await load() }
             }
         }
         .sheet(isPresented: $isAdding) {
-            AdminUserEditView(user: nil) { message in
+            AdminUserEditView(user: nil, mailOn: mailOn) { message in
                 notice = message
                 Task { await load() }
             }
@@ -172,6 +180,7 @@ struct AdminUsersView: View {
             let response = try await API.get("/api/admin-users", as: AdminUsersResponse.self)
             users = response.users
             requests = response.trainerRequests ?? []
+            mailOn = response.mailOn ?? false
             error = nil
         } catch {
             self.error = error.localizedDescription
@@ -182,6 +191,7 @@ struct AdminUsersView: View {
 // Edit an account (role, new password, delete) or add one (user == nil).
 struct AdminUserEditView: View {
     let user: AdminUser?
+    var mailOn = false
     let onDone: (String) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var username = ""
@@ -189,6 +199,8 @@ struct AdminUserEditView: View {
     @State private var permissions = Permissions.preset(.viewer)
     @State private var isClubMember = false
     @State private var password = ""
+    @State private var email = ""
+    @State private var linkMessage: String?
     @State private var isSaving = false
     @State private var isConfirmingDelete = false
     @State private var error: String?
@@ -211,7 +223,6 @@ struct AdminUserEditView: View {
             if let user {
                 VStack(spacing: 10) {
                     InfoLine(label: "Přihlašovací jméno", value: user.username)
-                    if let email = user.email { InfoLine(label: "E-mail", value: email) }
                     if let created = user.createdAt { InfoLine(label: "Vytvořen", value: Dates.dateTime(created)) }
                     if let by = user.createdBy { InfoLine(label: "Kým / jak", value: by) }
                 }
@@ -222,6 +233,33 @@ struct AdminUserEditView: View {
                         TextField("jméno", text: $username)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
+                    }
+                }
+                .card()
+            }
+
+            if let user, user.roleValue != .admin {
+                VStack(alignment: .leading, spacing: 10) {
+                    FieldBox(label: "E-mail") {
+                        TextField("jana@seznam.cz", text: $email)
+                            .keyboardType(.emailAddress)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                    }
+                    if (user.email ?? "").isEmpty {
+                        FieldNote(text: "Účet nemá e-mail, odkaz na nové heslo mu nepůjde poslat.")
+                    }
+                    Button {
+                        Task { await sendLink(user) }
+                    } label: {
+                        Label("Poslat odkaz na nové heslo", systemImage: "envelope")
+                    }
+                    .buttonStyle(SecondaryButtonStyle())
+                    .disabled(!mailOn || (user.email ?? "").isEmpty)
+                    if let linkMessage {
+                        FieldNote(text: linkMessage)
+                    } else if !mailOn {
+                        FieldNote(text: "Půjde to, až bude na serveru zapnuté posílání e-mailů.")
                     }
                 }
                 .card()
@@ -293,6 +331,7 @@ struct AdminUserEditView: View {
         .onAppear {
             if let user {
                 role = user.role
+                email = user.email ?? ""
                 isClubMember = user.clubMember ?? false
                 permissions = user.permissions ?? Permissions.preset(user.roleValue)
             }
@@ -340,6 +379,17 @@ struct AdminUserEditView: View {
                 messages.append(response.message ?? "Označení je uložené.")
             }
 
+            let wantedEmail = email.trimmingCharacters(in: .whitespaces).lowercased()
+            if let user, user.roleValue != .admin, wantedEmail != (user.email ?? "") {
+                let response = try await API.send(
+                    "PATCH",
+                    "/api/admin-users",
+                    body: ["email": wantedEmail, "username": name],
+                    as: MessageResponse.self
+                )
+                messages.append(response.message ?? "E-mail je uložený.")
+            }
+
             if user == nil || !password.isEmpty {
                 var payload: [String: Any] = ["username": name]
                 if user == nil { payload["role"] = role }
@@ -352,6 +402,15 @@ struct AdminUserEditView: View {
             dismiss()
         } catch {
             self.error = error.localizedDescription
+        }
+    }
+
+    private func sendLink(_ user: AdminUser) async {
+        do {
+            let response = try await API.send("POST", "/api/admin-users/odkaz", body: ["username": user.username], as: MessageResponse.self)
+            linkMessage = response.message ?? "Odkaz je odeslaný."
+        } catch {
+            linkMessage = error.localizedDescription
         }
     }
 

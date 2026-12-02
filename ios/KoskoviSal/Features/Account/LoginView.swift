@@ -4,6 +4,7 @@ import SwiftUI
 struct LoginView: View {
     @Environment(SessionModel.self) private var session
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
     @State private var username = ""
     @State private var password = ""
     @State private var showsPassword = false
@@ -89,6 +90,10 @@ struct LoginView: View {
                         }
                         .buttonStyle(PrimaryButtonStyle())
                         .disabled(isSigningIn || username.isEmpty || password.isEmpty)
+                        Button("Zapomenuté heslo?") { openURL(AppConfig.webURL("/zapomenute-heslo")) }
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.accent)
+                            .frame(maxWidth: .infinity)
                     }
                     .padding(22)
                     .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Theme.surface))

@@ -146,6 +146,8 @@ struct TrainerRequest: Decodable, Identifiable, Hashable {
 struct AdminUsersResponse: Decodable {
     let users: [AdminUser]
     var trainerRequests: [TrainerRequest]?
+    // E-mails can be sent (Resend on the server).
+    var mailOn: Bool?
 }
 
 extension String {

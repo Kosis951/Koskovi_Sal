@@ -378,9 +378,7 @@ enum Demo {
         return Diary(
             couple: Diary.Couple(isMember: true, key: "demo", name: "Tereza Nováková a Martin Dvořák"),
             entries: [
-                entry(1, 0, "plan", "both", 0, 0, "Po: kondice 45 min
-St: standard – variace valčíku
-Pá: latina – jive", trainer: true),
+                entry(1, 0, "plan", "both", 0, 0, "Po: kondice 45 min\nSt: standard – variace valčíku\nPá: latina – jive", trainer: true),
                 entry(2, 1, "trenink", "lat", 90, 8, "Jive a samba, kondice na konci."),
                 entry(3, 2, "lekce", "stt", 45, 7, "Lekce · Jirka Novák"),
                 entry(4, 4, "trenink", "both", 120, 6, "Celé sestavy."),
