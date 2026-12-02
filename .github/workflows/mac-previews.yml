@@ -63,10 +63,12 @@ jobs:
             shift
             pkill -x KoskoviSal || true
             sleep 2
-            "$app/Contents/MacOS/KoskoviSal" -demo -snapshot "$PWD/../shots/$name.png" "$@" &
-            pid=$!
-            for i in $(seq 1 40); do kill -0 $pid 2>/dev/null || break; sleep 1; done
-            kill $pid 2>/dev/null || true
+            # Through Launch Services, so the app gets its window like when opened.
+            open -n -a "$app" --stdout "$PWD/../$name.log" --stderr "$PWD/../$name.log" --args -demo -snapshot "$PWD/../shots/$name.png" "$@"
+            for i in $(seq 1 40); do test -f "../shots/$name.png" && break; sleep 1; done
+            sleep 1
+            pkill -x KoskoviSal || true
+            cat "../$name.log" 2>/dev/null || true
             test -f "../shots/$name.png" || screencapture -x "../shots/$name.png"
           }
           shot 01-kalendar -section hall

@@ -180,13 +180,25 @@ enum Snapshot {
     static func takeIfAsked() async {
         guard let path = MacStore.argument("-snapshot") else { return }
         try? await Task.sleep(for: .seconds(4))
-        guard let window = NSApplication.shared.windows.first(where: { $0.isVisible }) ?? NSApplication.shared.windows.first,
+        let windows = NSApplication.shared.windows
+        print("snapshot: \(windows.count) oken, viditelná: \(windows.filter(\.isVisible).count)")
+        guard let window = windows.first(where: { $0.isVisible }) ?? windows.first,
               let view = window.contentView?.superview ?? window.contentView,
               let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
+            print("snapshot: žádné okno k vyfocení")
             exit(1)
         }
         view.cacheDisplay(in: view.bounds, to: bitmap)
-        try? bitmap.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+        do {
+            guard let data = bitmap.representation(using: .png, properties: [:]) else {
+                print("snapshot: obrázek se nepodařilo vytvořit")
+                exit(1)
+            }
+            try data.write(to: URL(fileURLWithPath: path))
+            print("snapshot: uloženo \(path) (\(Int(view.bounds.width))×\(Int(view.bounds.height)))")
+        } catch {
+            print("snapshot: zápis selhal: \(error)")
+        }
         exit(0)
     }
 }
