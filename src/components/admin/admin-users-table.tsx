@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronDown, GraduationCap, KeyRound, Pencil, Plus, ShieldCheck, Trash2, UserPlus, X } from "lucide-react";
+import { Check, ChevronDown, GraduationCap, KeyRound, Mail, Pencil, Plus, ShieldCheck, Trash2, UserPlus, X } from "lucide-react";
 import { useState } from "react";
 import { sendJson, useAdminResource } from "@/components/admin/admin-data";
 import { Sheet } from "@/components/ui/sheet";
@@ -46,11 +46,11 @@ type SaveUser = (
   method?: "POST" | "PATCH" | "DELETE",
 ) => Promise<boolean>;
 
-const noData = { trainerRequests: [] as TrainerRequest[], users: [] as AdminUser[] };
+const noData = { mailOn: false, trainerRequests: [] as TrainerRequest[], users: [] as AdminUser[] };
 
 function pickUsers(data: unknown) {
   const value = data as Partial<typeof noData>;
-  return { trainerRequests: value.trainerRequests ?? [], users: value.users ?? [] };
+  return { mailOn: value.mailOn ?? false, trainerRequests: value.trainerRequests ?? [], users: value.users ?? [] };
 }
 
 // For searching without accents.
@@ -80,17 +80,18 @@ export function AdminUsersTable({
   onCreateOpenChange: (open: boolean) => void;
 }) {
   const { data, isLoading, reload } = useAdminResource("/api/admin-users", pickUsers, noData);
-  const { trainerRequests, users } = data;
+  const { mailOn, trainerRequests, users } = data;
   const [expanded, setExpanded] = useState("");
   const [result, setResult] = useState<{ message: string; ok: boolean } | null>(null);
-  const [filter, setFilter] = useState<"all" | "club" | "others">("all");
+  const [filter, setFilter] = useState<"all" | "club" | "noEmail" | "others">("all");
   const [search, setSearch] = useState("");
   const query = fold(search);
   const found = users.filter(
     (user) => !query || fold([user.username, user.displayName, user.email].filter(Boolean).join(" ")).includes(query),
   );
   const inFilter = (user: AdminUser, value: typeof filter) =>
-    value === "all" || (value === "club" ? user.clubMember : !user.clubMember);
+    value === "all" ||
+    (value === "club" ? user.clubMember : value === "noEmail" ? !user.email && user.role !== "admin" : !user.clubMember);
   const shown = found.filter((user) => inFilter(user, filter));
 
   const save: SaveUser = async (body, successMessage, method = "POST") => {
@@ -169,6 +170,7 @@ export function AdminUsersTable({
             ["all", "Všichni"],
             ["club", "TK Koškovi"],
             ["others", "Bez označení"],
+            ["noEmail", "Bez e-mailu"],
           ] as const
         ).map(([value, label]) => (
           <button
@@ -201,13 +203,18 @@ export function AdminUsersTable({
         {isLoading ? <p className="px-4 py-6 text-sm text-ink-muted">Načítám…</p> : null}
         {!isLoading && shown.length === 0 ? (
           <p className="px-4 py-6 text-sm text-ink-muted">
-            {filter === "others" && !query ? "Všichni mají označení TK Koškovi." : "Nikdo takový."}
+            {filter === "others" && !query
+              ? "Všichni mají označení TK Koškovi."
+              : filter === "noEmail" && !query
+                ? "Všichni mají vyplněný e-mail."
+                : "Nikdo takový."}
           </p>
         ) : null}
         <ul className="divide-y divide-line">
           {shown.map((user) => (
             <UserRow
               isExpanded={expanded === user.username}
+              mailOn={mailOn}
               key={user.username}
               onSave={save}
               onToggle={() =>
@@ -241,11 +248,13 @@ export function AdminUsersTable({
 
 function UserRow({
   isExpanded,
+  mailOn,
   onSave,
   onToggle,
   user,
 }: {
   isExpanded: boolean;
+  mailOn: boolean;
   onSave: SaveUser;
   onToggle: () => void;
   user: AdminUser;
@@ -272,6 +281,11 @@ function UserRow({
                 <span className="md:hidden">{badge.label}</span>
                 {user.trainerRequest === "pending" ? " · žádá o trenéra" : ""}
               </span>
+              {user.role === "admin" ? null : user.email ? (
+                <span className="block truncate text-xs text-ink-muted">{user.email}</span>
+              ) : (
+                <span className="block text-xs font-semibold text-cleanup-ink">bez e-mailu</span>
+              )}
             </span>
           </span>
           <span className="hidden md:block">
@@ -310,13 +324,15 @@ function UserRow({
           TK<span className="hidden sm:inline">Koškovi</span>
         </button>
       </div>
-      {isExpanded ? <UserEditor onSave={onSave} user={user} /> : null}
+      {isExpanded ? <UserEditor mailOn={mailOn} onSave={onSave} user={user} /> : null}
     </li>
   );
 }
 
-function UserEditor({ onSave, user }: { onSave: SaveUser; user: AdminUser }) {
+function UserEditor({ mailOn, onSave, user }: { mailOn: boolean; onSave: SaveUser; user: AdminUser }) {
   const isAdmin = user.role === "admin";
+  const [email, setEmail] = useState(user.email ?? "");
+  const [linkResult, setLinkResult] = useState<{ message: string; ok: boolean } | null>(null);
   const [role, setRole] = useState<AssignableRole>(isAdmin ? "manager" : (user.role as AssignableRole));
   const [permissions, setPermissions] = useState<Permissions>(user.permissions);
   const [password, setPassword] = useState("");
@@ -403,6 +419,57 @@ function UserEditor({ onSave, user }: { onSave: SaveUser; user: AdminUser }) {
           Nastavit heslo
         </button>
       </form>
+      {isAdmin ? null : (
+        <form
+          className="grid content-start gap-3 md:col-span-2 md:grid-cols-[minmax(0,1fr)_auto_auto] md:items-end"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void onSave(
+              { email: email.trim(), username: user.username },
+              email.trim() ? `E-mail uživatele ${user.username} je uložený.` : `${user.username} už nemá e-mail.`,
+              "PATCH",
+            );
+          }}
+        >
+          <label className="field-label">
+            E-mail
+            <input
+              className="field-input mt-1 min-h-10"
+              maxLength={120}
+              onChange={(event) => setEmail(event.target.value)}
+              placeholder="jana@seznam.cz"
+              type="email"
+              value={email}
+            />
+          </label>
+          <button className={buttonSecondary} disabled={email.trim() === (user.email ?? "")} type="submit">
+            Uložit e-mail
+          </button>
+          <button
+            className={buttonSecondary}
+            disabled={!mailOn || !user.email}
+            onClick={async () => {
+              const response = await sendJson("/api/admin-users/odkaz", "POST", { username: user.username });
+
+              setLinkResult({ message: response.data.message ?? "Nepovedlo se.", ok: response.ok });
+            }}
+            title={!mailOn ? "Posílání e-mailů není na serveru zapnuté" : !user.email ? "Účet nemá e-mail" : undefined}
+            type="button"
+          >
+            <Mail size={15} />
+            Poslat odkaz na nové heslo
+          </button>
+          {linkResult ? (
+            <p className={`rounded-lg border px-3 py-2 text-sm md:col-span-3 ${linkResult.ok ? noticeTone.success : noticeTone.error}`}>
+              {linkResult.message}
+            </p>
+          ) : !mailOn ? (
+            <p className="text-xs text-ink-soft md:col-span-3">
+              Odkaz na nové heslo e-mailem půjde poslat, až bude na serveru zapnuté posílání e-mailů (Resend).
+            </p>
+          ) : null}
+        </form>
+      )}
       {isAdmin ? null : (
         <div className="flex items-center justify-between gap-3 border-t border-line pt-3 md:col-span-2">
           <p className="text-xs text-ink-soft">

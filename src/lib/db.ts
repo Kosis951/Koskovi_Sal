@@ -17,7 +17,7 @@ export type Database = {
   transaction: <T extends (...args: never[]) => unknown>(fn: T) => T;
 };
 
-const schemaVersion = 29;
+const schemaVersion = 30;
 
 // Regular trainings that existed before they became editable. `weekday` is
 // ISO (1 = Monday … 7 = Sunday); `alternate_title` is used every other week.
@@ -207,6 +207,13 @@ function migrate(db: Database) {
         CREATE INDEX diary_entries_couple ON diary_entries (couple, date);
         CREATE TABLE diary_trainers (couple TEXT NOT NULL, trainer TEXT NOT NULL, PRIMARY KEY (couple, trainer));
       `);
+    }
+
+    // Links for a new password sent by e-mail (password-reset.ts).
+    if (version < 30) {
+      db.exec(
+        "CREATE TABLE password_resets (token_hash TEXT PRIMARY KEY, username TEXT NOT NULL, created_at TEXT NOT NULL, expires_at TEXT NOT NULL);",
+      );
     }
 
     db.pragma(`user_version = ${schemaVersion}`);

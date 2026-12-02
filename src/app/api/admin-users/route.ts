@@ -6,12 +6,16 @@ import {
   deleteAdminUser,
   getAdminUsers,
   getTrainerRequests,
+  isEmailTaken,
   setClubMember,
+  setUserEmail,
   setUserPermissions,
   upsertAdminUserPassword,
   upsertAdminUserRole,
 } from "@/lib/admin-users-db";
+import { isMailOn } from "@/lib/mail";
 import { rolePermissions, sanitizePermissions } from "@/lib/permissions";
+import { emailMessage, isEmail } from "@/lib/registration";
 import { sendToUsers } from "@/lib/push";
 
 export const dynamic = "force-dynamic";
@@ -27,7 +31,7 @@ export async function GET() {
   }
 
   return NextResponse.json(
-    { trainerRequests: getTrainerRequests(), users: await getAdminUsers() },
+    { mailOn: isMailOn(), trainerRequests: getTrainerRequests(), users: await getAdminUsers() },
     { headers: { "Cache-Control": "no-store" } },
   );
 }
@@ -49,6 +53,22 @@ export async function PATCH(request: NextRequest) {
 
   if (!username) {
     return NextResponse.json({ message: "Zadej uživatele." }, { status: 400 });
+  }
+
+  if (typeof payload?.email === "string") {
+    const email = payload.email.trim().toLowerCase();
+
+    if (email && !isEmail(email)) {
+      return NextResponse.json({ message: emailMessage() }, { status: 400 });
+    }
+
+    if (email && isEmailTaken(email, username)) {
+      return NextResponse.json({ message: "Tenhle e-mail už má jiný účet." }, { status: 409 });
+    }
+
+    return (await setUserEmail({ actor, email, username }))
+      ? NextResponse.json({ message: email ? `E-mail uživatele ${username} je uložený.` : `${username} už nemá e-mail.` })
+      : NextResponse.json({ message: "Uživatel nenalezen." }, { status: 404 });
   }
 
   if (typeof payload?.clubMember === "boolean") {
