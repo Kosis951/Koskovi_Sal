@@ -153,6 +153,9 @@ data class TrainerInfo(val name: String, val trainer: String)
 data class TrainersResponse(val trainers: List<TrainerInfo> = emptyList())
 
 @Serializable
+data class LessonTime(val start: String = "", val end: String = "")
+
+@Serializable
 data class TrainerLesson(
     val id: String,
     val date: String,
@@ -164,7 +167,17 @@ data class TrainerLesson(
     val partner: String? = null,
     val guest: String? = null,
     val phone: String? = null,
+    // Moved to fill a gap before it: the time before ("16:15–17:00"), until
+    // when the dancer may confirm, "asked" | "confirmed" | "declined" | "expired".
+    val movedFrom: String? = null,
+    val moveState: String? = null,
+    val moveUntil: String? = null,
+    // Where the own lesson moves if the time before it stays free.
+    val shiftTo: LessonTime? = null,
 ) {
+    val isAskingMove
+        get() = moveState == "asked" && (moveUntil?.let { Dates.instant(it) }?.isAfter(java.time.Instant.now()) ?: false)
+
     val statusLabel
         get() = when (status) {
             "confirmed" -> "Potvrzená"
