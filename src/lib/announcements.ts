@@ -11,8 +11,13 @@ export const announcementKinds = [
 ] as const;
 
 export type AnnouncementKind = (typeof announcementKinds)[number]["value"];
-// "members": only signed-in people.
-export type AnnouncementAudience = "all" | "members";
+// "members": only signed-in people; "club": only the club's members (the
+// "TK Koškovi" label) and those who write the announcements.
+export type AnnouncementAudience = "all" | "club" | "members";
+
+export function audienceOf(value: unknown): AnnouncementAudience {
+  return value === "members" || value === "club" ? value : "all";
+}
 
 export type Announcement = {
   audience: AnnouncementAudience;

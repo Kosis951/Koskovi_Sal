@@ -62,7 +62,7 @@ export async function POST(request: NextRequest) {
         title: input.title,
         url: announcementHref(input.kind),
       },
-      { membersOnly: input.audience === "members" },
+      { clubOnly: input.audience === "club", membersOnly: input.audience !== "all" },
     ).catch((error) => console.error("[push] oznámení se nepodařilo rozeslat:", error));
   }
 
