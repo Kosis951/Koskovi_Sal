@@ -1,7 +1,6 @@
-# A try-out: the iPhone app built for the Mac (Mac Catalyst) on made-up data,
-# to see how it would look there. Pushing to the branch "mac-test" puts the
-# pictures into the branch "mac-previews". Nothing is published; the real app
-# (project.yml) stays iPhone only – the changes are made here, on the copy.
+# The app for the Mac (ios/mac.yml) on made-up data: pushing to the branch
+# "mac-test" builds it and puts pictures of its sections into the branch
+# "mac-previews". Nothing is published.
 name: Mac náhledy
 
 on:
@@ -24,35 +23,23 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Xcode a projekt pro Mac
+      - name: Xcode a projekt
         working-directory: ios
         run: |
           xcode=$(ls -d /Applications/Xcode_[0-9]*.app 2>/dev/null | grep -vi beta | sort -V | tail -1)
           if [ -n "$xcode" ]; then sudo xcode-select -s "$xcode"; fi
           xcodebuild -version
           brew install xcodegen
-          # iPad too (the Mac builds from it), without the lock screen widget.
-          python3 - <<'EOF'
-          import re
-          text = open("project.yml", encoding="utf-8").read()
-          text = text.replace('TARGETED_DEVICE_FAMILY: "1"', 'TARGETED_DEVICE_FAMILY: "1,2"\n        SUPPORTS_MACCATALYST: YES\n        DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO')
-          text = re.sub(r"    dependencies:\n      # The lesson countdown.*?\n      - target: KoskoviWidgets\n        embed: true\n", "", text, flags=re.S)
-          text = text.replace("        LSRequiresIPhoneOS: true\n", "")
-          open("project.yml", "w", encoding="utf-8").write(text)
-          EOF
-          grep -n "MACCATALYST\|DEVICE_FAMILY\|KoskoviWidgets" project.yml || true
-          xcodegen generate
+          xcodegen generate --spec mac.yml
 
       - name: Sestavení
         working-directory: ios
         run: |
           set -o pipefail
-          xcodebuild build -project KoskoviSal.xcodeproj -scheme KoskoviSal -configuration Debug \
-            -destination "platform=macOS,variant=Mac Catalyst" -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY=- 2>&1 \
+          xcodebuild build -project KoskoviSalMac.xcodeproj -scheme KoskoviSalMac -configuration Debug \
+            -destination "platform=macOS" -derivedDataPath build CODE_SIGNING_ALLOWED=NO 2>&1 \
             | tee build.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
-          ls build/Build/Products/
-          test -d build/Build/Products/Debug-maccatalyst/KoskoviSal.app
+          test -d build/Build/Products/Debug/KoskoviSal.app
 
       - name: Chyby překladu
         if: failure()
@@ -67,7 +54,7 @@ jobs:
       - name: Snímky
         working-directory: ios
         run: |
-          app="$PWD/build/Build/Products/Debug-maccatalyst/KoskoviSal.app"
+          app="$PWD/build/Build/Products/Debug/KoskoviSal.app"
           mkdir -p ../shots
           defaults write -g AppleLanguages -array cs
           defaults write -g AppleLocale cs_CZ
@@ -77,29 +64,24 @@ jobs:
             pkill -x KoskoviSal || true
             sleep 2
             open -n "$app" --args -demo "$@"
-            sleep 15
-            # The app's window, else the whole screen.
-            id=$(python3 -c '
-          import Quartz
-          for w in Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly, Quartz.kCGNullWindowID):
-              if w.get("kCGWindowOwnerName") in ("KoskoviSal", "TK Koškovi") and w.get("kCGWindowLayer") == 0:
-                  print(w["kCGWindowNumber"]); break
-          ' 2>/dev/null || true)
-            if [ -n "$id" ]; then screencapture -x -o -l "$id" "../shots/$name.png"; else screencapture -x "../shots/$name.png"; fi
+            sleep 12
+            screencapture -x "../shots/$name.png"
           }
-          shot 01-kalendar -tab calendar
-          shot 02-lekce -tab lessons
-          shot 03-info -tab info
-          shot 04-prihlaska -tab info -open register
-          shot 05-denik -tab info -open diary
-          shot 06-sprava -tab admin
-          shot 07-rozpis -tab admin -open admin-plan
-          shot 08-ucet -tab account
+          shot 01-kalendar -section hall
+          shot 02-rozpis -section schedule
+          shot 03-info -section info
+          shot 04-denik -section diary
+          shot 05-ucet -section account
+          shot 06-soustredeni -section camps
+          defaults write -g AppleInterfaceStyle Dark
+          shot 07-kalendar-tmavy -section hall
+          shot 08-denik-tmavy -section diary
           ls -la ../shots
 
       - name: Uložení do větve mac-previews
         run: |
           cd shots
+          for f in *.png; do sips --resampleWidth 1400 "$f" >/dev/null; done
           git init -q -b mac-previews
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
