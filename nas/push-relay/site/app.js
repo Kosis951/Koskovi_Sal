@@ -58,12 +58,14 @@
   }
   paintTheme();
 
-  // The visitor's phone: its app first, marked.
+  // The visitor's device: its app first, marked.
   const platform = /android/i.test(navigator.userAgent)
     ? "android"
     : /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
       ? "ios"
-      : null;
+      : /windows/i.test(navigator.userAgent)
+        ? "windows"
+        : null;
   const card = platform && document.querySelector(`[data-platform="${platform}"]`);
 
   if (card) {
