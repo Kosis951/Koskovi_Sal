@@ -349,8 +349,19 @@ struct AddBookingView: View {
             VStack(spacing: 14) {
                 DateField(label: "Den", date: $day)
                 HStack(spacing: 12) {
-                    TimeField(label: "Od", selection: $start)
-                    TimeField(label: "Do", selection: $end)
+                    TimeField(label: "Od", selection: $start, options: timeChoices(start))
+                    TimeField(label: "Do", selection: $end, options: timeChoices(end))
+                }
+                // The whole day the hall is open.
+                if let hours = model.hours(on: Dates.key(day)) {
+                    Button {
+                        start = hours.start
+                        end = hours.end
+                    } label: {
+                        Label("Celý den podle otevírací doby (\(hours.start)–\(hours.end))", systemImage: "sun.max")
+                            .font(.subheadline.weight(.semibold))
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
             .card()
@@ -370,6 +381,11 @@ struct AddBookingView: View {
                 end = Dates.time(min(Dates.minutes(start) + 60, 24 * 60 - 15))
             }
         }
+    }
+
+    // The quarter hours, and a time from the opening hours that is not one.
+    private func timeChoices(_ time: String) -> [String] {
+        quarterHours.contains(time) ? quarterHours : (quarterHours + [time]).sorted()
     }
 
     private func save() async {
