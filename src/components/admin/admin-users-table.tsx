@@ -46,11 +46,11 @@ type SaveUser = (
   method?: "POST" | "PATCH" | "DELETE",
 ) => Promise<boolean>;
 
-const noData = { mailOn: false, trainerRequests: [] as TrainerRequest[], users: [] as AdminUser[] };
+const noData = { canManage: false, mailOn: false, trainerRequests: [] as TrainerRequest[], users: [] as AdminUser[] };
 
 function pickUsers(data: unknown) {
   const value = data as Partial<typeof noData>;
-  return { mailOn: value.mailOn ?? false, trainerRequests: value.trainerRequests ?? [], users: value.users ?? [] };
+  return { canManage: value.canManage ?? true, mailOn: value.mailOn ?? false, trainerRequests: value.trainerRequests ?? [], users: value.users ?? [] };
 }
 
 // For searching without accents.
@@ -80,7 +80,7 @@ export function AdminUsersTable({
   onCreateOpenChange: (open: boolean) => void;
 }) {
   const { data, isLoading, reload } = useAdminResource("/api/admin-users", pickUsers, noData);
-  const { mailOn, trainerRequests, users } = data;
+  const { canManage, mailOn, trainerRequests, users } = data;
   const [expanded, setExpanded] = useState("");
   const [result, setResult] = useState<{ message: string; ok: boolean } | null>(null);
   const [filter, setFilter] = useState<"all" | "club" | "noEmail" | "others">("all");
@@ -213,6 +213,7 @@ export function AdminUsersTable({
         <ul className="divide-y divide-line">
           {shown.map((user) => (
             <UserRow
+              canManage={canManage}
               isExpanded={expanded === user.username}
               mailOn={mailOn}
               key={user.username}
@@ -276,12 +277,14 @@ function TestMail() {
 }
 
 function UserRow({
+  canManage,
   isExpanded,
   mailOn,
   onSave,
   onToggle,
   user,
 }: {
+  canManage: boolean;
   isExpanded: boolean;
   mailOn: boolean;
   onSave: SaveUser;
@@ -310,7 +313,7 @@ function UserRow({
                 <span className="md:hidden">{badge.label}</span>
                 {user.trainerRequest === "pending" ? " · žádá o trenéra" : ""}
               </span>
-              {user.role === "admin" ? null : user.email ? (
+              {user.role === "admin" || !canManage ? null : user.email ? (
                 <span className="block truncate text-xs text-ink-muted">{user.email}</span>
               ) : (
                 <span className="block text-xs font-semibold text-cleanup-ink">bez e-mailu</span>
@@ -332,6 +335,7 @@ function UserRow({
         <button
           aria-label={`Označení TK Koškovi: ${user.username}`}
           aria-pressed={user.clubMember}
+          disabled={!canManage}
           className={`mr-3 inline-flex h-8 shrink-0 items-center gap-1 rounded-full border px-2.5 text-xs font-semibold transition ${
             user.clubMember
               ? "border-accent bg-accent text-white"
@@ -353,7 +357,7 @@ function UserRow({
           TK<span className="hidden sm:inline">Koškovi</span>
         </button>
       </div>
-      {isExpanded ? <UserEditor mailOn={mailOn} onSave={onSave} user={user} /> : null}
+      {isExpanded && canManage ? <UserEditor mailOn={mailOn} onSave={onSave} user={user} /> : null}
     </li>
   );
 }

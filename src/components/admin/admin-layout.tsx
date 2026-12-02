@@ -55,7 +55,7 @@ const sectionAllowed: Record<AdminSection, (access: AdminAccess) => boolean> = {
   overview: can.seeStats,
   schedule: can.editSchedule,
   trainings: can.manageHall,
-  users: can.manageUsers,
+  users: can.seeUsers,
 };
 
 const AdminAccessContext = createContext<AdminAccess | null>(null);

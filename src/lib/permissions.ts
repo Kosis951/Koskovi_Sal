@@ -19,7 +19,7 @@ export type Permissions = {
   // Training camps and the registrations for them.
   camps: "none" | "manage";
   // Accounts: their sections, approving trainers, passwords.
-  users: "none" | "manage";
+  users: "none" | "view" | "manage";
   // The overview and the history of changes in Správa.
   stats: "none" | "view";
 };
@@ -79,6 +79,7 @@ export const permissionSections: Array<{
     label: "Uživatelé",
     options: [
       { label: "Nevidí", value: "none" },
+      { label: "Vidí (bez e-mailů)", value: "view" },
       { label: "Spravuje", value: "manage" },
     ],
   },
@@ -148,6 +149,8 @@ export const can = {
   manageCamps: (holder: Holder) => Boolean(holder) && of(holder).camps === "manage",
   editNews: (holder: Holder) => Boolean(holder) && of(holder).news === "edit",
   manageUsers: (holder: Holder) => Boolean(holder) && of(holder).users === "manage",
+  // The list of accounts, without e-mails and changes.
+  seeUsers: (holder: Holder) => Boolean(holder) && of(holder).users !== "none",
   seeStats: (holder: Holder) => Boolean(holder) && of(holder).stats === "view",
   // Any part of Správa.
   administer: (holder: Holder) =>
@@ -155,6 +158,6 @@ export const can = {
     (of(holder).hall === "all" ||
       of(holder).schedule === "edit" ||
       of(holder).camps === "manage" ||
-      of(holder).users === "manage" ||
+      of(holder).users !== "none" ||
       of(holder).stats === "view"),
 };

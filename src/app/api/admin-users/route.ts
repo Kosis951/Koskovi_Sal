@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireUserManager } from "@/lib/api-auth";
+import { requireUserManager, requireUserViewer } from "@/lib/api-auth";
+import { can } from "@/lib/permissions";
 import { getAdminRole, getPermissions, isMainAdmin, normalizeUsername, sanitizeRole } from "@/lib/auth";
 import {
   decideTrainerRequest,
@@ -23,15 +24,24 @@ export const dynamic = "force-dynamic";
 const maxUsernameLength = 60;
 const maxPasswordLength = 200;
 
+// Who only sees the accounts gets them without e-mails.
 export async function GET() {
-  const auth = await requireUserManager();
+  const auth = await requireUserViewer();
 
   if (auth.error) {
     return auth.error;
   }
 
+  const canManage = can.manageUsers(auth.access);
+  const users = await getAdminUsers();
+
   return NextResponse.json(
-    { mailOn: isMailOn(), trainerRequests: getTrainerRequests(), users: await getAdminUsers() },
+    {
+      canManage,
+      mailOn: canManage && isMailOn(),
+      trainerRequests: canManage ? getTrainerRequests() : [],
+      users: canManage ? users : users.map((user) => ({ ...user, email: undefined })),
+    },
     { headers: { "Cache-Control": "no-store" } },
   );
 }
