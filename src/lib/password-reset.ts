@@ -51,6 +51,7 @@ export async function sendResetLink(username: string, byManager: boolean) {
       `Tvůj účet: ${user.username}. Odkaz platí hodinu a jde použít jen jednou.`,
       "Když jsi o nic nežádal/a, e-mail klidně smaž, heslo zůstane stejné.",
     ],
+    eyebrow: "Účet",
     subject: "Nové heslo do aplikace TK Koškovi",
     to: user.email,
   });

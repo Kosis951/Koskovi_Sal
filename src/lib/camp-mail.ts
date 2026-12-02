@@ -51,7 +51,10 @@ export async function sendRegistrationMail(token: string) {
   await sendMail({
     action: { label: "Otevřít přihlášku", url: siteUrl(`/soustredeni/platba/${token}`) },
     details,
-    image: qr ? { alt: "QR kód pro platbu", base64: qr, name: "qr-platba.png" } : undefined,
+    eyebrow: "Přihláška na soustředění",
+    image: qr
+      ? { alt: "QR kód pro platbu", base64: qr, caption: `Naskenuj v bankovní aplikaci, platba ${formatCzk(payment?.amount ?? 0)} se vyplní sama.`, name: "qr-platba.png" }
+      : undefined,
     lines: [
       `Ahoj ${registration.firstName},`,
       `děkujeme za přihlášku na ${camp.title}. Tady je, co jsi poslal/a${payment ? ", a jak zaplatit" : ""}.`,
@@ -62,7 +65,7 @@ export async function sendRegistrationMail(token: string) {
           : []),
       "Přihlášku najdeš i v aplikaci v Info → Moje přihlášky. Potřebuješ něco změnit? Ozvi se organizátorovi.",
     ],
-    subject: `Přihláška: ${camp.title}`,
+    subject: camp.title,
     to,
   });
 }
