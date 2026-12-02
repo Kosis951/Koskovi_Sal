@@ -74,7 +74,7 @@ function draftFor(kind: AnnouncementKind, overview: InfoOverview): Draft {
 }
 
 type Draft = {
-  audience: "all" | "members";
+  audience: "all" | "club" | "members";
   body: string;
   id?: string;
   kind: AnnouncementKind;
@@ -354,6 +354,7 @@ function AnnouncementCard({ actions, item }: { actions: ReactNode; item: Announc
               </span>
             ) : null}
             {item.audience === "members" ? <span>Jen pro přihlášené</span> : null}
+            {item.audience === "club" ? <span>Jen TK Koškovi</span> : null}
           </p>
         </div>
         <div className="-mr-1.5 -mt-1.5 flex shrink-0">{actions}</div>
@@ -447,7 +448,7 @@ function AnnouncementForm({ initial, onSaved }: { initial: Draft; onSaved: (mess
       <div className="grid gap-1.5">
         <p className="field-label">Kdo ho uvidí</p>
         <div className="flex flex-wrap gap-2">
-          {(["all", "members"] as const).map((audience) => (
+          {(["all", "members", "club"] as const).map((audience) => (
             <button
               aria-pressed={draft.audience === audience}
               className={chipClass(draft.audience === audience)}
@@ -455,7 +456,7 @@ function AnnouncementForm({ initial, onSaved }: { initial: Draft; onSaved: (mess
               onClick={() => set({ audience })}
               type="button"
             >
-              {audience === "all" ? "Všichni" : "Jen přihlášení"}
+              {audience === "all" ? "Všichni" : audience === "members" ? "Jen přihlášení" : "Jen TK Koškovi"}
             </button>
           ))}
         </div>
@@ -466,7 +467,9 @@ function AnnouncementForm({ initial, onSaved }: { initial: Draft; onSaved: (mess
           checked={draft.push}
           label="Poslat upozornění"
           note={
-            draft.audience === "members"
+            draft.audience === "club"
+              ? "Přijde jen členům TK Koškovi (s aplikací a přihlášeným účtem), kteří mají zapnutá oznámení klubu."
+              : draft.audience === "members"
               ? "Přijde na telefony s aplikací a přihlášeným účtem, které mají zapnutá oznámení klubu."
               : "Přijde všem, kdo mají zapnutá oznámení klubu."
           }

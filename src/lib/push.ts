@@ -1,4 +1,5 @@
 import webpush from "web-push";
+import { isClubMember } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { getRelayUrl, sendThroughRelay, type NativePlatform } from "@/lib/push-relay";
 
@@ -177,7 +178,8 @@ export function getSubscriptionTopics(endpoint: string): PushTopic[] | null {
 
 // `membersOnly`: only phones with a signed-in account (browsers are not linked
 // to accounts).
-export async function sendToTopic(topic: PushTopic, payload: PushPayload, { membersOnly = false } = {}) {
+// `clubOnly`: only phones of the club's members.
+export async function sendToTopic(topic: PushTopic, payload: PushPayload, { clubOnly = false, membersOnly = false } = {}) {
   const rows = isPushConfigured() && !membersOnly
     ? (getDb().prepare("SELECT * FROM push_subscriptions").all() as SubscriptionRow[]).filter((row) =>
         row.topics.split(",").includes(topic),
@@ -185,7 +187,10 @@ export async function sendToTopic(topic: PushTopic, payload: PushPayload, { memb
     : [];
   const devices = getRelayUrl()
     ? (getDb().prepare("SELECT * FROM native_push_devices").all() as NativeDeviceRow[]).filter(
-        (row) => row.topics.split(",").includes(topic) && (!membersOnly || row.username),
+        (row) =>
+          row.topics.split(",").includes(topic) &&
+          (!membersOnly || row.username) &&
+          (!clubOnly || (row.username !== null && isClubMember(row.username))),
       )
     : [];
   const toBrowsers = await sendToRows(rows, payload);

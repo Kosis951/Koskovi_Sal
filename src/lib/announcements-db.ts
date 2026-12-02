@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   announcementKinds,
+  audienceOf,
   maxAnnouncementBodyLength,
   maxAnnouncementTitleLength,
   type Announcement,
@@ -10,7 +11,7 @@ import {
   type PlannedItem,
 } from "@/lib/announcements";
 import { getBookings, isScheduleBookingId } from "@/lib/bookings-db";
-import type { AdminAccess } from "@/lib/auth";
+import { isClubMember, type AdminAccess } from "@/lib/auth";
 import { sortedDays } from "@/lib/camps";
 import { campViewer, getActiveCamps, getFreePlaces, getMyCamps, getPlannedCamps } from "@/lib/camps-db";
 import { getDb } from "@/lib/db";
@@ -44,7 +45,7 @@ export type AnnouncementInput = {
 
 function fromRow(row: Row): Announcement {
   return {
-    audience: row.audience === "members" ? "members" : "all",
+    audience: audienceOf(row.audience),
     body: row.body,
     createdAt: row.created_at,
     id: row.id,
@@ -74,7 +75,7 @@ export function parseAnnouncement(value: unknown): AnnouncementInput | string {
   }
 
   return {
-    audience: input.audience === "members" ? "members" : "all",
+    audience: audienceOf(input.audience),
     body,
     kind: announcementKinds.find((item) => item.value === input.kind)?.value ?? "info",
     pinned: input.pinned === true,
@@ -88,16 +89,16 @@ function readAnnouncement(id: string) {
   return row ? fromRow(row) : null;
 }
 
-// Pinned first, then the newest.
-export function getAnnouncements(isSignedIn: boolean) {
+// Pinned first, then the newest; what the viewer may read.
+export function getAnnouncements(viewer: { isClub: boolean; isSignedIn: boolean }) {
   return (
     getDb()
-      .prepare(
-        `SELECT * FROM announcements ${isSignedIn ? "" : "WHERE audience = 'all'"}
-         ORDER BY pinned DESC, created_at DESC LIMIT ?`,
-      )
-      .all(maxListed) as Row[]
-  ).map(fromRow);
+      .prepare("SELECT * FROM announcements ORDER BY pinned DESC, created_at DESC LIMIT ?")
+      .all(maxListed * 2) as Row[]
+  )
+    .map(fromRow)
+    .filter((item) => item.audience === "all" || (item.audience === "members" ? viewer.isSignedIn : viewer.isClub))
+    .slice(0, maxListed);
 }
 
 export function addAnnouncement(input: AnnouncementInput, actor: string): Announcement {
@@ -134,7 +135,10 @@ export async function getInfoOverview(access: AdminAccess | null): Promise<InfoO
   const upcoming = await upcomingEvents(todayKey);
 
   return {
-    announcements: getAnnouncements(access !== null),
+    announcements: getAnnouncements({
+      isClub: access !== null && (isClubMember(access.username) || can.editNews(access)),
+      isSignedIn: access !== null,
+    }),
     camps: getActiveCamps(campViewer(access)).map((camp) => {
       const days = sortedDays(camp);
       const free = Object.values(getFreePlaces(camp));
