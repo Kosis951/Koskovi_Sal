@@ -1,6 +1,7 @@
 """Screenshots of the Android app on made-up data (src/debug/.../Demo.kt), taken
 in an emulator by .github/workflows/android-screenshots.yml:
     python3 android/screenshots/run.py <folder for the pictures>
+They also check that the app builds before a release.
 """
 import re
 import subprocess
