@@ -10,7 +10,8 @@ const adminTabs = [
   { id: "bookings", title: "Akce", allowed: () => permission("hall") === "all" },
   { id: "trainings", title: "Pravidelné tréninky", allowed: () => permission("hall") === "all" },
   { id: "holidays", title: "Prázdniny", allowed: () => permission("hall") === "all" },
-  { id: "schedule", title: "Rozpis", allowed: () => permission("schedule") === "edit", web: "/admin/rozpis" },
+  { id: "schedule", title: "Rozpis", allowed: () => permission("schedule") === "edit" },
+  { id: "requests", title: "Žádosti z rozpisu", allowed: () => permission("schedule") === "edit" },
   { id: "camps", title: "Soustředění", allowed: () => permission("camps") === "manage", web: "/admin/soustredeni" },
   { id: "users", title: "Uživatelé", allowed: () => (permission("users") ?? "none") !== "none" },
   { id: "history", title: "Historie změn", allowed: () => permission("stats") === "view" },
@@ -30,6 +31,16 @@ const admin = {
   query: "",
   tab: "",
   trainings: null,
+  // Rozpis: the list, the open schedule and the saved one, phone numbers by
+  // name, people whose WhatsApp was opened; requests from the schedule.
+  draft: null,
+  hasList: false,
+  opened: new Set(),
+  phones: {},
+  requests: null,
+  requestsAll: false,
+  savedDraft: null,
+  schedule: null,
   userGroup: "all",
   userQuery: "",
   users: null,
@@ -52,6 +63,8 @@ const adminSources = {
   bookings: ["/api/bookings", (body) => body.bookings ?? []],
   history: ["/api/audit-log", (body) => body.entries ?? []],
   holidays: ["/api/recurring-holidays", (body) => body.holidays ?? []],
+  requests: ["/api/rozpis/zadosti", (body) => body.requests ?? []],
+  schedule: () => loadScheduleAdmin(),
   trainings: ["/api/recurring-trainings", (body) => body.trainings ?? []],
   users: ["/api/admin-users", (body) => ({ canManage: body.canManage ?? true, mailOn: Boolean(body.mailOn), requests: body.trainerRequests ?? [], users: body.users ?? [] })],
 };
@@ -60,6 +73,10 @@ async function loadAdmin(tabId = adminTab()?.id) {
   const source = adminSources[tabId];
   if (!source) return;
 
+  if (typeof source === "function") {
+    admin[tabId] = await source();
+    return;
+  }
   const answer = await api("GET", source[0]);
   if (answer.status !== 200 || !answer.body) {
     throw new Error(answer.body?.message ?? "Data se nepodařilo načíst.");
@@ -120,7 +137,7 @@ function viewAdmin() {
         <button class="btn" data-web="${esc(tab.web)}">Otevřít na webu</button></div>`
     : admin[tab.id] === null
       ? `<div class="empty">${admin.error ? "" : "Načítám…"}</div>`
-      : { bookings: adminBookings, history: adminHistory, holidays: adminHolidays, trainings: adminTrainings, users: adminUsers }[tab.id]();
+      : { bookings: adminBookings, history: adminHistory, holidays: adminHolidays, trainings: adminTrainings, users: adminUsers, schedule: adminSchedule, requests: adminRequests }[tab.id]();
 
   return `${header("Správa", tab.title, add)}
     <div class="content">
@@ -627,6 +644,209 @@ function mailTestDialog() {
   });
 }
 
+// --- Rozpis (the visiting trainer's schedule) ---
+
+// The open schedule: what is in the fields and what was saved.
+const draftOf = (entry) => ({
+  body: entry?.body ?? "",
+  cancelTrainings: Boolean(entry?.cancelTrainings),
+  id: entry?.id ?? null,
+  published: Boolean(entry?.published),
+  title: entry?.title ?? "",
+});
+const sameDraft = (a, b) => a && b && a.title === b.title && a.body === b.body && a.published === b.published && a.cancelTrainings === b.cancelTrainings;
+const scheduleChanged = () => Boolean(admin.draft) && !sameDraft(admin.draft, admin.savedDraft);
+
+function openDraft(entry) {
+  admin.draft = draftOf(entry);
+  admin.savedDraft = draftOf(entry);
+}
+
+async function loadScheduleAdmin(selectId) {
+  const [answer, phones] = await Promise.all([api("GET", "/api/rozpis"), api("GET", "/api/rozpis/telefony")]);
+  if (answer.status !== 200 || !answer.body) throw new Error(answer.body?.message ?? "Rozpis se nepodařilo načíst.");
+
+  const list = answer.body.schedules;
+  admin.phones = Object.fromEntries((phones.body?.phones ?? []).map((item) => [nameKey(item.name), item.phone]));
+  admin.hasList = Array.isArray(list);
+  if (admin.hasList) {
+    const wanted = selectId !== undefined ? selectId : admin.draft?.id;
+    openDraft(list.find((item) => item.id === wanted) ?? (wanted === null && admin.draft ? null : list[0]));
+  } else {
+    openDraft({ ...answer.body, id: null });
+  }
+  return list ?? [];
+}
+
+const nameKey = (name) => normalize(String(name).replace(/\s+/g, " ").trim());
+const formatPhone = (digits) =>
+  digits.startsWith("420") && digits.length === 12 ? `+420 ${digits.slice(3, 6)} ${digits.slice(6, 9)} ${digits.slice(9)}` : `+${digits}`;
+
+// People with lessons from today on, with their lessons by day.
+function schedulePeople(days) {
+  const today = todayKey();
+  const people = new Map();
+  for (const day of days) {
+    if (day.key && day.key < today) continue;
+    for (const row of day.rows) {
+      if (row.kind !== "lesson" || !row.text) continue;
+      const key = nameKey(row.text);
+      const person = people.get(key) ?? { days: new Map(), key, name: row.text };
+      const label = day.key ? `${weekdayShort(day.key)} ${dayShort(day.key)}` : "";
+      person.days.set(label, [...(person.days.get(label) ?? []), `${row.start}–${row.end}`]);
+      people.set(key, person);
+    }
+  }
+  return [...people.values()].map((person) => ({
+    ...person,
+    lines: [...person.days].map(([label, times]) => (label ? `${label}: ${times.join(", ")}` : times.join(", "))),
+  }));
+}
+
+function schedulePreview() {
+  const days = parseSchedule(admin.draft.body);
+  if (!days.length) {
+    return `<div class="empty" style="padding:30px 10px">Náhled se ukáže, až vložíš text rozpisu.</div>`;
+  }
+  const lessons = days.reduce((sum, day) => sum + day.rows.filter((row) => row.kind === "lesson").length, 0);
+  return `<div class="chips" style="margin-bottom:8px"><span class="pill" style="${kindStyle("training")}">${days.length} ${plural(days.length, "den", "dny", "dní")}</span>
+      <span class="pill" style="${kindStyle("event")}">${lessons} ${plural(lessons, "lekce", "lekce", "lekcí")}</span></div>
+    ${days
+      .map(
+        (day) => `<div class="preview-day"><b>${esc(day.key ? capital(dayLong(day.key)) : "Bez data")}</b>${day.rows
+          .map((row) =>
+            row.kind === "note"
+              ? `<div class="small muted" style="padding:2px 8px">${esc(row.text)}</div>`
+              : `<div class="row" style="${row.kind === "break" ? "color:var(--muted);font-style:italic" : row.kind === "group" ? `${kindStyle("event")};font-weight:700` : ""}"><time>${esc(row.start)}–${esc(row.end)}</time><span>${esc(row.text)}</span></div>`,
+          )
+          .join("")}</div>`,
+      )
+      .join("")}`;
+}
+
+function scheduleWhatsApp() {
+  const people = schedulePeople(parseSchedule(admin.draft.body));
+  if (!people.length) return "";
+  return `<div class="card" style="margin-top:14px"><div class="card-title">Rozeslat přes WhatsApp</div>
+    <p class="small muted" style="margin:-6px 0 8px">Tlačítko otevře WhatsApp s připravenou zprávou, odešleš ji ty. Číslo se ke jménu zapamatuje; bez čísla vybereš kontakt ve WhatsAppu.</p>
+    ${people
+      .map((person) => {
+        const phone = admin.phones?.[person.key];
+        return `<div class="wa-row"><div class="grow"><b>${esc(person.name)}</b>${admin.opened?.has(person.key) ? ` <span class="small" style="color:var(--free-ink)">✓ otevřeno</span>` : ""}<div class="small muted">${esc(person.lines.join(" · "))}</div></div>
+          <input type="tel" maxlength="30" placeholder="Telefon" data-ax="phone" data-id="${esc(person.key)}" data-name="${esc(person.name)}" value="${esc(phone ? formatPhone(phone) : "")}">
+          <button class="btn secondary" data-ax="whatsapp" data-id="${esc(person.key)}">WhatsApp</button></div>`;
+      })
+      .join("")}
+    ${admin.savedDraft.published ? "" : `<p class="small warn-text">Rozpis zatím není zveřejněný, zpráva proto nebude obsahovat odkaz na celý rozpis.</p>`}
+    <p class="small muted" style="margin:6px 0 0">Čísla vidí jen správa sálu. Smažeš je vymazáním pole.</p></div>`;
+}
+
+function adminSchedule() {
+  const list = admin.schedule;
+  const draft = admin.draft;
+  const chips = admin.hasList
+    ? `<div class="chips">${list
+        .map((entry) => `<button class="chip sched-chip ${entry.id === draft.id ? "on" : ""}" data-ax="sched-open" data-id="${entry.id}"><b>${esc(entry.title || "Bez názvu")}</b><small>${entry.published ? "zveřejněno" : "koncept"}</small></button>`)
+        .join("")}<button class="chip sched-chip ${draft.id === null ? "on" : ""}" data-ax="sched-open" data-id="new"><b>${draft.id === null ? "Nový rozpis" : "+ Další"}</b></button></div>`
+    : "";
+  const saveTitle = draft.published && !admin.savedDraft.published ? "Uložit a zveřejnit" : !draft.published && admin.savedDraft.published ? "Uložit a skrýt" : "Uložit";
+
+  return `${chips}
+    <div class="sched-grid">
+      <div class="card sched-edit">
+        <label class="field">Nadpis<input data-ax="sched-field" name="title" maxlength="120" placeholder="Externí trenér" value="${esc(draft.title)}"></label>
+        <label class="check"><input type="checkbox" data-ax="sched-field" name="published" ${draft.published ? "checked" : ""}><span><b>Zveřejnit</b><br><span class="small muted">Uvidí ho všichni i bez přihlášení, propíše se do kalendáře sálu.</span></span></label>
+        <label class="check"><input type="checkbox" data-ax="sched-field" name="cancelTrainings" ${draft.cancelTrainings ? "checked" : ""}><span><b>Zrušit tréninky v té době</b><br><span class="small muted">Jinak poběží tréninky vedle bloku trenéra.</span></span></label>
+        <label class="field">Text rozpisu<textarea data-ax="sched-field" name="body" spellcheck="false" placeholder="Vlož rozpis, jak ho trenér poslal.">${esc(draft.body)}</textarea></label>
+        <p class="small muted" style="margin:0">Řádek s datem (5.11.) začíná den, „10:00–10:45 – Jméno“ je lekce. Oběd a pauza se poznají, GROUP je seminář.</p>
+        <div class="sched-actions">
+          <span class="small warn-text" id="sched-dirty" ${scheduleChanged() ? "" : "hidden"}>Máš neuložené změny</span>
+          ${admin.hasList && draft.id !== null ? `<button class="btn danger" data-ax="sched-delete">Smazat rozpis</button>` : ""}
+          <button class="btn" data-ax="sched-save" id="sched-save" ${scheduleChanged() ? "" : "disabled"}>${saveTitle}</button>
+        </div>
+      </div>
+      <div class="card sched-preview"><div class="card-title">Náhled, jak ho uvidí tanečníci</div><div id="sched-preview">${schedulePreview()}</div></div>
+    </div>
+    <div id="sched-wa">${scheduleWhatsApp()}</div>`;
+}
+
+// Typing changes only the preview (the field keeps its focus).
+function scheduleTyped(field) {
+  admin.draft[field.name] = field.type === "checkbox" ? field.checked : field.value;
+  if (field.type === "checkbox") return render();
+  document.getElementById("sched-dirty").hidden = !scheduleChanged();
+  document.getElementById("sched-save").disabled = !scheduleChanged();
+  if (field.name === "body") {
+    document.getElementById("sched-preview").innerHTML = schedulePreview();
+    clearTimeout(admin.waTimer);
+    admin.waTimer = setTimeout(() => {
+      const box = document.getElementById("sched-wa");
+      if (box && !box.contains(document.activeElement)) box.innerHTML = scheduleWhatsApp();
+    }, 600);
+  }
+}
+
+async function saveSchedule() {
+  const draft = admin.draft;
+  const body = { body: draft.body, cancelTrainings: draft.cancelTrainings, published: draft.published, title: draft.title.trim() };
+  if (admin.hasList) body.id = draft.id ?? "new";
+  const answer = await api("PUT", "/api/rozpis", body);
+  if (answer.status !== 200) {
+    admin.error = answer.body?.message ?? "Rozpis se nepodařilo uložit.";
+    return render();
+  }
+  admin.draft.id = answer.body?.schedule?.id ?? draft.id;
+  admin.savedDraft = { ...admin.draft };
+  scheduleReloaded(answer.body?.message ?? "Rozpis je uložený.", admin.draft.id);
+}
+
+function scheduleReloaded(message, selectId) {
+  admin.notice = message;
+  admin.error = "";
+  void loadScheduleAdmin(selectId)
+    .then((list) => (admin.schedule = list))
+    .catch((error) => (admin.error = String(error?.message ?? error)))
+    .finally(() => {
+      render();
+      // The calendar and the public schedule change with it.
+      void Promise.all([loadHall(), loadSchedule()]).catch(() => undefined);
+    });
+  setTimeout(() => {
+    if (admin.notice === message) {
+      admin.notice = "";
+      render();
+    }
+  }, 5000);
+}
+
+// --- Žádosti z rozpisu ---
+
+function adminRequests() {
+  const shown = admin.requests
+    .filter((request) => admin.requestsAll || request.status === "pending")
+    .sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start));
+  const toggle = `<div class="chips"><button class="chip ${admin.requestsAll ? "" : "on"}" data-ax="requests-all" data-id="">Čekající</button><button class="chip ${admin.requestsAll ? "on" : ""}" data-ax="requests-all" data-id="1">Všechny</button></div>`;
+  if (!shown.length) return `${toggle}<div class="empty">Žádné žádosti.</div>`;
+
+  return `${toggle}<div class="user-grid">${shown
+    .map((request) => {
+      const move = request.kind === "move";
+      return `<div class="card ${request.status === "done" ? "past" : ""}">
+        <div class="card-head"><span class="pill" style="${kindStyle(move ? "event" : "busy")}">${move ? "Přesun" : "Zrušení"}</span>${request.status === "done" ? `<span class="pill" style="${kindStyle("free")}">Vyřízeno</span>` : ""}</div>
+        <b>${esc(request.lessonName)}</b>
+        <div class="small">${esc(capital(dayLong(request.date)))} ${esc(request.start)}–${esc(request.end)}</div>
+        <div class="small muted" style="margin-top:6px">Žádá: ${esc(request.requesterName)}</div>
+        ${request.preferred ? `<div class="small muted">Hodilo by se: ${esc(request.preferred)}</div>` : ""}
+        ${request.note ? `<div class="small muted">${esc(request.note)}</div>` : ""}
+        <div class="actions" style="margin-top:10px;justify-content:flex-start">
+          ${request.phone ? `<button class="btn secondary" data-ax="request-wa" data-id="${esc(request.id)}">WhatsApp</button>` : ""}
+          <button class="btn ${request.status === "done" ? "secondary" : ""}" data-ax="request-status" data-id="${esc(request.id)}">${request.status === "done" ? "Vrátit" : "Vyřízeno"}</button>
+        </div>
+      </div>`;
+    })
+    .join("")}</div>`;
+}
+
 // --- Clicks ---
 
 document.addEventListener("click", async (event) => {
@@ -636,6 +856,8 @@ document.addEventListener("click", async (event) => {
   const id = target.dataset.id;
 
   if (action === "tab") {
+    if (admin.tab === "schedule" && id !== "schedule" && scheduleChanged() && !confirm("Rozpis má neuložené změny. Zahodit je?")) return;
+    if (admin.tab === "schedule" && id !== "schedule") admin.draft = null;
     admin.tab = id;
     admin.error = "";
     try {
@@ -707,6 +929,52 @@ document.addEventListener("click", async (event) => {
     adminChanged(answer.body?.message ?? "Účet je smazaný.", "users");
   } else if (action === "mail-test") {
     mailTestDialog();
+  } else if (action === "sched-open") {
+    const wanted = id === "new" ? null : Number(id);
+    if (wanted === admin.draft?.id) return;
+    if (scheduleChanged() && !confirm("Rozpis má neuložené změny. Zahodit je?")) return;
+    openDraft(wanted === null ? null : admin.schedule.find((item) => item.id === wanted));
+    render();
+  } else if (action === "sched-save") {
+    target.disabled = true;
+    await saveSchedule();
+  } else if (action === "sched-delete") {
+    if (!confirm(`Smazat rozpis „${admin.draft.title}“? Zmizí i jeho bloky z kalendáře sálu.`)) return;
+    const answer = await api("DELETE", `/api/rozpis?id=${admin.draft.id}`);
+    if (answer.status !== 200) {
+      admin.error = answer.body?.message ?? "Smazat se nepodařilo.";
+      return render();
+    }
+    admin.draft = null;
+    scheduleReloaded(answer.body?.message ?? "Rozpis je smazaný.");
+  } else if (action === "whatsapp") {
+    const person = schedulePeople(parseSchedule(admin.draft.body)).find((item) => item.key === id);
+    if (!person) return;
+    const text = [
+      `Ahoj, posílám tvoje lekce – ${admin.draft.title.trim() || "Externí trenér"}:`,
+      ...person.lines,
+      admin.savedDraft.published ? "\nCelý rozpis: https://sal.tkkoskovi.cz/rozpis" : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+    openWeb(`https://wa.me/${admin.phones[id] ?? ""}?text=${encodeURIComponent(text)}`);
+    admin.opened.add(id);
+    document.getElementById("sched-wa").innerHTML = scheduleWhatsApp();
+  } else if (action === "requests-all") {
+    admin.requestsAll = Boolean(id);
+    render();
+  } else if (action === "request-status") {
+    const request = admin.requests?.find((item) => item.id === id);
+    if (!request) return;
+    const answer = await api("PATCH", `/api/rozpis/zadosti/${encodeURIComponent(id)}`, { status: request.status === "done" ? "pending" : "done" });
+    if (answer.status !== 200) {
+      admin.error = answer.body?.message ?? "Nepodařilo se to.";
+      return render();
+    }
+    refreshAdmin("requests");
+  } else if (action === "request-wa") {
+    const request = admin.requests?.find((item) => item.id === id);
+    if (request?.phone) openWeb(`https://wa.me/${request.phone.replace(/\D/g, "")}`);
   } else if (action === "undo") {
     if (!confirm("Vrátit tuhle změnu?")) return;
     const answer = await api("POST", "/api/audit-log/undo", { timestamp: id });
@@ -722,6 +990,7 @@ document.addEventListener("click", async (event) => {
 // Searching keeps the field focused while the list changes.
 document.addEventListener("input", (event) => {
   const which = event.target.dataset?.ax;
+  if (which === "sched-field") return scheduleTyped(event.target);
   if (which !== "query" && which !== "user-query") return;
   admin[which === "query" ? "query" : "userQuery"] = event.target.value;
   const position = event.target.selectionStart;
@@ -729,4 +998,23 @@ document.addEventListener("input", (event) => {
   const field = main.querySelector(`[data-ax="${which}"]`);
   field?.focus();
   field?.setSelectionRange(position, position);
+});
+
+// A phone number by a name in the schedule: saved when the field is left.
+document.addEventListener("change", async (event) => {
+  const field = event.target;
+  if (field.dataset?.ax !== "phone") return;
+  const answer = await api("PUT", "/api/rozpis/telefony", { name: field.dataset.name, phone: field.value });
+  if (answer.status !== 200) {
+    field.setCustomValidity(answer.body?.message ?? "Číslo se nepodařilo uložit.");
+    field.reportValidity();
+    return;
+  }
+  field.setCustomValidity("");
+  if (answer.body?.phone) {
+    admin.phones[field.dataset.id] = answer.body.phone;
+    field.value = formatPhone(answer.body.phone);
+  } else {
+    delete admin.phones[field.dataset.id];
+  }
 });

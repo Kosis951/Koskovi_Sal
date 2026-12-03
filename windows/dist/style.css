@@ -305,3 +305,17 @@ input:focus, select:focus, textarea:focus { outline: 2px solid color-mix(in srgb
 .warn-text { color: var(--cleanup-ink); font-weight: 700; }
 .requests { border: 1.5px solid var(--accent); margin-bottom: 14px; max-width: 900px; }
 .rights { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.sched-chip { height: auto; min-height: 40px; display: grid; text-align: left; line-height: 1.2; padding: 4px 14px; }
+.sched-chip small { font-size: 11px; opacity: .8; font-weight: 600; }
+.sched-grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.sched-grid .card + .card { margin-top: 0; }
+.sched-edit { display: grid; gap: 12px; }
+.sched-edit textarea { min-height: 380px; resize: vertical; font-family: Consolas, "Cascadia Mono", monospace; font-size: 13px; line-height: 1.45; }
+.sched-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+.sched-actions .warn-text { margin-right: auto; }
+.sched-preview { max-height: calc(100vh - 230px); overflow: auto; }
+.preview-day { margin-bottom: 12px; }
+.preview-day > b { display: block; margin-bottom: 4px; }
+.wa-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
+.wa-row input { width: 170px; }
+.card.past { opacity: .6; }
