@@ -23,8 +23,18 @@ def start(account, url="/", *extra):
     time.sleep(6)
 
 
+def close_dialogs():
+    """A slow emulator sometimes shows "… isn't responding" over the app."""
+    adb("shell", "uiautomator", "dump", "/sdcard/ui.xml")
+    xml = adb("exec-out", "cat", "/sdcard/ui.xml").decode("utf-8", "replace")
+    if "isn't responding" in xml or "neodpovídá" in xml:
+        tap("Wait") or tap("Počkat")
+        time.sleep(1)
+
+
 def shot(name):
     time.sleep(1.5)
+    close_dialogs()
     with open(f"{out}/{name}.png", "wb") as file:
         file.write(adb("exec-out", "screencap", "-p"))
     print("shot", name, flush=True)
@@ -60,6 +70,9 @@ def scroll():
 for setting in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
     adb("shell", "settings", "put", "global", setting, "0")
 adb("shell", "cmd", "uimode", "night", "no")
+# The app is started directly, so the launcher is not needed; on a slow
+# emulator it would stop responding and cover the pictures with a dialog.
+adb("shell", "pm", "disable-user", "--user", "0", "com.google.android.apps.nexuslauncher")
 # Warm up: the first start is slow.
 start("dancer")
 time.sleep(10)
