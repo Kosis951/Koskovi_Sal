@@ -948,7 +948,9 @@ private fun AdminRequests(onBack: () -> Unit) {
                         fontWeight = FontWeight.SemiBold,
                     )
                     Muted("Žádá: ${request.requesterName}")
-                    request.preferred?.takeIf { it.isNotBlank() }?.let { Muted("Hodilo by se: $it") }
+                    if (request.kind == "move") {
+                        Muted("Kam: ${request.preferred?.takeIf { it.isNotBlank() } ?: "neuvedeno, zeptej se"}")
+                    }
                     request.note?.takeIf { it.isNotBlank() }?.let { Muted(it, 13) }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         val phone = request.phone?.filter { it.isDigit() }.orEmpty()

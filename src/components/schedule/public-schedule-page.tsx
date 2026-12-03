@@ -319,6 +319,7 @@ function RequestForm({
             maxLength={120}
             onChange={(event) => setPreferred(event.target.value)}
             placeholder="např. pátek po 14:00"
+            required
             value={preferred}
           />
         </label>

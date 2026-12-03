@@ -843,7 +843,7 @@ function adminRequests() {
         <b>${esc(request.lessonName)}</b>
         <div class="small">${esc(capital(dayLong(request.date)))} ${esc(request.start)}–${esc(request.end)}</div>
         <div class="small muted" style="margin-top:6px">Žádá: ${esc(request.requesterName)}</div>
-        ${request.preferred ? `<div class="small muted">Hodilo by se: ${esc(request.preferred)}</div>` : ""}
+        ${move ? `<div class="small" style="margin-top:4px">Kam: ${request.preferred ? `<b>${esc(request.preferred)}</b>` : `<span class="muted">neuvedeno, zeptej se</span>`}</div>` : ""}
         ${request.note ? `<div class="small muted">${esc(request.note)}</div>` : ""}
         <div class="actions" style="margin-top:10px;justify-content:flex-start">
           ${request.phone ? `<button class="btn secondary" data-ax="request-wa" data-id="${esc(request.id)}">WhatsApp</button>` : ""}

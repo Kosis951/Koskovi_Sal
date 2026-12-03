@@ -616,7 +616,7 @@ function viewSchedule() {
       ${
         swaps.length
           ? `<div class="coach"><div class="card-title" style="color:inherit">Prohození čekají na potvrzení</div>
-            ${swaps.map((swap) => `<div class="small">${esc(swap.a.start)} ${esc(swap.a.text)} ⇄ ${esc(swap.b.start)} ${esc(swap.b.text)}</div>`).join("")}
+            ${swaps.map((swap) => `<div class="small">${esc(weekdayShort(swap.a.date))} ${esc(swap.a.start)} ${esc(swap.a.text)} ⇄ ${esc(weekdayShort(swap.b.date))} ${esc(swap.b.start)} ${esc(swap.b.text)}</div>`).join("")}
             <button class="link" data-web="/rozpis" style="margin-top:8px">Potvrdit na webu</button></div>`
           : ""
       }

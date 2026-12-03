@@ -75,6 +75,10 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ message: "Vyplň své jméno." }, { status: 400 });
   }
 
+  if (kind === "move" && !preferred) {
+    return NextResponse.json({ message: "Napiš, kam by se ti lekce hodila." }, { status: 400 });
+  }
+
   if (preferred.length > maxPreferredLength || note.length > maxNoteLength) {
     return NextResponse.json({ message: "Text je příliš dlouhý." }, { status: 400 });
   }
