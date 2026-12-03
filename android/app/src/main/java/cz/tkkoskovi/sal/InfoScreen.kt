@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.EventNote
 import androidx.compose.material.icons.rounded.TaskAlt
@@ -194,6 +195,8 @@ fun InfoScreen(model: InfoModel, session: SessionModel) {
     val scope = rememberCoroutineScope()
     var editing by remember { mutableStateOf<AnnouncementDraft?>(null) }
     var deleting by remember { mutableStateOf<Announcement?>(null) }
+    // An announcement whose notification goes out again (a reminder).
+    var resending by remember { mutableStateOf<Announcement?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
     // The diary open over Info: "" the own one, else a student's couple.
     var diary by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -283,6 +286,7 @@ fun InfoScreen(model: InfoModel, session: SessionModel) {
                         )
                     }),
                     onDelete = if (!canEdit) null else ({ deleting = announcement }),
+                    onResend = if (!canEdit) null else ({ resending = announcement }),
                 )
             }
         }
@@ -299,6 +303,24 @@ fun InfoScreen(model: InfoModel, session: SessionModel) {
             notice = message
             editing = null
             scope.launch { model.load() }
+        }
+    }
+
+    resending?.let { announcement ->
+        ConfirmDialog(
+            title = "Poslat znovu upozornění?",
+            confirm = "Poslat",
+            text = "„${announcement.title}“ přijde znovu jako upozornění do telefonů.",
+            destructive = false,
+            onDismiss = { resending = null },
+        ) {
+            scope.launch {
+                runCatching {
+                    Api.send<MessageResponse>("POST", "/api/info/${Api.segment(announcement.id)}", mapOf("action" to "notify"))
+                }
+                    .onSuccess { notice = it.message }
+                    .onFailure { model.error = it.message }
+            }
         }
     }
 
@@ -350,7 +372,7 @@ private fun NowCard(icon: ImageVector, title: String, text: String, warning: Boo
 }
 
 @Composable
-private fun AnnouncementCard(item: Announcement, onEdit: (() -> Unit)?, onDelete: (() -> Unit)?) {
+private fun AnnouncementCard(item: Announcement, onEdit: (() -> Unit)?, onDelete: (() -> Unit)?, onResend: (() -> Unit)? = null) {
     Card(
         if (item.pinned) Modifier.border(1.5.dp, P.accent, RoundedCornerShape(18.dp)) else Modifier,
     ) {
@@ -373,6 +395,11 @@ private fun AnnouncementCard(item: Announcement, onEdit: (() -> Unit)?, onDelete
             if (onEdit != null) {
                 IconButton(onClick = onEdit, modifier = Modifier.size(36.dp)) {
                     Icon(Icons.Rounded.EditNote, contentDescription = "Upravit oznámení", tint = P.inkMuted)
+                }
+            }
+            if (onResend != null) {
+                IconButton(onClick = onResend, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Rounded.NotificationsActive, contentDescription = "Poslat znovu upozornění", tint = P.inkMuted)
                 }
             }
             if (onDelete != null) {

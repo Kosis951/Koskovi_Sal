@@ -13,6 +13,7 @@ import {
   Tent,
   Trash2,
   type LucideIcon,
+  BellRing,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -100,6 +101,9 @@ export function InfoPage({
   const [draft, setDraft] = useState<Draft | null>(() => (newKind ? draftFor(newKind, overview) : null));
   const [deleting, setDeleting] = useState<Announcement | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  // An announcement whose notification goes out again (a reminder).
+  const [resending, setResending] = useState<Announcement | null>(null);
+  const [isResending, setIsResending] = useState(false);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const canEdit = overview.canEdit && Boolean(session);
   const isQuiet = !overview.schedule && overview.today.length === 0;
@@ -126,6 +130,28 @@ export function InfoPage({
       router.refresh();
     } finally {
       setIsDeleting(false);
+    }
+  }
+
+  async function resend() {
+    if (!resending) {
+      return;
+    }
+
+    setIsResending(true);
+
+    try {
+      const response = await fetch(`/api/info/${resending.id}`, {
+        body: JSON.stringify({ action: "notify" }),
+        headers: { "Content-Type": "application/json" },
+        method: "POST",
+      });
+      const data = (await response.json().catch(() => ({}))) as { message?: string };
+
+      setNotice({ ok: response.ok, text: data.message ?? "Upozornění se nepodařilo poslat." });
+      setResending(null);
+    } finally {
+      setIsResending(false);
     }
   }
 
@@ -232,6 +258,15 @@ export function InfoPage({
                           <Pencil size={16} />
                         </button>
                         <button
+                          aria-label={`Poslat znovu upozornění: ${item.title}`}
+                          className="inline-flex h-9 w-9 items-center justify-center rounded-full text-ink-muted transition hover:bg-subtle hover:text-ink"
+                          onClick={() => setResending(item)}
+                          title="Poslat znovu upozornění"
+                          type="button"
+                        >
+                          <BellRing size={16} />
+                        </button>
+                        <button
                           aria-label={`Smazat: ${item.title}`}
                           className="inline-flex h-9 w-9 items-center justify-center rounded-full text-ink-muted transition hover:bg-busy hover:text-busy-ink"
                           onClick={() => setDeleting(item)}
@@ -275,6 +310,21 @@ export function InfoPage({
         title="Smazat oznámení?"
       >
         {deleting ? `„${deleting.title}“ zmizí z Info všem.` : null}
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        confirmLabel="Poslat"
+        isBusy={isResending}
+        onCancel={() => setResending(null)}
+        onConfirm={() => void resend()}
+        open={resending !== null}
+        title="Poslat znovu upozornění?"
+      >
+        {resending
+          ? `„${resending.title}“ přijde znovu jako upozornění do telefonů ${
+              resending.audience === "all" ? "všem, kdo je mají zapnutá" : resending.audience === "club" ? "členům klubu" : "přihlášeným"
+            }.`
+          : null}
       </ConfirmDialog>
     </div>
   );

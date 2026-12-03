@@ -1,0 +1,26 @@
+import { announcementHref, type Announcement } from "@/lib/announcements";
+import { sendToTopic } from "@/lib/push";
+
+const maxPushBodyLength = 180;
+
+export const pushLimitMessage = "Za poslední hodinu už šlo moc upozornění.";
+
+// Sends an announcement to the phones (when it is added, or again later as a
+// reminder), to whom it is for. Sending takes a while; it runs on its own.
+export function notifyAnnouncement(announcement: Announcement) {
+  const body =
+    announcement.body.length > maxPushBodyLength
+      ? `${announcement.body.slice(0, maxPushBodyLength - 1).trimEnd()}…`
+      : announcement.body;
+
+  void sendToTopic(
+    "news",
+    {
+      body: body || "Podrobnosti najdeš v Info.",
+      tag: `news-${announcement.id}`,
+      title: announcement.title,
+      url: announcementHref(announcement.kind),
+    },
+    { clubOnly: announcement.audience === "club", membersOnly: announcement.audience !== "all" },
+  ).catch((error) => console.error("[push] oznámení se nepodařilo rozeslat:", error));
+}
