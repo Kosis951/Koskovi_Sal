@@ -76,6 +76,8 @@ jobs:
         run: |
           set -o pipefail
           gradle --no-daemon assembleRelease 2>&1 | tee "$RUNNER_TEMP/build.log"
+          # The same version for Google Play (an app bundle without the own updater).
+          gradle --no-daemon bundlePlay 2>&1 | tee -a "$RUNNER_TEMP/build.log"
 
       # Kotlin errors as annotations on the run page.
       - name: Chyby překladu
@@ -99,6 +101,11 @@ jobs:
           gh release edit android-latest --target "$GITHUB_SHA" \
             --notes "Aplikace TK Koškovi pro Android, verze 1.0.${{ github.run_number }}. Ke stažení i na https://app.tkkoskovi.cz"
           gh release upload android-latest koskovi-sal.apk --clobber
+          # For Google Play (only signed with the release key).
+          if [ -n "$ANDROID_KEYSTORE_PATH" ]; then
+            cp android/app/build/outputs/bundle/play/app-play.aab koskovi-sal-play.aab
+            gh release upload android-latest koskovi-sal-play.aab --clobber
+          fi
 
           # What the app's own update looks at (Updates.kt): only for builds
           # with the release key, others could not be installed over it.
