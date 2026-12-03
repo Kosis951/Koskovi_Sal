@@ -94,7 +94,7 @@ export function PublicSchedulePage({
       <AppHeader activeTab="lessons" onLogout={logout} session={session} />
 
       <main className={`${pageContainer} py-5 lg:py-8`}>
-        <div className="mx-auto grid max-w-5xl grid-cols-1 gap-5">
+        <div className="mx-auto grid max-w-5xl grid-cols-1 gap-5 xl:max-w-7xl">
           <LessonsSubnav active="schedule" session={session} />
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
