@@ -198,6 +198,9 @@ struct TrainerLesson: Decodable, Identifiable, Hashable {
         if !isTrainer, let shift = shiftTo {
             return "Vaše lekce bude posunuta na \(shift.start)–\(shift.end), pokud se dřívější časy nezaplní (rozhodne se 24 h předem)."
         }
+        if isTrainer, let shift = shiftTo {
+            return "Před lekcí je volno – 24 h předem se posune na \(shift.start)–\(shift.end), pokud se dřívější časy nezaplní."
+        }
         guard let from = movedFrom, moveState != "declined" else { return nil }
         if isAskingMove {
             return isTrainer
@@ -227,6 +230,8 @@ struct LessonSlot: Decodable, Hashable {
     let state: String
     let lessonId: String?
     let requester: String?
+    // Free time before the lesson in it: it moves there 24 hours ahead.
+    var gap: Bool? = nil
 }
 
 // A time the trainer teaches: every week (weekday 1 = Monday … 7) or one day.

@@ -197,6 +197,8 @@ data class LessonSlot(
     val state: String,
     val lessonId: String? = null,
     val requester: String? = null,
+    // Free time before the lesson in it: it moves there 24 hours ahead.
+    val gap: Boolean? = null,
 )
 
 // A time the trainer teaches: every week (weekday 1 = Monday … 7) or one day.

@@ -52,7 +52,8 @@ export type TrainerLesson = {
   movedFrom?: string;
   moveState?: string;
   moveUntil?: string;
-  // Where the lesson moves if the time before it stays free (the viewer's own).
+  // Where the lesson moves if the time before it stays free (the viewer's
+  // own, or any for the trainer).
   shiftTo?: { end: string; start: string };
 };
 
@@ -70,6 +71,9 @@ export type LessonSlot = {
   lessonId?: string;
   // Only for the trainer and administrators.
   requester?: string;
+  // There is free time before the lesson in it: 24 hours ahead it moves
+  // there (the viewer's own, or any for the trainer).
+  gap?: boolean;
   start: string;
   state: LessonSlotState;
 };
@@ -237,13 +241,20 @@ export function getTrainerCalendar(
     if (isMine(lesson)) {
       return {
         ...slot,
+        gap: shifts.has(lesson.id) || undefined,
         lessonId: lesson.id,
         state: lesson.status === "pending" ? "mine-pending" : "mine-confirmed",
       };
     }
 
     if (viewer.canManage) {
-      return { ...slot, lessonId: lesson.id, requester: label(lesson), state: lesson.status as "confirmed" | "pending" };
+      return {
+        ...slot,
+        gap: shifts.has(lesson.id) || undefined,
+        lessonId: lesson.id,
+        requester: label(lesson),
+        state: lesson.status as "confirmed" | "pending",
+      };
     }
 
     return namedIds.has(lesson.id)
@@ -290,6 +301,7 @@ export function getTrainerCalendar(
   );
   const forTrainer = (lesson: TrainerLesson) => ({
     ...named(lesson),
+    shiftTo: shifts.get(lesson.id),
     phone:
       viewerKey !== trainerKey
         ? undefined
