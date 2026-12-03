@@ -41,6 +41,10 @@ function showHallNotice(message) {
 }
 
 function hallChanged(message) {
+  if (state.section === "admin") {
+    void loadHall().catch(() => undefined);
+    return adminChanged(message);
+  }
   void loadHall()
     .catch((error) => (state.error = String(error?.message ?? error)))
     .then(() => showHallNotice(message));
@@ -238,7 +242,8 @@ document.addEventListener("click", async (event) => {
   const target = event.target.closest("[data-hx]");
   if (!target) return;
   const action = target.dataset.hx;
-  const booking = state.bookings.find((item) => item.id === target.dataset.id);
+  // From the calendar, or from the list in Správa (admin.js).
+  const booking = [...state.bookings, ...(admin.bookings ?? [])].find((item) => item.id === target.dataset.id);
 
   if (action === "add") {
     addBookingDialog(state.selected);
