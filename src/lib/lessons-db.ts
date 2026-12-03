@@ -74,6 +74,9 @@ export type LessonSlot = {
   // There is free time before the lesson in it: 24 hours ahead it moves
   // there (the viewer's own, or any for the trainer).
   gap?: boolean;
+  // A free time with free time before it: a lesson booked here moves there
+  // 24 hours ahead, if nobody takes the earlier time.
+  shiftTo?: { end: string; start: string };
   start: string;
   state: LessonSlotState;
 };
@@ -231,11 +234,12 @@ export function getTrainerCalendar(
   const namedIds = new Set(dayLessons.map((lesson) => lesson.lessonId));
   const generated = generateSlots(windows, now);
   const shifts = plannedShifts(generated, active);
+  const freeBefore = earlierFree(generated, active);
   const slots = generated.map((slot): LessonSlot => {
     const lesson = active.find((item) => overlaps(item, slot));
 
     if (!lesson) {
-      return { ...slot, state: "free" };
+      return { ...slot, shiftTo: freeBefore.get(`${slot.date}|${slot.start}`), state: "free" };
     }
 
     if (isMine(lesson)) {
@@ -784,6 +788,33 @@ function rowToLesson(row: LessonRow): TrainerLesson {
 // there 24 hours before it (dancers then have an hour to confirm it). The
 // trainer's written-in lessons and those moved already stay where they are.
 // Lesson id → the time it would move to.
+// For each free time with free time before it in the same stretch: the
+// earliest of those, where a lesson booked there would move ("date|start").
+function earlierFree(slots: Array<{ date: string; end: string; start: string }>, lessons: TrainerLesson[]) {
+  const result = new Map<string, { end: string; start: string }>();
+  let previous: { date: string; end: string } | null = null;
+  let first: { end: string; start: string } | null = null;
+
+  for (const slot of slots) {
+    // A new day or a break starts a new stretch.
+    if (!previous || previous.date !== slot.date || previous.end < slot.start) {
+      first = null;
+    }
+
+    if (!lessons.some((lesson) => overlaps(lesson, slot))) {
+      if (first) {
+        result.set(`${slot.date}|${slot.start}`, { end: first.end, start: first.start });
+      } else {
+        first = slot;
+      }
+    }
+
+    previous = slot;
+  }
+
+  return result;
+}
+
 function plannedShifts(slots: Array<{ date: string; end: string; start: string }>, lessons: TrainerLesson[]) {
   const shifts = new Map<string, { end: string; start: string }>();
   let stretch: Array<{ date: string; end: string; start: string }> = [];

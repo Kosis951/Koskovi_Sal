@@ -954,7 +954,10 @@ function SlotsCard({
                   const style = slotStyle[slot.state];
                   const content = (
                     <>
-                      <span className="block text-sm font-semibold tabular-nums">
+                      <span className="flex items-center gap-1 text-sm font-semibold tabular-nums">
+                        {slot.state === "free" && slot.shiftTo ? (
+                          <CircleAlert aria-label="Před tímto časem je volno" className="shrink-0 text-busy-ink" size={14} />
+                        ) : null}
                         {slot.start}–{slot.end}
                       </span>
                       <span className="block truncate text-xs">
@@ -1161,6 +1164,15 @@ function RequestForm({
           {slot.start}–{slot.end} · trenér {trainer}
         </p>
       </div>
+      {slot.shiftTo ? (
+        <p className={`flex items-start gap-1.5 rounded-lg border px-3 py-2 text-sm font-semibold ${noticeTone.warning}`}>
+          <CircleAlert className="mt-0.5 shrink-0" size={15} />
+          <span>
+            Před tímto časem je ještě volno. Lekce se obsazují od začátku, takže pokud se dřívější čas nezaplní, posune se tvoje lekce
+            24 h předem na {slot.shiftTo.start}–{slot.shiftTo.end} a dostaneš hodinu na potvrzení.
+          </span>
+        </p>
+      ) : null}
       <div>
         <p className="field-label">Přijdu</p>
         <div className="mt-1 flex gap-1.5">

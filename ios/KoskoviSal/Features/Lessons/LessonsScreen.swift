@@ -171,8 +171,16 @@ struct LessonsScreen: View {
                         Button {
                             requestSlot = slot
                         } label: {
-                            Text("\(slot.start)–\(slot.end)")
-                                .font(.subheadline.weight(.semibold).monospacedDigit())
+                            HStack(spacing: 4) {
+                                if slot.shiftTo != nil {
+                                    Image(systemName: "exclamationmark.circle.fill")
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(Theme.busy.ink)
+                                        .accessibilityLabel("Před tímto časem je volno")
+                                }
+                                Text("\(slot.start)–\(slot.end)")
+                                    .font(.subheadline.weight(.semibold).monospacedDigit())
+                            }
                                 .foregroundStyle(Theme.free.ink)
                                 .frame(maxWidth: .infinity, minHeight: 40)
                                 .background(RoundedRectangle(cornerRadius: 12).fill(Theme.free.background))
@@ -517,6 +525,18 @@ struct LessonRequestView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.free.background))
             .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.free.line, lineWidth: 1))
+
+            if let shift = slot.shiftTo {
+                Label(
+                    "Před tímto časem je ještě volno. Lekce se obsazují od začátku, takže pokud se dřívější čas nezaplní, posune se tvoje lekce 24 h předem na \(shift.start)–\(shift.end) a dostaneš hodinu na potvrzení.",
+                    systemImage: "exclamationmark.circle.fill"
+                )
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Theme.cleanup.ink)
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 12).fill(Theme.cleanup.background))
+            }
 
             VStack(spacing: 14) {
                 FieldBox(label: "Partner/ka (prázdné = sólo)") {
