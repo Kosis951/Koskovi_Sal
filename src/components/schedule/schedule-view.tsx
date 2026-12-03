@@ -102,7 +102,7 @@ export function ScheduleView({
           </button>
         </div>
       ) : null}
-    <div className={`grid grid-cols-1 items-start gap-4 ${visible.length > 1 ? "md:grid-cols-2" : ""}`}>
+    <div className={`grid grid-cols-1 items-start gap-4 ${visible.length > 2 ? "md:grid-cols-2 xl:grid-cols-3" : visible.length > 1 ? "md:grid-cols-2" : ""}`}>
       {visible.map((day, index) => {
         const isToday = Boolean(day.dateKey) && day.dateKey === todayKey;
         const isPastDay = Boolean(day.dateKey && todayKey && day.dateKey < todayKey);
