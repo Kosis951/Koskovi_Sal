@@ -53,6 +53,9 @@
           "Czech"
         ],
         "displayLanguageSelector": false,
+        "customLanguageFiles": {
+          "Czech": "installer/Czech.nsh"
+        },
         "installerIcon": "icons/icon.ico",
         "installerHooks": "installer/hooks.nsh",
         "startMenuFolder": "TK Koškovi"
