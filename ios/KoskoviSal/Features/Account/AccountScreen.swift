@@ -9,6 +9,7 @@ struct AccountScreen: View {
     @State private var isChangingPassword = false
     @State private var isConfirmingSignOut = false
     @State private var isDeletingAccount = false
+    @State private var isSendingFeedback = false
     @State private var notice: String?
 
     var body: some View {
@@ -61,7 +62,11 @@ struct AccountScreen: View {
             .tourScroll(.account)
             .pageBackground()
             .safeAreaInset(edge: .top, spacing: 0) {
-                BrandHeader(title: "Účet", subtitle: session.isSignedIn ? session.displayName : "Nepřihlášen/a")
+                BrandHeader(title: "Účet", subtitle: session.isSignedIn ? session.displayName : "Nepřihlášen/a") {
+                    HeaderButton(systemImage: "questionmark", label: "Nahlásit problém nebo poslat nápad") {
+                        isSendingFeedback = true
+                    }
+                }
             }
             .toolbar(.hidden, for: .navigationBar)
             .tourOverlay(.account)
@@ -74,6 +79,9 @@ struct AccountScreen: View {
                     notice = message
                     Task { await session.refresh() }
                 }
+            }
+            .sheet(isPresented: $isSendingFeedback) {
+                FeedbackView(isSignedIn: session.isSignedIn) { message in notice = message }
             }
             .sheet(isPresented: $isChangingPassword) {
                 PasswordView { message in notice = message }

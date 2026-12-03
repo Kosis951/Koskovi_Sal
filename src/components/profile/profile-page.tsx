@@ -9,6 +9,7 @@ import { can } from "@/lib/permissions";
 import { PartnerCard } from "@/components/profile/partner-card";
 import { RegisterForm } from "@/components/profile/register-form";
 import { DeleteAccountForm } from "@/components/ui/delete-account-form";
+import { FeedbackButton } from "@/components/ui/feedback-button";
 import { PasswordChangeForm } from "@/components/ui/password-change-form";
 import { buttonPrimary, eyebrow, noticeTone, pageContainer } from "@/components/ui/styles";
 import { loginAdmin, logoutAdmin } from "@/lib/admin-auth-client";
@@ -48,9 +49,12 @@ export function ProfilePage({
       <AppHeader activeTab="none" onLogout={logout} session={initialSession} />
       <main className={`${pageContainer} py-5 lg:py-8`}>
         <div className="mx-auto grid max-w-xl gap-5">
-          <div>
-            <p className={eyebrow}>Účet {initialSession?.username ?? ""}</p>
-            <h1 className="mt-1 text-2xl font-black sm:text-3xl">Můj profil</h1>
+          <div className="flex items-end justify-between gap-3">
+            <div>
+              <p className={eyebrow}>Účet {initialSession?.username ?? ""}</p>
+              <h1 className="mt-1 text-2xl font-black sm:text-3xl">Můj profil</h1>
+            </div>
+            <FeedbackButton isSignedIn={Boolean(initialSession)} />
           </div>
           {!initialSession ? (
             <>
