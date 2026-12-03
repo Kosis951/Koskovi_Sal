@@ -199,6 +199,9 @@ data class LessonSlot(
     val requester: String? = null,
     // Free time before the lesson in it: it moves there 24 hours ahead.
     val gap: Boolean? = null,
+    // A free time with free time before it: a lesson booked here moves there
+    // 24 hours ahead, if nobody takes the earlier time.
+    val shiftTo: LessonTime? = null,
 )
 
 // A time the trainer teaches: every week (weekday 1 = Monday … 7) or one day.

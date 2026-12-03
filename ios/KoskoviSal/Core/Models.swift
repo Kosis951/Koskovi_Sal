@@ -232,6 +232,9 @@ struct LessonSlot: Decodable, Hashable {
     let requester: String?
     // Free time before the lesson in it: it moves there 24 hours ahead.
     var gap: Bool? = nil
+    // A free time with free time before it: a lesson booked here moves there
+    // 24 hours ahead, if nobody takes the earlier time.
+    var shiftTo: TrainerLesson.LessonTime? = nil
 }
 
 // A time the trainer teaches: every week (weekday 1 = Monday … 7) or one day.

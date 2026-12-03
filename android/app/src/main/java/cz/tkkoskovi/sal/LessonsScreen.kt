@@ -263,7 +263,7 @@ fun LessonsScreen(session: SessionModel, onSignIn: () -> Unit) {
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Text(
-                                            "${slot.start}–${slot.end}",
+                                            (if (slot.shiftTo != null) "❗" else "") + "${slot.start}–${slot.end}",
                                             color = P.free.ink,
                                             fontSize = 15.sp,
                                             fontWeight = FontWeight.SemiBold,
@@ -452,6 +452,12 @@ private fun LessonRequestSheet(slot: LessonSlot, calendar: TrainerCalendar, onDi
         },
     ) {
         HeroCard(P.free, "Volný termín", "${slot.start}–${slot.end}", dayTitleCapital(slot.date))
+        slot.shiftTo?.let { shift ->
+            WarningBanner(
+                "Před tímto časem je ještě volno. Lekce se obsazují od začátku, takže pokud se dřívější čas nezaplní, " +
+                    "posune se tvoje lekce 24 h předem na ${shift.start}–${shift.end} a dostaneš hodinu na potvrzení.",
+            )
+        }
         Card {
             Field("Partner/ka (prázdné = sólo)", partner, { partner = it }, placeholder = "jméno")
             Field("Poznámka pro trenéra", note, { note = it }, placeholder = "na čem chcete pracovat", singleLine = false, minLines = 2)
