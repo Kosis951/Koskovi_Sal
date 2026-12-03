@@ -108,7 +108,7 @@ object Updates {
             return
         }
         val now = System.currentTimeMillis()
-        if (BuildConfig.DEBUG || isBusy || now - checkedAt < CHECK_EVERY_MS) return
+        if (BuildConfig.DEBUG || !BuildConfig.SELF_UPDATE || isBusy || now - checkedAt < CHECK_EVERY_MS) return
         checkedAt = now
 
         latest()?.let { found ->
@@ -142,7 +142,7 @@ object Updates {
     suspend fun install(context: Context) {
         val update = available ?: return
         val app = context.applicationContext
-        if (isBusy || BuildConfig.DEBUG) return
+        if (isBusy || BuildConfig.DEBUG || !BuildConfig.SELF_UPDATE) return
 
         // Android asks once whether this app may install updates.
         if (!app.packageManager.canRequestPackageInstalls()) {

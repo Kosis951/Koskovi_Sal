@@ -27,6 +27,8 @@ android {
         targetSdk = 35
         versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
         versionName = System.getenv("VERSION_NAME") ?: "1.1.0"
+        // Updates itself from GitHub (Updates.kt); not the Google Play build.
+        buildConfigField("boolean", "SELF_UPDATE", "true")
         buildConfigField("String", "WEB_HOST", "\"${System.getenv("KOSKOVI_HOST") ?: "sal.tkkoskovi.cz"}\"")
         // Where the app looks for its newer version (see android.yml).
         buildConfigField(
@@ -51,6 +53,14 @@ android {
         release {
             isMinifyEnabled = false
             signingConfig = if (keystoreFile != null) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
+        }
+        // For Google Play (gradle bundlePlay): updates come from the store, so
+        // without its own updater and the permission to install packages
+        // (src/play/AndroidManifest.xml).
+        create("play") {
+            initWith(getByName("release"))
+            matchingFallbacks += "release"
+            buildConfigField("boolean", "SELF_UPDATE", "false")
         }
     }
 
