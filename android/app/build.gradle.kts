@@ -93,6 +93,8 @@ dependencies {
     implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
     implementation("com.google.firebase:firebase-messaging")
     implementation("androidx.glance:glance-appwidget:1.1.1")
+    // "Nová verze" in the Google Play build (Updates.kt).
+    implementation("com.google.android.play:app-update-ktx:2.1.0")
     // The payment QR code of a camp.
     implementation("com.google.zxing:core:3.5.3")
 }

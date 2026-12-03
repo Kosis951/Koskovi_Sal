@@ -212,7 +212,7 @@ fun App() {
             hall.load()
             info.load()
             Camps.load()
-            launch { Updates.check() }
+            launch { Updates.check(context) }
             // The home screen widget shows the same fresh data.
             if (!Tour.isActive) runCatching { HallWidget().updateAll(context) }
         }
