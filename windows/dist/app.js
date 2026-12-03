@@ -396,17 +396,75 @@ function dayDetail(day) {
 
 // --- Rozpis ---
 
-// "4.12." → the nearest such date ("2026-12-04").
-function scheduleDayKey(title) {
-  const match = title.match(/^(\d{1,2})\.\s*(\d{1,2})\./);
-  if (!match) return "";
+// The schedule's text, read the same way as on the web (public-schedule.ts):
+// a line with a date ("Pátek 4.12", "5.12.") starts a day, "from–to name"
+// lines are rows (any dash, the dash before the name optional), anything else
+// is a note.
+const scheduleDateLine = /^\s*(?:[\p{L}]+\s+)?(\d{1,2})\.\s*(\d{1,2})\.?(?:\s*(\d{4}))?\s*:?\s*$/u;
+const scheduleTimeLine = /^\s*(\d{1,2})[:.](\d{2})\s*[-–—]\s*(\d{1,2})[:.](\d{2})\s*(?:[-–—:]\s*)?(.*)$/;
+const scheduleBreak = /oběd|obed|coffee|káva|kafe|pauza|přestávka|prestavka|break|svačina/i;
+const scheduleGroup = /group|skupin|semin[aá][rř]/i;
+
+// The date nearest to today when the year is missing; "" when there is none.
+function scheduleDateKey(day, month, year) {
+  if (month < 1 || month > 12 || day < 1 || day > 31) return "";
   const today = todayKey();
-  const year = Number(today.slice(0, 4));
-  const keys = [year - 1, year, year + 1].map(
-    (candidate) => `${candidate}-${match[2].padStart(2, "0")}-${match[1].padStart(2, "0")}`,
-  );
-  const distance = (key) => Math.abs(Date.parse(`${key}T12:00:00`) - Date.parse(`${today}T12:00:00`));
-  return keys.sort((left, right) => distance(left) - distance(right))[0];
+  const thisYear = Number(today.slice(0, 4));
+  const keys = (year ? [year] : [thisYear - 1, thisYear, thisYear + 1])
+    .map((candidate) => `${candidate}-${pad(month)}-${pad(day)}`)
+    // 31.11. and the like do not exist.
+    .filter((key) => dateOf(key).getDate() === day);
+  const distance = (key) => Math.abs(dateOf(key) - dateOf(today));
+  return keys.sort((left, right) => distance(left) - distance(right))[0] ?? "";
+}
+
+function parseSchedule(body) {
+  const days = [];
+  let current = null;
+  const time = (h, m) => Number(h) < 24 && Number(m) < 60;
+
+  for (const raw of String(body ?? "").split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) continue;
+
+    const date = scheduleDateLine.exec(line);
+    const key = date ? scheduleDateKey(Number(date[1]), Number(date[2]), date[3] ? Number(date[3]) : 0) : "";
+    if (key) {
+      current = { key, rows: [] };
+      days.push(current);
+      continue;
+    }
+
+    if (!current) {
+      current = { key: "", rows: [] };
+      days.push(current);
+    }
+
+    const row = scheduleTimeLine.exec(line);
+    if (row && time(row[1], row[2]) && time(row[3], row[4])) {
+      const text = row[5].trim();
+      current.rows.push({
+        end: `${pad(row[3])}:${row[4]}`,
+        kind: scheduleBreak.test(text) ? "break" : scheduleGroup.test(text) ? "group" : "lesson",
+        start: `${pad(row[1])}:${row[2]}`,
+        text: scheduleGroup.test(text) ? text.replace(/\bgroup\b/gi, "Seminář") : text,
+      });
+    } else {
+      current.rows.push({ kind: "note", text: line });
+    }
+  }
+
+  return days.filter((day) => day.rows.length || day.key);
+}
+
+// The couple's name as a whole word, without case and diacritics ("Novák"
+// finds "Novák / Dvořáková", not "Nováková").
+function rowBelongsTo(text, name) {
+  const fold = (value) => value.normalize("NFD").replace(/\p{M}+/gu, "").toLowerCase();
+  const target = fold(name).trim().replace(/\s+/g, " ");
+  if (!target) return false;
+  const escaped = target.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(^|[^\\p{L}])${escaped}($|[^\\p{L}])`, "u").test(fold(text));
 }
 
 function viewSchedule() {
@@ -422,25 +480,10 @@ function viewSchedule() {
       <div class="body">${errorBox()}<div class="empty"><strong>Rozpis zatím není zveřejněný</strong>Jakmile ho trenéři vydají, objeví se tady.</div></div>`;
   }
 
-  // "4.12." starts a day, the other lines are lessons ("17:00–17:45 – Pár").
-  const days = [];
-  for (const raw of schedule.body.split("\n")) {
-    const line = raw.trim();
-    if (!line) continue;
-    const lesson = line.match(/^(\d{1,2}:\d{2})\s*[–-]\s*(\d{1,2}:\d{2})\s*[–-]\s*(.*)$/);
-
-    if (!lesson || days.length === 0) {
-      days.push({ lines: [], title: line });
-      if (!lesson) continue;
-    }
-
-    days.at(-1).lines.push(lesson ? { end: lesson[2], start: lesson[1], text: lesson[3] } : { text: line });
-  }
-
-  const isMine = (text) => name && text.toLocaleLowerCase("cs").includes(name.toLocaleLowerCase("cs"));
+  const days = parseSchedule(schedule.body);
+  const isMine = (row) => row.kind === "lesson" && rowBelongsTo(row.text, name);
   const swaps = (answer.swaps ?? []).filter((swap) => swap.status === "pending");
   // One day at a time: today, or the next day of the schedule.
-  days.forEach((day) => (day.key = scheduleDayKey(day.title)));
   const canPick = days.length > 1 && days.every((day) => day.key);
   const today = todayKey();
   const shown = !canPick
@@ -480,13 +523,23 @@ function viewSchedule() {
         ${days
           .filter((day) => shown === "all" || day.key === shown)
           .map(
-            (day) => `<div class="card"><div class="card-title">${icon("schedule")}${esc(day.title)}</div>
-              ${day.lines
-                .map((line) => {
-                  const mine = isMine(line.text);
+            (day) => `<div class="card"><div class="card-title">${icon("schedule")}${esc(day.key ? capital(dayLong(day.key)) : "Bez data")}</div>
+              ${day.rows
+                .map((row) => {
+                  if (row.kind === "note") {
+                    return `<div class="small muted" style="padding:4px 10px">${esc(row.text)}</div>`;
+                  }
 
-                  return `<div class="row" style="${mine ? "background:var(--training-bg);color:var(--training-ink);font-weight:700" : ""}">
-                    <time>${line.start ? `${esc(line.start)}–${esc(line.end)}` : ""}</time><span>${esc(line.text)}</span></div>`;
+                  const style =
+                    row.kind === "break"
+                      ? "color:var(--muted);font-style:italic"
+                      : row.kind === "group"
+                        ? `${kindStyle("event")};font-weight:700`
+                        : isMine(row)
+                          ? "background:var(--training-bg);color:var(--training-ink);font-weight:700"
+                          : "";
+
+                  return `<div class="row" style="${style}"><time>${esc(row.start)}–${esc(row.end)}</time><span>${esc(row.text)}</span></div>`;
                 })
                 .join("")}</div>`,
           )
