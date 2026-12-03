@@ -83,7 +83,7 @@ export function parseAnnouncement(value: unknown): AnnouncementInput | string {
   };
 }
 
-function readAnnouncement(id: string) {
+export function readAnnouncement(id: string) {
   const row = getDb().prepare("SELECT * FROM announcements WHERE id = ?").get(id) as Row | undefined;
 
   return row ? fromRow(row) : null;

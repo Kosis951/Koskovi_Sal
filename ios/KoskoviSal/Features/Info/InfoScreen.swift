@@ -70,6 +70,8 @@ struct InfoScreen: View {
     @Environment(\.refreshApp) private var refreshApp
     @State private var editing: AnnouncementDraft?
     @State private var deleting: Announcement?
+    // An announcement whose notification goes out again (a reminder).
+    @State private var resending: Announcement?
     @State private var notice: String?
     private var model: InfoModel { InfoModel.shared }
 
@@ -135,7 +137,8 @@ struct InfoScreen: View {
                             AnnouncementCard(
                                 item: item,
                                 onEdit: canEdit ? { editing = AnnouncementDraft(item) } : nil,
-                                onDelete: canEdit ? { deleting = item } : nil
+                                onDelete: canEdit ? { deleting = item } : nil,
+                                onResend: canEdit ? { resending = item } : nil
                             )
                         }
 
@@ -189,6 +192,12 @@ struct InfoScreen: View {
             } message: { item in
                 Text("„\(item.title)“ zmizí z Info všem.")
             }
+            .alert("Poslat znovu upozornění?", isPresented: Binding(get: { resending != nil }, set: { if !$0 { resending = nil } }), presenting: resending) { item in
+                Button("Poslat") { Task { await resend(item) } }
+                Button("Zrušit", role: .cancel) {}
+            } message: { item in
+                Text("„\(item.title)“ přijde znovu jako upozornění do telefonů.")
+            }
         }
     }
 
@@ -239,6 +248,20 @@ struct InfoScreen: View {
             }
         }
         .card()
+    }
+
+    private func resend(_ item: Announcement) async {
+        do {
+            let response = try await API.send(
+                "POST",
+                "/api/info/\(API.segment(item.id))",
+                body: ["action": "notify"],
+                as: MessageResponse.self
+            )
+            notice = response.message
+        } catch {
+            model.error = error.localizedDescription
+        }
     }
 
     private func delete(_ item: Announcement) async {
@@ -297,6 +320,7 @@ private struct AnnouncementCard: View {
     let item: Announcement
     let onEdit: (() -> Void)?
     let onDelete: (() -> Void)?
+    var onResend: (() -> Void)? = nil
 
     private var icon: String {
         switch item.kind {
@@ -350,6 +374,9 @@ private struct AnnouncementCard: View {
                 if let onEdit, let onDelete {
                     Menu {
                         Button("Upravit", systemImage: "pencil", action: onEdit)
+                        if let onResend {
+                            Button("Poslat znovu upozornění", systemImage: "bell.badge", action: onResend)
+                        }
                         Button("Smazat", systemImage: "trash", role: .destructive, action: onDelete)
                     } label: {
                         Image(systemName: "ellipsis.circle")
