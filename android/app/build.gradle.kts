@@ -19,12 +19,12 @@ val keystoreFile = System.getenv("ANDROID_KEYSTORE_PATH")
 
 android {
     namespace = "cz.tkkoskovi.sal"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "cz.tkkoskovi.sal"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
         versionName = System.getenv("VERSION_NAME") ?: "1.1.0"
         // Updates itself from GitHub (Updates.kt); not the Google Play build.
