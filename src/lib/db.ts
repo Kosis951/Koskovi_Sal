@@ -17,7 +17,7 @@ export type Database = {
   transaction: <T extends (...args: never[]) => unknown>(fn: T) => T;
 };
 
-const schemaVersion = 35;
+const schemaVersion = 36;
 
 // Regular trainings that existed before they became editable. `weekday` is
 // ISO (1 = Monday … 7 = Sunday); `alternate_title` is used every other week.
@@ -281,6 +281,25 @@ function migrate(db: Database) {
       db.exec(`
         UPDATE bookings SET event_type = NULL
           WHERE id LIKE 'rozpis-%' AND id NOT LIKE '%-seminar-%' AND event_type = 'seminar';
+      `);
+    }
+
+    // Problems and ideas people send from the app (feedback-db.ts).
+    if (version < 36) {
+      db.exec(`
+        CREATE TABLE feedback (
+          id TEXT PRIMARY KEY,
+          kind TEXT NOT NULL CHECK (kind IN ('problem', 'idea')),
+          message TEXT NOT NULL,
+          username TEXT,
+          author_name TEXT,
+          contact TEXT,
+          platform TEXT,
+          status TEXT NOT NULL CHECK (status IN ('new', 'done')),
+          created_at TEXT NOT NULL,
+          done_at TEXT,
+          done_by TEXT
+        );
       `);
     }
 

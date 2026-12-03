@@ -4,6 +4,7 @@ import { Plus, UserPlus } from "lucide-react";
 import { useState } from "react";
 import { AdminBookingsList } from "@/components/admin/admin-bookings-list";
 import { AdminCamps } from "@/components/admin/admin-camps";
+import { AdminFeedback } from "@/components/admin/admin-feedback";
 import { AdminHistory } from "@/components/admin/admin-history";
 import { AdminHolidays } from "@/components/admin/admin-holidays";
 import { AdminLayout } from "@/components/admin/admin-layout";
@@ -89,6 +90,18 @@ export function AdminCampsPage() {
       title="Soustředění"
     >
       <AdminCamps />
+    </AdminLayout>
+  );
+}
+
+export function AdminFeedbackPage() {
+  return (
+    <AdminLayout
+      description="Problémy a nápady, které lidé poslali otazníkem v profilu na webu nebo v aplikaci."
+      section="feedback"
+      title="Problémy a nápady"
+    >
+      <AdminFeedback />
     </AdminLayout>
   );
 }

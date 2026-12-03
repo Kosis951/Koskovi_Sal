@@ -10,6 +10,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.border
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.PrivacyTip
+import androidx.compose.material.icons.rounded.QuestionMark
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.HelpOutline
@@ -78,8 +79,13 @@ fun AccountScreen(session: SessionModel) {
     var changingPassword by remember { mutableStateOf(false) }
     var deletingAccount by remember { mutableStateOf(false) }
     var signingOut by remember { mutableStateOf(false) }
+    var sendingFeedback by remember { mutableStateOf(false) }
 
-    ScreenScaffold(header = { BrandHeader("Účet", if (session.isSignedIn) session.displayName else "Nepřihlášen/a") }) {
+    ScreenScaffold(header = {
+        BrandHeader("Účet", if (session.isSignedIn) session.displayName else "Nepřihlášen/a") {
+            HeaderButton(Icons.Rounded.QuestionMark, "Nahlásit problém nebo poslat nápad") { sendingFeedback = true }
+        }
+    }) {
         notice?.let { item { NoticeBanner(it) } }
 
         if (session.isSignedIn) {
@@ -176,6 +182,13 @@ fun AccountScreen(session: SessionModel) {
             confirm = "Odhlásit se",
             onDismiss = { signingOut = false },
         ) { scope.launch { session.signOut() } }
+    }
+
+    if (sendingFeedback) {
+        FeedbackSheet(session.isSignedIn, onDismiss = { sendingFeedback = false }) { message ->
+            notice = message
+            sendingFeedback = false
+        }
     }
 
     if (editingProfile) {
