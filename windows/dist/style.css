@@ -173,3 +173,11 @@ input:focus, select:focus, textarea:focus { outline: 2px solid color-mix(in srgb
 .dialog .header { border-radius: 16px 16px 0 0; }
 .dialog form { padding: 18px 22px 20px; }
 .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+
+.update-box { display: flex; align-items: center; gap: 10px; width: 100%; margin-bottom: 8px; padding: 10px; border: 0; border-radius: 12px; background: var(--accent); color: #fff; text-align: left; cursor: pointer; }
+.update-box:hover { filter: brightness(1.08); }
+.update-box b { display: block; font-size: 13px; }
+.update-box small { display: block; font-size: 11px; opacity: .85; }
+.update-progress { height: 6px; margin: 14px 0 4px; border-radius: 3px; background: var(--subtle); overflow: hidden; }
+.update-progress i { display: block; width: 40%; height: 100%; border-radius: 3px; background: var(--accent); animation: update-slide 1.2s ease-in-out infinite; }
+@keyframes update-slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }

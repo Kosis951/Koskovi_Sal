@@ -96,6 +96,7 @@ const sections = [
 ];
 
 const state = {
+  appVersion: "",
   bookings: [],
   diary: null,
   diaryError: "",
@@ -111,6 +112,10 @@ const state = {
   selected: todayKey(),
   session: null,
   students: [],
+  // A newer version of the app ({ version, url, sha256 }) and how far its
+  // installation got ("", "downloading", "failed: …").
+  update: null,
+  updateStep: "",
   weekStart: weekStart(todayKey()),
 };
 
@@ -193,6 +198,72 @@ async function loadAll() {
   render();
 }
 
+// --- Updates ---
+
+// A newer version pops up once per version; later it waits in the sidebar.
+async function checkUpdate() {
+  if (!tauri) return;
+  const answer = await tauri.core.invoke("update_check").catch(() => null);
+  if (!answer) return;
+
+  state.appVersion = answer.version;
+  state.update = answer.update ?? null;
+  renderNav();
+
+  let offered = "";
+  try {
+    offered = sessionStorage.getItem("update-offered") || "";
+  } catch {
+    offered = "";
+  }
+
+  if (state.update && offered !== state.update.version && !modal.innerHTML) {
+    try {
+      sessionStorage.setItem("update-offered", state.update.version);
+    } catch {
+      // Only a convenience.
+    }
+    updateDialog();
+  }
+}
+
+function updateDialog() {
+  const update = state.update;
+  if (!update) return;
+  const busy = state.updateStep === "downloading";
+  const failed = state.updateStep.startsWith("failed:") ? state.updateStep.slice(7) : "";
+
+  modal.innerHTML = `<div class="overlay"><div class="dialog" style="width:440px">
+    <div class="header"><div class="grow"><h1 style="font-size:20px">Nová verze aplikace</h1>
+      <p>${esc(state.appVersion)} → ${esc(update.version)}</p></div></div>
+    <div style="padding:18px 22px 20px">
+      ${failed ? `<div class="error">${esc(failed)}</div>` : ""}
+      <p style="margin:0 0 6px">${
+        busy
+          ? "Stahuji novou verzi… Aplikace se pak sama zavře, nainstaluje a znovu otevře."
+          : "Aktualizace trvá chvilku. Aplikace se zavře, nainstaluje novou verzi a sama se znovu otevře."
+      }</p>
+      ${busy ? `<div class="update-progress"><i></i></div>` : ""}
+      <div class="actions">
+        ${busy ? "" : `<button type="button" class="btn secondary" data-action="close">Později</button>`}
+        <button type="button" class="btn" data-action="update" ${busy ? "disabled" : ""}>${busy ? "Stahuji…" : "Aktualizovat"}</button>
+      </div>
+    </div></div></div>`;
+}
+
+async function installUpdate() {
+  state.updateStep = "downloading";
+  updateDialog();
+
+  try {
+    await tauri.core.invoke("update_install");
+  } catch (error) {
+    state.updateStep = `failed:${error?.message || String(error)}`;
+    updateDialog();
+    state.updateStep = "";
+  }
+}
+
 // --- Rendering ---
 
 const nav = document.getElementById("nav");
@@ -231,7 +302,11 @@ function renderNav() {
     .join("");
 
   const name = state.session?.displayName || state.session?.username || "";
-  account.innerHTML = isSignedIn()
+  const update = state.update
+    ? `<button class="update-box" data-action="update-show">${icon("refresh").replace("<svg", '<svg style="width:16px;height:16px"')}
+        <span><b>Aktualizovat</b><small>Nová verze ${esc(state.update.version)}</small></span></button>`
+    : "";
+  account.innerHTML = update + (isSignedIn()
     ? `<button class="account-box ${state.section === "account" ? "on" : ""}" data-go="account">
         <span class="avatar">${esc(name.charAt(0).toUpperCase() || "?")}</span>
         <span style="min-width:0"><div class="account-name">${esc(name)}</div><div class="account-note">Účet</div></span>
@@ -239,7 +314,7 @@ function renderNav() {
     : `<button class="account-box" data-go="account">
         <span class="avatar">${icon("account").replace("<svg", '<svg style="width:18px;height:18px"')}</span>
         <span><div class="account-name">Přihlásit se</div><div class="account-note">Deník, lekce a další</div></span>
-      </button>`;
+      </button>`);
 }
 
 function header(title, subtitle, buttons = "") {
@@ -871,7 +946,7 @@ function viewAccount() {
       </div>
       <div class="card">
         <div class="card-title">${icon("info")}O aplikaci</div>
-        <div class="small muted">TK Koškovi pro Windows 1.1.0 · data ze sal.tkkoskovi.cz</div>
+        <div class="small muted">TK Koškovi pro Windows ${esc(state.appVersion || "1.1.0")} · data ze sal.tkkoskovi.cz</div>
         <button class="link" data-web="https://app.tkkoskovi.cz" style="margin-top:8px">Aplikace pro telefony</button>
       </div>
     </div></div>`;
@@ -929,6 +1004,10 @@ document.addEventListener("click", async (event) => {
       diaryDialog(null);
     } else if (action === "close") {
       modal.innerHTML = "";
+    } else if (action === "update-show") {
+      updateDialog();
+    } else if (action === "update") {
+      await installUpdate();
     } else if (action === "logout") {
       await api("POST", "/api/auth/logout").catch(() => null);
       state.session = null;
@@ -942,7 +1021,7 @@ document.addEventListener("click", async (event) => {
 });
 
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape") modal.innerHTML = "";
+  if (event.key === "Escape" && state.updateStep !== "downloading") modal.innerHTML = "";
   if (event.key === "F5") {
     event.preventDefault();
     void loadAll();
@@ -975,3 +1054,6 @@ document.addEventListener("visibilitychange", () => {
 });
 
 void loadAll();
+void checkUpdate();
+// A long-open app finds a new version too.
+setInterval(() => void checkUpdate(), 3 * 60 * 60_000);
