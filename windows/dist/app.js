@@ -638,25 +638,31 @@ function viewInfo() {
   }
 
   const audience = { club: "Jen TK Koškovi", members: "Jen pro přihlášené" };
-  const news = (info.announcements ?? [])
+  // Web addresses in the text open in the browser.
+  const linked = (text) =>
+    String(text)
+      .split(/(https?:\/\/[^\s]+)/)
+      .map((part, index) => (index % 2 ? `<button class="link" data-web="${esc(part)}">${esc(part)}</button>` : esc(part)))
+      .join("");
+  const announcements = [...(info.announcements ?? [])].sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
+  const news = announcements
     .map(
-      (item) => `<div class="card">
-        <div class="entry-top"><div class="grow">
-          <div style="font-weight:700;font-size:15px">${item.pinned ? `<span style="color:var(--accent)">${icon("pin").replace("<svg", '<svg style="width:13px;height:13px"')}</span> ` : ""}${esc(item.title)}</div>
-          <div class="small muted">${esc(fmt({ day: "numeric", month: "numeric", year: "numeric" }).format(new Date(item.createdAt)))}
-            ${audience[item.audience] ? ` · ${audience[item.audience]}` : ""}</div>
-        </div></div>
-        ${item.body ? `<div class="note">${esc(item.body)}</div>` : ""}
-      </div>`,
+      (item) => `<article class="news ${item.pinned ? "pinned" : ""}">
+        <div class="news-meta">${item.pinned ? `${icon("pin").replace("<svg", '<svg style="width:12px;height:12px"')} Připnuté · ` : ""}${esc(
+          fmt({ day: "numeric", month: "long", year: "numeric" }).format(new Date(item.createdAt)),
+        )}${audience[item.audience] ? ` · ${audience[item.audience]}` : ""}</div>
+        <h2>${esc(item.title)}</h2>
+        ${item.body ? `<div class="news-body">${linked(item.body)}</div>` : ""}
+      </article>`,
     )
     .join("");
 
   const today = [...(info.today ?? []), ...(info.mine ?? [])];
   const planned = (info.planned ?? [])
     .map(
-      (item) => `<div class="row" style="background:var(--subtle)">
-        <time>${esc(dayShort(item.from))}${item.to && item.to !== item.from ? `–${esc(dayShort(item.to))}` : ""}</time>
-        <span style="flex:1"><b>${esc(item.title)}</b><br><span class="small muted">${esc(item.label ?? "")}</span></span>
+      (item) => `<div class="side-item">
+        <div class="side-date">${esc(dayShort(item.from))}${item.to && item.to !== item.from ? ` – ${esc(dayShort(item.to))}` : ""}</div>
+        <b>${esc(item.title)}</b>${item.label ? `<div class="small muted">${esc(item.label)}</div>` : ""}
         ${
           item.link?.startsWith("/soustredeni/")
             ? `<button class="link" data-cx="register" data-id="${esc(item.link.slice(13))}">Přihláška</button>`
@@ -668,31 +674,54 @@ function viewInfo() {
     )
     .join("");
 
+  // Every published trainer's schedule, with its days.
+  const schedules = (state.schedule?.schedules ?? [])
+    .filter((item) => item.published && item.body)
+    .map((item) => {
+      const keys = parseSchedule(item.body).map((day) => day.key).filter(Boolean).sort();
+      return { id: item.id, range: keys.length ? range(keys[0], keys.at(-1)) : "", title: item.title };
+    });
+  if (!schedules.length && info.schedule) {
+    schedules.push({ id: null, range: range(info.schedule.from, info.schedule.to), title: info.schedule.title });
+  }
+
+  const section = (title, iconName, content) =>
+    `<section class="side-section"><div class="card-title">${icon(iconName)}${esc(title)}</div>${content}</section>`;
+
   return `${header("Info", "Oznámení a akce klubu")}
-    <div class="body">${errorBox()}
-      <div class="cols">
-        <div>
-          <div class="card-title">${icon("info")}Oznámení</div>
-          ${news || `<p class="muted">Zatím žádné oznámení.</p>`}
-        </div>
-        <div>
-          ${
-            today.length
-              ? `<div class="card"><div class="card-title">${icon("hall")}Dnes a moje</div>
-                ${today.map((item) => `<div class="row" style="background:var(--subtle)"><time>${esc(item.start ?? "")}${item.end ? `–${esc(item.end)}` : ""}</time><span>${esc(item.title ?? "")}</span></div>`).join("")}</div>`
-              : ""
-          }
-          ${
-            info.schedule
-              ? `<div class="card"><div class="card-title">${icon("schedule")}Rozpis</div>
-                <b>${esc(info.schedule.title)}</b><div class="small muted">${esc(range(info.schedule.from, info.schedule.to))}</div>
-                <button class="link" data-go="schedule" style="margin-top:8px">Zobrazit rozpis</button></div>`
-              : ""
-          }
-          <div class="card"><div class="card-title">${icon("camps")}Plánované akce</div>
-            ${planned || `<p class="muted">Nic naplánovaného.</p>`}
-          </div>
-        </div>
+    <div class="split">
+      <div class="body">${errorBox()}
+        <div class="news-list">${news || `<div class="empty"><strong>Zatím žádné oznámení</strong>Novinky od klubu se objeví tady.</div>`}</div>
+      </div>
+      <div class="side">
+        ${
+          today.length
+            ? section(
+                "Dnes a moje",
+                "hall",
+                today
+                  .map((item) => `<div class="side-item"><div class="side-date">${esc(item.start ?? "")}${item.end ? `–${esc(item.end)}` : ""}</div><b>${esc(item.title ?? "")}</b></div>`)
+                  .join(""),
+              )
+            : ""
+        }
+        ${
+          schedules.length
+            ? section(
+                schedules.length > 1 ? "Rozpisy" : "Rozpis",
+                "schedule",
+                schedules
+                  .map(
+                    (item) => `<button class="side-item side-link" data-open-schedule="${item.id ?? ""}">
+                      <b>${esc(item.title)}</b>${item.range ? `<div class="small muted">${esc(item.range)}</div>` : ""}
+                      <span class="link">Zobrazit rozpis</span></button>`,
+                  )
+                  .join(""),
+              )
+            : ""
+        }
+        ${myCamps.length ? section("Moje přihlášky", "camps", myCamps.map((item) => `<button class="side-item side-link" data-cx="payment" data-token="${esc(item.token)}"><b>${esc(item.title)}</b><div class="small muted">${esc(myCampState(item)[0])}</div></button>`).join("")) : ""}
+        ${section("Plánované akce", "camps", planned || `<p class="muted small" style="margin:0">Nic naplánovaného.</p>`)}
       </div>
     </div>`;
 }
@@ -966,11 +995,16 @@ function viewAccount() {
 
 document.addEventListener("click", async (event) => {
   const target = event.target.closest(
-    "[data-go],[data-day],[data-action],[data-web],[data-par],[data-edit],[data-delete],[data-schedule],[data-sday]",
+    "[data-go],[data-day],[data-action],[data-web],[data-par],[data-edit],[data-delete],[data-schedule],[data-sday],[data-open-schedule]",
   );
   if (!target) return;
 
-  if (target.dataset.schedule !== undefined) {
+  if (target.dataset.openSchedule !== undefined) {
+    // From Info: that trainer's schedule.
+    state.scheduleId = target.dataset.openSchedule ? Number(target.dataset.openSchedule) : null;
+    state.scheduleDay = "";
+    go("schedule");
+  } else if (target.dataset.schedule !== undefined) {
     state.scheduleId = Number(target.dataset.schedule);
     state.scheduleDay = "";
     render();
