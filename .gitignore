@@ -62,3 +62,7 @@ next-env.d.ts
 /nas/push-relay/secrets/
 /nas/push-relay/downloads/
 /nas/push-relay/ntfy-data/
+
+# Windows app: local Rust builds
+windows/src-tauri/target/
+windows/src-tauri/gen/
