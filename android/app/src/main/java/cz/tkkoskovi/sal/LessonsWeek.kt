@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -51,6 +52,8 @@ data class LessonBlock(
     // "free" | "pending" | "confirmed" | "taken" …
     val state: String,
     val lesson: TrainerLesson?,
+    // Free time before the lesson: it moves there 24 hours ahead.
+    val warn: Boolean = false,
 )
 
 // As on the web: every offered slot, plus lessons whose offer was removed
@@ -70,13 +73,14 @@ fun TrainerCalendar.weekBlocks(): List<LessonBlock> {
             },
             state = slot.state,
             lesson = slot.lessonId?.let { id -> all.firstOrNull { it.id == id } },
+            warn = slot.gap == true,
         )
     }.toMutableList()
     val known = slots.mapNotNull { it.lessonId }.toSet()
 
     for (lesson in all) {
         if (lesson.id !in known && (lesson.status == "pending" || lesson.status == "confirmed")) {
-            blocks += LessonBlock(lesson.id, lesson.date, lesson.start, lesson.end, lesson.requester, lesson.status, lesson)
+            blocks += LessonBlock(lesson.id, lesson.date, lesson.start, lesson.end, lesson.requester, lesson.status, lesson, lesson.shiftTo != null)
         }
     }
     return blocks
@@ -219,7 +223,12 @@ private fun BlockView(block: LessonBlock, modifier: Modifier, onTap: (LessonBloc
             .let { if (block.state == "taken") it else it.clickable { onTap(block) } }
             .padding(horizontal = 5.dp, vertical = 2.dp),
     ) {
-        Text("${block.start}–${block.end}", color = ink, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            if (block.warn) {
+                Icon(Icons.Rounded.ErrorOutline, contentDescription = "Před lekcí je volno", tint = P.busy.ink, modifier = Modifier.size(11.dp))
+            }
+            Text("${block.start}–${block.end}", color = ink, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        }
         if (block.label.isNotEmpty()) {
             Text(
                 block.label,

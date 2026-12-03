@@ -384,6 +384,9 @@ private fun moveText(lesson: TrainerLesson, isTrainer: Boolean): String? {
     lesson.shiftTo?.takeIf { !isTrainer }?.let {
         return "Vaše lekce bude posunuta na ${it.start}–${it.end}, pokud se dřívější časy nezaplní (rozhodne se 24 h předem)."
     }
+    lesson.shiftTo?.takeIf { isTrainer }?.let {
+        return "Před lekcí je volno – 24 h předem se posune na ${it.start}–${it.end}, pokud se dřívější časy nezaplní."
+    }
     val from = lesson.movedFrom ?: return null
     return when {
         lesson.moveState == "declined" -> null

@@ -10,6 +10,8 @@ struct LessonBlock: Identifiable, Hashable {
     // "free" | "pending" | "confirmed" | "taken" …
     let state: String
     let lesson: TrainerLesson?
+    // Free time before the lesson: it moves there 24 hours ahead.
+    var warn = false
 }
 
 extension TrainerCalendar {
@@ -25,7 +27,8 @@ extension TrainerCalendar {
                 end: slot.end,
                 label: slot.requester ?? (slot.state == "free" ? "Volno" : slot.state == "taken" ? "Obsazeno" : ""),
                 state: slot.state,
-                lesson: slot.lessonId.flatMap { id in all.first { $0.id == id } }
+                lesson: slot.lessonId.flatMap { id in all.first { $0.id == id } },
+                warn: slot.gap == true
             )
         }
         let known = Set(slots.compactMap(\.lessonId))
@@ -38,7 +41,8 @@ extension TrainerCalendar {
                 end: lesson.end,
                 label: lesson.requester,
                 state: lesson.status,
-                lesson: lesson
+                lesson: lesson,
+                warn: lesson.shiftTo != nil
             ))
         }
         return blocks
@@ -168,8 +172,15 @@ struct LessonsWeekView: View {
         let look = style(block.state)
         let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
         let content = VStack(alignment: .leading, spacing: 0) {
-            Text("\(block.start)–\(block.end)")
-                .font(.system(size: 10, weight: .semibold).monospacedDigit())
+            HStack(spacing: 2) {
+                if block.warn {
+                    Image(systemName: "exclamationmark.circle.fill")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(Theme.busy.ink)
+                }
+                Text("\(block.start)–\(block.end)")
+                    .font(.system(size: 10, weight: .semibold).monospacedDigit())
+            }
             if !block.label.isEmpty {
                 Text(block.label).font(.system(size: 11, weight: .semibold)).lineLimit(2)
             }

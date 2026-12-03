@@ -678,6 +678,7 @@ function buildBlocks(
           : undefined,
       start: slot.start,
       state: slot.state,
+      warn: slot.gap,
     };
   });
   const known = new Set(calendar.slots.map((slot) => slot.lessonId).filter(Boolean));
@@ -692,6 +693,7 @@ function buildBlocks(
         onClick: () => onOpenLesson(lesson.id),
         start: lesson.start,
         state: lesson.status,
+        warn: Boolean(lesson.shiftTo),
       });
     }
   }
@@ -776,6 +778,12 @@ function moveInfo(lesson: TrainerLesson, isOwn: boolean): ReactNode {
   if (isOwn && lesson.shiftTo) {
     return line(
       `Vaše lekce bude posunuta na ${lesson.shiftTo.start}–${lesson.shiftTo.end}, pokud se dřívější časy nezaplní (rozhodne se 24 h předem).`,
+    );
+  }
+
+  if (!isOwn && lesson.shiftTo) {
+    return line(
+      `Před lekcí je volno – 24 h předem se posune na ${lesson.shiftTo.start}–${lesson.shiftTo.end}, pokud se dřívější časy nezaplní.`,
     );
   }
 
