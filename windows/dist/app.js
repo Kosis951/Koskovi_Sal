@@ -92,7 +92,7 @@ const sections = [
   { id: "diary", title: "Deník", signedIn: true },
   { id: "lessons", title: "Lekce s trenéry" },
   { id: "camps", title: "Soustředění" },
-  { id: "admin", title: "Správa", web: "/admin", manager: true, head: "Na webu" },
+  { id: "admin", title: "Správa", manager: true },
 ];
 
 const state = {
@@ -130,8 +130,8 @@ if (sections.some((section) => section.id === savedSection) || savedSection === 
 }
 
 const isSignedIn = () => Boolean(state.session?.authenticated);
-const isManager = () =>
-  isSignedIn() && (state.session.role === "admin" || Object.values(state.session.permissions ?? {}).includes("manage"));
+// Any part of Správa (admin.js).
+const isManager = () => canAdminister();
 
 // --- Loading ---
 
@@ -193,6 +193,8 @@ async function loadAll() {
     await loadSession();
     // Lessons and camps: lessons.js, camps.js.
     await Promise.all([loadHall(), loadInfo(), loadSchedule(), loadDiary(), loadLessons(), loadCamps()]);
+    // Správa loads its tab when shown (admin.js).
+    for (const key of Object.keys(adminSources)) admin[key] = null;
   } catch (error) {
     state.error = error?.message || String(error);
   }
@@ -332,7 +334,7 @@ const errorBox = () => (state.error ? `<div class="error">${esc(state.error)}</d
 function render() {
   renderNav();
   const view =
-    { account: viewAccount, camps: viewCamps, diary: viewDiary, hall: viewHall, info: viewInfo, lessons: viewLessons, schedule: viewSchedule }[
+    { account: viewAccount, admin: viewAdmin, camps: viewCamps, diary: viewDiary, hall: viewHall, info: viewInfo, lessons: viewLessons, schedule: viewSchedule }[
       state.section
     ] ?? viewHall;
   main.innerHTML = view();

@@ -268,3 +268,30 @@ input:focus, select:focus, textarea:focus { outline: 2px solid color-mix(in srgb
 .day-item:hover { outline: 2px solid var(--line); }
 .booking-head { border-radius: 14px; padding: 14px 16px; margin-bottom: 12px; border: 1px solid; }
 .ev { cursor: pointer; }
+
+/* Správa (admin.js) */
+.admin-tabs { margin-bottom: 16px; }
+.admin-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; }
+.admin-toolbar .chips { margin: 0; }
+.search { width: 300px; height: 34px; }
+.admin-list { display: grid; gap: 10px; max-width: 900px; }
+.admin-day { display: flex; gap: 12px; align-items: flex-start; }
+.admin-day-items { flex: 1; display: grid; gap: 6px; min-width: 0; }
+.admin-day-items .card + .card { margin-top: 0; }
+.date-badge { width: 54px; flex: none; display: grid; justify-items: center; background: var(--subtle); border-radius: 12px; padding: 6px 0; color: var(--accent); line-height: 1.15; }
+.date-badge b { font-size: 20px; font-weight: 800; }
+.date-badge small { font-size: 11px; font-weight: 700; text-transform: uppercase; }
+.week-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; align-items: start; }
+.week-cards .card + .card { margin-top: 0; }
+.week-cards .day-item + .day-item { margin-top: 6px; }
+.day-item .time { width: 46px; flex: none; display: grid; font-variant-numeric: tabular-nums; }
+.day-item .time small { opacity: .75; }
+.list-row.past { opacity: .55; }
+.admin-list .list-row { margin-top: 0; }
+.history { padding: 4px 16px; max-width: 900px; }
+.history-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.history-row:first-child { border-top: 0; }
+.history-time { width: 92px; flex: none; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.small-btn { height: 30px; padding: 0 12px; font-size: 12px; }
+.week-cards .day-item, .admin-day-items .day-item { display: flex; align-items: center; gap: 12px; }
+.history-row .grow { flex: 1; min-width: 0; }
