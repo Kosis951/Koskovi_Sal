@@ -198,6 +198,9 @@ struct TrainerLesson: Decodable, Identifiable, Hashable {
         if !isTrainer, let shift = shiftTo {
             return "Vaše lekce bude posunuta na \(shift.start)–\(shift.end), pokud se dřívější časy nezaplní (rozhodne se 24 h předem)."
         }
+        if moveState == "kept" {
+            return isTrainer ? "Potvrzeno bez posunu." : "Trenér ti potvrdil tenhle čas, lekce se posouvat nebude."
+        }
         if isTrainer, let shift = shiftTo {
             return "Před lekcí je volno – 24 h předem se posune na \(shift.start)–\(shift.end), pokud se dřívější časy nezaplní."
         }

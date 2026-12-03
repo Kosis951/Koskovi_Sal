@@ -48,7 +48,8 @@ export type TrainerLesson = {
   start: string;
   status: LessonStatus;
   // Moved to fill a gap: the time before ("16:15–17:00"), until when the
-  // dancer may answer, and "asked" | "confirmed" | "declined" | "expired".
+  // dancer may answer, and "asked" | "confirmed" | "declined" | "expired";
+  // "kept" = the trainer confirmed the time as it is, it never moves.
   movedFrom?: string;
   moveState?: string;
   moveUntil?: string;
@@ -542,6 +543,8 @@ export function changeLesson(input: {
   actor: string;
   canManage: boolean;
   id: string;
+  // Confirmed at this time even with free time before it: never moved.
+  keepTime?: boolean;
   trainer: string;
 }) {
   const db = getDb();
@@ -576,6 +579,10 @@ export function changeLesson(input: {
       "UPDATE trainer_lessons SET status = ?, decided_at = ?, decided_by = ? WHERE id = ?",
     ).run(status, now, input.actor, lesson.id);
 
+    if (status === "confirmed" && input.keepTime) {
+      db.prepare("UPDATE trainer_lessons SET move_state = 'kept' WHERE id = ? AND move_state IS NULL").run(lesson.id);
+    }
+
     // A lesson that no longer takes place cannot be swapped.
     if (status !== "confirmed") {
       db.prepare(
@@ -585,7 +592,13 @@ export function changeLesson(input: {
     }
   })();
 
-  return { lesson: { ...rowToLesson(lesson), status } };
+  return {
+    lesson: {
+      ...rowToLesson(lesson),
+      moveState: status === "confirmed" && input.keepTime && !lesson.move_state ? "kept" : (lesson.move_state ?? undefined),
+      status,
+    },
+  };
 }
 
 type SwapRow = { id: string; lesson_a: string; lesson_b: string };
