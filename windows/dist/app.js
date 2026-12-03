@@ -90,9 +90,9 @@ const sections = [
   { id: "schedule", title: "Rozpis" },
   { id: "info", title: "Info" },
   { id: "diary", title: "Deník", signedIn: true },
-  { id: "lessons", title: "Lekce s trenéry", web: "/lekce", head: "Na webu" },
-  { id: "camps", title: "Soustředění", web: "/soustredeni" },
-  { id: "admin", title: "Správa", web: "/admin", manager: true },
+  { id: "lessons", title: "Lekce s trenéry" },
+  { id: "camps", title: "Soustředění" },
+  { id: "admin", title: "Správa", web: "/admin", manager: true, head: "Na webu" },
 ];
 
 const state = {
@@ -190,7 +190,8 @@ async function loadAll() {
 
   try {
     await loadSession();
-    await Promise.all([loadHall(), loadInfo(), loadSchedule(), loadDiary()]);
+    // Lessons and camps: lessons.js, camps.js.
+    await Promise.all([loadHall(), loadInfo(), loadSchedule(), loadDiary(), loadLessons(), loadCamps()]);
   } catch (error) {
     state.error = error?.message || String(error);
   }
@@ -329,7 +330,10 @@ const errorBox = () => (state.error ? `<div class="error">${esc(state.error)}</d
 
 function render() {
   renderNav();
-  const view = { account: viewAccount, diary: viewDiary, hall: viewHall, info: viewInfo, schedule: viewSchedule }[state.section] ?? viewHall;
+  const view =
+    { account: viewAccount, camps: viewCamps, diary: viewDiary, hall: viewHall, info: viewInfo, lessons: viewLessons, schedule: viewSchedule }[
+      state.section
+    ] ?? viewHall;
   main.innerHTML = view();
 
   // The hall calendar starts at the current hour.
@@ -653,7 +657,13 @@ function viewInfo() {
       (item) => `<div class="row" style="background:var(--subtle)">
         <time>${esc(dayShort(item.from))}${item.to && item.to !== item.from ? `–${esc(dayShort(item.to))}` : ""}</time>
         <span style="flex:1"><b>${esc(item.title)}</b><br><span class="small muted">${esc(item.label ?? "")}</span></span>
-        ${item.link ? `<button class="link" data-web="${esc(item.link)}">Otevřít</button>` : ""}
+        ${
+          item.link?.startsWith("/soustredeni/")
+            ? `<button class="link" data-cx="register" data-id="${esc(item.link.slice(13))}">Přihláška</button>`
+            : item.link
+              ? `<button class="link" data-web="${esc(item.link)}">Otevřít</button>`
+              : ""
+        }
       </div>`,
     )
     .join("");
