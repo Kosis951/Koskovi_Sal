@@ -149,6 +149,7 @@ async function loadHall() {
 
   state.bookings = (answer.body.bookings ?? []).filter((booking) => booking.status !== "cancelled" && booking.status !== "declined");
   state.hours = answer.body.hall?.openingHours ?? [];
+  state.cancellations = answer.body.recurringCancellations ?? [];
 }
 
 async function loadInfo() {
@@ -409,7 +410,7 @@ function viewHall() {
           const top = Math.max(y(booking.start), 0) + 1;
           const size = Math.max(y(booking.end) - y(booking.start) - 2, 18);
 
-          return `<button class="ev" data-day="${day}" style="top:${top}px;height:${size}px;${kindStyle(kind.style)}">
+          return `<button class="ev" data-day="${day}" data-hx="booking" data-id="${esc(booking.id)}" title="${esc(booking.title)}" style="top:${top}px;height:${size}px;${kindStyle(kind.style)}">
             <b>${esc(booking.title)}</b>${esc(booking.start)}–${esc(booking.end)}</button>`;
         })
         .join("");
@@ -418,7 +419,7 @@ function viewHall() {
           ? `<div class="nowline" style="top:${y(nowTime())}px"></div>`
           : "";
 
-      return `<div class="col ${day === state.selected ? "sel" : ""}" style="height:${height}px">${closed}${events}${now}</div>`;
+      return `<div class="col ${day === state.selected ? "sel" : ""}" data-date="${day}" style="height:${height}px">${closed}${events}${now}</div>`;
     })
     .join("");
 
@@ -434,13 +435,15 @@ function viewHall() {
   return `${header(
     "Kalendář sálu",
     capital(monthTitle(state.weekStart)),
-    `<button class="hbtn" data-action="week" data-step="-7">${icon("left").replace("<svg", '<svg style="width:15px;height:15px"')}</button>
+    `${canAddHall() ? `<button class="hbtn" data-hx="add">${icon("plus").replace("<svg", '<svg style="width:15px;height:15px"')}Přidat akci</button>` : ""}
+     <button class="hbtn" data-action="week" data-step="-7">${icon("left").replace("<svg", '<svg style="width:15px;height:15px"')}</button>
      <button class="hbtn" data-action="today">Dnes</button>
      <button class="hbtn" data-action="week" data-step="7">${icon("right").replace("<svg", '<svg style="width:15px;height:15px"')}</button>`,
   )}
   <div class="split">
     <div style="flex:1;display:flex;flex-direction:column;min-width:0">
       ${state.error ? `<div style="padding:12px 16px 0">${errorBox()}</div>` : ""}
+      ${hallNotice ? `<div style="padding:12px 16px 0"><div class="notice" style="margin:0">${esc(hallNotice)}</div></div>` : ""}
       <div class="week-head"><div></div>${heads}</div>
       <div class="week-body"><div class="week-grid"><div class="hours">${hours}</div>${columns}</div></div>
     </div>
@@ -450,19 +453,30 @@ function viewHall() {
 
 function dayDetail(day) {
   const open = hoursOn(day);
-  const items = bookingsOn(day);
+  const cancelled = (state.cancellations ?? []).filter((item) => item.date === day);
+  const items = [
+    ...bookingsOn(day).map((booking) => ({ booking, start: booking.start })),
+    ...cancelled.map((notice) => ({ notice, start: notice.start })),
+  ].sort((a, b) => a.start.localeCompare(b.start));
   const list = items.length
     ? items
-        .map((booking) => {
+        .map(({ booking, notice }) => {
+          if (notice) {
+            return `<button class="card day-item" data-hx="cancelled" data-id="${esc(notice.id)}" style="border-left:4px solid var(--line);opacity:.75">
+              <div class="small muted" style="font-weight:700;text-decoration:line-through">${esc(notice.start)}–${esc(notice.end)}</div>
+              <div style="font-weight:700;margin:2px 0;text-decoration:line-through">${esc(notice.title)}</div>
+              <span class="pill" style="background:var(--subtle);color:var(--muted);border-color:var(--line)">Trénink zrušen</span>
+            </button>`;
+          }
           const kind = bookingKind(booking);
 
-          return `<div class="card" style="border-left:4px solid var(--${kind.style}-line);padding:12px">
+          return `<button class="card day-item" data-hx="booking" data-id="${esc(booking.id)}" style="border-left:4px solid var(--${kind.style}-line)">
             <div class="small muted" style="font-weight:700">${esc(booking.start)}–${esc(booking.end)}</div>
             <div style="font-weight:700;margin:2px 0">${esc(booking.title)}</div>
             <span class="pill" style="${kindStyle(kind.style)};border-color:var(--${kind.style}-line)">${esc(kind.label)}</span>
             ${booking.trainer ? `<div class="small muted" style="margin-top:6px">Trenér: ${esc(booking.trainer)}</div>` : ""}
             ${booking.organizer && !booking.id.startsWith("recurring-") ? `<div class="small muted">${esc(booking.organizer)}</div>` : ""}
-          </div>`;
+          </button>`;
         })
         .join("")
     : `<p class="muted">Sál je celý den volný.</p>`;
@@ -470,7 +484,14 @@ function dayDetail(day) {
   return `<div style="font-size:17px;font-weight:800;margin-bottom:2px">${esc(capital(dayLong(day)))}</div>
     <div class="small muted" style="margin-bottom:14px">${open ? `Otevřeno ${esc(open.start)}–${esc(open.end)}` : "Zavřeno"}</div>
     ${list}
-    <div style="margin-top:16px"><button class="btn secondary" data-web="/">Rezervovat na webu</button></div>`;
+    ${
+      canAddHall()
+        ? `<div style="margin-top:16px"><button class="btn" data-hx="add">Přidat akci</button></div>
+           <p class="small muted">Nebo dvakrát klikni do kalendáře na čas, kdy akce začíná.</p>`
+        : isSignedIn()
+          ? ""
+          : `<p class="small muted" style="margin-top:16px">Akce do kalendáře přidávají přihlášení trenéři a správci.</p>`
+    }`;
 }
 
 // --- Rozpis ---

@@ -262,3 +262,9 @@ input:focus, select:focus, textarea:focus { outline: 2px solid color-mix(in srgb
 .side-item .link { display: inline-block; margin-top: 6px; font-size: 13px; }
 .side-link:hover { outline: 1px solid var(--line); }
 .side-date { font-size: 12px; font-weight: 700; color: var(--accent); }
+
+/* Hall changes */
+.day-item { display: block; width: 100%; text-align: left; color: inherit; cursor: pointer; padding: 12px; }
+.day-item:hover { outline: 2px solid var(--line); }
+.booking-head { border-radius: 14px; padding: 14px 16px; margin-bottom: 12px; border: 1px solid; }
+.ev { cursor: pointer; }
