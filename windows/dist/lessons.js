@@ -202,11 +202,11 @@ function viewLessons() {
   if (manage) {
     const requests = calendar.requests ?? [];
     const lessons = calendar.lessons ?? [];
-    columns.push(`<div>
+    columns.push(`<div class="lesson-section">
       ${
         requests.length
           ? `<div class="card-title">${icon("lessons")}Žádosti o lekci (${requests.length})</div>
-            ${requests
+            <div class="lesson-grid">${requests
               .map((lesson) =>
                 lessonCard(lesson, {
                   asTrainer: true,
@@ -214,13 +214,13 @@ function viewLessons() {
                     <button class="btn" data-lx="change" data-do="confirm" data-id="${esc(lesson.id)}">Potvrdit</button>`,
                 }),
               )
-              .join("")}<div style="height:18px"></div>`
+              .join("")}</div><div style="height:18px"></div>`
           : ""
       }
       <div class="card-title">${icon("hall")}Potvrzené lekce</div>
       ${
         lessons.length
-          ? lessons
+          ? `<div class="lesson-grid">${lessons
               .map((lesson) =>
                 lessonCard(lesson, {
                   asTrainer: true,
@@ -231,7 +231,7 @@ function viewLessons() {
                   }<button class="btn danger" data-lx="change" data-do="cancel" data-id="${esc(lesson.id)}">Zrušit lekci</button>`,
                 }),
               )
-              .join("")
+              .join("")}</div>`
           : `<p class="muted">Až někdo lekci objedná a ty ji potvrdíš, bude tady.</p>`
       }
     </div>`);
@@ -244,11 +244,13 @@ function viewLessons() {
     const byDay = new Map();
     for (const slot of free) byDay.set(slot.date, [...(byDay.get(slot.date) ?? []), slot]);
 
-    columns.push(`<div>
+    // Below the trainer's own part: signing up like a dancer.
+    columns.push(`<div class="lesson-section">
+      ${manage ? `<h2 class="section-head">Přihlásit se na lekci u trenéra ${esc(calendar.trainerName)}</h2>` : ""}
       <div class="card-title">${icon("lessons")}Moje lekce</div>
       ${
         mine.length
-          ? mine
+          ? `<div class="lesson-grid">${mine
               .map((lesson) =>
                 lessonCard(lesson, {
                   asTrainer: false,
@@ -264,12 +266,10 @@ function viewLessons() {
                   }`,
                 }),
               )
-              .join("")
+              .join("")}</div>`
           : `<p class="muted">Zatím žádná lekce. Vyber si volný termín.</p>`
       }
-    </div>`);
-    columns.push(`<div>
-      <div class="card-title">${icon("hall")}Volné termíny</div>
+      <div class="card-title" style="margin-top:18px">${icon("hall")}Volné termíny</div>
       ${
         byDay.size
           ? `<div class="card">${[...byDay.keys()]
@@ -287,7 +287,7 @@ function viewLessons() {
     </div>`);
   }
 
-  return `${top}<div class="body">${boxes}${trainers}<div class="cols">${columns.join("")}</div></div>`;
+  return `${top}<div class="body">${boxes}${trainers}${columns.join("")}</div>`;
 }
 
 // --- Actions ---
