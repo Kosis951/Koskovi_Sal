@@ -1,8 +1,10 @@
 package cz.tkkoskovi.sal
 
+import android.app.Activity
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.net.Uri
@@ -48,6 +50,12 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.google.android.play.core.appupdate.AppUpdateInfo
+import com.google.android.play.core.appupdate.AppUpdateManagerFactory
+import com.google.android.play.core.appupdate.AppUpdateOptions
+import com.google.android.play.core.install.model.AppUpdateType
+import com.google.android.play.core.install.model.UpdateAvailability
+import com.google.android.play.core.ktx.requestAppUpdateInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -70,7 +78,8 @@ data class AppUpdate(
 )
 
 // Updates of the app itself: finds a newer version, downloads it and hands it
-// to Android's installer.
+// to Android's installer. The Google Play build asks Google Play instead
+// (in-app updates): the same bar, the store downloads and installs it.
 object Updates {
     enum class Step { Offered, Downloading, Installing, Failed }
 
@@ -101,15 +110,23 @@ object Updates {
 
     val isBusy get() = step == Step.Downloading || step == Step.Installing
 
+    // What Google Play offers (the Google Play build only).
+    private var playInfo: AppUpdateInfo? = null
+
     // On start and whenever the app comes back, at most every half an hour.
-    suspend fun check() {
+    suspend fun check(context: Context) {
         Demo.update()?.let {
             available = it
             return
         }
         val now = System.currentTimeMillis()
-        if (BuildConfig.DEBUG || !BuildConfig.SELF_UPDATE || isBusy || now - checkedAt < CHECK_EVERY_MS) return
+        if (BuildConfig.DEBUG || isBusy || now - checkedAt < CHECK_EVERY_MS) return
         checkedAt = now
+
+        if (!BuildConfig.SELF_UPDATE) {
+            checkPlay(context)
+            return
+        }
 
         latest()?.let { found ->
             val isNew = found.versionCode > BuildConfig.VERSION_CODE && found.versionCode != dismissed
@@ -119,6 +136,51 @@ object Updates {
                 message = null
             }
         }
+    }
+
+    private suspend fun checkPlay(context: Context) {
+        val info = runCatching { AppUpdateManagerFactory.create(context.applicationContext).requestAppUpdateInfo() }
+            .onFailure { Log.w(TAG, "Google Play", it) }
+            .getOrNull() ?: return
+        val code = info.availableVersionCode()
+        if (info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE &&
+            info.isUpdateTypeAllowed(AppUpdateType.IMMEDIATE) &&
+            code != dismissed
+        ) {
+            playInfo = info
+            available = AppUpdate(versionCode = code)
+            step = Step.Offered
+            message = null
+        }
+    }
+
+    // Google Play shows its own update screen, then starts the app again.
+    private fun installFromPlay(context: Context) {
+        val info = playInfo ?: return
+        val activity = context.findActivity()
+        if (activity == null) {
+            fail("Aktualizaci se nepodařilo otevřít, zkus to v Obchodě Play.")
+            return
+        }
+        runCatching {
+            AppUpdateManagerFactory.create(activity.applicationContext)
+                .startUpdateFlow(info, activity, AppUpdateOptions.defaultOptions(AppUpdateType.IMMEDIATE))
+        }.onFailure {
+            Log.w(TAG, "Google Play", it)
+            fail("Aktualizaci se nepodařilo otevřít, zkus to v Obchodě Play.")
+        }
+        // Asked again on the next check (the info is used only once).
+        playInfo = null
+        checkedAt = 0L
+    }
+
+    private fun Context.findActivity(): Activity? {
+        var current: Context? = this
+        while (current is ContextWrapper) {
+            if (current is Activity) return current
+            current = current.baseContext
+        }
+        return null
     }
 
     private suspend fun latest(): AppUpdate? = runCatching {
@@ -142,7 +204,11 @@ object Updates {
     suspend fun install(context: Context) {
         val update = available ?: return
         val app = context.applicationContext
-        if (isBusy || BuildConfig.DEBUG || !BuildConfig.SELF_UPDATE) return
+        if (isBusy || BuildConfig.DEBUG) return
+        if (!BuildConfig.SELF_UPDATE) {
+            installFromPlay(context)
+            return
+        }
 
         // Android asks once whether this app may install updates.
         if (!app.packageManager.canRequestPackageInstalls()) {
@@ -323,7 +389,7 @@ fun UpdateBar() {
                         Updates.message ?: when (Updates.step) {
                             Updates.Step.Downloading -> "${(Updates.progress * 100).toInt()} %"
                             Updates.Step.Installing -> "Aplikace se pak zavře, otevři ji znovu."
-                            else -> update?.versionName.orEmpty()
+                            else -> update?.versionName?.ifEmpty { null } ?: "Stáhne se z Obchodu Play"
                         },
                         color = P.accentSoft,
                         fontSize = 12.sp,
