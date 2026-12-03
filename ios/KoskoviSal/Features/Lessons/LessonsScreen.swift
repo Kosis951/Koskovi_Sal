@@ -15,6 +15,8 @@ struct LessonsScreen: View {
     @State private var guestSlot: LessonBlock?
     // A lesson tapped in the week calendar: confirm, decline or cancel it.
     @State private var blockAction: LessonBlock?
+    // Requests the trainer unticked "move it" for: confirmed at their time.
+    @State private var keepTimes: Set<String> = []
     @State private var isSigningIn = false
     @AppStorage("lessons.trainer") private var lastTrainer = ""
     @AppStorage("lessons.trainerView") private var trainerView = "calendar"
@@ -103,6 +105,9 @@ struct LessonsScreen: View {
                 if let lesson = block.lesson {
                     if lesson.status == "pending" {
                         Button("Potvrdit lekci") { change(lesson, "confirm") }
+                        if let shift = lesson.shiftTo {
+                            Button("Potvrdit bez posunu na \(shift.start)") { change(lesson, "confirm", keepTime: true) }
+                        }
                         Button("Odmítnout", role: .destructive) { change(lesson, "decline") }
                     } else if lesson.status == "confirmed" {
                         Button("Zrušit lekci", role: .destructive) { change(lesson, "cancel") }
@@ -209,10 +214,28 @@ struct LessonsScreen: View {
             ForEach(calendar.requests) { lesson in
                 VStack(alignment: .leading, spacing: 10) {
                     LessonSummary(lesson: lesson, showName: true)
+                    if let shift = lesson.shiftTo {
+                        Toggle(isOn: Binding(
+                            get: { !keepTimes.contains(lesson.id) },
+                            set: { move in
+                                if move { keepTimes.remove(lesson.id) } else { keepTimes.insert(lesson.id) }
+                            }
+                        )) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Posunout na \(shift.start)–\(shift.end), pokud se dřívější čas nezaplní")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(Theme.ink)
+                                Text("Když vypneš, lekce zůstane v tomhle čase a tanečník to uvidí.")
+                                    .font(.caption)
+                                    .foregroundStyle(Theme.inkMuted)
+                            }
+                        }
+                        .tint(Theme.accent)
+                    }
                     HStack(spacing: 10) {
                         Button("Odmítnout") { change(lesson, "decline") }
                             .buttonStyle(SecondaryButtonStyle())
-                        Button("Potvrdit") { change(lesson, "confirm") }
+                        Button("Potvrdit") { change(lesson, "confirm", keepTime: lesson.shiftTo != nil && keepTimes.contains(lesson.id)) }
                             .buttonStyle(PrimaryButtonStyle())
                     }
                 }
@@ -310,7 +333,7 @@ struct LessonsScreen: View {
         }
     }
 
-    private func change(_ lesson: TrainerLesson, _ action: String) {
+    private func change(_ lesson: TrainerLesson, _ action: String, keepTime: Bool = false) {
         guard let trainer = calendar?.trainer else { return }
 
         Task {
@@ -318,7 +341,7 @@ struct LessonsScreen: View {
                 let response = try await API.send(
                     "PATCH",
                     "/api/lessons/\(API.segment(trainer))/\(API.segment(lesson.id))",
-                    body: ["action": action],
+                    body: ["action": action, "keepTime": keepTime],
                     as: MessageResponse.self
                 )
                 notice = response.message

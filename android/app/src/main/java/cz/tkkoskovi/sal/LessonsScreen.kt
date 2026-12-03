@@ -59,6 +59,8 @@ fun LessonsScreen(session: SessionModel, onSignIn: () -> Unit) {
     var guestSlot by remember { mutableStateOf<LessonBlock?>(null) }
     // A lesson tapped in the week calendar: confirm, decline or cancel it.
     var blockAction by remember { mutableStateOf<LessonBlock?>(null) }
+    // Requests the trainer unticked "move it" for: confirmed at their time.
+    var keepTimes by remember { mutableStateOf(setOf<String>()) }
     var trainerView by remember { mutableStateOf(prefs.getString("lessons.trainerView", null) ?: "calendar") }
     var deletingWindow by remember { mutableStateOf<TrainerWindow?>(null) }
 
@@ -88,14 +90,14 @@ fun LessonsScreen(session: SessionModel, onSignIn: () -> Unit) {
         loading = false
     }
 
-    fun change(lesson: TrainerLesson, action: String) {
+    fun change(lesson: TrainerLesson, action: String, keepTime: Boolean = false) {
         val trainer = calendar?.trainer ?: return
         scope.launch {
             runCatching {
                 Api.send<MessageResponse>(
                     "PATCH",
                     "/api/lessons/${Api.segment(trainer)}/${Api.segment(lesson.id)}",
-                    mapOf("action" to action),
+                    mapOf("action" to action, "keepTime" to keepTime),
                 )
             }
                 .onSuccess { notice = it.message; error = null }
@@ -155,9 +157,18 @@ fun LessonsScreen(session: SessionModel, onSignIn: () -> Unit) {
             data.requests.forEach { lesson ->
                 item(key = "request-${lesson.id}") {
                     LessonCard(lesson, showRequester = true) {
+                        lesson.shiftTo?.let { shift ->
+                            ToggleRow(
+                                "Posunout na ${shift.start}–${shift.end}, pokud se dřívější čas nezaplní",
+                                lesson.id !in keepTimes,
+                                "Když vypneš, lekce zůstane v tomhle čase a tanečník to uvidí.",
+                            ) { move -> keepTimes = if (move) keepTimes - lesson.id else keepTimes + lesson.id }
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                             SecondaryButton("Odmítnout", Modifier.weight(1f)) { change(lesson, "decline") }
-                            PrimaryButton("Potvrdit", Modifier.weight(1f)) { change(lesson, "confirm") }
+                            PrimaryButton("Potvrdit", Modifier.weight(1f)) {
+                                change(lesson, "confirm", keepTime = lesson.shiftTo != null && lesson.id in keepTimes)
+                            }
                         }
                     }
                 }
@@ -289,7 +300,9 @@ fun LessonsScreen(session: SessionModel, onSignIn: () -> Unit) {
         }
     }
     blockAction?.let { block ->
-        LessonBlockDialog(block, onDismiss = { blockAction = null }) { lesson, action -> change(lesson, action) }
+        LessonBlockDialog(block, onDismiss = { blockAction = null }) { lesson, action ->
+            if (action == "confirm-keep") change(lesson, "confirm", keepTime = true) else change(lesson, action)
+        }
     }
     if (addingWindow && trainerKey != null) {
         TrainerWindowSheet(trainerKey, onDismiss = { addingWindow = false }) { message ->
@@ -381,6 +394,9 @@ private fun LessonCard(lesson: TrainerLesson, showRequester: Boolean, actions: @
 // free time before it moves there 24 hours ahead; the dancer confirms it
 // within an hour.
 private fun moveText(lesson: TrainerLesson, isTrainer: Boolean): String? {
+    if (lesson.moveState == "kept") {
+        return if (isTrainer) "Potvrzeno bez posunu." else "Trenér ti potvrdil tenhle čas, lekce se posouvat nebude."
+    }
     lesson.shiftTo?.takeIf { !isTrainer }?.let {
         return "Vaše lekce bude posunuta na ${it.start}–${it.end}, pokud se dřívější časy nezaplní (rozhodne se 24 h předem)."
     }

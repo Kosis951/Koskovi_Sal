@@ -299,6 +299,12 @@ fun LessonBlockDialog(block: LessonBlock, onDismiss: () -> Unit, onAction: (Trai
         },
         dismissButton = {
             Row {
+                val shift = lesson?.shiftTo
+                if (lesson != null && lesson.status == "pending" && shift != null) {
+                    TextButton(onClick = { onDismiss(); onAction(lesson, "confirm-keep") }) {
+                        Text("Bez posunu", color = P.accent)
+                    }
+                }
                 if (lesson != null && lesson.status == "pending") {
                     TextButton(onClick = { onDismiss(); onAction(lesson, "decline") }) {
                         Text("Odmítnout", color = P.busy.ink)
