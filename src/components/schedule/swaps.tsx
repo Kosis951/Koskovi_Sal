@@ -10,6 +10,57 @@ import type { ScheduleSwap } from "@/lib/schedule-swaps-db";
 const shortDay = new Intl.DateTimeFormat("cs-CZ", { day: "numeric", month: "numeric", weekday: "short", timeZone: "UTC" });
 const dayText = (key: string) => shortDay.format(new Date(`${key}T12:00:00Z`));
 
+export type LessonOption = { date: string; start: string; text: string };
+
+export const optionKey = (option: LessonOption) => `${option.date}|${option.start}`;
+
+// What the managers read in a move request picked from the schedule.
+export const swapWishText = (option: LessonOption) =>
+  `prohodit s ${option.text} (${dayText(option.date)} ${option.start})`.slice(0, 120);
+
+// The schedule's lessons by day to pick one by a click: time and who has it.
+export function LessonPicker({
+  onPick,
+  options,
+  value,
+}: {
+  onPick: (option: LessonOption) => void;
+  options: LessonOption[];
+  value: string;
+}) {
+  const dates = [...new Set(options.map((option) => option.date))];
+
+  return (
+    <div className="grid max-h-80 gap-3 overflow-y-auto rounded-lg border border-line bg-subtle p-2">
+      {dates.map((date) => (
+        <div className="grid gap-1" key={date}>
+          <p className="px-1 text-xs font-bold uppercase tracking-wide text-ink-soft">{dayText(date)}</p>
+          {options
+            .filter((option) => option.date === date)
+            .map((option) => {
+              const isOn = optionKey(option) === value;
+
+              return (
+                <button
+                  aria-pressed={isOn}
+                  className={`flex items-center gap-3 rounded-md border px-3 py-2 text-left text-sm transition ${
+                    isOn ? "border-accent bg-accent text-white" : "border-line bg-surface text-ink hover:border-accent"
+                  }`}
+                  key={optionKey(option)}
+                  onClick={() => onPick(option)}
+                  type="button"
+                >
+                  <span className={`w-12 shrink-0 font-semibold tabular-nums ${isOn ? "" : "text-ink-muted"}`}>{option.start}</span>
+                  <span className="font-semibold">{option.text}</span>
+                </button>
+              );
+            })}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 // The last day two lessons can be swapped (as schedule-swaps-db.ts).
 export function swapUntil(a: string, b: string) {
   return addDaysToKey(a < b ? a : b, -1);
@@ -146,17 +197,12 @@ export function SwapForm({
       {options.length === 0 ? (
         <p className="text-sm">Není s kým prohodit, prohodit jde nejpozději den před dřívější z obou lekcí.</p>
       ) : (
-        <label className="field-label">
+        <div className="field-label">
           Prohodit s
-          <select className="field-input mt-1" onChange={(event) => setChoice(event.target.value)} value={choice}>
-            <option value="">vyber lekci</option>
-            {options.map((option) => (
-              <option key={`${option.date}|${option.start}`} value={`${option.date}|${option.start}`}>
-                {dayText(option.date)} {option.start} – {option.text}
-              </option>
-            ))}
-          </select>
-        </label>
+          <div className="mt-1">
+            <LessonPicker onPick={(option) => setChoice(optionKey(option))} options={options} value={choice} />
+          </div>
+        </div>
       )}
       {error ? <p className={`rounded-lg border px-3 py-2 text-sm font-semibold ${noticeTone.error}`}>{error}</p> : null}
       <button className={`${buttonPrimary} h-11`} disabled={!choice || isSending} onClick={() => void send()} type="button">
