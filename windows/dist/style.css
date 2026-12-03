@@ -295,3 +295,13 @@ input:focus, select:focus, textarea:focus { outline: 2px solid color-mix(in srgb
 .small-btn { height: 30px; padding: 0 12px; font-size: 12px; }
 .week-cards .day-item, .admin-day-items .day-item { display: flex; align-items: center; gap: 12px; }
 .history-row .grow { flex: 1; min-width: 0; }
+.user-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 8px; margin-bottom: 10px; }
+.user-grid .card + .card { margin-top: 0; }
+.user-row { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; color: inherit; padding: 10px 12px; cursor: pointer; }
+.user-row:hover:not(:disabled) { outline: 2px solid var(--line); }
+.user-row:disabled { cursor: default; opacity: 1; }
+.user-row .grow { display: grid; min-width: 0; }
+.user-row .grow > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.warn-text { color: var(--cleanup-ink); font-weight: 700; }
+.requests { border: 1.5px solid var(--accent); margin-bottom: 14px; max-width: 900px; }
+.rights { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }

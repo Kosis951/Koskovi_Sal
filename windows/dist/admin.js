@@ -12,7 +12,7 @@ const adminTabs = [
   { id: "holidays", title: "Prázdniny", allowed: () => permission("hall") === "all" },
   { id: "schedule", title: "Rozpis", allowed: () => permission("schedule") === "edit", web: "/admin/rozpis" },
   { id: "camps", title: "Soustředění", allowed: () => permission("camps") === "manage", web: "/admin/soustredeni" },
-  { id: "users", title: "Uživatelé", allowed: () => (permission("users") ?? "none") !== "none", web: "/admin/users" },
+  { id: "users", title: "Uživatelé", allowed: () => (permission("users") ?? "none") !== "none" },
   { id: "history", title: "Historie změn", allowed: () => permission("stats") === "view" },
 ];
 
@@ -30,6 +30,9 @@ const admin = {
   query: "",
   tab: "",
   trainings: null,
+  userGroup: "all",
+  userQuery: "",
+  users: null,
 };
 
 try {
@@ -50,6 +53,7 @@ const adminSources = {
   history: ["/api/audit-log", (body) => body.entries ?? []],
   holidays: ["/api/recurring-holidays", (body) => body.holidays ?? []],
   trainings: ["/api/recurring-trainings", (body) => body.trainings ?? []],
+  users: ["/api/admin-users", (body) => ({ canManage: body.canManage ?? true, mailOn: Boolean(body.mailOn), requests: body.trainerRequests ?? [], users: body.users ?? [] })],
 };
 
 async function loadAdmin(tabId = adminTab()?.id) {
@@ -106,6 +110,9 @@ function viewAdmin() {
     bookings: canAddHall() ? `<button class="hbtn" data-hx="add">${icon("plus").replace("<svg", '<svg style="width:15px;height:15px"')} Přidat akci</button>` : "",
     holidays: `<button class="hbtn" data-ax="holiday-add">${icon("plus").replace("<svg", '<svg style="width:15px;height:15px"')} Přidat prázdniny</button>`,
     trainings: `<button class="hbtn" data-ax="training-add">${icon("plus").replace("<svg", '<svg style="width:15px;height:15px"')} Přidat trénink</button>`,
+    users: admin.users?.canManage
+      ? `${admin.users.mailOn ? `<button class="hbtn" data-ax="mail-test">Zkušební e-mail</button>` : ""}<button class="hbtn" data-ax="user-add">${icon("plus").replace("<svg", '<svg style="width:15px;height:15px"')} Přidat uživatele</button>`
+      : "",
   }[tab.id] ?? "";
   const body = tab.web
     ? `<div class="card" style="max-width:560px"><b>${esc(tab.title)}</b>
@@ -113,7 +120,7 @@ function viewAdmin() {
         <button class="btn" data-web="${esc(tab.web)}">Otevřít na webu</button></div>`
     : admin[tab.id] === null
       ? `<div class="empty">${admin.error ? "" : "Načítám…"}</div>`
-      : { bookings: adminBookings, history: adminHistory, holidays: adminHolidays, trainings: adminTrainings }[tab.id]();
+      : { bookings: adminBookings, history: adminHistory, holidays: adminHolidays, trainings: adminTrainings, users: adminUsers }[tab.id]();
 
   return `${header("Správa", tab.title, add)}
     <div class="content">
@@ -406,6 +413,220 @@ function adminHistory() {
     .join("")}</div>${main ? `<p class="small muted">Zobrazeno posledních 100 změn.</p>` : ""}`;
 }
 
+// --- Uživatelé ---
+
+const roleLabels = { admin: "Hlavní správce", manager: "Správa sálu", trainer: "Trenér", viewer: "Tanečník" };
+const roleStyles = { admin: "busy", manager: "event", trainer: "free", viewer: "training" };
+const permissionSections = [
+  ["hall", "Kalendář sálu", [["view", "Vidí"], ["own", "Přidává své akce"], ["all", "Upravuje vše"]]],
+  ["lessons", "Lekce", [["none", "Nevidí"], ["view", "Vidí trenéry"], ["trainer", "Vlastní kalendář (trenér)"], ["all", "Spravuje všechny"]]],
+  ["schedule", "Rozpis", [["view", "Vidí"], ["edit", "Upravuje"]]],
+  ["news", "Info (oznámení)", [["view", "Vidí"], ["edit", "Přidává a upravuje"]]],
+  ["camps", "Soustředění", [["none", "Nespravuje"], ["manage", "Spravuje přihlášky"]]],
+  ["users", "Uživatelé", [["none", "Nevidí"], ["view", "Vidí (bez e-mailů)"], ["manage", "Spravuje"]]],
+  ["stats", "Přehled a historie", [["none", "Nevidí"], ["view", "Vidí"]]],
+];
+const permissionPresets = {
+  manager: { camps: "manage", hall: "all", lessons: "view", news: "edit", schedule: "edit", stats: "view", users: "none" },
+  trainer: { camps: "none", hall: "own", lessons: "trainer", news: "view", schedule: "view", stats: "none", users: "none" },
+  viewer: { camps: "none", hall: "view", lessons: "view", news: "view", schedule: "view", stats: "none", users: "none" },
+};
+
+const userGroups = [
+  ["all", "Všichni"],
+  ["club", "TK Koškovi"],
+  ["others", "Bez označení TK"],
+  ["noEmail", "Bez e-mailu"],
+];
+
+function inUserGroup(user, group) {
+  if (group === "noEmail") return !user.email && user.role !== "admin";
+  return group === "all" || (user.clubMember === true) === (group === "club");
+}
+
+function userBadge(user) {
+  if (user.role === "admin") return [roleLabels.admin, roleStyles.admin];
+  if (user.preset) return [roleLabels[user.preset] ?? user.preset, roleStyles[user.preset] ?? "training"];
+  return user.permissions ? ["Vlastní práva", "cleanup"] : [roleLabels[user.role] ?? user.role, roleStyles[user.role] ?? "training"];
+}
+
+function adminUsers() {
+  const { canManage, requests, users } = admin.users;
+  const query = normalize(admin.userQuery.trim());
+  const found = users.filter((user) => !query || normalize(`${user.username} ${user.displayName ?? ""} ${user.email ?? ""}`).includes(query));
+  const showGroups = users.some((user) => user.clubMember != null);
+  const list = showGroups ? found.filter((user) => inUserGroup(user, admin.userGroup)) : found;
+  const when = fmt({ day: "numeric", hour: "2-digit", minute: "2-digit", month: "numeric" });
+
+  const pending = requests.length
+    ? `<div class="card requests"><div class="card-title">Žádosti o trenérský účet (${requests.length})</div>${requests
+        .map((request) => {
+          const name = [request.firstName, request.lastName].filter(Boolean).join(" ") || request.username;
+          const detail = [request.username, request.email, request.requestedAt ? when.format(new Date(request.requestedAt)) : ""].filter(Boolean).join(" · ");
+          return `<div class="list-row"><div class="grow"><b>${esc(name)}</b><div class="small muted">${esc(detail)}</div></div>
+            <button class="btn secondary" data-ax="user-request" data-decision="decline" data-id="${esc(request.username)}">Zamítnout</button>
+            <button class="btn" data-ax="user-request" data-decision="approve" data-id="${esc(request.username)}">Schválit</button></div>`;
+        })
+        .join("")}</div>`
+    : "";
+
+  const toolbar = `<div class="admin-toolbar">
+    <input class="search" data-ax="user-query" placeholder="Hledat jméno${canManage ? " nebo e-mail" : ""}" value="${esc(admin.userQuery)}">
+    ${showGroups ? `<div class="chips">${userGroups
+      .map(([value, label]) => `<button class="chip ${admin.userGroup === value ? "on" : ""}" data-ax="user-group" data-id="${value}">${label} (${found.filter((user) => inUserGroup(user, value)).length})</button>`)
+      .join("")}</div>` : ""}
+  </div>`;
+
+  const rows = list
+    .map((user) => {
+      const name = user.displayName || user.username;
+      const [badge, style] = userBadge(user);
+      const detail = [user.displayName ? user.username : "", user.email].filter(Boolean).join(" · ");
+      return `<button class="card user-row" data-ax="user" data-id="${esc(user.username)}" ${canManage ? "" : "disabled"}>
+        <span class="avatar">${esc(name.charAt(0).toUpperCase())}</span>
+        <span class="grow"><b>${esc(name)}</b><span class="small muted">${esc(detail)}</span>
+          ${canManage && !user.email && user.role !== "admin" ? `<span class="small warn-text">bez e-mailu</span>` : ""}</span>
+        ${user.clubMember ? `<span class="pill" style="${kindStyle("training")}" title="TK Koškovi">TK</span>` : ""}
+        <span class="pill" style="${kindStyle(style)}">${esc(badge)}</span>
+      </button>`;
+    })
+    .join("");
+
+  return `${pending}${toolbar}
+    ${canManage ? "" : `<p class="muted" style="margin:0 0 12px">Seznam vidíš bez e-mailů, měnit ho nemůžeš.</p>`}
+    <div class="user-grid">${rows || `<div class="empty">Nikdo takový tu není.</div>`}</div>
+    <p class="small muted">Uživatelů celkem: ${users.length}</p>`;
+}
+
+function userDialog(user) {
+  const isMain = user?.role === "admin";
+  const current = user ? user.permissions ?? permissionPresets[user.role] ?? permissionPresets.viewer : permissionPresets.viewer;
+  const preset = user ? (user.preset ?? (user.permissions ? "" : user.role)) : "viewer";
+  const when = fmt({ day: "numeric", hour: "2-digit", minute: "2-digit", month: "numeric", year: "numeric" });
+  const mailOn = admin.users.mailOn;
+
+  const facts = user
+    ? `<div class="facts">
+        <span>Přihlašovací jméno</span><b>${esc(user.username)}</b>
+        ${user.createdAt ? `<span>Vytvořen</span><b>${esc(when.format(new Date(user.createdAt)))}</b>` : ""}
+        ${user.createdBy ? `<span>Kým / jak</span><b>${esc(user.createdBy)}</b>` : ""}
+      </div>`
+    : `<label class="field">Přihlašovací jméno<input name="username" required minlength="3" maxlength="60" autocomplete="off" spellcheck="false"></label>`;
+
+  const email = user && !isMain
+    ? `<div class="section"><label class="field">E-mail<input type="email" name="email" maxlength="200" placeholder="jana@seznam.cz" value="${esc(user.email ?? "")}"></label>
+        ${user.email ? "" : `<p class="small muted" style="margin:4px 0 0">Účet nemá e-mail, odkaz na nové heslo mu nepůjde poslat.</p>`}
+        <div style="display:flex;gap:10px;align-items:center;margin-top:8px">
+          <button type="button" class="btn secondary" data-ax="user-link" data-id="${esc(user.username)}" ${mailOn && user.email ? "" : "disabled"}>Poslat odkaz na nové heslo</button>
+          <span class="small muted" id="link-note">${mailOn ? "" : "Půjde to, až bude na serveru zapnuté posílání e-mailů."}</span>
+        </div></div>`
+    : "";
+
+  const club = user && user.clubMember != null
+    ? `<label class="check"><input type="checkbox" name="clubMember" ${user.clubMember ? "checked" : ""}><span><b>TK Koškovi</b><br><span class="small muted">Člen klubu, vidí i soustředění jen pro TK Koškovi.</span></span></label>`
+    : "";
+
+  const rights = isMain
+    ? `<p class="small muted">Hlavní správce smí všechno, jeho práva měnit nejde.</p>`
+    : `<div class="section"><div class="small muted" style="font-weight:700;margin-bottom:6px">Předvolba</div>
+        <div class="chips" data-group="preset">${Object.keys(permissionPresets)
+          .map((role) => `<button type="button" class="chip ${preset === role ? "on" : ""}" data-value="${role}">${roleLabels[role]}</button>`)
+          .join("")}</div>
+        ${user ? `<div class="rights">${permissionSections
+          .map(([key, label, options]) => `<label class="field">${label}<select name="perm-${key}">${options
+            .map(([value, text]) => `<option value="${value}" ${current[key] === value ? "selected" : ""}>${text}</option>`)
+            .join("")}</select></label>`)
+          .join("")}</div>
+        <p class="small muted" style="margin:6px 0 0">Předvolba nastaví sekce, pak je můžeš upravit.</p>` : ""}
+      </div>`;
+
+  const password = `<div class="section"><label class="field">${user ? "Nové heslo" : "Heslo (aspoň 8 znaků)"}<input type="password" name="password" autocomplete="new-password" ${user ? 'placeholder="nevyplněno = beze změny"' : "required minlength=\"8\""}></label>
+    ${user ? `<p class="small muted" style="margin:4px 0 0">Nové heslo předej uživateli osobně, dosavadní přestane platit.</p>` : ""}</div>`;
+
+  const form = formDialog({
+    body: `${facts}${email}${club}${rights}${password}
+      ${user && !isMain ? `<button type="button" class="btn danger" data-ax="user-delete" data-id="${esc(user.username)}" style="justify-self:start">Smazat účet</button>` : ""}`,
+    onSubmit: async () => {
+      const value = (name) => form.querySelector(`[name="${name}"]`)?.value.trim() ?? "";
+      const newPassword = form.querySelector('[name="password"]').value;
+      if (newPassword && newPassword.length < 8) return { message: "Heslo musí mít aspoň 8 znaků.", ok: false };
+
+      const name = user?.username ?? value("username");
+      const role = chipValue(form, "preset") || user?.role || "viewer";
+      const messages = [];
+      const send = async (method, body) => {
+        const answer = await api(method, "/api/admin-users", body);
+        if (answer.status !== 200) throw new Error(answer.body?.message ?? "Nepodařilo se to uložit.");
+        if (answer.body?.message) messages.push(answer.body.message);
+      };
+
+      try {
+        if (user && !isMain) {
+          const permissions = Object.fromEntries(permissionSections.map(([key]) => [key, value(`perm-${key}`)]));
+          const changed = role !== user.role || permissionSections.some(([key]) => permissions[key] !== current[key]);
+          if (changed) await send("PATCH", { permissions, role, username: name });
+        }
+        const member = form.querySelector('[name="clubMember"]');
+        if (user && member && member.checked !== Boolean(user.clubMember)) {
+          await send("PATCH", { clubMember: member.checked, username: name });
+        }
+        const wantedEmail = value("email").toLowerCase();
+        if (user && !isMain && wantedEmail !== (user.email ?? "")) {
+          await send("PATCH", { email: wantedEmail, username: name });
+        }
+        if (!user || newPassword) {
+          const body = { username: name };
+          if (!user) body.role = role;
+          if (newPassword) body.password = newPassword;
+          await send("POST", body);
+        }
+      } catch (error) {
+        if (messages.length) refreshAdmin("users");
+        return { message: [...messages, error.message].join(" "), ok: false };
+      }
+
+      if (messages.length) adminChanged(messages.join(" "), "users");
+      return { message: "", ok: true };
+    },
+    subtitle: user ? (user.displayName ? user.username : roleLabels[user.role] ?? "") : "Účet s heslem, které mu předáš",
+    title: user ? user.displayName || user.username : "Nový uživatel",
+    width: 620,
+  });
+
+  // A preset fills in the sections (only when chosen, so custom ones stay).
+  form.addEventListener("chips", () => {
+    const chosen = permissionPresets[chipValue(form, "preset")];
+    if (!chosen) return;
+    for (const [key] of permissionSections) {
+      const select = form.querySelector(`[name="perm-${key}"]`);
+      if (select) select.value = chosen[key];
+    }
+  });
+  // Changing a section by hand: no preset any more.
+  form.addEventListener("change", (event) => {
+    if (!event.target.name?.startsWith("perm-")) return;
+    const values = Object.fromEntries(permissionSections.map(([key]) => [key, form.querySelector(`[name="perm-${key}"]`).value]));
+    const match = Object.keys(permissionPresets).find((role) => permissionSections.every(([key]) => permissionPresets[role][key] === values[key]));
+    form.querySelectorAll('[data-group="preset"] .chip').forEach((chip) => chip.classList.toggle("on", chip.dataset.value === match));
+  });
+}
+
+function mailTestDialog() {
+  const form = formDialog({
+    body: `<label class="field">Komu<input type="email" name="to" required maxlength="200" placeholder="tvuj@email.cz"></label>
+      <p class="small muted" style="margin:0">Pošle krátký e-mail, aby bylo vidět, že posílání funguje.</p>`,
+    onSubmit: async () => {
+      const answer = await api("POST", "/api/admin-users/zkusebni-email", { to: form.querySelector('[name="to"]').value.trim() });
+      const result = outcome(answer, "E-mail je odeslaný.");
+      if (result.ok) adminChanged(result.message, "users");
+      return result;
+    },
+    submit: "Poslat",
+    title: "Zkušební e-mail",
+    width: 460,
+  });
+}
+
 // --- Clicks ---
 
 document.addEventListener("click", async (event) => {
@@ -457,6 +678,35 @@ document.addEventListener("click", async (event) => {
     }
     adminChanged("Prázdniny jsou smazané.", "holidays");
     void loadHall().catch(() => undefined);
+  } else if (action === "user-group") {
+    admin.userGroup = id;
+    render();
+  } else if (action === "user") {
+    const user = admin.users?.users.find((item) => item.username === id);
+    if (user && admin.users.canManage) userDialog(user);
+  } else if (action === "user-add") {
+    userDialog(null);
+  } else if (action === "user-request") {
+    const answer = await api("PATCH", "/api/admin-users", { trainerRequest: target.dataset.decision, username: id });
+    if (answer.status !== 200) {
+      admin.error = answer.body?.message ?? "Nepodařilo se to.";
+      return render();
+    }
+    adminChanged(answer.body?.message ?? "Hotovo.", "users");
+  } else if (action === "user-link") {
+    const note = document.getElementById("link-note");
+    target.disabled = true;
+    const answer = await api("POST", "/api/admin-users/odkaz", { username: id });
+    target.disabled = false;
+    if (note) note.textContent = answer.body?.message ?? (answer.status === 200 ? "Odkaz je odeslaný." : "Odkaz se nepodařilo poslat.");
+  } else if (action === "user-delete") {
+    if (!confirm(`Smazat účet ${id}? Účet se smaže i s údaji. Potvrzené lekce u trenérů a akce v sále zůstanou.`)) return;
+    const answer = await api("DELETE", "/api/admin-users", { username: id });
+    if (answer.status !== 200) return dialogError(answer.body?.message ?? "Smazat se nepodařilo.");
+    modal.innerHTML = "";
+    adminChanged(answer.body?.message ?? "Účet je smazaný.", "users");
+  } else if (action === "mail-test") {
+    mailTestDialog();
   } else if (action === "undo") {
     if (!confirm("Vrátit tuhle změnu?")) return;
     const answer = await api("POST", "/api/audit-log/undo", { timestamp: id });
@@ -471,11 +721,12 @@ document.addEventListener("click", async (event) => {
 
 // Searching keeps the field focused while the list changes.
 document.addEventListener("input", (event) => {
-  if (event.target.dataset?.ax !== "query") return;
-  admin.query = event.target.value;
+  const which = event.target.dataset?.ax;
+  if (which !== "query" && which !== "user-query") return;
+  admin[which === "query" ? "query" : "userQuery"] = event.target.value;
   const position = event.target.selectionStart;
   render();
-  const field = main.querySelector('[data-ax="query"]');
+  const field = main.querySelector(`[data-ax="${which}"]`);
   field?.focus();
   field?.setSelectionRange(position, position);
 });
