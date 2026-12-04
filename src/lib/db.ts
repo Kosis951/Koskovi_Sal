@@ -14,10 +14,10 @@ export type Database = {
   exec: (source: string) => void;
   pragma: (source: string, options?: { simple?: boolean }) => unknown;
   prepare: (source: string) => Statement;
-  transaction: <T extends (...args: never[]) => unknown>(fn: T) => T;
+  transaction: <T extends (...args: never[]) => unknown>(fn: T) => T & { immediate: T };
 };
 
-const schemaVersion = 36;
+const schemaVersion = 37;
 
 // Regular trainings that existed before they became editable. `weekday` is
 // ISO (1 = Monday … 7 = Sunday); `alternate_title` is used every other week.
@@ -301,6 +301,10 @@ function migrate(db: Database) {
           done_by TEXT
         );
       `);
+    }
+
+    if (version < 37) {
+      migrateToV37(db);
     }
 
     db.pragma(`user_version = ${schemaVersion}`);
@@ -610,6 +614,51 @@ function migrateToV5(db: Database) {
       token TEXT NOT NULL UNIQUE,
       created_at TEXT NOT NULL
     );
+  `);
+}
+
+function migrateToV37(db: Database) {
+  db.exec(`
+    CREATE TABLE lesson_market_offers (
+      id TEXT PRIMARY KEY,
+      lesson_id TEXT NOT NULL REFERENCES trainer_lessons(id) ON DELETE CASCADE,
+      owner_key TEXT NOT NULL,
+      kind TEXT NOT NULL CHECK (kind IN ('swap', 'transfer')),
+      price INTEGER CHECK (price > 0),
+      candidate_key TEXT,
+      candidate_name TEXT,
+      request_id TEXT,
+      candidate_lesson TEXT REFERENCES trainer_lessons(id) ON DELETE SET NULL,
+      candidate_partner TEXT,
+      closed_at TEXT,
+      CHECK (kind = 'transfer' OR price IS NULL)
+    );
+    CREATE UNIQUE INDEX lesson_market_active_lesson
+      ON lesson_market_offers (lesson_id) WHERE closed_at IS NULL;
+    CREATE UNIQUE INDEX lesson_market_active_candidate
+      ON lesson_market_offers (candidate_lesson) WHERE closed_at IS NULL AND candidate_lesson IS NOT NULL;
+    CREATE TABLE lesson_market_follows (
+      username TEXT NOT NULL,
+      trainer TEXT NOT NULL,
+      PRIMARY KEY (username, trainer)
+    );
+    CREATE INDEX lesson_market_follows_trainer ON lesson_market_follows (trainer, username);
+    ALTER TABLE push_subscriptions ADD COLUMN market_user TEXT;
+
+    -- If a lesson is cancelled, reassigned or moved, the old terms can no
+    -- longer be accepted. A changed counteroffer releases the original slot.
+    CREATE TRIGGER lesson_market_changed AFTER UPDATE OF date, start, "end", status, requester, guest_name, move_state
+      ON trainer_lessons
+      WHEN OLD.date IS NOT NEW.date OR OLD.start IS NOT NEW.start OR OLD."end" IS NOT NEW."end"
+        OR OLD.status IS NOT NEW.status OR OLD.requester IS NOT NEW.requester
+        OR OLD.guest_name IS NOT NEW.guest_name OR NEW.move_state = 'asked'
+    BEGIN
+      UPDATE lesson_market_offers SET closed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+        WHERE closed_at IS NULL AND lesson_id = NEW.id;
+      UPDATE lesson_market_offers
+        SET candidate_key = NULL, candidate_name = NULL, request_id = NULL, candidate_lesson = NULL, candidate_partner = NULL
+        WHERE closed_at IS NULL AND candidate_lesson = NEW.id;
+    END;
   `);
 }
 

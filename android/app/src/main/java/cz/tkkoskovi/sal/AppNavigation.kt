@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 enum class LessonsSection(val title: String) {
     Trainers("Trenéři"),
     Schedule("Externí trenér"),
+    Market("Burza"),
 }
 
 // Lets notifications and links inside the app open a screen by its web
@@ -32,6 +33,7 @@ object AppNavigation {
 
     fun open(path: String) {
         when {
+            path.startsWith("/burza-lekci") -> lessonsSection = LessonsSection.Market
             path.startsWith("/rozpis") -> lessonsSection = LessonsSection.Schedule
             path.startsWith("/lekce") -> lessonsSection = LessonsSection.Trainers
             // "/soustredeni/<id>" or "/soustredeni/platba/<token>"
@@ -51,6 +53,7 @@ object AppNavigation {
     fun lessonsSections(session: SessionModel): List<LessonsSection> = listOfNotNull(
         LessonsSection.Trainers.takeIf { session.seesLessons },
         LessonsSection.Schedule,
+        LessonsSection.Market.takeIf { session.isSignedIn && session.seesLessons },
     )
 
     fun lessonsSection(session: SessionModel): LessonsSection =

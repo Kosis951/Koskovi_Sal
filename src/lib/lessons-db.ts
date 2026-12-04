@@ -645,6 +645,7 @@ export function requestSwap(input: {
   return db.transaction((): SwapResult => {
     const mine = readLesson(trainerKey, input.myLessonId);
     const theirs = readLesson(trainerKey, input.otherLessonId);
+    const now = getPragueNow();
 
     if (!mine || !isRequestedBy(mine, actorKey)) {
       return { error: "Prohodit můžeš jen svoji lekci.", status: 403 };
@@ -654,7 +655,7 @@ export function requestSwap(input: {
       !theirs ||
       theirs.guest ||
       isRequestedBy(theirs, actorKey) ||
-      !canSwap(mine, theirs, getPragueNow())
+      !canSwap(mine, theirs, now)
     ) {
       return { error: "Prohodit jdou jen dvě potvrzené lekce ve stejný den.", status: 409 };
     }
@@ -667,13 +668,27 @@ export function requestSwap(input: {
       return { error: "O jedné z těchto lekcí se už jedná v jiné žádosti o prohození.", status: 409 };
     }
 
+    const start = toTime(now.minutes);
+    const marketRequest = db.prepare(`
+      SELECT 1 FROM lesson_market_offers AS offer
+      JOIN trainer_lessons AS slot ON slot.id = offer.lesson_id
+      LEFT JOIN trainer_lessons AS counter ON counter.id = offer.candidate_lesson
+      WHERE offer.closed_at IS NULL AND offer.candidate_key IS NOT NULL
+        AND (slot.date, slot.start) > (?, ?)
+        AND (offer.kind = 'transfer' OR (counter.date, counter.start) > (?, ?))
+        AND (offer.lesson_id IN (?, ?) OR offer.candidate_lesson IN (?, ?))
+    `).get(now.dateKey, start, now.dateKey, start, mine.id, theirs.id, mine.id, theirs.id);
+    if (marketRequest) {
+      return { error: "O jedné z těchto lekcí už se jedná v burze.", status: 409 };
+    }
+
     db.prepare(
       `INSERT INTO lesson_swaps (id, trainer, lesson_a, lesson_b, status, created_at)
        VALUES (?, ?, ?, ?, 'pending', ?)`,
     ).run(randomUUID(), trainerKey, mine.id, theirs.id, new Date().toISOString());
 
     return { swapped: false };
-  })();
+  }).immediate();
 }
 
 // accept / decline: by the person who was asked. cancel: by the one who asked.
@@ -1058,7 +1073,7 @@ function overlaps(
 
 type PragueNow = { dateKey: string; minutes: number };
 
-function getPragueNow(): PragueNow {
+export function getPragueNow(): PragueNow {
   const parts = Object.fromEntries(
     pragueFormatter.formatToParts(new Date()).map((part) => [part.type, part.value]),
   );

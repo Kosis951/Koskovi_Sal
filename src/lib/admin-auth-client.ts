@@ -32,7 +32,14 @@ export async function loginAdmin(username: string, password: string) {
 }
 
 export async function logoutAdmin() {
-  await fetch("/api/auth/logout", { method: "POST" });
+  const subscription = "serviceWorker" in navigator
+    ? await navigator.serviceWorker.getRegistration()
+      .then((registration) => registration?.pushManager?.getSubscription()).catch(() => null)
+    : null;
+  await fetch("/api/auth/logout", {
+    method: "POST",
+    ...(subscription && { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ subscription }) }),
+  });
 }
 
 export async function getAdminSession() {
