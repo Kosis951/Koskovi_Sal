@@ -84,6 +84,15 @@ export function LessonMarketPage({ session }: { session: HeaderSession }) {
     }
   }
 
+  async function retry() {
+    setError("");
+    try {
+      setBoard(await loadBoard());
+    } catch (cause) {
+      setError(message(cause));
+    }
+  }
+
   const names = new Map(board?.trainers.map(({ trainer, name }) => [trainer, name]));
   const mine = board?.offers.filter((offer) => offer.mine || offer.requestedByMe) ?? [];
   const available = board?.offers.filter((offer) => !offer.mine && !offer.reserved) ?? [];
@@ -131,7 +140,7 @@ export function LessonMarketPage({ session }: { session: HeaderSession }) {
               )}
             </>
           ) : error ? (
-            <button type="button" className={buttonSecondary} onClick={() => { setError(""); void load().catch((cause) => setError(message(cause))); }}>Zkusit znovu</button>
+            <button type="button" className={buttonSecondary} onClick={retry}>Zkusit znovu</button>
           ) : <p role="status" className={mutedText}>Načítám nabídky…</p>}
         </div>
       </main>
