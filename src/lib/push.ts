@@ -1,5 +1,5 @@
 import webpush from "web-push";
-import { isClubMember } from "@/lib/auth";
+import { isClubMember, normalizeUsername } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { getRelayUrl, sendThroughRelay, type NativePlatform } from "@/lib/push-relay";
 
@@ -8,7 +8,7 @@ import { getRelayUrl, sendThroughRelay, type NativePlatform } from "@/lib/push-r
 // "lessons" = an hour before the dancer's own lesson in the visiting
 // trainer's schedule (apps only, needs a signed-in account with its name);
 // "news" = announcements in Info.
-export const pushTopics = ["hall", "cleanup", "lessons", "news"] as const;
+export const pushTopics = ["hall", "cleanup", "lessons", "news", "market"] as const;
 export type PushTopic = (typeof pushTopics)[number];
 
 export type PushPayload = {
@@ -289,8 +289,8 @@ export async function sendLessonReminder(rows: NativeDeviceRow[], payload: PushP
 
 // The phones (with the app) of the given accounts, whatever their topics:
 // for messages about the account itself.
-export async function sendToUsers(usernames: string[], payload: PushPayload) {
-  const keys = new Set(usernames.map((username) => username.trim().toLocaleLowerCase("cs-CZ")));
+export async function sendToUsers(usernames: string[], payload: PushPayload, topic?: PushTopic) {
+  const keys = new Set(usernames.map(normalizeUsername));
 
   if (keys.size === 0) {
     return 0;
@@ -298,9 +298,47 @@ export async function sendToUsers(usernames: string[], payload: PushPayload) {
 
   const rows = (
     getDb().prepare("SELECT * FROM native_push_devices WHERE username IS NOT NULL").all() as NativeDeviceRow[]
-  ).filter((row) => keys.has(row.username!.trim().toLocaleLowerCase("cs-CZ")));
+  ).filter((row) =>
+    row.username !== null && keys.has(normalizeUsername(row.username)) && (!topic || row.topics.split(",").includes(topic)),
+  );
 
   return rows.length > 0 ? sendToNativeDevices(rows, payload) : 0;
+}
+
+export function marketBrowserEnabled(subscription: PushSubscriptionInput, username: string) {
+  return Boolean(getDb().prepare(
+    "SELECT 1 FROM push_subscriptions WHERE endpoint = ? AND auth = ? AND p256dh = ? AND market_user = ?",
+  ).get(subscription.endpoint, subscription.keys.auth, subscription.keys.p256dh, normalizeUsername(username)));
+}
+
+export function setMarketBrowser(subscription: PushSubscriptionInput, username: string, enabled: boolean) {
+  const db = getDb();
+  return db.transaction(() => {
+    if (!enabled) {
+      db.prepare(`
+        UPDATE push_subscriptions SET market_user = NULL WHERE endpoint = ? AND auth = ? AND p256dh = ? AND market_user = ?
+      `).run(subscription.endpoint, subscription.keys.auth, subscription.keys.p256dh, normalizeUsername(username));
+      db.prepare(`
+        DELETE FROM push_subscriptions WHERE endpoint = ? AND auth = ? AND p256dh = ? AND topics = '' AND market_user IS NULL
+      `).run(subscription.endpoint, subscription.keys.auth, subscription.keys.p256dh);
+      return true;
+    }
+    const topics = getSubscriptionTopics(subscription.endpoint) ?? [];
+    if (!saveSubscription(subscription, topics)) return false;
+    db.prepare("UPDATE push_subscriptions SET market_user = ? WHERE endpoint = ?")
+      .run(normalizeUsername(username), subscription.endpoint);
+    return true;
+  })();
+}
+
+export async function sendMarketToUsers(usernames: string[], payload: PushPayload) {
+  if (usernames.length === 0) return;
+  const keys = new Set(usernames.map(normalizeUsername));
+  const browsers = isPushConfigured()
+    ? (getDb().prepare("SELECT * FROM push_subscriptions WHERE market_user IS NOT NULL").all() as
+        Array<SubscriptionRow & { market_user: string }>).filter((row) => keys.has(row.market_user))
+    : [];
+  await Promise.all([sendToRows(browsers, payload), sendToUsers(usernames, payload, "market")]);
 }
 
 export function deleteNativeDevice(token: string) {

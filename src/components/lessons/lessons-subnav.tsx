@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import type { HeaderSession } from "@/components/ui/app-header";
+import { marketPath } from "@/lib/lesson-market";
 import { can } from "@/lib/permissions";
 
-type Section = "schedule" | "trainers";
+type Section = "schedule" | "trainers" | "market";
 
 // Inside Lekce: the club's trainers and the visiting trainer's schedule. An
 // account without lessons does not see the trainers.
@@ -14,6 +15,7 @@ export function LessonsSubnav({ active, session }: { active: Section; session: H
   const items: Array<{ href: string; label: string; section: Section }> = [
     ...(seesTrainers ? [{ href: "/lekce", label: "Trenéři", section: "trainers" as const }] : []),
     { href: "/rozpis", label: "Externí trenér", section: "schedule" },
+    ...(session?.username && seesTrainers ? [{ href: marketPath, label: "Burza", section: "market" as const }] : []),
   ];
 
   if (items.length < 2) {
