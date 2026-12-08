@@ -9,7 +9,7 @@ object HelpContent {
 
     val news = listOf(
         "Burza lekcí: výměna, přenechání nebo prodej lekce, sledování trenérů.",
-        "Prohození lekcí v rozpisu externího trenéra s potvrzením obou párů.",
+        "Prohození lekcí v rozpisu externího trenéra s potvrzením obou párů: požádat jde do 4 hodin, potvrdit do 2 hodin před lekcí.",
         "Zapomenuté heslo přímo z přihlášení a odkaz na nové heslo ve Správě.",
         "Časy lekcí se při velkém písmu už nerozpadají na dva řádky.",
         "Tenhle návod: najdeš ho kdykoli v Účtu.",
@@ -20,10 +20,10 @@ object HelpContent {
             "Nemůžeš na svou potvrzenou lekci u trenéra? V Burze ji nabídni ostatním: buď k výměně za jinou lekci u stejného trenéra, nebo ji přenech či prodej (cenu napsat nemusíš). Kdo o ni má zájem, pošle žádost a ty ji potvrdíš. Platbu si domluvíte mimo aplikaci. Dole si vyber trenéry, jejichž nabídky chceš sledovat, a zapni si upozornění.",
             "/burza-lekci"),
         HelpTopic("swap", Icons.Rounded.SwapHoriz, HelpAudience.Dancer, true, "Prohození lekcí v rozpisu", "Lekce → Externí trenér",
-            "Chceš se s jiným párem prohodit? Klepni na svou lekci v rozpisu, zvol Přesunout a vyber lekci, se kterou se chceš prohodit. Ostatní dostanou žádost a potvrdí ji tlačítkem Souhlasím, nebo ji odmítnou. Prohození platí, až souhlasí všichni, kdo mají účet. Jak to vypadá, vidíš nahoře v rozpisu.",
+            "Chceš se s jiným párem prohodit? Klepni na svou lekci v rozpisu, zvol Přesunout a vyber lekci, se kterou se chceš prohodit. Ostatní dostanou žádost a potvrdí ji tlačítkem Souhlasím, nebo ji odmítnou. Požádat jde nejpozději 4 hodiny před dřívější z obou lekcí, potvrdit nejpozději 2 hodiny před ní. Prohození platí, až souhlasí všichni, kdo mají účet. Jak to vypadá, vidíš nahoře v rozpisu.",
             "/rozpis"),
         HelpTopic("schedule", Icons.Rounded.EventNote, HelpAudience.All, false, "Rozpis externího trenéra", "Lekce → Externí trenér",
-            "Když přijede externí trenér, najdeš tu jeho rozpis po dnech. Tvoje lekce najdeme podle příjmení, zvýrazní se a připomeneme ti je předem. Zrušit lekci jde do týdne před příjezdem trenéra, o přesun můžeš požádat nejpozději 2 dny před lekcí. Potom už jen osobně u organizátora.",
+            "Když přijede externí trenér, najdeš tu jeho rozpis po dnech. Tvoje lekce najdeme podle příjmení, zvýrazní se a připomeneme ti je předem. Zrušit lekci jde do týdne před příjezdem trenéra, o přesun nebo prohození můžeš požádat nejpozději 4 hodiny před lekcí. Potom už jen osobně u organizátora.",
             "/rozpis"),
         HelpTopic("shift", Icons.Rounded.ErrorOutline, HelpAudience.Dancer, true, "Vykřičník a posun lekce", "Lekce → Trenéři",
             "Vykřičník u lekce znamená, že je před ní volno. Den předem se lekce posune na začátek volna a ty posun potvrdíš do hodiny. Trenér může při potvrzení posun vypnout, pak lekce zůstane ve svém čase a uvidíš to u ní.",

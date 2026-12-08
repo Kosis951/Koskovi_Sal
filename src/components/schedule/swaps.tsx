@@ -4,7 +4,7 @@ import { ArrowLeftRight, Check, X } from "lucide-react";
 import { useState } from "react";
 import { buttonPrimary, buttonSecondary, noticeTone } from "@/components/ui/styles";
 import type { ScheduleLesson } from "@/components/schedule/schedule-view";
-import { addDaysToKey, type ScheduleDay } from "@/lib/public-schedule";
+import { canStillMove, type ScheduleDay } from "@/lib/public-schedule";
 import type { ScheduleSwap } from "@/lib/schedule-swaps-db";
 
 const shortDay = new Intl.DateTimeFormat("cs-CZ", { day: "numeric", month: "numeric", weekday: "short", timeZone: "UTC" });
@@ -61,9 +61,10 @@ export function LessonPicker({
   );
 }
 
-// The last day two lessons can be swapped (as schedule-swaps-db.ts).
-export function swapUntil(a: string, b: string) {
-  return addDaysToKey(a < b ? a : b, -1);
+// Two lessons can be swapped until two hours before the earlier one (as
+// schedule-swaps-db.ts).
+export function canSwapAt(a: { date: string; start: string }, b: { date: string; start: string }, todayKey: string, nowTime: string) {
+  return canStillMove(a.date, a.start, todayKey, nowTime) && canStillMove(b.date, b.start, todayKey, nowTime);
 }
 
 // The signed-in account's swaps: to confirm, waiting for others, done.
@@ -140,12 +141,14 @@ export function SwapForm({
   days,
   lesson,
   mineKeys,
+  nowTime,
   onSent,
   todayKey,
 }: {
   days: ScheduleDay[];
   lesson: ScheduleLesson;
   mineKeys: Set<string>;
+  nowTime: string;
   onSent: (swaps: ScheduleSwap[] | undefined, message: string) => void;
   todayKey: string;
 }) {
@@ -157,7 +160,7 @@ export function SwapForm({
               row.kind === "lesson" &&
               row.start &&
               !mineKeys.has(`${day.dateKey}|${row.start}`) &&
-              todayKey <= swapUntil(lesson.date, day.dateKey as string),
+              canSwapAt(lesson, { date: day.dateKey as string, start: row.start }, todayKey, nowTime),
           )
           .map((row) => ({ date: day.dateKey as string, start: row.start as string, text: row.text }))
       : [],

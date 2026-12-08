@@ -98,6 +98,7 @@ struct LessonMarketScreen: View {
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
+            .tourOverlay(.lessons)
             .task(id: session.username) { board = nil; await load() }
             .refreshable { await load() }
         }

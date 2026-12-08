@@ -74,7 +74,20 @@ class ScheduleModel {
 
     val canCancel get() = cancelUntil?.let { Dates.todayKey() <= it } == true
 
-    fun canMove(date: String) = Dates.todayKey() <= Dates.addDays(-2, date)
+    fun canMove(date: String, start: String?) = canMoveAt(date, start)
+
+    companion object {
+        // Minutes from now to `start` on `date` (as minutesUntil on the web).
+        fun minutesUntil(date: String, start: String): Long {
+            val today = Dates.date(Dates.todayKey())
+            val day = Dates.date(date)
+            val days = if (today != null && day != null) java.time.temporal.ChronoUnit.DAYS.between(today, day) else 0L
+            return days * 24 * 60 + Dates.minutes(start) - Dates.minutes(Dates.nowTime())
+        }
+
+        // Moving or swapping a lesson can be asked for until 4 hours before it.
+        fun canMoveAt(date: String, start: String?) = start != null && minutesUntil(date, start) >= 4 * 60
+    }
 
     suspend fun load() {
         runCatching { Api.get<PublicScheduleResponse>("/api/rozpis") }
@@ -238,7 +251,7 @@ fun ScheduleScreen(model: ScheduleModel, session: SessionModel, onSignIn: () -> 
                             "Nemůžeš na lekci? Klepni na svůj řádek: zrušit ji jde do ${model.cancelUntil?.let { Dates.dayTitle(it) }} (týden před příjezdem trenéra), "
                         } else {
                             "Zrušit lekci už přes rozpis nejde (šlo týden před příjezdem trenéra). "
-                        }) + "o přesun můžeš požádat nejpozději 2 dny před lekcí – nemusí ale vyjít. Potom už jen po osobní domluvě s organizátorem.",
+                        }) + "o přesun nebo prohození můžeš požádat nejpozději 4 hodiny před lekcí (prohození pak ostatní potvrdí do 2 hodin před) – nemusí ale vyjít. Potom už jen po osobní domluvě s organizátorem.",
                             13,
                         )
                         }
@@ -352,7 +365,7 @@ fun ScheduleScreen(model: ScheduleModel, session: SessionModel, onSignIn: () -> 
                         val current = day.dateKey == today && row.start != null && row.end != null &&
                             Dates.minutes(row.start) <= now && now < Dates.minutes(row.end)
                         val canRequest = row.kind == RowKind.Lesson && !past && day.dateKey != null &&
-                            (model.canCancel || model.canMove(day.dateKey))
+                            (model.canCancel || model.canMove(day.dateKey, row.start))
                         ScheduleRowView(row, past, current, isMine(day, row), canRequest) {
                             if (canRequest) requesting = RowRef(day, row)
                         }
@@ -365,7 +378,7 @@ fun ScheduleScreen(model: ScheduleModel, session: SessionModel, onSignIn: () -> 
 
     requesting?.let { ref ->
         val date = ref.day.dateKey.orEmpty()
-        ScheduleRequestSheet(ref, model.days, session, model.canCancel, model.canMove(date), onDismiss = { requesting = null }) { message ->
+        ScheduleRequestSheet(ref, model.days, session, model.canCancel, model.canMove(date, ref.row.start), onDismiss = { requesting = null }) { message ->
             notice = message
             requesting = null
         }
@@ -476,7 +489,10 @@ private fun ScheduleRequestSheet(
     val today = Dates.todayKey()
     val options = days.filter { (it.dateKey ?: "") >= today }.flatMap { day ->
         day.rows
-            .filter { it.kind == RowKind.Lesson && it.start != null && !(day.dateKey == ref.day.dateKey && it.start == ref.row.start) }
+            .filter {
+                it.kind == RowKind.Lesson && it.start != null && !(day.dateKey == ref.day.dateKey && it.start == ref.row.start) &&
+                    ScheduleModel.canMoveAt(day.dateKey.orEmpty(), it.start)
+            }
             .map { RowRef(day, it) }
     }
     // What the managers read: the picked lesson, or the time written by hand.

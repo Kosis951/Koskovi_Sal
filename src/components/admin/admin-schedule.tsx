@@ -33,7 +33,7 @@ const blockDay = new Intl.DateTimeFormat("cs-CZ", { day: "numeric", month: "nume
 function requestInfo(days: ScheduleDay[]) {
   const cancelUntil = cancelUntilKey(days);
 
-  return `Tanečníci můžou požádat o zrušení lekce${cancelUntil ? ` do ${formatDayKey(cancelUntil)}` : ""} (týden před prvním dnem) a o přesun nejpozději 2 dny před lekcí. Potom jen po osobní domluvě.`;
+  return `Tanečníci můžou požádat o zrušení lekce${cancelUntil ? ` do ${formatDayKey(cancelUntil)}` : ""} (týden před prvním dnem) a o přesun nebo prohození nejpozději 4 hodiny před lekcí (prohození potvrdit do 2 hodin před). Potom jen po osobní domluvě.`;
 }
 
 function todayKey() {
