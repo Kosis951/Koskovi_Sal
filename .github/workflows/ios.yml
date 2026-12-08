@@ -4,7 +4,7 @@ name: iOS
 
 on:
   push:
-    branches: [main]
+    branches: [main, codex/burza-lekci]
     paths: ["ios/**", ".github/workflows/ios.yml"]
   workflow_dispatch:
     inputs:
