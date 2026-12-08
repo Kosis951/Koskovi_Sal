@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: android
+  group: android-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -21,6 +21,8 @@ jobs:
   apk:
     name: APK
     runs-on: ubuntu-24.04
+    env:
+      VERSION_NAME: "1.2"
     steps:
       - uses: actions/checkout@v5
 
@@ -67,17 +69,25 @@ jobs:
             echo "::warning::Chybí secret GOOGLE_SERVICES_JSON – aplikace bude bez upozornění."
           fi
 
+      - name: Android SDK 36
+        run: |
+          if [ ! -f "$ANDROID_HOME/platforms/android-36/android.jar" ]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36"
+          fi
+
       - name: Sestavení
         working-directory: android
         env:
           KOSKOVI_HOST: ${{ vars.KOSKOVI_HOST || 'sal.tkkoskovi.cz' }}
           VERSION_CODE: ${{ github.run_number }}
-          VERSION_NAME: "1.1.0"
         run: |
           set -o pipefail
-          gradle --no-daemon assembleRelease 2>&1 | tee "$RUNNER_TEMP/build.log"
+          if [ "$GITHUB_REF" != "refs/heads/main" ] && [ -z "$ANDROID_KEYSTORE_PATH" ]; then
+            echo "::error::Pro sestavení Google Play je potřeba podpisový klíč ANDROID_SIGNING."
+            exit 1
+          fi
           # The same version for Google Play (an app bundle without the own updater).
-          gradle --no-daemon bundlePlay 2>&1 | tee -a "$RUNNER_TEMP/build.log"
+          gradle --no-daemon assembleRelease bundlePlay 2>&1 | tee "$RUNNER_TEMP/build.log"
 
       # Kotlin errors as annotations on the run page.
       - name: Chyby překladu
@@ -88,6 +98,7 @@ jobs:
           done || true
 
       - name: Vydání
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -99,7 +110,7 @@ jobs:
               --latest=false
           fi
           gh release edit android-latest --target "$GITHUB_SHA" \
-            --notes "Aplikace TK Koškovi pro Android, verze 1.0.${{ github.run_number }}. Ke stažení i na https://app.tkkoskovi.cz"
+            --notes "Aplikace TK Koškovi pro Android, verze $VERSION_NAME. Ke stažení i na https://app.tkkoskovi.cz"
           gh release upload android-latest koskovi-sal.apk --clobber
           # For Google Play (only signed with the release key).
           if [ -n "$ANDROID_KEYSTORE_PATH" ]; then
@@ -118,7 +129,7 @@ jobs:
             cat > version.json <<JSON
           {
             "versionCode": ${{ github.run_number }},
-            "versionName": "1.0.${{ github.run_number }}",
+            "versionName": "$VERSION_NAME",
             "url": "https://github.com/$GITHUB_REPOSITORY/releases/download/android-latest/$apk",
             "sha256": "$(sha256sum koskovi-sal.apk | cut -d' ' -f1)"
           }
@@ -133,4 +144,10 @@ jobs:
       - uses: actions/upload-artifact@v5
         with:
           name: koskovi-sal-apk
-          path: koskovi-sal.apk
+          path: android/app/build/outputs/apk/release/app-release.apk
+
+      - uses: actions/upload-artifact@v5
+        if: env.ANDROID_KEYSTORE_PATH != ''
+        with:
+          name: koskovi-sal-play
+          path: android/app/build/outputs/bundle/play/app-play.aab

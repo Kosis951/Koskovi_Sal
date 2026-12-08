@@ -22,7 +22,7 @@ import {
   cancelUntilKey,
   formatDayKey,
   lessonKey,
-  addDaysToKey,
+  canStillMove,
   lessonRequestKinds,
   type LessonRequestKinds,
   type ScheduleDay,
@@ -31,6 +31,7 @@ import type { ScheduleSwap } from "@/lib/schedule-swaps-db";
 
 const lessonDay = new Intl.DateTimeFormat("cs-CZ", { day: "numeric", month: "numeric", weekday: "long" });
 const pragueDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Prague" });
+const pragueTime = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hourCycle: "h23", minute: "2-digit", timeZone: "Europe/Prague" });
 
 export type ScheduleTab = {
   days: ScheduleDay[];
@@ -78,10 +79,11 @@ export function PublicSchedulePage({
   const now = useNow();
   const canRequest = !isDraft && requestsOpen && Boolean(now);
   const todayKey = now ? pragueDate.format(now) : "";
-  const kindsFor = (date: string) => lessonRequestKinds(days, date, todayKey);
+  const nowTime = now ? pragueTime.format(now) : "";
+  const kindsFor = (lesson: ScheduleLesson) => lessonRequestKinds(days, lesson.date, lesson.start, todayKey, nowTime);
   const isMine = (lesson: ScheduleLesson) => mineKeys.has(`${lesson.date}|${lesson.start}`);
   // The own lesson can be swapped until the day before (with a lesson on a later day, until the day before it).
-  const canSwap = (lesson: ScheduleLesson) => Boolean(session) && isMine(lesson) && todayKey <= addDaysToKey(lesson.date, -1);
+  const canSwap = (lesson: ScheduleLesson) => Boolean(session) && isMine(lesson) && canStillMove(lesson.date, lesson.start, todayKey, nowTime);
   const cancelUntil = cancelUntilKey(days);
 
   async function logout() {
@@ -157,7 +159,7 @@ export function PublicSchedulePage({
               />
               <ScheduleView
                 canRequest={(lesson) => {
-                  const kinds = kindsFor(lesson.date);
+                  const kinds = kindsFor(lesson);
                   return kinds.cancel || kinds.move || canSwap(lesson);
                 }}
                 days={days}
@@ -170,7 +172,7 @@ export function PublicSchedulePage({
                   {cancelUntil && todayKey <= cancelUntil
                     ? `Nemůžeš na lekci? Klikni na křížek u svého řádku: zrušit ji jde do ${formatDayKey(cancelUntil)} (týden před příjezdem trenéra), `
                     : "Zrušit lekci už přes rozpis nejde (šlo týden před příjezdem trenéra). "}
-                  o přesun můžeš požádat nejpozději 2 dny před lekcí – nemusí ale vyjít. Potom už jen po osobní domluvě s
+                  o přesun nebo prohození můžeš požádat nejpozději 4 hodiny před lekcí (prohození pak ostatní potvrdí do 2 hodin před) – nemusí ale vyjít. Potom už jen po osobní domluvě s
                   organizátorem.
                 </p>
               )}
@@ -190,7 +192,8 @@ export function PublicSchedulePage({
           <RequestForm
             days={days}
             key={lessonKey(requestLesson)}
-            kinds={kindsFor(requestLesson.date)}
+            kinds={kindsFor(requestLesson)}
+            nowTime={nowTime}
             todayKey={todayKey}
             lesson={requestLesson}
             swap={
@@ -200,6 +203,7 @@ export function PublicSchedulePage({
                       days={days}
                       lesson={requestLesson}
                       mineKeys={mineKeys}
+                      nowTime={nowTime}
                       onSent={(next, message) => {
                         if (next) {
                           setSwaps(next);
@@ -230,6 +234,7 @@ function RequestForm({
   days,
   kinds,
   lesson,
+  nowTime,
   onSent,
   swap,
   todayKey,
@@ -237,6 +242,7 @@ function RequestForm({
   days: ScheduleDay[];
   kinds: LessonRequestKinds;
   lesson: ScheduleLesson;
+  nowTime: string;
   onSent: (message: string) => void;
   // Swapping with another couple (the own lesson, signed in).
   swap: React.ReactNode;
@@ -247,7 +253,13 @@ function RequestForm({
   const moveOptions: LessonOption[] = days.flatMap((day) =>
     day.dateKey && day.dateKey >= todayKey
       ? day.rows
-          .filter((row) => row.kind === "lesson" && row.start && !(day.dateKey === lesson.date && row.start === lesson.start))
+          .filter(
+            (row) =>
+              row.kind === "lesson" &&
+              row.start &&
+              !(day.dateKey === lesson.date && row.start === lesson.start) &&
+              canStillMove(day.dateKey as string, row.start, todayKey, nowTime),
+          )
           .map((row) => ({ date: day.dateKey as string, start: row.start as string, text: row.text }))
       : [],
   );

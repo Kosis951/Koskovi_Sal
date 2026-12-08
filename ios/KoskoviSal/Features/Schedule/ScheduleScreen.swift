@@ -37,8 +37,23 @@ final class ScheduleModel {
         return Dates.todayKey() <= cancelUntil
     }
 
-    func canMove(_ date: String) -> Bool {
-        Dates.todayKey() <= Dates.addDays(-2, to: date)
+    // Minutes from now to `start` on `date` (as minutesUntil on the web).
+    static func minutesUntil(_ date: String, _ start: String) -> Int {
+        let today = Dates.todayKey()
+        let days = Dates.date(today).flatMap { from in
+            Dates.date(date).flatMap { Calendar.current.dateComponents([.day], from: from, to: $0).day }
+        } ?? 0
+        return days * 24 * 60 + Dates.minutes(start) - Dates.minutes(Dates.nowTime())
+    }
+
+    // Moving or swapping a lesson can be asked for until 4 hours before it.
+    static func canMove(_ date: String, start: String?) -> Bool {
+        guard let start else { return false }
+        return minutesUntil(date, start) >= 4 * 60
+    }
+
+    func canMove(_ date: String, start: String?) -> Bool {
+        Self.canMove(date, start: start)
     }
 
     func load() async {
@@ -253,7 +268,7 @@ struct ScheduleScreen: View {
                     row: target.row,
                     days: model.days,
                     canCancel: model.canCancel,
-                    canMove: model.canMove(target.date)
+                    canMove: model.canMove(target.date, start: target.row.start)
                 ) { message in
                     notice = message
                 }
@@ -481,7 +496,7 @@ struct ScheduleScreen: View {
 
     private func canAsk(day: String?, row: ScheduleRow) -> Bool {
         guard model.isPublished, let day, row.kind == .lesson, !isPast(day: day, row: row) else { return false }
-        return model.canCancel || model.canMove(day)
+        return model.canCancel || model.canMove(day, start: row.start)
     }
 
     private var requestRules: String {
@@ -489,7 +504,7 @@ struct ScheduleScreen: View {
         let start = model.canCancel
             ? "Nemůžeš na lekci? Klepni na svůj řádek: zrušit ji jde do \(cancel) (týden před příjezdem trenéra), "
             : "Zrušit lekci už přes rozpis nejde (šlo týden před příjezdem trenéra). "
-        return start + "o přesun můžeš požádat nejpozději 2 dny před lekcí – nemusí ale vyjít. Potom už jen po osobní domluvě s organizátorem."
+        return start + "o přesun nebo prohození můžeš požádat nejpozději 4 hodiny před lekcí (prohození pak ostatní potvrdí do 2 hodin před) – nemusí ale vyjít. Potom už jen po osobní domluvě s organizátorem."
     }
 }
 
@@ -521,7 +536,7 @@ struct ScheduleRowView: View {
                     Text(row.start ?? "").font(.subheadline.weight(.bold).monospacedDigit())
                     Text(row.end ?? "").font(.caption.monospacedDigit()).opacity(0.75)
                 }
-                .frame(width: 50, alignment: .leading)
+                .timeColumn()
 
                 switch row.kind {
                 case .group:
@@ -606,7 +621,8 @@ struct ScheduleRequestView: View {
         return days.flatMap { day -> [Option] in
             guard let key = day.dateKey, key >= today else { return [] }
             return day.rows.compactMap { item in
-                guard item.kind == .lesson, let start = item.start, !(key == date && start == row.start) else { return nil }
+                guard item.kind == .lesson, let start = item.start, !(key == date && start == row.start),
+                      ScheduleModel.canMove(key, start: start) else { return nil }
                 return Option(date: key, start: start, text: item.text)
             }
         }
@@ -642,7 +658,7 @@ struct ScheduleRequestView: View {
                                 Text(option.start)
                                     .font(.subheadline.weight(.semibold).monospacedDigit())
                                     .foregroundStyle(isOn ? Color.white : Theme.inkMuted)
-                                    .frame(width: 48, alignment: .leading)
+                                    .timeColumn(width: 48)
                                 Text(option.text)
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(isOn ? Color.white : Theme.ink)

@@ -117,7 +117,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ message: "Tahle lekce už proběhla." }, { status: 400 });
   }
 
-  const kinds = lessonRequestKinds(days, day.dateKey, todayKey);
+  const kinds = lessonRequestKinds(days, day.dateKey, row.start, todayKey, nowTime);
 
   if (kind === "cancel" && !kinds.cancel) {
     const until = cancelUntilKey(days);
@@ -131,7 +131,7 @@ export async function POST(request: NextRequest) {
 
   if (kind === "move" && !kinds.move) {
     return NextResponse.json(
-      { message: "O přesun šlo požádat nejpozději 2 dny před lekcí. Teď už jen po osobní domluvě s organizátorem." },
+      { message: "O přesun šlo požádat nejpozději 4 hodiny před lekcí. Teď už jen po osobní domluvě s organizátorem." },
       { status: 403 },
     );
   }

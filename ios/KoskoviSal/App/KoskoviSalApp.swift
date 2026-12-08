@@ -56,6 +56,8 @@ struct RootView: View {
         .task { await CampModel.shared.load() }
         .task { await AppUpdate.shared.check() }
         .overlay(alignment: .bottom) { AppUpdateBar().ignoresSafeArea(.keyboard) }
+        // What's new, once after an update.
+        .modifier(HelpOnUpdate())
         // Pulling any screen down also checks the account and whether the
         // visiting trainer's schedule was published.
         .environment(\.refreshApp, refreshApp)

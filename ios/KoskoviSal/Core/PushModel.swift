@@ -10,7 +10,7 @@ import UserNotifications
 // countdown on the lock screen and in the Dynamic Island), "news" (the club's
 // announcements in Info).
 enum PushTopic: String, CaseIterable, Identifiable {
-    case news, lessons, hall, cleanup
+    case news, lessons, hall, cleanup, market
 
     var id: String { rawValue }
 
@@ -20,6 +20,7 @@ enum PushTopic: String, CaseIterable, Identifiable {
         case .lessons: return "Moje lekce z rozpisu (hodinu předem)"
         case .hall: return "Obsazený sál a zrušené tréninky"
         case .cleanup: return "Sál čeká na úklid"
+        case .market: return "Burza lekcí"
         }
     }
 }

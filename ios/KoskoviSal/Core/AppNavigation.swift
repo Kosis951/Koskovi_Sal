@@ -7,12 +7,13 @@ enum AppTab: Hashable {
 
 // Lekce holds the club's trainers and the visiting trainer's schedule.
 enum LessonsSection: String {
-    case trainers, schedule
+    case trainers, schedule, market
 
     var label: String {
         switch self {
         case .trainers: return "Trenéři"
         case .schedule: return "Externí trenér"
+        case .market: return "Burza"
         }
     }
 }
@@ -40,7 +41,9 @@ final class AppNavigation {
 
     // A web address from a notification ("/rozpis", "/info"…).
     func open(_ path: String) {
-        if path.hasPrefix("/rozpis") {
+        if path.hasPrefix("/burza-lekci") {
+            openLessons(.market)
+        } else if path.hasPrefix("/rozpis") {
             openLessons(.schedule)
         } else if path.hasPrefix("/lekce") {
             openLessons(.trainers)
@@ -69,6 +72,7 @@ struct LessonsHub: View {
         switch LessonsSwitcher.current(for: session) {
         case .trainers: LessonsScreen()
         case .schedule: ScheduleScreen(model: schedule)
+        case .market: LessonMarketScreen()
         }
     }
 }
@@ -79,7 +83,8 @@ struct LessonsSwitcher: View {
     @Environment(SessionModel.self) private var session
 
     static func sections(for session: SessionModel) -> [LessonsSection] {
-        (session.seesLessons ? [.trainers] : []) + [.schedule]
+        (session.seesLessons ? [.trainers] : []) + [.schedule] +
+            (session.isSignedIn && session.seesLessons ? [.market] : [])
     }
 
     static func current(for session: SessionModel) -> LessonsSection {

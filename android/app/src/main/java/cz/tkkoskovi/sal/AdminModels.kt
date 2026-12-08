@@ -40,6 +40,8 @@ data class TrainerRequest(
 data class AdminUsersResponse(
     val users: List<AdminUser> = emptyList(),
     val trainerRequests: List<TrainerRequest> = emptyList(),
+    // Whether the server can send e-mails (password links).
+    val mailOn: Boolean? = null,
 )
 
 @Serializable

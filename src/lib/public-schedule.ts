@@ -27,10 +27,12 @@ export const maxScheduleTitleLength = 80;
 export const maxScheduleBodyLength = 8000;
 
 // A dancer can ask to cancel a lesson until a week before the visiting
-// trainer's first day, and to move one until two days before the lesson (the
-// organiser may not manage it). Later only in person with the organiser.
+// trainer's first day, and to move or swap one until four hours before the
+// lesson. A swap can be confirmed until two hours before the earlier lesson
+// (so everybody can get ready). Later only in person with the organiser.
 export const cancelDaysBefore = 7;
-export const moveDaysBefore = 2;
+export const moveHoursBefore = 4;
+export const confirmHoursBefore = 2;
 
 export type LessonRequestKinds = { cancel: boolean; move: boolean };
 
@@ -51,18 +53,37 @@ export function cancelUntilKey(days: ScheduleDay[]) {
   return first ? addDaysToKey(first, -cancelDaysBefore) : undefined;
 }
 
-// The last day a lesson on `dateKey` can be asked to be moved.
-export function moveUntilKey(dateKey: string) {
-  return addDaysToKey(dateKey, -moveDaysBefore);
+const toMinutes = (time: string) => {
+  const [hours, minutes] = time.split(":").map(Number);
+  return (hours || 0) * 60 + (minutes || 0);
+};
+
+// Minutes from now (`todayKey` `nowTime`, Prague time) to `start` on `dateKey`.
+export function minutesUntil(dateKey: string, start: string, todayKey: string, nowTime: string) {
+  const dayDiff = Math.round((Date.parse(`${dateKey}T12:00:00Z`) - Date.parse(`${todayKey}T12:00:00Z`)) / 86_400_000);
+  return dayDiff * 24 * 60 + toMinutes(start) - toMinutes(nowTime);
 }
 
-// What a dancer can still ask for a lesson on `dateKey`, today being `todayKey`.
-export function lessonRequestKinds(days: ScheduleDay[], dateKey: string, todayKey: string): LessonRequestKinds {
+// Whether a lesson at `dateKey` `start` can still be asked to be moved or
+// swapped (or, with `hours` = confirmHoursBefore, a swap confirmed).
+export function canStillMove(dateKey: string, start: string, todayKey: string, nowTime: string, hours = moveHoursBefore) {
+  return minutesUntil(dateKey, start, todayKey, nowTime) >= hours * 60;
+}
+
+// What a dancer can still ask for a lesson on `dateKey` at `start`, now being
+// `todayKey` `nowTime`.
+export function lessonRequestKinds(
+  days: ScheduleDay[],
+  dateKey: string,
+  start: string,
+  todayKey: string,
+  nowTime: string,
+): LessonRequestKinds {
   const cancelUntil = cancelUntilKey(days);
 
   return {
     cancel: Boolean(cancelUntil && todayKey <= cancelUntil),
-    move: todayKey <= moveUntilKey(dateKey),
+    move: canStillMove(dateKey, start, todayKey, nowTime),
   };
 }
 

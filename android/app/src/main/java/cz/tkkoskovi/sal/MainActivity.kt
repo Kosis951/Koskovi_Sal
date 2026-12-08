@@ -197,7 +197,7 @@ fun App() {
     LaunchedEffect(AppNavigation.pending) {
         val path = AppNavigation.pending ?: return@LaunchedEffect
         tab = when {
-            path.startsWith("/rozpis") || path.startsWith("/lekce") -> Tab.Lessons
+            path.startsWith("/rozpis") || path.startsWith("/lekce") || path.startsWith("/burza-lekci") -> Tab.Lessons
             path.startsWith("/info") || path.startsWith("/soustredeni") -> Tab.Info
             path.startsWith("/profil") -> Tab.Account
             else -> Tab.Calendar
@@ -246,6 +246,7 @@ fun App() {
                     Tab.Lessons -> when (AppNavigation.lessonsSection(session)) {
                         LessonsSection.Trainers -> LessonsScreen(session, openAccount)
                         LessonsSection.Schedule -> ScheduleScreen(schedule, session, openAccount)
+                        LessonsSection.Market -> LessonMarketScreen(session)
                     }
                     Tab.Info -> InfoScreen(info, session)
                     Tab.Admin -> AdminScreen(session)
@@ -260,6 +261,9 @@ fun App() {
     if (AppNavigation.signingIn && !session.isSignedIn) {
         LoginScreen(session) { AppNavigation.signingIn = false }
     }
+
+    // What's new, once after an update.
+    HelpOnUpdate(session)
 
     if (Tour.isActive) TourLayer()
 }

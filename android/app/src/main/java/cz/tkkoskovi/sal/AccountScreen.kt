@@ -1,5 +1,7 @@
 package cz.tkkoskovi.sal
 
+import androidx.compose.material.icons.rounded.MenuBook
+
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.shadow
@@ -80,6 +82,7 @@ fun AccountScreen(session: SessionModel) {
     var deletingAccount by remember { mutableStateOf(false) }
     var signingOut by remember { mutableStateOf(false) }
     var sendingFeedback by remember { mutableStateOf(false) }
+    var showingHelp by remember { mutableStateOf(false) }
 
     ScreenScaffold(header = {
         BrandHeader("Účet", if (session.isSignedIn) session.displayName else "Nepřihlášen/a") {
@@ -141,6 +144,10 @@ fun AccountScreen(session: SessionModel) {
         item {
             Card(padding = 8) {
                 Column {
+                    Box(Modifier.padding(horizontal = 8.dp)) {
+                        AccountRow(Icons.Rounded.MenuBook, "Návod a novinky", "Jak fungují funkce aplikace, co je nového") { showingHelp = true }
+                    }
+                    RowDivider()
                     LinkRow(Icons.Rounded.Public, "Web sal.tkkoskovi.cz") { uri.openUri(Api.web("/")) }
                     RowDivider()
                     LinkRow(Icons.Rounded.HelpOutline, "Podpora") { uri.openUri("https://app.tkkoskovi.cz/support") }
@@ -182,6 +189,10 @@ fun AccountScreen(session: SessionModel) {
             confirm = "Odhlásit se",
             onDismiss = { signingOut = false },
         ) { scope.launch { session.signOut() } }
+    }
+
+    if (showingHelp) {
+        HelpSheet(session) { showingHelp = false }
     }
 
     if (sendingFeedback) {
@@ -353,6 +364,7 @@ fun LoginScreen(session: SessionModel, onClose: () -> Unit) {
     var registering by remember { mutableStateOf(false) }
 
     BackHandler(onBack = onClose)
+    val forgotUri = LocalUriHandler.current
 
     Box(
         Modifier
@@ -420,6 +432,16 @@ fun LoginScreen(session: SessionModel, onClose: () -> Unit) {
                         working = false
                     }
                 }
+                Text(
+                    "Zapomenuté heslo?",
+                    color = P.accent,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .clickable { forgotUri.openUri(Api.web("/zapomenute-heslo")) }
+                        .padding(4.dp),
+                )
             }
             Spacer(Modifier.height(26.dp))
             Text("Nemáš účet?", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)

@@ -181,13 +181,16 @@ object Tour {
             "/lekce", TourTarget.Lessons, "Lekce u trenérů",
             "Volné termíny tvého trenéra. Klepni na termín, objednej si lekci a trenér ji potvrdí.",
         ),
+        TourStep("/lekce", TourTarget.Lessons, "Vykřičník u lekce", "Vykřičník u lekce znamená, že je před ní volno. Den předem se lekce posune na začátek volna a ty posun potvrdíš do hodiny. Trenér může posun při potvrzení vypnout."),
         TourStep(
             "/rozpis", TourTarget.ScheduleMine, "Rozpis externího trenéra",
             "Když přijede externí trenér, přepni nahoře v Lekcích na jeho rozpis. Tvoje lekce najdeme podle příjmení, zvýrazní se a připomeneme ti je hodinu předem.",
         ),
+        TourStep("/rozpis", TourTarget.ScheduleMine, "Prohození s jiným párem", "Klepni na svou lekci v rozpisu, zvol Přesunout a vyber lekci páru, se kterým se chceš prohodit. Ostatní to potvrdí v aplikaci. Požádat jde nejpozději 4 hodiny před lekcí, potvrdit 2 hodiny před."),
+        TourStep("/burza-lekci", null, "Burza lekcí", "Nemůžeš na lekci? V Burze ji nabídni k výměně, přenechej ji nebo prodej. Vyber si trenéry, jejichž nabídky chceš sledovat, a přijde ti upozornění."),
         TourStep(
             "/info", TourTarget.Info, "Info z klubu",
-            "Co se právě děje: externí trenér, akce v sále, soustředění a oznámení od klubu. Klepnutím se dostaneš rovnou tam.",
+            "Co se právě děje: externí trenér, akce v sále, soustředění a oznámení od klubu. Najdeš tu i tréninkový deník vašeho páru a své přihlášky na soustředění.",
         ),
         TourStep(
             "/profil", TourTarget.Notifications, "Upozornění",
@@ -197,7 +200,8 @@ object Tour {
             "/profil", TourTarget.Partner, "Partner/ka",
             "Tančíte každý na svůj účet? Najdi partnera nebo partnerku a uvidíte lekce společně.",
         ),
-        TourStep("/profil", null, "Hotovo!", "Průvodce najdeš kdykoli v Účtu. Ať se ti dobře tančí!"),
+        TourStep("/profil", null, "Problém nebo nápad", "Něco nefunguje nebo ti něco chybí? Klepni na otazník nahoře v Účtu a napiš nám to."),
+        TourStep("/profil", null, "Hotovo!", "Průvodce i podrobný Návod a novinky najdeš kdykoli v Účtu. Ať se ti dobře tančí!"),
     )
 }
 
