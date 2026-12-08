@@ -163,19 +163,16 @@ struct CardModifier: ViewModifier {
 // A column with a time ("11:15") in a row: grows with the system text size
 // and never breaks the time into two lines.
 struct TimeColumnModifier: ViewModifier {
-    @ScaledMetric(relativeTo: .subheadline) private var width: CGFloat
-    private let alignment: Alignment
-
-    init(width: CGFloat, alignment: Alignment) {
-        _width = ScaledMetric(wrappedValue: width, relativeTo: .subheadline)
-        self.alignment = alignment
-    }
+    let width: CGFloat
+    let alignment: Alignment
+    // 1 at the default text size, more with larger text.
+    @ScaledMetric(relativeTo: .subheadline) private var scale: CGFloat = 1
 
     func body(content: Content) -> some View {
         content
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
-            .frame(minWidth: width, alignment: alignment)
+            .frame(minWidth: width * scale, alignment: alignment)
     }
 }
 
