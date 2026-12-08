@@ -18,9 +18,9 @@ import { useInstallApp, type InstallPlatform } from "@/components/pwa/use-instal
 import { AppHeader, type HeaderSession } from "@/components/ui/app-header";
 import { eyebrow, pageContainer } from "@/components/ui/styles";
 import { logoutAdmin } from "@/lib/admin-auth-client";
-import { appStoreUrl } from "@/lib/app-site";
+import { appStoreUrl, playStoreUrl } from "@/lib/app-site";
 
-// /aplikace: the club's apps (App Store, Android APK) and the web added to the
+// /aplikace: the club's apps (App Store, Google Play) and the web added to the
 // home screen. The device's own instructions come first; a computer gets a QR
 // code instead.
 export function AppInstallPage({
@@ -66,7 +66,7 @@ export function AppInstallPage({
               </h1>
               <p className="mt-3 max-w-xl text-accent-soft">
                 Kalendář sálu, lekce i rozpis v telefonu, s upozorněním, když se v sále něco
-                změní. Pro iPhone v App Storu, pro Android ke stažení tady.
+                změní. Pro iPhone v App Storu, pro Android na Google Play.
               </p>
               <div className="mt-5 min-h-11">
                 <HeroAction
@@ -131,9 +131,7 @@ export function AppInstallPage({
   );
 }
 
-// The native apps; the APK comes from the apps' site on the NAS.
-const apkUrl = process.env.NEXT_PUBLIC_APK_URL || "https://app.tkkoskovi.cz/app/koskovi-sal.apk";
-
+// The native apps: App Store and Google Play.
 function NativeApps({ platform }: { platform: InstallPlatform | null }) {
   const iphone = (
     <section
@@ -175,16 +173,15 @@ function NativeApps({ platform }: { platform: InstallPlatform | null }) {
         ) : null}
       </div>
       <p className="mt-2 text-sm text-ink-muted">
-        Kalendář, lekce, rozpis a upozornění. Telefon se při instalaci zeptá, jestli povolit
-        instalaci z prohlížeče – potvrďte.
+        TK Koškovi na Google Play. Aktualizuje se sama, potřebuje Android 8 nebo novější.
       </p>
       <a
         className="mt-4 inline-flex h-11 items-center gap-2 rounded-full bg-accent px-5 text-sm font-semibold text-white transition hover:bg-brand"
-        download
-        href={apkUrl}
+        href={playStoreUrl}
+        rel="noopener"
       >
         <Download size={18} />
-        Stáhnout aplikaci
+        Stáhnout na Google Play
       </a>
     </section>
   );
@@ -228,9 +225,9 @@ function HeroAction({
   // Android has the real app now.
   if (platform === "android") {
     return (
-      <a className={lightButton} download href={apkUrl}>
+      <a className={lightButton} href={playStoreUrl} rel="noopener">
         <Download size={18} />
-        Stáhnout aplikaci pro Android
+        Stáhnout na Google Play
       </a>
     );
   }
