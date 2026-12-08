@@ -321,7 +321,7 @@ struct AdminCampPlanView: View {
                 Text(row.end).font(.caption).foregroundStyle(Theme.inkMuted)
             }
             .monospacedDigit()
-            .frame(width: 46, alignment: .leading)
+            .timeColumn(width: 46)
             .padding(.top, 2)
             VStack(alignment: .leading, spacing: 8) {
                 if isShared {

@@ -80,7 +80,7 @@ struct TrainingRow: View {
                 Text(training.start).font(.subheadline.weight(.bold).monospacedDigit())
                 Text(training.end).font(.caption.monospacedDigit()).opacity(0.75)
             }
-            .frame(width: 50, alignment: .leading)
+            .timeColumn()
             VStack(alignment: .leading, spacing: 2) {
                 Text(training.alternateTitle.map { "\(training.title) / \($0)" } ?? training.title)
                     .font(.body.weight(.semibold))

@@ -210,6 +210,22 @@ fun ScheduleScreen(model: ScheduleModel, session: SessionModel, onSignIn: () -> 
             }
         }
 
+        // Swaps of lessons waiting for (or done after) everybody's consent.
+        model.schedule?.swaps.orEmpty().forEach { swap ->
+            item(key = "swap-${swap.id}") {
+                SwapCard(swap) { action ->
+                    scope.launch {
+                        runCatching {
+                            Api.send<MessageResponse>("PATCH", "/api/rozpis/prohozeni/${Api.segment(swap.id)}", mapOf("action" to action))
+                        }
+                            .onSuccess { notice = it.message }
+                            .onFailure { model.error = it.message }
+                        model.load()
+                    }
+                }
+            }
+        }
+
         if (model.days.isNotEmpty()) {
             item {
                 Card(padding = 14) {
@@ -618,5 +634,39 @@ private fun ScheduleNameSheet(current: String, onDismiss: () -> Unit, onSaved: (
             FieldNote("Stačí příjmení, jak je v rozpisu (\"Novák\" najde i řádek „Novák / Dvořáková“). Prázdné = zrušit propojení.")
         }
         error?.let { ErrorBanner(it) }
+    }
+}
+
+// A swap of two lessons: valid once everybody with an account confirmed it
+// (those without one are asked through the club's managers). As on iOS.
+@Composable
+private fun SwapCard(swap: ScheduleSwap, onAction: (String) -> Unit) {
+    val status = when (swap.status) {
+        "done" -> "Prohozeno"
+        "declined" -> "Odmítnuto"
+        "cancelled" -> "Zrušeno"
+        else -> "Čeká na potvrzení"
+    }
+    Card {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.SwapHoriz, contentDescription = null, tint = P.accent, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Prohození lekcí", color = P.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Badge(status, when (swap.status) { "done" -> P.free; "pending" -> P.cleanup; else -> P.busy })
+        }
+        listOf(swap.a, swap.b).forEach { side ->
+            Muted("${Dates.shortDay(side.date)} ${side.start}–${side.end} · ${side.text}", 13)
+        }
+        if (swap.status == "pending") {
+            Muted(swap.people.joinToString(", ") { "${it.name} ${if (it.isConfirmed) "✓" else "…"}" }, 12)
+            if (swap.canAnswer) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    PrimaryButton("Souhlasím", Modifier.weight(1f)) { onAction("accept") }
+                    SecondaryButton("Odmítnout", Modifier.weight(1f)) { onAction("decline") }
+                }
+            } else if (swap.isRequester) {
+                SecondaryButton("Zrušit prohození") { onAction("cancel") }
+            }
+        }
     }
 }

@@ -1,5 +1,8 @@
 package cz.tkkoskovi.sal
 
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.material.icons.rounded.Email
+
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -1009,6 +1012,7 @@ private fun AdminUsers(onBack: () -> Unit) {
         listOf(it.username, it.displayName.orEmpty(), it.email.orEmpty()).joinToString(" ").lowercase().contains(query)
     }
     var group by remember { mutableStateOf("all") }
+    var mailOn by remember { mutableStateOf(false) }
     fun matches(user: AdminUser, value: String) = value == "all" || (user.clubMember == true) == (value == "club")
     val filtered = found.filter { matches(it, group) }
 
@@ -1018,6 +1022,7 @@ private fun AdminUsers(onBack: () -> Unit) {
             .onSuccess {
                 users = it.users
                 requests = it.trainerRequests
+                mailOn = it.mailOn == true
                 error = null
             }
             .onFailure { error = it.message }
@@ -1128,8 +1133,8 @@ private fun AdminUsers(onBack: () -> Unit) {
         scope.launch { load() }
     }
 
-    editing?.let { user -> UserSheet(user, onDismiss = { editing = null }, onDone = done) }
-    if (adding) UserSheet(null, onDismiss = { adding = false }, onDone = done)
+    editing?.let { user -> UserSheet(user, mailOn, onDismiss = { editing = null }, onDone = done) }
+    if (adding) UserSheet(null, mailOn, onDismiss = { adding = false }, onDone = done)
 }
 
 @Composable
@@ -1142,7 +1147,7 @@ private fun roleStyle(role: Role?): KindStyle = when (role) {
 
 // Edit an account (role, new password, delete) or add one (user == null).
 @Composable
-private fun UserSheet(user: AdminUser?, onDismiss: () -> Unit, onDone: (String) -> Unit) {
+private fun UserSheet(user: AdminUser?, mailOn: Boolean, onDismiss: () -> Unit, onDone: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     var username by remember { mutableStateOf("") }
     var role by remember { mutableStateOf(user?.role ?: "viewer") }
@@ -1153,6 +1158,8 @@ private fun UserSheet(user: AdminUser?, onDismiss: () -> Unit, onDone: (String) 
     var confirmingDelete by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var clubMember by remember { mutableStateOf(user?.clubMember == true) }
+    var email by remember { mutableStateOf(user?.email.orEmpty()) }
+    var linkMessage by remember { mutableStateOf<String?>(null) }
     val isMainAdmin = user?.roleValue == Role.admin
 
     BrandSheet(
@@ -1168,13 +1175,15 @@ private fun UserSheet(user: AdminUser?, onDismiss: () -> Unit, onDone: (String) 
             // preset with its password (POST).
             val changesRights = user != null && !isMainAdmin && (role != user.role || permissions != initialPermissions)
             val changesMember = user?.clubMember != null && clubMember != user.clubMember
+            val wantedEmail = email.trim().lowercase()
+            val changesEmail = user != null && !isMainAdmin && wantedEmail != user.email.orEmpty()
             val post = mutableMapOf<String, Any?>("username" to name)
             if (user == null) post["role"] = role
             if (password.isNotEmpty()) post["password"] = password
 
             if (password.isNotEmpty() && password.length < 8) {
                 error = "Heslo musí mít aspoň 8 znaků."
-            } else if (!changesRights && !changesMember && post.size == 1) {
+            } else if (!changesRights && !changesMember && !changesEmail && post.size == 1) {
                 onDismiss()
             } else {
                 working = true
@@ -1195,6 +1204,13 @@ private fun UserSheet(user: AdminUser?, onDismiss: () -> Unit, onDone: (String) 
                                 mapOf("clubMember" to clubMember, "username" to name),
                             ).message ?: "Označení je uložené."
                         }
+                        if (changesEmail) {
+                            messages += Api.send<MessageResponse>(
+                                "PATCH",
+                                "/api/admin-users",
+                                mapOf("email" to wantedEmail, "username" to name),
+                            ).message ?: "E-mail je uložený."
+                        }
                         if (post.size > 1) {
                             messages += Api.send<MessageResponse>("POST", "/api/admin-users", post).message ?: "Uloženo."
                         }
@@ -1210,12 +1226,35 @@ private fun UserSheet(user: AdminUser?, onDismiss: () -> Unit, onDone: (String) 
         if (user != null) {
             Card {
                 InfoLine("Přihlašovací jméno", user.username)
-                user.email?.let { InfoLine("E-mail", it) }
+                if (isMainAdmin) user.email?.let { InfoLine("E-mail", it) }
                 user.createdAt?.let { InfoLine("Vytvořen", Dates.dateTime(it)) }
                 user.createdBy?.let { InfoLine("Kým / jak", it) }
             }
         } else {
             Card { Field("Přihlašovací jméno", username, { username = it }, placeholder = "jméno") }
+        }
+        if (user != null && !isMainAdmin) {
+            Card {
+                Field("E-mail", email, { email = it }, placeholder = "jana@seznam.cz", keyboard = KeyboardType.Email)
+                if (user.email.isNullOrBlank()) FieldNote("Účet nemá e-mail, odkaz na nové heslo mu nepůjde poslat.")
+                SecondaryButton(
+                    "Poslat odkaz na nové heslo",
+                    enabled = mailOn && !user.email.isNullOrBlank(),
+                    icon = Icons.Rounded.Email,
+                ) {
+                    scope.launch {
+                        runCatching {
+                            Api.send<MessageResponse>("POST", "/api/admin-users/odkaz", mapOf("username" to user.username))
+                        }
+                            .onSuccess { linkMessage = it.message ?: "Odkaz je odeslaný." }
+                            .onFailure { linkMessage = it.message }
+                    }
+                }
+                when {
+                    linkMessage != null -> FieldNote(linkMessage.orEmpty())
+                    !mailOn -> FieldNote("Půjde to, až bude na serveru zapnuté posílání e-mailů.")
+                }
+            }
         }
         if (user?.clubMember != null) {
             Card {

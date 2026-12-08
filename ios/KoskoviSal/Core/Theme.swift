@@ -160,9 +160,33 @@ struct CardModifier: ViewModifier {
     }
 }
 
+// A column with a time ("11:15") in a row: grows with the system text size
+// and never breaks the time into two lines.
+struct TimeColumnModifier: ViewModifier {
+    @ScaledMetric(relativeTo: .subheadline) private var width: CGFloat
+    private let alignment: Alignment
+
+    init(width: CGFloat, alignment: Alignment) {
+        _width = ScaledMetric(wrappedValue: width, relativeTo: .subheadline)
+        self.alignment = alignment
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
+            .frame(minWidth: width, alignment: alignment)
+    }
+}
+
 extension View {
     func card(padding: CGFloat = 16) -> some View {
         modifier(CardModifier(padding: padding))
+    }
+
+    // Instead of .frame(width:) for times, which breaks "11:15" with large text.
+    func timeColumn(width: CGFloat = 50, alignment: Alignment = .leading) -> some View {
+        modifier(TimeColumnModifier(width: width, alignment: alignment))
     }
 
     // The page behind cards.

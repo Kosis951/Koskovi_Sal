@@ -521,7 +521,7 @@ struct ScheduleRowView: View {
                     Text(row.start ?? "").font(.subheadline.weight(.bold).monospacedDigit())
                     Text(row.end ?? "").font(.caption.monospacedDigit()).opacity(0.75)
                 }
-                .frame(width: 50, alignment: .leading)
+                .timeColumn()
 
                 switch row.kind {
                 case .group:
@@ -642,7 +642,7 @@ struct ScheduleRequestView: View {
                                 Text(option.start)
                                     .font(.subheadline.weight(.semibold).monospacedDigit())
                                     .foregroundStyle(isOn ? Color.white : Theme.inkMuted)
-                                    .frame(width: 48, alignment: .leading)
+                                    .timeColumn(width: 48)
                                 Text(option.text)
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(isOn ? Color.white : Theme.ink)

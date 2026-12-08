@@ -262,6 +262,9 @@ fun App() {
         LoginScreen(session) { AppNavigation.signingIn = false }
     }
 
+    // What's new, once after an update.
+    HelpOnUpdate(session)
+
     if (Tour.isActive) TourLayer()
 }
 

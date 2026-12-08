@@ -10,6 +10,7 @@ struct AccountScreen: View {
     @State private var isConfirmingSignOut = false
     @State private var isDeletingAccount = false
     @State private var isSendingFeedback = false
+    @State private var isShowingHelp = false
     @State private var notice: String?
 
     var body: some View {
@@ -82,6 +83,9 @@ struct AccountScreen: View {
             }
             .sheet(isPresented: $isSendingFeedback) {
                 FeedbackView(isSignedIn: session.isSignedIn) { message in notice = message }
+            }
+            .sheet(isPresented: $isShowingHelp) {
+                HelpView()
             }
             .sheet(isPresented: $isChangingPassword) {
                 PasswordView { message in notice = message }
@@ -197,6 +201,11 @@ struct AccountScreen: View {
 
     private var linksCard: some View {
         VStack(spacing: 0) {
+            AccountRow(icon: "book", title: "Návod a novinky", detail: "Jak fungují funkce aplikace, co je nového") {
+                isShowingHelp = true
+            }
+            .padding(.horizontal, 8)
+            Divider().padding(.leading, 44)
             if session.canAdminister {
                 LinkRow(icon: "gearshape", title: "Správa sálu na webu", url: AppConfig.webURL("/admin"))
                 Divider().padding(.leading, 44)

@@ -4,7 +4,7 @@ name: Android
 
 on:
   push:
-    branches: [main, codex/play-android, codex/burza-lekci]
+    branches: [main]
     paths:
       - "android/**"
       - ".github/workflows/android.yml"
@@ -22,7 +22,7 @@ jobs:
     name: APK
     runs-on: ubuntu-24.04
     env:
-      VERSION_NAME: "1.1.1"
+      VERSION_NAME: "1.2"
     steps:
       - uses: actions/checkout@v5
 
