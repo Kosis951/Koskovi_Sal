@@ -1,8 +1,9 @@
 "use client";
 
-import { Copy, Download, ExternalLink, Pencil, Plus, Users } from "lucide-react";
+import { BellRing, Copy, Download, ExternalLink, Pencil, Plus, Users } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { useAdminAccess } from "@/components/admin/admin-layout";
 import { CampEditor, emptyCamp } from "@/components/admin/camp-editor";
 import { CampPlanEditor } from "@/components/admin/camp-plan-editor";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -238,6 +239,10 @@ function CampRegistrations({ camp, onChange }: { camp: ListedCamp; onChange: () 
   const [error, setError] = useState("");
   const [view, setView] = useState<"lessons" | "list" | "people" | "plan">("list");
   const [filter, setFilter] = useState<RegistrationFilter>("all");
+  // Only the main administrator reminds people to pay (on their phones).
+  const isMainAdmin = useAdminAccess().role === "admin";
+  const [reminder, setReminder] = useState<{ message: string; ok: boolean } | null>(null);
+  const [isReminding, setIsReminding] = useState(false);
 
   const load = useCallback(async () => {
     const response = await fetch(`/api/soustredeni/${camp.id}/prihlasky`, { cache: "no-store" });
@@ -456,9 +461,36 @@ function CampRegistrations({ camp, onChange }: { camp: ListedCamp; onChange: () 
             >
               Kopírovat e-maily
             </button>
+            {isMainAdmin ? (
+              <button
+                className={`${chipClass(false)} gap-1.5`}
+                disabled={isReminding}
+                onClick={async () => {
+                  if (!window.confirm("Poslat všem, kdo ještě nezaplatili, upozornění do aplikace?")) {
+                    return;
+                  }
+
+                  setIsReminding(true);
+                  const response = await fetch(`/api/soustredeni/${camp.id}/prihlasky/pripominka`, { method: "POST" });
+                  const data = (await response.json().catch(() => ({}))) as { message?: string };
+
+                  setIsReminding(false);
+                  setReminder({ message: data.message ?? "Připomínku se nepodařilo poslat.", ok: response.ok });
+                }}
+                type="button"
+              >
+                <BellRing size={14} />
+                {isReminding ? "Posílám…" : "Připomenout platbu"}
+              </button>
+            ) : null}
           </>
         ) : null}
       </div>
+      {reminder ? (
+        <p className={`rounded-lg border px-3 py-2 text-sm ${reminder.ok ? noticeTone.success : noticeTone.error}`}>
+          {reminder.message}
+        </p>
+      ) : null}
       {listed.length === 0 ? (
         <p className="text-sm text-ink-muted">
           {registrations.length === 0 ? "Zatím se nikdo nepřihlásil." : "Žádná taková přihláška."}

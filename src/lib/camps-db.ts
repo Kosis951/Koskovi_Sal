@@ -746,6 +746,17 @@ export function getRegistrations(campId: string) {
   ).map(toRegistration);
 }
 
+// The secret addresses of the camp's payments, by registration (for reminders
+// sent to each person; never given to the camps' managers).
+export function getPaymentTokens(campId: string) {
+  const rows = getDb().prepare("SELECT id, token FROM camp_registrations WHERE camp_id = ?").all(campId) as Array<{
+    id: number;
+    token: string;
+  }>;
+
+  return new Map(rows.map((row) => [row.id, row.token]));
+}
+
 // Whether they are the club's members: by the label of their account, or the
 // club they wrote.
 export function withClub(registrations: CampRegistration[]): CampRegistration[] {

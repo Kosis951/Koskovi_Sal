@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronDown, GraduationCap, KeyRound, Mail, Pencil, Plus, ShieldCheck, Trash2, UserPlus, X } from "lucide-react";
+import { BellRing, Check, ChevronDown, GraduationCap, KeyRound, Mail, Pencil, Plus, ShieldCheck, Trash2, UserPlus, X } from "lucide-react";
 import { useState } from "react";
 import { sendJson, useAdminResource } from "@/components/admin/admin-data";
 import { Sheet } from "@/components/ui/sheet";
@@ -46,11 +46,11 @@ type SaveUser = (
   method?: "POST" | "PATCH" | "DELETE",
 ) => Promise<boolean>;
 
-const noData = { canManage: false, mailOn: false, trainerRequests: [] as TrainerRequest[], users: [] as AdminUser[] };
+const noData = { canManage: false, canNotify: false, mailOn: false, trainerRequests: [] as TrainerRequest[], users: [] as AdminUser[] };
 
 function pickUsers(data: unknown) {
   const value = data as Partial<typeof noData>;
-  return { canManage: value.canManage ?? true, mailOn: value.mailOn ?? false, trainerRequests: value.trainerRequests ?? [], users: value.users ?? [] };
+  return { canManage: value.canManage ?? true, canNotify: value.canNotify ?? false, mailOn: value.mailOn ?? false, trainerRequests: value.trainerRequests ?? [], users: value.users ?? [] };
 }
 
 // For searching without accents.
@@ -80,7 +80,7 @@ export function AdminUsersTable({
   onCreateOpenChange: (open: boolean) => void;
 }) {
   const { data, isLoading, reload } = useAdminResource("/api/admin-users", pickUsers, noData);
-  const { canManage, mailOn, trainerRequests, users } = data;
+  const { canManage, canNotify, mailOn, trainerRequests, users } = data;
   const [expanded, setExpanded] = useState("");
   const [result, setResult] = useState<{ message: string; ok: boolean } | null>(null);
   const [filter, setFilter] = useState<"all" | "club" | "noEmail" | "others">("all");
@@ -214,6 +214,7 @@ export function AdminUsersTable({
           {shown.map((user) => (
             <UserRow
               canManage={canManage}
+              canNotify={canNotify}
               isExpanded={expanded === user.username}
               mailOn={mailOn}
               key={user.username}
@@ -278,6 +279,7 @@ function TestMail() {
 
 function UserRow({
   canManage,
+  canNotify,
   isExpanded,
   mailOn,
   onSave,
@@ -285,6 +287,7 @@ function UserRow({
   user,
 }: {
   canManage: boolean;
+  canNotify: boolean;
   isExpanded: boolean;
   mailOn: boolean;
   onSave: SaveUser;
@@ -357,12 +360,22 @@ function UserRow({
           TK<span className="hidden sm:inline">Koškovi</span>
         </button>
       </div>
-      {isExpanded && canManage ? <UserEditor mailOn={mailOn} onSave={onSave} user={user} /> : null}
+      {isExpanded && canManage ? <UserEditor canNotify={canNotify} mailOn={mailOn} onSave={onSave} user={user} /> : null}
     </li>
   );
 }
 
-function UserEditor({ mailOn, onSave, user }: { mailOn: boolean; onSave: SaveUser; user: AdminUser }) {
+function UserEditor({
+  canNotify,
+  mailOn,
+  onSave,
+  user,
+}: {
+  canNotify: boolean;
+  mailOn: boolean;
+  onSave: SaveUser;
+  user: AdminUser;
+}) {
   const isAdmin = user.role === "admin";
   const [email, setEmail] = useState(user.email ?? "");
   const [linkResult, setLinkResult] = useState<{ message: string; ok: boolean } | null>(null);
@@ -503,6 +516,7 @@ function UserEditor({ mailOn, onSave, user }: { mailOn: boolean; onSave: SaveUse
           ) : null}
         </form>
       )}
+      {canNotify ? <SendNotification username={user.username} /> : null}
       {isAdmin ? null : (
         <div className="flex items-center justify-between gap-3 border-t border-line pt-3 md:col-span-2">
           <p className="text-xs text-ink-soft">
@@ -528,6 +542,67 @@ function UserEditor({ mailOn, onSave, user }: { mailOn: boolean; onSave: SaveUse
         </div>
       )}
     </div>
+  );
+}
+
+// A notification to this one account's phones (its iPhone or Android app).
+function SendNotification({ username }: { username: string }) {
+  const [title, setTitle] = useState("");
+  const [body, setBody] = useState("");
+  const [isSending, setIsSending] = useState(false);
+  const [result, setResult] = useState<{ message: string; ok: boolean } | null>(null);
+
+  return (
+    <form
+      className="grid content-start gap-3 border-t border-line pt-3 md:col-span-2"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        setIsSending(true);
+        const response = await sendJson("/api/admin-users/upozorneni", "POST", { body, title, username });
+
+        setIsSending(false);
+        setResult({ message: response.data.message ?? "Nepovedlo se.", ok: response.ok });
+
+        if (response.ok) {
+          setBody("");
+        }
+      }}
+    >
+      <p className="flex items-center gap-2 text-sm font-semibold text-ink">
+        <BellRing size={16} />
+        Poslat upozornění jen tomuto účtu
+      </p>
+      <label className="field-label">
+        Nadpis
+        <input
+          className="field-input mt-1 min-h-10"
+          maxLength={80}
+          onChange={(event) => setTitle(event.target.value)}
+          placeholder="TK Koškovi"
+          value={title}
+        />
+      </label>
+      <label className="field-label">
+        Text
+        <textarea
+          className="field-input mt-1 min-h-20"
+          maxLength={300}
+          onChange={(event) => setBody(event.target.value)}
+          required
+          value={body}
+        />
+      </label>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-xs text-ink-soft">Přijde do aplikace v telefonu, kde je účet přihlášený a má povolená upozornění.</p>
+        <button className={buttonSecondary} disabled={isSending || !body.trim()} type="submit">
+          <BellRing size={15} />
+          {isSending ? "Posílám…" : "Poslat upozornění"}
+        </button>
+      </div>
+      {result ? (
+        <p className={`rounded-lg border px-3 py-2 text-sm ${result.ok ? noticeTone.success : noticeTone.error}`}>{result.message}</p>
+      ) : null}
+    </form>
   );
 }
 

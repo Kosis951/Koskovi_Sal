@@ -38,6 +38,8 @@ export async function GET() {
   return NextResponse.json(
     {
       canManage,
+      // Only the main administrator sends a notification to one account.
+      canNotify: isMainAdmin(auth.access),
       mailOn: canManage && isMailOn(),
       trainerRequests: canManage ? getTrainerRequests() : [],
       users: canManage ? users : users.map((user) => ({ ...user, email: undefined })),
