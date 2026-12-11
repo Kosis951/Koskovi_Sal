@@ -13,6 +13,10 @@ import { can, rolePermissions, sanitizePermissions, type Permissions } from "@/l
 
 export const adminSessionCookie = "koskovi_admin_session";
 export const adminSessionMaxAgeSeconds = 60 * 60 * 8;
+// "Stay signed in": the apps always, the web when ticked. Renewed while used
+// (see renewAdminSession), so only a year without opening it signs out.
+export const rememberedSessionMaxAgeSeconds = 60 * 60 * 24 * 365;
+const renewAfterSeconds = 60 * 60 * 24 * 7;
 
 const devPassword = "koskovi-admin";
 const devSecret = "local-development-session-secret";
@@ -169,7 +173,7 @@ function getSessionSecret() {
   return secret;
 }
 
-export function createAdminSession(username: string) {
+export function createAdminSession(username: string, maxAgeSeconds = adminSessionMaxAgeSeconds) {
   const normalizedUsername = normalizeUsername(username);
   const credential = findCredential(normalizedUsername);
 
@@ -179,7 +183,7 @@ export function createAdminSession(username: string) {
 
   const sessionId = randomUUID();
   const expiresAt = String(
-    Math.floor(Date.now() / 1000) + adminSessionMaxAgeSeconds,
+    Math.floor(Date.now() / 1000) + maxAgeSeconds,
   );
   const signature = signSession(
     sessionId,
@@ -197,10 +201,50 @@ export function createAdminSession(username: string) {
   ].join(".");
 }
 
-export function getAdminSessionCookieOptions() {
+// How long a new session lasts: remembered when asked for ({ remember: true }
+// from the web's form) and always for the iPhone and Android apps. Browsers
+// all say "Mozilla/…"; the apps' own clients (CFNetwork, okhttp) do not, so
+// apps already installed stay signed in without an update.
+export function sessionMaxAge(request: Request, remember?: unknown) {
+  const userAgent = request.headers.get("user-agent") ?? "";
+
+  return remember === true || !userAgent.startsWith("Mozilla/")
+    ? rememberedSessionMaxAgeSeconds
+    : adminSessionMaxAgeSeconds;
+}
+
+// The session's remaining seconds, or 0 (no valid format).
+function sessionSecondsLeft(value?: string) {
+  const expiresAt = Number(value?.split(".")[3]);
+
+  return Number.isFinite(expiresAt) ? Math.max(0, expiresAt - Math.floor(Date.now() / 1000)) : 0;
+}
+
+// The lifetime to keep for a session issued again (a changed password): a
+// remembered one stays remembered.
+export function currentSessionMaxAge(value?: string) {
+  return sessionSecondsLeft(value) > adminSessionMaxAgeSeconds
+    ? rememberedSessionMaxAgeSeconds
+    : adminSessionMaxAgeSeconds;
+}
+
+// A remembered session issued more than a week ago, valid, gets a fresh year:
+// whoever uses the app is never signed out. Null when nothing is to change.
+export function renewAdminSession(value?: string) {
+  const left = sessionSecondsLeft(value);
+  const access = getAdminAccessFromSession(value);
+
+  if (!access || left <= adminSessionMaxAgeSeconds || left > rememberedSessionMaxAgeSeconds - renewAfterSeconds) {
+    return null;
+  }
+
+  return createAdminSession(access.username, rememberedSessionMaxAgeSeconds);
+}
+
+export function getAdminSessionCookieOptions(maxAgeSeconds = adminSessionMaxAgeSeconds) {
   return {
     httpOnly: true,
-    maxAge: adminSessionMaxAgeSeconds,
+    maxAge: maxAgeSeconds,
     path: "/",
     sameSite: "lax" as const,
     // Production cookies need HTTPS. SESSION_COOKIE_SECURE=false allows a

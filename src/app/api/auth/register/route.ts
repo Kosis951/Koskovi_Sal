@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getClientIp } from "@/lib/login-rate-limit";
+import { sessionMaxAge } from "@/lib/auth";
 import { registerFromPayload } from "@/lib/registration";
 import { isRateLimited } from "@/lib/simple-rate-limit";
 
@@ -17,5 +18,5 @@ export async function POST(request: NextRequest) {
 
   const payload = (await request.json().catch(() => null)) as Record<string, unknown> | null;
 
-  return registerFromPayload(payload, { requireEmail: true });
+  return registerFromPayload(payload, { maxAge: sessionMaxAge(request, payload?.remember), requireEmail: true });
 }

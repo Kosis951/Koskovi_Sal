@@ -24,7 +24,7 @@ export function emailMessage() {
 // registration without an invite.
 export async function registerFromPayload(
   payload: Record<string, unknown> | null,
-  options: { invitedBy?: string; requireEmail: boolean },
+  options: { invitedBy?: string; maxAge: number; requireEmail: boolean },
 ) {
   const text = (field: string) => (typeof payload?.[field] === "string" ? (payload[field] as string) : "");
   const username = text("username").trim();
@@ -118,7 +118,11 @@ export async function registerFromPayload(
     username: result.username,
   });
 
-  response.cookies.set(adminSessionCookie, createAdminSession(result.username), getAdminSessionCookieOptions());
+  response.cookies.set(
+    adminSessionCookie,
+    createAdminSession(result.username, options.maxAge),
+    getAdminSessionCookieOptions(options.maxAge),
+  );
 
   return response;
 }

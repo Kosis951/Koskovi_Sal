@@ -238,9 +238,9 @@ export function TrainerCalendarPage({
     }
   }
 
-  async function login(username: string, password: string) {
+  async function login(username: string, password: string, remember: boolean) {
     try {
-      await loginAdmin(username, password);
+      await loginAdmin(username, password, remember);
       const next = await getAdminSession();
 
       setSession(

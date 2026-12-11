@@ -62,9 +62,9 @@ export function CampPage({
           {camp.isExternal ? (
             <ExternalNotice
               isSignedIn={Boolean(session)}
-              signIn={async (username, password) => {
+              signIn={async (username, password, remember) => {
                 try {
-                  await loginAdmin(username, password);
+                  await loginAdmin(username, password, remember);
                 } catch (error) {
                   return error instanceof Error ? error.message : "Přihlášení se nepodařilo.";
                 }

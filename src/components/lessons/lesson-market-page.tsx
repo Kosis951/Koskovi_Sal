@@ -74,9 +74,9 @@ export function LessonMarketPage({ session }: { session: HeaderSession }) {
     }
   }
 
-  async function signIn(username: string, password: string) {
+  async function signIn(username: string, password: string, remember: boolean) {
     try {
-      await loginAdmin(username, password);
+      await loginAdmin(username, password, remember);
       router.refresh();
       return null;
     } catch (cause) {

@@ -13,13 +13,14 @@ export type AdminSession = {
   username?: string | null;
 };
 
-export async function loginAdmin(username: string, password: string) {
+// `remember`: "Zůstat přihlášen/a" – the login lasts a year instead of 8 hours.
+export async function loginAdmin(username: string, password: string, remember = false) {
   const response = await fetch("/api/auth/login", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ password, username }),
+    body: JSON.stringify({ password, remember, username }),
   });
 
   if (!response.ok) {

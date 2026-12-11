@@ -347,11 +347,11 @@ export function BookingDashboard({
     patchRequest({ end: openingHours.end, start: openingHours.start });
   }
 
-  async function login(username: string, password: string) {
+  async function login(username: string, password: string, remember: boolean) {
     let next: { permissions: Permissions | null; role: AdminRole | null } = { permissions: null, role: null };
 
     try {
-      await loginAdmin(username, password);
+      await loginAdmin(username, password, remember);
       const nextSession = await getAdminSession();
 
       next = { permissions: nextSession.permissions ?? null, role: nextSession.role ?? null };

@@ -27,9 +27,9 @@ export function InvitePage({
   const [mode, setMode] = useState<"login" | "register">("register");
   const calendarUrl = trainer ? `/lekce/${encodeURIComponent(trainer)}` : "/lekce";
 
-  async function login(username: string, password: string) {
+  async function login(username: string, password: string, remember: boolean) {
     try {
-      await loginAdmin(username, password);
+      await loginAdmin(username, password, remember);
     } catch (error) {
       return error instanceof Error ? error.message : "Přihlášení se nepodařilo.";
     }

@@ -27,9 +27,9 @@ export function CampList({
   const session = initialSession;
 
   // The server page then shows what the account may see.
-  async function login(username: string, password: string) {
+  async function login(username: string, password: string, remember: boolean) {
     try {
-      await loginAdmin(username, password);
+      await loginAdmin(username, password, remember);
     } catch (error) {
       return error instanceof Error ? error.message : "Přihlášení se nepodařilo.";
     }

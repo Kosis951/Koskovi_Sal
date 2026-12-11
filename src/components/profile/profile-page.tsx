@@ -27,9 +27,9 @@ export function ProfilePage({
 }) {
   const router = useRouter();
 
-  async function login(username: string, password: string) {
+  async function login(username: string, password: string, remember: boolean) {
     try {
-      await loginAdmin(username, password);
+      await loginAdmin(username, password, remember);
     } catch (error) {
       return error instanceof Error ? error.message : "Přihlášení se nepodařilo.";
     }
