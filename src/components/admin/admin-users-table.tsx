@@ -46,11 +46,11 @@ type SaveUser = (
   method?: "POST" | "PATCH" | "DELETE",
 ) => Promise<boolean>;
 
-const noData = { canManage: false, canNotify: false, mailOn: false, trainerRequests: [] as TrainerRequest[], users: [] as AdminUser[] };
+const noData = { canManage: false, canNotify: false, devices: {} as Record<string, number>, mailOn: false, trainerRequests: [] as TrainerRequest[], users: [] as AdminUser[] };
 
 function pickUsers(data: unknown) {
   const value = data as Partial<typeof noData>;
-  return { canManage: value.canManage ?? true, canNotify: value.canNotify ?? false, mailOn: value.mailOn ?? false, trainerRequests: value.trainerRequests ?? [], users: value.users ?? [] };
+  return { canManage: value.canManage ?? true, canNotify: value.canNotify ?? false, devices: value.devices ?? {}, mailOn: value.mailOn ?? false, trainerRequests: value.trainerRequests ?? [], users: value.users ?? [] };
 }
 
 // For searching without accents.
@@ -80,7 +80,7 @@ export function AdminUsersTable({
   onCreateOpenChange: (open: boolean) => void;
 }) {
   const { data, isLoading, reload } = useAdminResource("/api/admin-users", pickUsers, noData);
-  const { canManage, canNotify, mailOn, trainerRequests, users } = data;
+  const { canManage, canNotify, devices, mailOn, trainerRequests, users } = data;
   const [expanded, setExpanded] = useState("");
   const [result, setResult] = useState<{ message: string; ok: boolean } | null>(null);
   const [filter, setFilter] = useState<"all" | "club" | "noEmail" | "others">("all");
@@ -215,6 +215,7 @@ export function AdminUsersTable({
             <UserRow
               canManage={canManage}
               canNotify={canNotify}
+              devices={devices[user.username.trim().toLocaleLowerCase("cs-CZ")] ?? 0}
               isExpanded={expanded === user.username}
               mailOn={mailOn}
               key={user.username}
@@ -280,6 +281,7 @@ function TestMail() {
 function UserRow({
   canManage,
   canNotify,
+  devices,
   isExpanded,
   mailOn,
   onSave,
@@ -288,6 +290,7 @@ function UserRow({
 }: {
   canManage: boolean;
   canNotify: boolean;
+  devices: number;
   isExpanded: boolean;
   mailOn: boolean;
   onSave: SaveUser;
@@ -360,18 +363,20 @@ function UserRow({
           TK<span className="hidden sm:inline">Koškovi</span>
         </button>
       </div>
-      {isExpanded && canManage ? <UserEditor canNotify={canNotify} mailOn={mailOn} onSave={onSave} user={user} /> : null}
+      {isExpanded && canManage ? <UserEditor canNotify={canNotify} devices={devices} mailOn={mailOn} onSave={onSave} user={user} /> : null}
     </li>
   );
 }
 
 function UserEditor({
   canNotify,
+  devices,
   mailOn,
   onSave,
   user,
 }: {
   canNotify: boolean;
+  devices: number;
   mailOn: boolean;
   onSave: SaveUser;
   user: AdminUser;
@@ -516,7 +521,7 @@ function UserEditor({
           ) : null}
         </form>
       )}
-      {canNotify ? <SendNotification username={user.username} /> : null}
+      {canNotify ? <SendNotification devices={devices} username={user.username} /> : null}
       {isAdmin ? null : (
         <div className="flex items-center justify-between gap-3 border-t border-line pt-3 md:col-span-2">
           <p className="text-xs text-ink-soft">
@@ -546,7 +551,7 @@ function UserEditor({
 }
 
 // A notification to this one account's phones (its iPhone or Android app).
-function SendNotification({ username }: { username: string }) {
+function SendNotification({ devices, username }: { devices: number; username: string }) {
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [isSending, setIsSending] = useState(false);
@@ -593,7 +598,11 @@ function SendNotification({ username }: { username: string }) {
         />
       </label>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-xs text-ink-soft">Přijde do aplikace v telefonu, kde je účet přihlášený a má povolená upozornění.</p>
+        <p className={`text-xs ${devices > 0 ? "text-ink-soft" : "font-semibold text-cleanup-ink"}`}>
+          {devices > 0
+            ? `Připojené telefony: ${devices}. Přijde do aplikace, kde je účet přihlášený.`
+            : "Zatím žádný připojený telefon: připojí se, až otevře aplikaci přihlášený/á s povolenými upozorněními."}
+        </p>
         <button className={buttonSecondary} disabled={isSending || !body.trim()} type="submit">
           <BellRing size={15} />
           {isSending ? "Posílám…" : "Poslat upozornění"}

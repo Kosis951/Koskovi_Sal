@@ -17,7 +17,7 @@ import {
 import { isMailOn } from "@/lib/mail";
 import { rolePermissions, sanitizePermissions } from "@/lib/permissions";
 import { emailMessage, isEmail } from "@/lib/registration";
-import { sendToUsers } from "@/lib/push";
+import { countUserDevices, sendToUsers } from "@/lib/push";
 
 export const dynamic = "force-dynamic";
 
@@ -40,6 +40,8 @@ export async function GET() {
       canManage,
       // Only the main administrator sends a notification to one account.
       canNotify: isMainAdmin(auth.access),
+      // How many phones each account is linked to (for the main administrator).
+      ...(isMainAdmin(auth.access) && { devices: Object.fromEntries(countUserDevices()) }),
       mailOn: canManage && isMailOn(),
       trainerRequests: canManage ? getTrainerRequests() : [],
       users: canManage ? users : users.map((user) => ({ ...user, email: undefined })),

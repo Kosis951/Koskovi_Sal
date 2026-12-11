@@ -287,6 +287,21 @@ export async function sendLessonReminder(rows: NativeDeviceRow[], payload: PushP
   return started.length + (others.length > 0 ? await sendToNativeDevices(others, payload) : 0);
 }
 
+// How many phones (with the app) each account is linked to: the app links
+// the phone when it starts or the account signs in, with notifications on.
+export function countUserDevices() {
+  const counts = new Map<string, number>();
+
+  for (const row of getDb().prepare("SELECT username FROM native_push_devices WHERE username IS NOT NULL").all() as Array<{
+    username: string;
+  }>) {
+    const key = normalizeUsername(row.username);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+
+  return counts;
+}
+
 // The phones (with the app) of the given accounts, whatever their topics:
 // for messages about the account itself.
 export async function sendToUsers(usernames: string[], payload: PushPayload, topic?: PushTopic) {

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireMainAdmin } from "@/lib/api-auth";
 import { listAdminUsernames, normalizeUsername } from "@/lib/auth";
-import { sendToUsers } from "@/lib/push";
+import { countUserDevices, sendToUsers } from "@/lib/push";
 import { isRateLimited } from "@/lib/simple-rate-limit";
 
 export const dynamic = "force-dynamic";
@@ -41,6 +41,19 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ message: "Za poslední hodinu už šlo moc upozornění. Zkus to za chvíli." }, { status: 429 });
   }
 
+  const devices = countUserDevices().get(key) ?? 0;
+
+  if (devices === 0) {
+    return NextResponse.json(
+      {
+        message:
+          `${username} nemá k účtu připojený žádný telefon. Připojí se, až otevře aplikaci přihlášený/á ` +
+          "a s povolenými upozorněními (když aplikace ukazuje přihlášení, ale nejde to, ať se odhlásí a znovu přihlásí).",
+      },
+      { status: 404 },
+    );
+  }
+
   const delivered = await sendToUsers([username], {
     body,
     tag: `direct-${Date.now()}`,
@@ -54,7 +67,9 @@ export async function POST(request: NextRequest) {
         message: `Upozornění je odeslané uživateli ${username}${delivered > 1 ? ` (${delivered} zařízení)` : ""}.`,
       })
     : NextResponse.json(
-        { message: `${username} nemá aplikaci s povolenými upozorněními, nebo se ji nepodařilo zastihnout.` },
-        { status: 404 },
+        {
+          message: `${username} má připojený telefon (${devices}), ale upozornění se nepodařilo doručit. Zkus to za chvíli; když to nepůjde, ať v aplikaci pošle zkušební upozornění (Účet → Upozornění).`,
+        },
+        { status: 502 },
       );
 }
