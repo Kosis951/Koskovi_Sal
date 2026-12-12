@@ -77,6 +77,16 @@ adb("shell", "pm", "disable-user", "--user", "0", "com.google.android.apps.nexus
 start("dancer")
 time.sleep(10)
 
+# The guide after an update ("Návod a novinky") counts as seen, or it would
+# cover every picture. The demo build is debuggable, so run-as may write it.
+with open("android/app/src/main/java/cz/tkkoskovi/sal/HelpContent.kt", encoding="utf-8") as source:
+    help_version = re.search(r'const val VERSION = "([^"]+)"', source.read()).group(1)
+with open("/tmp/help.xml", "w", encoding="utf-8") as prefs:
+    prefs.write(f"<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>\n    <string name=\"seenVersion\">{help_version}</string>\n</map>\n")
+adb("shell", "am", "force-stop", app)
+adb("push", "/tmp/help.xml", "/data/local/tmp/help.xml")
+adb("shell", f"run-as {app} sh -c 'mkdir -p shared_prefs && cat /data/local/tmp/help.xml > shared_prefs/help.xml'")
+
 start("dancer")
 shot("01-kalendar")
 scroll()
