@@ -109,7 +109,7 @@ export function AdminFeedbackPage() {
 export function AdminHistoryPage() {
   return (
     <AdminLayout
-      description="Kdo co v kalendáři změnil. Smazané akce a úpravy jde vrátit."
+      description="Kdo co ve správě změnil: sál, účty, soustředění i oznámení. Smazané akce a úpravy v sálu jde vrátit."
       section="history"
       title="Historie změn"
     >

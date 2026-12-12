@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireHallManager, requireSession } from "@/lib/api-auth";
+import { logAdminAction } from "@/lib/audit-log";
 import { isDateKey } from "@/lib/booking-validation";
 import {
   addRecurringHoliday,
@@ -62,6 +63,8 @@ export async function POST(request: NextRequest) {
     start: payload.start,
   });
 
+  logAdminAction(auth.access.username, "holiday.create", label || "Prázdniny", { note: `${payload.start} – ${payload.end}` });
+
   return NextResponse.json({ holiday });
 }
 
@@ -78,7 +81,14 @@ export async function DELETE(request: NextRequest) {
     return NextResponse.json({ message: "Chybí období." }, { status: 400 });
   }
 
-  await deleteRecurringHoliday(payload.id);
+  const id = payload.id;
+  const holiday = (await getRecurringHolidays()).find((item) => item.id === id);
+
+  await deleteRecurringHoliday(id);
+
+  if (holiday) {
+    logAdminAction(auth.access.username, "holiday.delete", holiday.label || "Prázdniny", { note: `${holiday.start} – ${holiday.end}` });
+  }
 
   return NextResponse.json({ deleted: true });
 }

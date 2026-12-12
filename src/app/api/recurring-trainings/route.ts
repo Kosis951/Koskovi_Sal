@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireHallManager, requireSession } from "@/lib/api-auth";
+import { logAdminAction } from "@/lib/audit-log";
 import {
   getTimeRangeError,
   isDateKey,
@@ -9,6 +10,7 @@ import {
 import {
   createRecurringTraining,
   deleteRecurringTraining,
+  getRecurringTrainings,
   getRecurringTrainingsWithStatus,
   updateRecurringTraining,
   type RecurringTrainingInput,
@@ -17,6 +19,9 @@ import {
 export const dynamic = "force-dynamic";
 
 const maxLessonCount = 200;
+const weekdays = ["", "po", "út", "st", "čt", "pá", "so", "ne"];
+
+const describe = (input: RecurringTrainingInput) => `${weekdays[input.weekday]} ${input.start}–${input.end}`;
 
 export async function GET() {
   const auth = await requireSession();
@@ -46,6 +51,8 @@ export async function POST(request: NextRequest) {
 
   const training = await createRecurringTraining(parsed.input);
 
+  logAdminAction(auth.access.username, "training.create", parsed.input.title, { note: describe(parsed.input) });
+
   return NextResponse.json({ message: "Trénink je přidaný.", training });
 }
 
@@ -73,6 +80,8 @@ export async function PUT(request: NextRequest) {
     return NextResponse.json({ message: "Trénink nenalezen." }, { status: 404 });
   }
 
+  logAdminAction(auth.access.username, "training.update", parsed.input.title, { note: describe(parsed.input) });
+
   return NextResponse.json({ message: "Trénink je uložený.", training });
 }
 
@@ -89,9 +98,14 @@ export async function DELETE(request: NextRequest) {
     return NextResponse.json({ message: "Chybí trénink." }, { status: 400 });
   }
 
-  if (!(await deleteRecurringTraining(payload.key))) {
+  const key = payload.key;
+  const training = (await getRecurringTrainings()).find((item) => item.key === key);
+
+  if (!(await deleteRecurringTraining(key))) {
     return NextResponse.json({ message: "Trénink nenalezen." }, { status: 404 });
   }
+
+  logAdminAction(auth.access.username, "training.delete", training?.title ?? "trénink", training ? { note: describe(training) } : undefined);
 
   return NextResponse.json({ deleted: true, message: "Trénink je smazaný." });
 }

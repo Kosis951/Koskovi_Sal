@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 import { requireCampManager } from "@/lib/api-auth";
+import { logAdminAction } from "@/lib/audit-log";
 import { getAdminAccess } from "@/lib/auth";
 import { isCampActive, isCampVisible } from "@/lib/camps";
 import { campTodayKey, campViewer, deleteCamp, getCamp, getFreePlaces, parseCamp, saveCamp, toPublicCamp } from "@/lib/camps-db";
@@ -62,6 +63,17 @@ export async function PUT(request: NextRequest, context: RouteContext) {
 
   const camp = saveCamp(id, input, auth.access.username);
 
+  if (camp) {
+    logAdminAction(auth.access.username, "camp.update", camp.title);
+
+    // Where the money goes: worth seeing on its own.
+    if (saved && saved.account !== camp.account) {
+      logAdminAction(auth.access.username, "camp.account", camp.title, {
+        note: `${saved.account || "společný účet"} → ${camp.account || "společný účet"}`,
+      });
+    }
+  }
+
   return camp
     ? NextResponse.json({
         camp,
@@ -77,7 +89,14 @@ export async function DELETE(_request: NextRequest, context: RouteContext) {
     return auth.error;
   }
 
-  return deleteCamp((await context.params).id)
-    ? NextResponse.json({ message: "Soustředění i s přihláškami je smazané." })
-    : missing();
+  const { id } = await context.params;
+  const camp = getCamp(id);
+
+  if (!camp || !deleteCamp(id)) {
+    return missing();
+  }
+
+  logAdminAction(auth.access.username, "camp.delete", camp.title);
+
+  return NextResponse.json({ message: "Soustředění i s přihláškami je smazané." });
 }

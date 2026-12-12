@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { appendAuditLog, readAuditLog, type AuditLogEntry } from "@/lib/audit-log";
+import { appendAuditLog, findAuditEntry, type AuditLogEntry } from "@/lib/audit-log";
 import { requireStatsViewer } from "@/lib/api-auth";
 import type { AdminAccess } from "@/lib/auth";
 import {
@@ -36,9 +36,8 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const entry = (await readAuditLog(100)).find(
-    (item) => item.timestamp === payload.timestamp,
-  );
+  const entry = findAuditEntry(payload.timestamp);
+
 
   if (!entry) {
     return NextResponse.json(

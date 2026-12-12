@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireUserManager, requireUserViewer } from "@/lib/api-auth";
+import { logAdminAction } from "@/lib/audit-log";
 import { can } from "@/lib/permissions";
-import { getAdminRole, getPermissions, isMainAdmin, normalizeUsername, sanitizeRole } from "@/lib/auth";
+import { getAdminRole, getPermissions, isMainAdmin, listAdminUsernames, normalizeUsername, sanitizeRole } from "@/lib/auth";
 import {
   decideTrainerRequest,
   deleteAdminUser,
@@ -80,19 +81,29 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ message: "Tenhle e-mail už má jiný účet." }, { status: 409 });
     }
 
-    return (await setUserEmail({ actor, email, username }))
-      ? NextResponse.json({ message: email ? `E-mail uživatele ${username} je uložený.` : `${username} už nemá e-mail.` })
-      : NextResponse.json({ message: "Uživatel nenalezen." }, { status: 404 });
+    if (!(await setUserEmail({ actor, email, username }))) {
+      return NextResponse.json({ message: "Uživatel nenalezen." }, { status: 404 });
+    }
+
+    logAdminAction(actor, "account.update", username, { note: email ? `e-mail ${email}` : "bez e-mailu" });
+
+    return NextResponse.json({ message: email ? `E-mail uživatele ${username} je uložený.` : `${username} už nemá e-mail.` });
   }
 
   if (typeof payload?.clubMember === "boolean") {
-    return (await setClubMember({ actor, clubMember: payload.clubMember, username }))
-      ? NextResponse.json({
-          message: payload.clubMember
-            ? `${username} má označení TK Koškovi.`
-            : `${username} už nemá označení TK Koškovi.`,
-        })
-      : NextResponse.json({ message: "Uživatel nenalezen." }, { status: 404 });
+    if (!(await setClubMember({ actor, clubMember: payload.clubMember, username }))) {
+      return NextResponse.json({ message: "Uživatel nenalezen." }, { status: 404 });
+    }
+
+    logAdminAction(actor, "account.update", username, {
+      note: payload.clubMember ? "označení TK Koškovi" : "bez označení TK Koškovi",
+    });
+
+    return NextResponse.json({
+      message: payload.clubMember
+        ? `${username} má označení TK Koškovi.`
+        : `${username} už nemá označení TK Koškovi.`,
+    });
   }
 
   if (getAdminRole(username) === "admin" || normalizeUsername(username) === normalizeUsername(actor)) {
@@ -117,6 +128,10 @@ export async function PATCH(request: NextRequest) {
       url: "/lekce",
     }).catch(() => undefined);
 
+    logAdminAction(actor, "account.update", decided.username, {
+      note: approve ? "schválil trenérský účet" : "zamítl trenérský účet",
+    });
+
     return NextResponse.json({
       message: approve ? `${decided.username} je teď trenér.` : `Žádost ${decided.username} je zamítnutá.`,
     });
@@ -132,7 +147,16 @@ export async function PATCH(request: NextRequest) {
   // (unless the account gets another role).
   const fallback = getAdminRole(username) === role ? getPermissions(username) : rolePermissions(role);
   const permissions = sanitizePermissions(payload?.permissions, fallback);
+  const previousRole = getAdminRole(username);
+  const previous = getPermissions(username);
   const user = await setUserPermissions({ actor, permissions, role, username });
+  const changes = (Object.keys(permissions) as Array<keyof typeof permissions>)
+    .filter((key) => previous[key] !== permissions[key])
+    .map((key) => `${key}: ${String(previous[key])} → ${String(permissions[key])}`);
+
+  logAdminAction(actor, "account.update", username, {
+    note: [previousRole !== role ? `role ${previousRole} → ${role}` : "", ...changes].filter(Boolean).join(", ") || "práva beze změny",
+  });
 
   return NextResponse.json({ message: "Práva jsou uložená.", user });
 }
@@ -190,6 +214,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const isNew = !listAdminUsernames().some((name) => normalizeUsername(name) === normalizeUsername(username));
     const user = await upsertAdminUserPassword({
       actor,
       password: payload.password,
@@ -200,11 +225,15 @@ export async function POST(request: NextRequest) {
       await upsertAdminUserRole({ actor, role, username });
     }
 
+    logAdminAction(actor, isNew ? "account.create" : "account.password", username, role ? { note: `role ${role}` } : undefined);
+
     return NextResponse.json({ message: "Uživatel je uložený.", user });
   }
 
   if (role) {
     const user = await upsertAdminUserRole({ actor, role, username });
+
+    logAdminAction(actor, "account.update", username, { note: `role ${role}` });
 
     return NextResponse.json({ message: "Role je uložená.", user });
   }
@@ -239,6 +268,8 @@ export async function DELETE(request: NextRequest) {
   if (!removed) {
     return NextResponse.json({ message: "Uživatel nenalezen." }, { status: 404 });
   }
+
+  logAdminAction(actor, "account.delete", username);
 
   return NextResponse.json({
     deleted: true,

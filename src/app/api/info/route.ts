@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { addAnnouncement, getInfoOverview, parseAnnouncement } from "@/lib/announcements-db";
 import { notifyAnnouncement, pushLimitMessage } from "@/lib/announcement-push";
 import { requireNewsEditor } from "@/lib/api-auth";
+import { logAdminAction } from "@/lib/audit-log";
 import { getAdminAccess } from "@/lib/auth";
 import { isRateLimited } from "@/lib/simple-rate-limit";
 
@@ -42,6 +43,8 @@ export async function POST(request: NextRequest) {
   }
 
   const announcement = addAnnouncement(input, auth.access.username);
+
+  logAdminAction(auth.access.username, "info.create", input.title, wantsPush ? { note: "s upozorněním" } : undefined);
 
   if (wantsPush) {
     notifyAnnouncement(announcement);

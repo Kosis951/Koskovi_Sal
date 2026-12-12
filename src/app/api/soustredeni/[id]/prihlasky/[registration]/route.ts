@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireCampManager } from "@/lib/api-auth";
-import { deleteRegistration, getCamp, updateRegistration } from "@/lib/camps-db";
+import { logAdminAction } from "@/lib/audit-log";
+import { formatCzk } from "@/lib/camps";
+import { deleteRegistration, getCamp, getRegistrations, updateRegistration } from "@/lib/camps-db";
 
 export const dynamic = "force-dynamic";
 
@@ -34,7 +36,23 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     paid: typeof payload?.paid === "boolean" ? payload.paid : undefined,
   });
 
-  return updated ? NextResponse.json({ message: "Uloženo.", registration: updated }) : missing();
+  if (!updated) {
+    return missing();
+  }
+
+  const note = [
+    typeof payload?.paid === "boolean" ? (payload.paid ? "zaplaceno" : "nezaplaceno") : "",
+    typeof payload?.cancelled === "boolean" ? (payload.cancelled ? "zrušená" : "obnovená") : "",
+    typeof payload?.amount === "number" ? `částka ${formatCzk(updated.amount)}` : "",
+    typeof payload?.isExternal === "boolean" ? (payload.isExternal ? "cena pro nečleny" : "cena pro členy") : "",
+    payload?.accommodation === "camp" ? "ubytování na soustředění" : payload?.accommodation === "own" ? "vlastní ubytování" : "",
+  ].filter(Boolean).join(", ");
+
+  logAdminAction(auth.access.username, "camp.registration", `${updated.firstName} ${updated.lastName}`, {
+    note: note ? `${camp.title}: ${note}` : camp.title,
+  });
+
+  return NextResponse.json({ message: "Uloženo.", registration: updated });
 }
 
 export async function DELETE(_request: NextRequest, context: RouteContext) {
@@ -45,8 +63,15 @@ export async function DELETE(_request: NextRequest, context: RouteContext) {
   }
 
   const { id, registration } = await context.params;
+  const found = getRegistrations(id).find((item) => item.id === Number(registration));
 
-  return deleteRegistration(id, Number(registration))
-    ? NextResponse.json({ message: "Přihláška je smazaná." })
-    : missing();
+  if (!deleteRegistration(id, Number(registration))) {
+    return missing();
+  }
+
+  logAdminAction(auth.access.username, "camp.registration.delete", found ? `${found.firstName} ${found.lastName}` : `přihláška ${registration}`, {
+    note: getCamp(id)?.title,
+  });
+
+  return NextResponse.json({ message: "Přihláška je smazaná." });
 }

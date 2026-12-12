@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireMainAdmin } from "@/lib/api-auth";
+import { logAdminAction } from "@/lib/audit-log";
 import { formatCzk, type CampRegistration } from "@/lib/camps";
 import { getCamp, getPaymentTokens, getRegistrations } from "@/lib/camps-db";
 import { sendToUsers } from "@/lib/push";
@@ -65,6 +66,10 @@ export async function POST(_request: NextRequest, context: RouteContext) {
   if (unpaid.length === 0) {
     return NextResponse.json({ message: "Všichni mají zaplaceno, není komu připomínat." });
   }
+
+  logAdminAction(auth.access.username, "camp.remind", camp.title, {
+    note: `došla ${reached} z ${unpaid.length}`,
+  });
 
   return NextResponse.json({
     message:

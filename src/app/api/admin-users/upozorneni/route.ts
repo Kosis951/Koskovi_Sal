@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireMainAdmin } from "@/lib/api-auth";
+import { logAdminAction } from "@/lib/audit-log";
 import { listAdminUsernames, normalizeUsername } from "@/lib/auth";
 import { countUserDevices, sendToUsers } from "@/lib/push";
 import { isRateLimited } from "@/lib/simple-rate-limit";
@@ -59,6 +60,10 @@ export async function POST(request: NextRequest) {
     tag: `direct-${Date.now()}`,
     title,
     url: "/",
+  });
+
+  logAdminAction(auth.access.username, "account.notify", username, {
+    note: delivered > 0 ? `„${title}: ${body}“` : `„${title}: ${body}“ – nedošlo`,
   });
 
   return delivered > 0

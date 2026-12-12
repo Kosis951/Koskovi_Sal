@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { notifyAnnouncement, pushLimitMessage } from "@/lib/announcement-push";
 import { deleteAnnouncement, parseAnnouncement, readAnnouncement, updateAnnouncement } from "@/lib/announcements-db";
 import { requireNewsEditor } from "@/lib/api-auth";
+import { logAdminAction } from "@/lib/audit-log";
 import { isRateLimited } from "@/lib/simple-rate-limit";
 
 export const dynamic = "force-dynamic";
@@ -23,6 +24,10 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
   }
 
   const announcement = updateAnnouncement((await context.params).id, input);
+
+  if (announcement) {
+    logAdminAction(auth.access.username, "info.update", input.title);
+  }
 
   return announcement
     ? NextResponse.json({ announcement, message: "Oznámení je upravené." })
@@ -55,6 +60,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
   }
 
   notifyAnnouncement(announcement);
+  logAdminAction(auth.access.username, "info.notify", announcement.title);
 
   return NextResponse.json({ message: "Upozornění se znovu rozesílá." });
 }
@@ -66,7 +72,14 @@ export async function DELETE(_request: NextRequest, context: RouteContext) {
     return auth.error;
   }
 
-  return deleteAnnouncement((await context.params).id)
-    ? NextResponse.json({ message: "Oznámení je smazané." })
-    : NextResponse.json({ message: "Oznámení už neexistuje." }, { status: 404 });
+  const { id } = await context.params;
+  const announcement = readAnnouncement(id);
+
+  if (!deleteAnnouncement(id)) {
+    return NextResponse.json({ message: "Oznámení už neexistuje." }, { status: 404 });
+  }
+
+  logAdminAction(auth.access.username, "info.delete", announcement?.title ?? "oznámení");
+
+  return NextResponse.json({ message: "Oznámení je smazané." });
 }

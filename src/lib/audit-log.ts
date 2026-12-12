@@ -14,7 +14,30 @@ export type AuditAction =
   | "booking.delete"
   | "booking.rename"
   | "booking.undo"
-  | "booking.update";
+  | "booking.update"
+  // What the administrators do outside the hall (only in the log, no undo).
+  | "account.create"
+  | "account.delete"
+  | "account.notify"
+  | "account.password"
+  | "account.reset"
+  | "account.update"
+  | "camp.account"
+  | "camp.create"
+  | "camp.delete"
+  | "camp.registration"
+  | "camp.registration.delete"
+  | "camp.remind"
+  | "camp.update"
+  | "holiday.create"
+  | "holiday.delete"
+  | "info.create"
+  | "info.delete"
+  | "info.notify"
+  | "info.update"
+  | "training.create"
+  | "training.delete"
+  | "training.update";
 
 export type AuditLogEntry = {
   action: AuditAction;
@@ -52,6 +75,10 @@ export async function appendAuditLog(entry: Omit<AuditLogEntry, "timestamp">) {
     trimAuditLog();
   }
 
+  if (!entry.action.startsWith("booking.")) {
+    return;
+  }
+
   // Every booking change is logged here, so this is where changes to today
   // get announced right away (instead of on the next minute check). Imported
   // lazily to keep push code out of this module's dependencies.
@@ -60,23 +87,64 @@ export async function appendAuditLog(entry: Omit<AuditLogEntry, "timestamp">) {
     .catch((error) => console.error("[push] kontrolu nešlo naplánovat:", error));
 }
 
-// Newest first.
-export async function readAuditLog(limit = 100) {
+// An administrator's action outside the hall: who did what to what (`title`).
+// The log must never break the action itself.
+export function logAdminAction(
+  actor: string,
+  action: AuditAction,
+  title: string,
+  details?: Record<string, unknown>,
+) {
+  appendAuditLog({ action, actor, details: { ...details, title } }).catch((error) =>
+    console.error("[audit] záznam se nepodařilo uložit:", error),
+  );
+}
+
+// Newest first; optionally only one person's entries, of one kind or of the
+// kinds starting with `prefix` (like "booking.").
+export async function readAuditLog(
+  limit = 100,
+  filter: { action?: AuditAction; actor?: string; prefix?: string } = {},
+) {
   const rows = getDb()
     .prepare(
-      "SELECT timestamp, action, actor, booking_id, details FROM audit_log ORDER BY id DESC LIMIT ?",
+      `SELECT timestamp, action, actor, booking_id, details FROM audit_log
+       WHERE (? IS NULL OR action = ?) AND (? IS NULL OR actor = ?)
+         AND (? IS NULL OR substr(action, 1, length(?)) = ?)
+       ORDER BY id DESC LIMIT ?`,
     )
-    .all(limit) as AuditLogRow[];
+    .all(
+      filter.action ?? null,
+      filter.action ?? null,
+      filter.actor ?? null,
+      filter.actor ?? null,
+      filter.prefix ?? null,
+      filter.prefix ?? null,
+      filter.prefix ?? null,
+      limit,
+    ) as AuditLogRow[];
 
-  return rows.map(
-    (row): AuditLogEntry => ({
-      action: row.action,
-      actor: row.actor,
-      bookingId: row.booking_id ?? undefined,
-      details: row.details ? (JSON.parse(row.details) as Record<string, unknown>) : undefined,
-      timestamp: row.timestamp,
-    }),
-  );
+  return rows.map(toEntry);
+}
+
+export function findAuditEntry(timestamp: string) {
+  const row = getDb()
+    .prepare(
+      "SELECT timestamp, action, actor, booking_id, details FROM audit_log WHERE timestamp = ? ORDER BY id DESC LIMIT 1",
+    )
+    .get(timestamp) as AuditLogRow | undefined;
+
+  return row ? toEntry(row) : undefined;
+}
+
+function toEntry(row: AuditLogRow): AuditLogEntry {
+  return {
+    action: row.action,
+    actor: row.actor,
+    bookingId: row.booking_id ?? undefined,
+    details: row.details ? (JSON.parse(row.details) as Record<string, unknown>) : undefined,
+    timestamp: row.timestamp,
+  };
 }
 
 function trimAuditLog() {

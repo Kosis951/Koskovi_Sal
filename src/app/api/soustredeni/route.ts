@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 import { requireCampManager } from "@/lib/api-auth";
+import { logAdminAction } from "@/lib/audit-log";
 import { getAdminAccess } from "@/lib/auth";
 import { campViewer, getActiveCamps, getCamps, getDefaultAccount, getFreePlaces, getMyCamps, getRegistrations, parseCamp, saveCamp } from "@/lib/camps-db";
 
@@ -59,8 +60,12 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ message: input }, { status: 400 });
   }
 
+  const camp = saveCamp(null, input, auth.access.username);
+
+  logAdminAction(auth.access.username, "camp.create", input.title);
+
   return NextResponse.json({
-    camp: saveCamp(null, input, auth.access.username),
+    camp,
     message: input.isOpen ? "Soustředění je uložené a přihlášky jsou spuštěné." : "Soustředění je uložené.",
   });
 }

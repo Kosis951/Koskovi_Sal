@@ -9,7 +9,7 @@ import {
   useAdminResource,
 } from "@/components/admin/admin-data";
 import { useAdminAccess } from "@/components/admin/admin-layout";
-import { noticeTone } from "@/components/ui/styles";
+import { chipClass, noticeTone } from "@/components/ui/styles";
 import type { Booking } from "@/lib/schedule";
 
 type AuditLogEntry = {
@@ -19,6 +19,7 @@ type AuditLogEntry = {
   details?: {
     booking?: Booking;
     date?: string;
+    note?: string;
     previousBooking?: Booking;
     title?: string;
   };
@@ -38,7 +39,45 @@ const actionLabels: Record<string, { className: string; label: string }> = {
   "booking.rename": { className: "bg-training text-training-ink", label: "přejmenoval" },
   "booking.undo": { className: "bg-subtle text-ink-muted", label: "vrátil změnu" },
   "booking.update": { className: "bg-training text-training-ink", label: "upravil akci" },
+  "account.create": { className: "bg-event text-event-ink", label: "založil účet" },
+  "account.delete": { className: "bg-busy text-busy-ink", label: "smazal účet" },
+  "account.notify": { className: "bg-subtle text-ink-muted", label: "poslal upozornění" },
+  "account.password": { className: "bg-training text-training-ink", label: "nastavil heslo" },
+  "account.reset": { className: "bg-subtle text-ink-muted", label: "poslal odkaz na heslo" },
+  "account.update": { className: "bg-training text-training-ink", label: "upravil účet" },
+  "camp.account": { className: "bg-busy text-busy-ink", label: "změnil číslo účtu" },
+  "camp.create": { className: "bg-event text-event-ink", label: "založil soustředění" },
+  "camp.delete": { className: "bg-busy text-busy-ink", label: "smazal soustředění" },
+  "camp.registration": { className: "bg-training text-training-ink", label: "upravil přihlášku" },
+  "camp.registration.delete": { className: "bg-busy text-busy-ink", label: "smazal přihlášku" },
+  "camp.remind": { className: "bg-subtle text-ink-muted", label: "připomněl platbu" },
+  "camp.update": { className: "bg-training text-training-ink", label: "upravil soustředění" },
+  "holiday.create": { className: "bg-event text-event-ink", label: "přidal prázdniny" },
+  "holiday.delete": { className: "bg-busy text-busy-ink", label: "smazal prázdniny" },
+  "info.create": { className: "bg-event text-event-ink", label: "přidal oznámení" },
+  "info.delete": { className: "bg-busy text-busy-ink", label: "smazal oznámení" },
+  "info.notify": { className: "bg-subtle text-ink-muted", label: "rozeslal oznámení" },
+  "info.update": { className: "bg-training text-training-ink", label: "upravil oznámení" },
+  "training.create": { className: "bg-event text-event-ink", label: "přidal trénink" },
+  "training.delete": { className: "bg-busy text-busy-ink", label: "smazal trénink" },
+  "training.update": { className: "bg-training text-training-ink", label: "upravil trénink" },
 };
+
+type Area = "all" | "hall" | "accounts" | "camps" | "info";
+
+const areas: Array<{ label: string; prefixes: string[]; value: Area }> = [
+  { label: "Vše", prefixes: [], value: "all" },
+  { label: "Sál", prefixes: ["booking.", "training.", "holiday."], value: "hall" },
+  { label: "Účty", prefixes: ["account."], value: "accounts" },
+  { label: "Soustředění", prefixes: ["camp."], value: "camps" },
+  { label: "Oznámení", prefixes: ["info."], value: "info" },
+];
+
+function inArea(entry: AuditLogEntry, area: Area) {
+  const prefixes = areas.find((item) => item.value === area)?.prefixes ?? [];
+
+  return prefixes.length === 0 || prefixes.some((prefix) => entry.action.startsWith(prefix));
+}
 
 const timestampFormatter = new Intl.DateTimeFormat("cs-CZ", {
   day: "numeric",
@@ -51,12 +90,14 @@ export function AdminHistory() {
   const access = useAdminAccess();
   const isMainAdmin = access.role === "admin";
   const { data: entries, isLoading, reload } = useAdminResource(
-    "/api/audit-log",
+    "/api/audit-log?vse=1",
     pickEntries,
     noEntries,
   );
   const [undoing, setUndoing] = useState("");
   const [result, setResult] = useState<{ message: string; ok: boolean } | null>(null);
+  const [area, setArea] = useState<Area>("all");
+  const shown = entries.filter((entry) => inArea(entry, area));
 
   async function undo(entry: AuditLogEntry) {
     setUndoing(entry.timestamp);
@@ -86,6 +127,21 @@ export function AdminHistory() {
           Vidíš jen akce, které jsi smazal ty. Dokud termín neproběhne, můžeš je vrátit.
         </p>
       ) : null}
+      {isMainAdmin ? (
+        <div className="flex flex-wrap gap-2">
+          {areas.map((item) => (
+            <button
+              aria-pressed={area === item.value}
+              className={chipClass(area === item.value)}
+              key={item.value}
+              onClick={() => setArea(item.value)}
+              type="button"
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
       {result ? (
         <p className={`rounded-lg border px-3 py-2 text-sm ${result.ok ? noticeTone.success : noticeTone.error}`}>
           {result.message}
@@ -94,11 +150,11 @@ export function AdminHistory() {
       <div className="rounded-xl border border-line bg-surface">
         {isLoading ? (
           <p className="px-4 py-6 text-sm text-ink-muted">Načítám…</p>
-        ) : entries.length === 0 ? (
+        ) : shown.length === 0 ? (
           <p className="px-4 py-6 text-sm text-ink-muted">Zatím tu nejsou žádné změny.</p>
         ) : (
           <ul className="divide-y divide-line">
-            {entries.map((entry) => {
+            {shown.map((entry) => {
               const action = actionLabels[entry.action] ?? {
                 className: "bg-subtle text-ink-muted",
                 label: entry.action,
@@ -124,6 +180,9 @@ export function AdminHistory() {
                     {date ? (
                       <span className="text-sm capitalize text-ink-muted"> · {formatDateCz(date)}</span>
                     ) : null}
+                    {entry.details?.note ? (
+                      <span className="block break-words text-sm text-ink-muted">{entry.details.note}</span>
+                    ) : null}
                   </span>
                   {canUndo(entry, access.username, isMainAdmin) ? (
                     <button
@@ -143,7 +202,7 @@ export function AdminHistory() {
         )}
       </div>
       {isMainAdmin ? (
-        <p className="text-xs text-ink-soft">Zobrazeno posledních 100 změn.</p>
+        <p className="text-xs text-ink-soft">Zobrazeno posledních 300 změn.</p>
       ) : null}
     </div>
   );
