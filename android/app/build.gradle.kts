@@ -51,8 +51,21 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8: smaller app, obfuscated code; the mapping for crash reports
+            // goes inside the app bundle for Google Play.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = if (keystoreFile != null) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
+        }
+        // The demo build for the emulator pictures runs through R8 too
+        // (gradle assembleDebug -Pr8), so they also check the release rules.
+        debug {
+            if (project.hasProperty("r8")) {
+                isMinifyEnabled = true
+                isShrinkResources = true
+                proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            }
         }
         // For Google Play (gradle bundlePlay): updates come from the store, so
         // without its own updater and the permission to install packages
