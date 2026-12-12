@@ -8,6 +8,7 @@ on:
     branches: [main, android-test]
     paths:
       - "android/screenshots/**"
+      - "android/app/proguard-rules.pro"
       - ".github/workflows/android-screenshots.yml"
   workflow_dispatch:
 
@@ -39,7 +40,8 @@ jobs:
         working-directory: android
         run: |
           set -o pipefail
-          gradle --no-daemon assembleDebug 2>&1 | tee "$RUNNER_TEMP/build.log"
+          # -Pr8: through R8 like the release, so a missing keep rule shows here.
+          gradle --no-daemon assembleDebug -Pr8 2>&1 | tee "$RUNNER_TEMP/build.log"
 
       - name: Chyby překladu
         if: failure()
@@ -67,6 +69,8 @@ jobs:
             mkdir -p shots
             adb install -r android/app/build/outputs/apk/debug/app-debug.apk
             python3 android/screenshots/run.py shots
+            adb logcat -d -b crash > shots/crash.txt || true
+            if grep -q "cz.tkkoskovi.sal" shots/crash.txt; then cat shots/crash.txt; echo "::error::Aplikace v emulatoru spadla (viz vypis)."; exit 1; fi
 
       - name: Uložení do větve android-screenshots
         run: |
