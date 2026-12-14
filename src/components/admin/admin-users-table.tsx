@@ -25,7 +25,9 @@ type AdminUser = {
   clubMember: boolean;
   displayName?: string;
   email?: string;
+  firstName?: string;
   isStored: boolean;
+  lastName?: string;
   permissions: Permissions;
   // The role whose preset the sections match; null: custom sections.
   preset: PermissionRole | null;
@@ -83,15 +85,23 @@ export function AdminUsersTable({
   const { canManage, canNotify, devices, mailOn, trainerRequests, users } = data;
   const [expanded, setExpanded] = useState("");
   const [result, setResult] = useState<{ message: string; ok: boolean } | null>(null);
-  const [filter, setFilter] = useState<"all" | "club" | "noEmail" | "others">("all");
+  const [filter, setFilter] = useState<"all" | "club" | "noEmail" | "noSurname" | "others">("all");
   const [search, setSearch] = useState("");
   const query = fold(search);
   const found = users.filter(
-    (user) => !query || fold([user.username, user.displayName, user.email].filter(Boolean).join(" ")).includes(query),
+    (user) =>
+      !query ||
+      fold([user.username, user.displayName, user.firstName, user.lastName, user.email].filter(Boolean).join(" ")).includes(query),
   );
   const inFilter = (user: AdminUser, value: typeof filter) =>
     value === "all" ||
-    (value === "club" ? user.clubMember : value === "noEmail" ? !user.email && user.role !== "admin" : !user.clubMember);
+    (value === "club"
+      ? user.clubMember
+      : value === "noEmail"
+        ? !user.email && user.role !== "admin"
+        : value === "noSurname"
+          ? !user.lastName && user.role !== "admin"
+          : !user.clubMember);
   const shown = found.filter((user) => inFilter(user, filter));
 
   const save: SaveUser = async (body, successMessage, method = "POST") => {
@@ -171,6 +181,7 @@ export function AdminUsersTable({
             ["club", "TK Koškovi"],
             ["others", "Bez označení"],
             ["noEmail", "Bez e-mailu"],
+            ["noSurname", "Bez příjmení"],
           ] as const
         ).map(([value, label]) => (
           <button
@@ -207,7 +218,9 @@ export function AdminUsersTable({
               ? "Všichni mají označení TK Koškovi."
               : filter === "noEmail" && !query
                 ? "Všichni mají vyplněný e-mail."
-                : "Nikdo takový."}
+                : filter === "noSurname" && !query
+                  ? "Všichni mají vyplněné příjmení."
+                  : "Nikdo takový."}
           </p>
         ) : null}
         <ul className="divide-y divide-line">
@@ -298,6 +311,7 @@ function UserRow({
   user: AdminUser;
 }) {
   const badge = user.role === "admin" ? roleBadge.admin : user.preset ? roleBadge[user.preset] : customBadge;
+  const fullName = [user.firstName, user.lastName].filter(Boolean).join(" ") || user.displayName;
 
   return (
     <li>
@@ -315,10 +329,13 @@ function UserRow({
             <span className="min-w-0">
               <span className="block truncate font-semibold text-ink">{user.username}</span>
               <span className="block truncate text-xs text-ink-soft">
-                {user.displayName && user.displayName !== user.username ? `${user.displayName} · ` : ""}
+                {fullName && fullName !== user.username ? `${fullName} · ` : ""}
                 <span className="md:hidden">{badge.label}</span>
                 {user.trainerRequest === "pending" ? " · žádá o trenéra" : ""}
               </span>
+              {user.role !== "admin" && canManage && !user.lastName ? (
+                <span className="block text-xs font-semibold text-cleanup-ink">bez příjmení</span>
+              ) : null}
               {user.role === "admin" || !canManage ? null : user.email ? (
                 <span className="block truncate text-xs text-ink-muted">{user.email}</span>
               ) : (
@@ -383,6 +400,9 @@ function UserEditor({
 }) {
   const isAdmin = user.role === "admin";
   const [email, setEmail] = useState(user.email ?? "");
+  const [firstName, setFirstName] = useState(user.firstName ?? "");
+  const [lastName, setLastName] = useState(user.lastName ?? "");
+  const isNameChanged = firstName.trim() !== (user.firstName ?? "") || lastName.trim() !== (user.lastName ?? "");
   const [linkResult, setLinkResult] = useState<{ message: string; ok: boolean } | null>(null);
   const [role, setRole] = useState<AssignableRole>(isAdmin ? "manager" : (user.role as AssignableRole));
   const [permissions, setPermissions] = useState<Permissions>(user.permissions);
@@ -469,6 +489,46 @@ function UserEditor({
           <KeyRound size={15} />
           Nastavit heslo
         </button>
+      </form>
+      <form
+        className="grid content-start gap-3 md:col-span-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] md:items-end"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const name = [firstName.trim(), lastName.trim()].filter(Boolean).join(" ");
+
+          void onSave(
+            { firstName: firstName.trim(), lastName: lastName.trim(), username: user.username },
+            name ? `${user.username}: jméno ${name} je uložené.` : `${user.username} už nemá vyplněné jméno.`,
+            "PATCH",
+          );
+        }}
+      >
+        <label className="field-label">
+          Jméno
+          <input
+            autoComplete="off"
+            className="field-input mt-1 min-h-10"
+            maxLength={60}
+            onChange={(event) => setFirstName(event.target.value)}
+            value={firstName}
+          />
+        </label>
+        <label className="field-label">
+          Příjmení
+          <input
+            autoComplete="off"
+            className="field-input mt-1 min-h-10"
+            maxLength={60}
+            onChange={(event) => setLastName(event.target.value)}
+            value={lastName}
+          />
+        </label>
+        <button className={buttonSecondary} disabled={!isNameChanged} type="submit">
+          Uložit jméno
+        </button>
+        {user.displayName && !user.lastName ? (
+          <p className="text-xs text-ink-soft md:col-span-3">Zobrazované jméno v profilu: {user.displayName}</p>
+        ) : null}
       </form>
       {isAdmin ? null : (
         <form

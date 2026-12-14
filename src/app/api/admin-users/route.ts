@@ -11,6 +11,7 @@ import {
   isEmailTaken,
   setClubMember,
   setUserEmail,
+  setUserName,
   setUserPermissions,
   upsertAdminUserPassword,
   upsertAdminUserRole,
@@ -24,6 +25,7 @@ export const dynamic = "force-dynamic";
 
 const maxUsernameLength = 60;
 const maxPasswordLength = 200;
+const maxNameLength = 60;
 
 // Who only sees the accounts gets them without e-mails.
 export async function GET() {
@@ -88,6 +90,29 @@ export async function PATCH(request: NextRequest) {
     logAdminAction(actor, "account.update", username, { note: email ? `e-mail ${email}` : "bez e-mailu" });
 
     return NextResponse.json({ message: email ? `E-mail uživatele ${username} je uložený.` : `${username} už nemá e-mail.` });
+  }
+
+  if (typeof payload?.firstName === "string" || typeof payload?.lastName === "string") {
+    const name = (field: string) =>
+      typeof payload?.[field] === "string" ? (payload[field] as string).replace(/\s+/g, " ").trim() : "";
+    const firstName = name("firstName");
+    const lastName = name("lastName");
+
+    if (firstName.length > maxNameLength || lastName.length > maxNameLength) {
+      return NextResponse.json({ message: `Jméno i příjmení mohou mít nejvýš ${maxNameLength} znaků.` }, { status: 400 });
+    }
+
+    const previous = await setUserName({ actor, firstName, lastName, username });
+
+    if (previous === null) {
+      return NextResponse.json({ message: "Uživatel nenalezen." }, { status: 404 });
+    }
+
+    const current = [firstName, lastName].filter(Boolean).join(" ");
+
+    logAdminAction(actor, "account.update", username, { note: `jméno ${previous || "nevyplněné"} → ${current || "nevyplněné"}` });
+
+    return NextResponse.json({ message: current ? `${username}: jméno ${current} je uložené.` : `${username} už nemá vyplněné jméno.` });
   }
 
   if (typeof payload?.clubMember === "boolean") {
