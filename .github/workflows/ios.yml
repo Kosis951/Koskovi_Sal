@@ -20,9 +20,9 @@ concurrency:
 jobs:
   build:
     name: Sestavení (simulátor)
-    # Intel Macs: GitHub often has no Apple-silicon Macs free (jobs were
-    # never picked up). The steps below pick the newest Xcode on the image.
-    runs-on: macos-15-intel
+    # Apple-silicon Macs with Xcode 26. GitHub sometimes has no Macs of one
+    # kind free (jobs are never picked up): then switch to macos-15-intel.
+    runs-on: macos-26
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
@@ -70,7 +70,7 @@ jobs:
     name: TestFlight
     needs: build
     if: github.event_name == 'push' || inputs.testflight
-    runs-on: macos-15-intel
+    runs-on: macos-26
     timeout-minutes: 45
     env:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
