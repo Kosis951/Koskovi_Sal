@@ -1009,11 +1009,16 @@ private fun AdminUsers(onBack: () -> Unit) {
     var requests by remember { mutableStateOf<List<TrainerRequest>>(emptyList()) }
     val query = search.trim().lowercase()
     val found = if (query.isEmpty()) users else users.filter {
-        listOf(it.username, it.displayName.orEmpty(), it.email.orEmpty()).joinToString(" ").lowercase().contains(query)
+        listOf(it.username, it.displayName.orEmpty(), it.firstName.orEmpty(), it.lastName.orEmpty(), it.email.orEmpty())
+            .joinToString(" ").lowercase().contains(query)
     }
     var group by remember { mutableStateOf("all") }
     var mailOn by remember { mutableStateOf(false) }
-    fun matches(user: AdminUser, value: String) = value == "all" || (user.clubMember == true) == (value == "club")
+    fun matches(user: AdminUser, value: String) = when (value) {
+        "all" -> true
+        "noSurname" -> user.lacksSurname
+        else -> (user.clubMember == true) == (value == "club")
+    }
     val filtered = found.filter { matches(it, group) }
 
     suspend fun load() {
@@ -1074,11 +1079,11 @@ private fun AdminUsers(onBack: () -> Unit) {
                 }
             }
         }
-        // To find who still lacks the label.
+        // To find who still lacks the label or the surname.
         if (users.any { it.clubMember != null }) {
             item {
                 ChoicePills(
-                    listOf("all" to "Všichni", "club" to "TK", "others" to "Bez TK")
+                    listOf("all" to "Všichni", "club" to "TK", "others" to "Bez TK", "noSurname" to "Bez příjmení")
                         .map { (value, label) -> value to "$label (${found.count { matches(it, value) }})" },
                     group,
                 ) { group = it }
@@ -1100,17 +1105,20 @@ private fun AdminUsers(onBack: () -> Unit) {
                         Modifier.size(40.dp).clip(CircleShape).background(Brush.linearGradient(P.gradient)),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text((user.displayName ?: user.username).take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
+                        Text(user.fullName.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(user.displayName ?: user.username, color = P.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text(user.fullName, color = P.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                         Text(
                             listOfNotNull(user.username, user.email).joinToString(" · "),
                             color = P.inkMuted,
                             fontSize = 12.sp,
                             maxLines = 1,
                         )
+                        if (user.lacksSurname) {
+                            Text("bez příjmení", color = P.cleanup.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
                     }
                     if (user.clubMember == true) {
                         Badge("TK", P.training)
@@ -1159,11 +1167,13 @@ private fun UserSheet(user: AdminUser?, mailOn: Boolean, onDismiss: () -> Unit, 
     var error by remember { mutableStateOf<String?>(null) }
     var clubMember by remember { mutableStateOf(user?.clubMember == true) }
     var email by remember { mutableStateOf(user?.email.orEmpty()) }
+    var firstName by remember { mutableStateOf(user?.firstName.orEmpty()) }
+    var lastName by remember { mutableStateOf(user?.lastName.orEmpty()) }
     var linkMessage by remember { mutableStateOf<String?>(null) }
     val isMainAdmin = user?.roleValue == Role.admin
 
     BrandSheet(
-        title = if (user == null) "Nový uživatel" else user.displayName ?: user.username,
+        title = if (user == null) "Nový uživatel" else user.fullName,
         subtitle = user?.username,
         onDismiss = onDismiss,
         primaryTitle = "Uložit",
@@ -1177,13 +1187,16 @@ private fun UserSheet(user: AdminUser?, mailOn: Boolean, onDismiss: () -> Unit, 
             val changesMember = user?.clubMember != null && clubMember != user.clubMember
             val wantedEmail = email.trim().lowercase()
             val changesEmail = user != null && !isMainAdmin && wantedEmail != user.email.orEmpty()
+            val wantedFirst = firstName.trim().replace(Regex("\\s+"), " ")
+            val wantedLast = lastName.trim().replace(Regex("\\s+"), " ")
+            val changesName = user != null && (wantedFirst != user.firstName.orEmpty() || wantedLast != user.lastName.orEmpty())
             val post = mutableMapOf<String, Any?>("username" to name)
             if (user == null) post["role"] = role
             if (password.isNotEmpty()) post["password"] = password
 
             if (password.isNotEmpty() && password.length < 8) {
                 error = "Heslo musí mít aspoň 8 znaků."
-            } else if (!changesRights && !changesMember && !changesEmail && post.size == 1) {
+            } else if (!changesRights && !changesMember && !changesEmail && !changesName && post.size == 1) {
                 onDismiss()
             } else {
                 working = true
@@ -1203,6 +1216,13 @@ private fun UserSheet(user: AdminUser?, mailOn: Boolean, onDismiss: () -> Unit, 
                                 "/api/admin-users",
                                 mapOf("clubMember" to clubMember, "username" to name),
                             ).message ?: "Označení je uložené."
+                        }
+                        if (changesName) {
+                            messages += Api.send<MessageResponse>(
+                                "PATCH",
+                                "/api/admin-users",
+                                mapOf("firstName" to wantedFirst, "lastName" to wantedLast, "username" to name),
+                            ).message ?: "Jméno je uložené."
                         }
                         if (changesEmail) {
                             messages += Api.send<MessageResponse>(
@@ -1229,6 +1249,11 @@ private fun UserSheet(user: AdminUser?, mailOn: Boolean, onDismiss: () -> Unit, 
                 if (isMainAdmin) user.email?.let { InfoLine("E-mail", it) }
                 user.createdAt?.let { InfoLine("Vytvořen", Dates.dateTime(it)) }
                 user.createdBy?.let { InfoLine("Kým / jak", it) }
+            }
+            Card {
+                Field("Jméno", firstName, { firstName = it }, placeholder = "Jana")
+                Field("Příjmení", lastName, { lastName = it }, placeholder = "Nováková")
+                if (user.lacksSurname) FieldNote("Účet nemá vyplněné příjmení.")
             }
         } else {
             Card { Field("Přihlašovací jméno", username, { username = it }, placeholder = "jméno") }

@@ -129,9 +129,14 @@ struct AdminUser: Decodable, Identifiable, Hashable {
     var trainerRequest: String?
     // Labelled "TK Koškovi"; nil: a server that does not know it yet.
     var clubMember: Bool?
+    var firstName: String?
+    var lastName: String?
 
     var id: String { username }
     var roleValue: Role? { Role(rawValue: role) }
+    // First name and surname, or the name from the profile.
+    var fullName: String { [firstName, lastName].compactMap { $0 }.joined(separator: " ").ifEmpty(displayName ?? username) }
+    var lacksSurname: Bool { (lastName ?? "").isEmpty && roleValue != .admin }
 }
 
 struct TrainerRequest: Decodable, Identifiable, Hashable {

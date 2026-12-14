@@ -12,6 +12,8 @@ data class AdminUser(
     val username: String,
     val role: String = "viewer",
     val displayName: String? = null,
+    val firstName: String? = null,
+    val lastName: String? = null,
     val email: String? = null,
     val createdAt: String? = null,
     val createdBy: String? = null,
@@ -23,6 +25,11 @@ data class AdminUser(
     val clubMember: Boolean? = null,
 ) {
     val roleValue get() = Role.of(role)
+
+    // First name and surname, or the name from the profile.
+    val fullName get() = listOfNotNull(firstName, lastName).joinToString(" ").ifEmpty { displayName ?: username }
+
+    val lacksSurname get() = lastName.isNullOrBlank() && roleValue != Role.admin
 }
 
 @Serializable

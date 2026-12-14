@@ -17,9 +17,11 @@ struct AdminUsersView: View {
     private var filtered: [AdminUser] { found.filter { matches($0, group) } }
 
     private func matches(_ user: AdminUser, _ group: String) -> Bool {
-        group == "noEmail"
-            ? (user.email ?? "").isEmpty && user.roleValue != .admin
-            : group == "all" || (user.clubMember == true) == (group == "club")
+        switch group {
+        case "noEmail": return (user.email ?? "").isEmpty && user.roleValue != .admin
+        case "noSurname": return user.lacksSurname
+        default: return group == "all" || (user.clubMember == true) == (group == "club")
+        }
     }
 
     private func title(_ group: String, _ label: String) -> (String, String) {
@@ -30,7 +32,8 @@ struct AdminUsersView: View {
         let query = search.trimmingCharacters(in: .whitespaces).lowercased()
         guard !query.isEmpty else { return users }
         return users.filter {
-            [$0.username, $0.displayName ?? "", $0.email ?? ""].joined(separator: " ").lowercased().contains(query)
+            [$0.username, $0.displayName ?? "", $0.firstName ?? "", $0.lastName ?? "", $0.email ?? ""]
+                .joined(separator: " ").lowercased().contains(query)
         }
     }
 
@@ -73,7 +76,7 @@ struct AdminUsersView: View {
                 if users.contains(where: { $0.clubMember != nil }) {
                     MenuField(
                         label: "Ukázat",
-                        options: [title("all", "Všichni"), title("club", "TK Koškovi"), title("others", "Bez označení TK"), title("noEmail", "Bez e-mailu")],
+                        options: [title("all", "Všichni"), title("club", "TK Koškovi"), title("others", "Bez označení TK"), title("noEmail", "Bez e-mailu"), title("noSurname", "Bez příjmení")],
                         selection: $group
                     )
                     .card()
@@ -84,19 +87,23 @@ struct AdminUsersView: View {
                         editing = user
                     } label: {
                         HStack(spacing: 12) {
-                            Text(String((user.displayName ?? user.username).prefix(1)).uppercased())
+                            Text(String(user.fullName.prefix(1)).uppercased())
                                 .font(.headline)
                                 .foregroundStyle(.white)
                                 .frame(width: 40, height: 40)
                                 .background(Circle().fill(Theme.gradient))
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(user.displayName ?? user.username).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                                Text(user.fullName).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
                                 Text([user.username, user.email].compactMap { $0 }.joined(separator: " · "))
                                     .font(.caption)
                                     .foregroundStyle(Theme.inkMuted)
                                     .lineLimit(1)
-                                if (user.email ?? "").isEmpty && user.roleValue != .admin {
-                                    Text("bez e-mailu").font(.caption.weight(.semibold)).foregroundStyle(Theme.cleanup.ink)
+                                let missing = [
+                                    (user.email ?? "").isEmpty && user.roleValue != .admin ? "bez e-mailu" : nil,
+                                    user.lacksSurname ? "bez příjmení" : nil,
+                                ].compactMap { $0 }
+                                if !missing.isEmpty {
+                                    Text(missing.joined(separator: " · ")).font(.caption.weight(.semibold)).foregroundStyle(Theme.cleanup.ink)
                                 }
                             }
                             Spacer()
@@ -200,6 +207,8 @@ struct AdminUserEditView: View {
     @State private var isClubMember = false
     @State private var password = ""
     @State private var email = ""
+    @State private var firstName = ""
+    @State private var lastName = ""
     @State private var linkMessage: String?
     @State private var isSaving = false
     @State private var isConfirmingDelete = false
@@ -213,7 +222,7 @@ struct AdminUserEditView: View {
 
     var body: some View {
         BrandSheet(
-            title: user == nil ? "Nový uživatel" : (user?.displayName ?? user?.username ?? ""),
+            title: user?.fullName ?? "Nový uživatel",
             subtitle: user?.username,
             primaryTitle: "Uložit",
             primaryDisabled: user == nil && (username.count < 3 || password.count < 8),
@@ -225,6 +234,20 @@ struct AdminUserEditView: View {
                     InfoLine(label: "Přihlašovací jméno", value: user.username)
                     if let created = user.createdAt { InfoLine(label: "Vytvořen", value: Dates.dateTime(created)) }
                     if let by = user.createdBy { InfoLine(label: "Kým / jak", value: by) }
+                }
+                .card()
+                VStack(alignment: .leading, spacing: 10) {
+                    FieldBox(label: "Jméno") {
+                        TextField("Jana", text: $firstName)
+                            .textContentType(.givenName)
+                    }
+                    FieldBox(label: "Příjmení") {
+                        TextField("Nováková", text: $lastName)
+                            .textContentType(.familyName)
+                    }
+                    if user.lacksSurname {
+                        FieldNote(text: "Účet nemá vyplněné příjmení.")
+                    }
                 }
                 .card()
             } else {
@@ -332,6 +355,8 @@ struct AdminUserEditView: View {
             if let user {
                 role = user.role
                 email = user.email ?? ""
+                firstName = user.firstName ?? ""
+                lastName = user.lastName ?? ""
                 isClubMember = user.clubMember ?? false
                 permissions = user.permissions ?? Permissions.preset(user.roleValue)
             }
@@ -379,6 +404,18 @@ struct AdminUserEditView: View {
                 messages.append(response.message ?? "Označení je uložené.")
             }
 
+            let wantedFirst = Self.tidy(firstName)
+            let wantedLast = Self.tidy(lastName)
+            if let user, wantedFirst != (user.firstName ?? "") || wantedLast != (user.lastName ?? "") {
+                let response = try await API.send(
+                    "PATCH",
+                    "/api/admin-users",
+                    body: ["firstName": wantedFirst, "lastName": wantedLast, "username": name],
+                    as: MessageResponse.self
+                )
+                messages.append(response.message ?? "Jméno je uložené.")
+            }
+
             let wantedEmail = email.trimmingCharacters(in: .whitespaces).lowercased()
             if let user, user.roleValue != .admin, wantedEmail != (user.email ?? "") {
                 let response = try await API.send(
@@ -403,6 +440,11 @@ struct AdminUserEditView: View {
         } catch {
             self.error = error.localizedDescription
         }
+    }
+
+    // Like the server: single spaces, none around.
+    private static func tidy(_ text: String) -> String {
+        text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 
     private func sendLink(_ user: AdminUser) async {
