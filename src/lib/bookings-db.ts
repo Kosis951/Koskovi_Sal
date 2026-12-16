@@ -1,5 +1,5 @@
 import { bookingToRow, getDb } from "@/lib/db";
-import type { Booking, HallEventType } from "@/lib/schedule";
+import { closesHall, hallEventLabels, type Booking, type HallEventType } from "@/lib/schedule";
 import type { ScheduleBlock } from "@/lib/public-schedule";
 
 const recurringHorizonDays = 28;
@@ -435,8 +435,8 @@ export async function updateBookingTime(id: string, start: string, end: string, 
   });
 }
 
-// Seminar, camp or "Obsazeno" (which cancels the trainings at that time). A
-// title that only named the old type follows the new one.
+// "Obsazeno" / "Zavřeno" (which cancel the trainings at that time), a club
+// event or any other. A title that only named the old type follows the new one.
 export async function updateBookingKind(id: string, eventType: HallEventType, actor: string) {
   return withDatabaseLock(async () => {
     const stored = await readBookings();
@@ -446,13 +446,12 @@ export async function updateBookingKind(id: string, eventType: HallEventType, ac
       return { booking: null, conflict: null, notFound: true };
     }
 
-    const labels: Record<HallEventType, string> = { obsazeno: "Obsazeno", seminar: "Seminář", soustredeni: "Soustředění" };
-    const isTypeTitle = Object.values(labels).includes(found.title);
+    const isTypeTitle = Object.values(hallEventLabels).includes(found.title);
     const candidate: Booking = {
       ...found,
       eventType,
-      status: eventType === "obsazeno" ? "maintenance" : "confirmed",
-      title: isTypeTitle ? labels[eventType] : found.title,
+      status: closesHall(eventType) ? "maintenance" : "confirmed",
+      title: isTypeTitle ? hallEventLabels[eventType] : found.title,
       updatedAt: new Date().toISOString(),
       updatedBy: actor,
     };

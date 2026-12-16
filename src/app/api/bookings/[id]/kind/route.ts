@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { appendAuditLog } from "@/lib/audit-log";
 import { requireBookingEditor } from "@/lib/api-auth";
 import { getBookings, isScheduleBookingId, updateBookingKind } from "@/lib/bookings-db";
-import type { HallEventType } from "@/lib/schedule";
+import { isHallEventType } from "@/lib/schedule";
 
 export const dynamic = "force-dynamic";
 
@@ -10,9 +10,8 @@ type RouteContext = {
   params: Promise<{ id: string }>;
 };
 
-const kinds: HallEventType[] = ["seminar", "soustredeni", "obsazeno"];
-
-// { eventType } – what the booking is: seminar, camp or "Obsazeno".
+// { eventType } – what the booking is: "Obsazeno", "Zavřeno", a club event or
+// any other (older apps: seminar, camp).
 export async function PUT(request: NextRequest, context: RouteContext) {
   const { id } = await context.params;
   const existing = (await getBookings()).find((booking) => booking.id === id);
@@ -23,7 +22,7 @@ export async function PUT(request: NextRequest, context: RouteContext) {
   }
 
   const payload = (await request.json().catch(() => null)) as { eventType?: unknown } | null;
-  const eventType = kinds.find((kind) => kind === payload?.eventType);
+  const eventType = isHallEventType(payload?.eventType) ? payload.eventType : undefined;
 
   if (!eventType) {
     return NextResponse.json({ message: "Vyber, co se koná." }, { status: 400 });

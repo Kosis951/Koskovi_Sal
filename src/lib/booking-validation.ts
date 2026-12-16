@@ -1,11 +1,9 @@
 import type { BookingInput } from "@/lib/bookings-db";
-import type { BookingKind, BookingStatus, HallEventType } from "@/lib/schedule";
+import { isHallEventType, type BookingKind, type BookingStatus } from "@/lib/schedule";
 
 export const maxBookingTitleLength = 120;
 export const maxBookingNoteLength = 1000;
 export const maxTrainerLength = 60;
-
-const hallEventTypes: HallEventType[] = ["soustredeni", "seminar", "obsazeno"];
 
 export function isDateKey(value: unknown): value is string {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
@@ -77,9 +75,7 @@ export function parseBookingInput(
     value.status === "maintenance" ? "maintenance" : "confirmed";
   const bookingKind: BookingKind =
     value.bookingKind === "individual-lesson" ? "individual-lesson" : "hall";
-  const eventType = hallEventTypes.includes(value.eventType as HallEventType)
-    ? (value.eventType as HallEventType)
-    : undefined;
+  const eventType = isHallEventType(value.eventType) ? value.eventType : undefined;
 
   return {
     ok: true,

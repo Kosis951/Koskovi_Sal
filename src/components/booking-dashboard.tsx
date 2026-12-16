@@ -64,7 +64,7 @@ const initialRequest: BookingRequest = {
   date: "2026-05-20",
   start: "16:00",
   end: "18:00",
-  eventType: "seminar",
+  eventType: "obsazeno",
   bookingKind: "hall",
   trainer: "",
   note: "",
@@ -270,7 +270,7 @@ export function BookingDashboard({
       bookingKind: "hall",
       date: prefill?.date ?? selectedDate,
       end: prefill?.end ?? current.end,
-      eventType: "seminar",
+      eventType: "obsazeno",
       name: "",
       start: prefill?.start ?? current.start,
       trainer: "",
@@ -369,7 +369,7 @@ export function BookingDashboard({
     if (openBookingAfterLogin && can.addHallEvents(next)) {
       setOpenBookingAfterLogin(false);
       setSubmitMessage("");
-      setRequest((current) => ({ ...current, date: selectedDate, eventType: "seminar", name: "" }));
+      setRequest((current) => ({ ...current, date: selectedDate, eventType: "obsazeno", name: "" }));
       setSheet("booking");
     } else {
       setSheet(null);
@@ -555,7 +555,6 @@ export function BookingDashboard({
 
       <Sheet onClose={closeSheet} open={sheet === "booking"} title="Nová akce">
         <BookingForm
-          availableTrainers={availableTrainers}
           bookings={hallBookings}
           isSubmitting={isSubmitting}
           onRequestPatch={patchRequest}

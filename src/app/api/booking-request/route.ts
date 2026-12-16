@@ -4,7 +4,7 @@ import { requireBookingAuthor } from "@/lib/api-auth";
 import { canManageBookings } from "@/lib/auth";
 import { parseBookingInput } from "@/lib/booking-validation";
 import { createBooking } from "@/lib/bookings-db";
-import type { BookingRequest } from "@/lib/schedule";
+import { closesHall, isHallEventType, type BookingRequest } from "@/lib/schedule";
 
 export const dynamic = "force-dynamic";
 
@@ -67,7 +67,7 @@ export async function POST(request: NextRequest) {
       .join("\n"),
     organizer: name,
     start: payload.start,
-    status: payload.eventType === "obsazeno" ? "maintenance" : "confirmed",
+    status: closesHall(payload.eventType) ? "maintenance" : "confirmed",
     title: name,
     trainer,
   });
@@ -119,10 +119,4 @@ export async function POST(request: NextRequest) {
       },
     },
   );
-}
-
-function isHallEventType(
-  eventType: string | undefined,
-): eventType is "soustredeni" | "seminar" | "obsazeno" {
-  return ["soustredeni", "seminar", "obsazeno"].includes(eventType ?? "");
 }

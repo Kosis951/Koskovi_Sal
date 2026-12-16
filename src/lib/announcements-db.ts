@@ -19,6 +19,7 @@ import { getDb } from "@/lib/db";
 import { can } from "@/lib/permissions";
 import { addDaysToKey } from "@/lib/public-schedule";
 import { getPublishedSchedules, scheduleRange } from "@/lib/public-schedule-db";
+import { hallEventLabels, isClubEvent, isHallEventType } from "@/lib/schedule";
 import { getTodayItems } from "@/lib/push-notifications";
 
 const maxListed = 50;
@@ -311,7 +312,7 @@ function plannedItems(access: AdminAccess | null, upcoming: InfoOverview["upcomi
       .map((event) => ({
         from: event.from,
         isWarning: false,
-        label: event.eventType === "seminar" ? "Seminář" : "Soustředění",
+        label: isHallEventType(event.eventType) ? hallEventLabels[event.eventType] : "Akce",
         link: null,
         title: event.title,
         to: event.to,
@@ -336,13 +337,13 @@ function scheduleNow(todayKey: string): InfoOverview["schedule"] {
   };
 }
 
-// Camps and seminars, the days of one event together.
+// Club events (and older camps and seminars), the days of one event together.
 async function upcomingEvents(todayKey: string): Promise<InfoOverview["upcoming"]> {
   const until = addDaysToKey(todayKey, upcomingDays);
   const events = (await getBookings())
     .filter(
       (booking) =>
-        (booking.eventType === "soustredeni" || booking.eventType === "seminar") &&
+        isClubEvent(booking.eventType) &&
         // The visiting trainer's seminars belong to the schedule.
         !isScheduleBookingId(booking.id) &&
         booking.date > todayKey &&

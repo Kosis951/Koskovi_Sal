@@ -3,31 +3,25 @@ import { useMemo, useRef, useState, type FormEvent } from "react";
 import { isRecurringBookingId } from "@/components/booking-dashboard-utils";
 import { buttonPrimary, chipClass, noticeTone } from "@/components/ui/styles";
 import {
+  closesHall,
   getOpeningHoursForDate,
+  hallEventLabels,
   type Booking,
   type BookingRequest,
 } from "@/lib/schedule";
 
-type BookingChoice = "seminar" | "soustredeni" | "obsazeno" | "custom";
+type BookingChoice = "obsazeno" | "zavreno" | "custom";
 
 const choices: Array<{ label: string; value: BookingChoice }> = [
-  { label: "Seminář", value: "seminar" },
-  { label: "Soustředění", value: "soustredeni" },
   { label: "Obsazeno", value: "obsazeno" },
+  { label: "Zavřeno", value: "zavreno" },
   { label: "Vlastní…", value: "custom" },
 ];
 
-const choiceEventType: Record<BookingChoice, BookingRequest["eventType"]> = {
-  custom: "soustredeni",
-  obsazeno: "obsazeno",
-  seminar: "seminar",
-  soustredeni: "soustredeni",
-};
-
 // New hall booking. The type chips replace the old separate "name" and "type"
-// fields; the availability line checks the chosen time before saving.
+// fields; the availability line checks the chosen time before saving. A custom
+// event can be a club event (shown in Info's planned events too).
 export function BookingForm({
-  availableTrainers,
   bookings,
   isSubmitting,
   onRequestPatch,
@@ -36,7 +30,6 @@ export function BookingForm({
   request,
   submitMessage,
 }: {
-  availableTrainers: string[];
   bookings: Booking[];
   isSubmitting: boolean;
   onRequestPatch: (patch: Partial<BookingRequest>) => void;
@@ -45,7 +38,7 @@ export function BookingForm({
   request: BookingRequest;
   submitMessage: string;
 }) {
-  const [choice, setChoice] = useState<BookingChoice>("seminar");
+  const [choice, setChoice] = useState<BookingChoice>("obsazeno");
   const nameInputRef = useRef<HTMLInputElement | null>(null);
   const availability = useMemo(
     () => checkAvailability(request, bookings),
@@ -56,14 +49,11 @@ export function BookingForm({
   function selectChoice(nextChoice: BookingChoice) {
     setChoice(nextChoice);
     onRequestPatch({
-      eventType: choiceEventType[nextChoice],
+      eventType: nextChoice === "custom" ? "vlastni" : nextChoice,
       name: "",
-      trainer: nextChoice === "seminar" ? request.trainer : "",
+      trainer: "",
     });
-
-    if (nextChoice === "custom" || nextChoice === "obsazeno") {
-      window.setTimeout(() => nameInputRef.current?.focus(), 0);
-    }
+    window.setTimeout(() => nameInputRef.current?.focus(), 0);
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -71,13 +61,7 @@ export function BookingForm({
 
     const name = request.name.trim();
 
-    onSubmit(
-      choice === "custom"
-        ? name
-        : choice === "obsazeno"
-          ? name || "Obsazeno"
-          : choices.find((option) => option.value === choice)?.label ?? name,
-    );
+    onSubmit(choice === "custom" ? name : name || hallEventLabels[choice]);
   }
 
   return (
@@ -99,21 +83,38 @@ export function BookingForm({
         </div>
       </fieldset>
 
-      {choice === "custom" || choice === "obsazeno" ? (
-        <label className="field-label">
-          {choice === "custom" ? "Název akce" : "Důvod (nepovinné)"}
+      <label className="field-label">
+        {choice === "custom" ? "Název akce" : "Důvod (nepovinné)"}
+        <input
+          className="field-input mt-1"
+          onChange={(event) => onRequestPatch({ name: event.target.value })}
+          placeholder={
+            choice === "custom" ? "Workshop salsy" : choice === "zavreno" ? "Svátek" : "Oprava podlahy"
+          }
+          ref={nameInputRef}
+          required={choice === "custom"}
+          value={request.name}
+        />
+      </label>
+
+      {choice === "custom" ? (
+        <label className="flex items-start gap-3 rounded-lg border border-line bg-subtle p-3 text-sm font-semibold text-ink">
           <input
-            className="field-input mt-1"
-            onChange={(event) => onRequestPatch({ name: event.target.value })}
-            placeholder={
-              choice === "custom" ? "Workshop salsy" : "Oprava podlahy"
-            }
-            ref={nameInputRef}
-            required={choice === "custom"}
-            value={request.name}
+            checked={request.eventType === "akce"}
+            className="mt-0.5 h-4 w-4 accent-[var(--k-brand)]"
+            onChange={(event) => onRequestPatch({ eventType: event.target.checked ? "akce" : "vlastni" })}
+            type="checkbox"
           />
+          <span>
+            Klubová akce
+            <span className="mt-0.5 block text-xs font-normal text-ink-muted">
+              Ukáže se i v Infu v Plánovaných akcích a v kalendáři bude označená.
+            </span>
+          </span>
         </label>
-      ) : null}
+      ) : (
+        <p className="-mt-2 text-xs text-ink-muted">Pravidelné tréninky v té době odpadnou.</p>
+      )}
 
       <div className="grid grid-cols-2 gap-3">
         <label className="field-label col-span-2">
@@ -166,24 +167,6 @@ export function BookingForm({
           </button>
         </div>
       </div>
-
-      {choice === "seminar" ? (
-        <label className="field-label">
-          Trenér (nepovinné)
-          <select
-            className="field-input mt-1"
-            onChange={(event) => onRequestPatch({ trainer: event.target.value })}
-            value={request.trainer}
-          >
-            <option value="">Bez trenéra</option>
-            {availableTrainers.map((trainer) => (
-              <option key={trainer} value={trainer}>
-                {trainer}
-              </option>
-            ))}
-          </select>
-        </label>
-      ) : null}
 
       <label className="field-label">
         Poznámka (nepovinné)
@@ -249,8 +232,8 @@ function checkAvailability(
   const conflicts = bookings.filter(
     (booking) => booking.date === date && booking.start < end && booking.end > start,
   );
-  // "Obsazeno" replaces regular trainings at that time; other bookings cannot.
-  const replacesTrainings = request.eventType === "obsazeno";
+  // "Obsazeno" and "Zavřeno" replace regular trainings at that time; other bookings cannot.
+  const replacesTrainings = closesHall(request.eventType);
   const blocking = conflicts.filter(
     (booking) => !(replacesTrainings && isRecurringBookingId(booking.id)),
   );

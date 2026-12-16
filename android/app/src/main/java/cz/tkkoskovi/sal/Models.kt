@@ -116,7 +116,8 @@ data class Booking(
             isTraining -> "Trénink"
             // A block of a visiting trainer's schedule (its seminars stay seminars).
             id.startsWith("rozpis-") -> if ("-seminar-" in id) "Seminář" else "Externí trenér"
-            isBusy -> "Obsazeno"
+            isBusy -> if (eventType == "zavreno") "Zavřeno" else "Obsazeno"
+            eventType == "akce" -> "Klubová akce"
             eventType == "soustredeni" -> "Soustředění"
             eventType == "seminar" -> "Seminář"
             bookingKind == "individual-lesson" -> "Lekce"

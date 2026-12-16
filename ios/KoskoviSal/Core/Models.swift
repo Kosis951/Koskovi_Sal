@@ -116,8 +116,9 @@ struct Booking: Decodable, Identifiable, Hashable {
         if isTraining { return "Trénink" }
         // A block of a visiting trainer's schedule (its seminars stay seminars).
         if id.hasPrefix("rozpis-") { return id.contains("-seminar-") ? "Seminář" : "Externí trenér" }
-        if isBusy { return "Obsazeno" }
+        if isBusy { return eventType == "zavreno" ? "Zavřeno" : "Obsazeno" }
         switch eventType {
+        case "akce": return "Klubová akce"
         case "soustredeni": return "Soustředění"
         case "seminar": return "Seminář"
         default: return bookingKind == "individual-lesson" ? "Lekce" : "Akce"

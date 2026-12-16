@@ -3,6 +3,7 @@ import {
   getOpeningHoursForDate,
   getPendingCleanupBooking,
   hallSettings,
+  isClubEvent,
   isDepartureSlot,
   isSlotBooked,
   isSlotOpen,
@@ -180,9 +181,13 @@ export function getDayAvailabilitySegments(
 }
 
 function formatBookingDescription(booking: Booking) {
-  return booking.trainer
-    ? `${booking.organizer} · Trenér: ${booking.trainer}`
-    : booking.organizer;
+  return [
+    booking.status !== "maintenance" && isClubEvent(booking.eventType) ? "Klubová akce" : null,
+    booking.organizer,
+    booking.trainer ? `Trenér: ${booking.trainer}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 function canMergeSegments(

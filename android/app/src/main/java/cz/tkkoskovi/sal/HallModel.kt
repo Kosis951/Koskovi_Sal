@@ -202,7 +202,8 @@ class HallModel {
         load()
     }
 
-    // Seminar, camp or "Obsazeno" (which cancels the trainings at that time).
+    // "obsazeno" / "zavreno" (which cancel the trainings at that time), "akce"
+    // (a club event) or "vlastni".
     suspend fun setKind(booking: Booking, eventType: String) {
         Api.send<MessageResponse>("PUT", "/api/bookings/${Api.segment(booking.id)}/kind", mapOf("eventType" to eventType))
         load()
