@@ -20,9 +20,12 @@ concurrency:
 jobs:
   build:
     name: Sestavení (simulátor)
-    # Apple-silicon Macs with Xcode 26. GitHub sometimes has no Macs of one
-    # kind free (jobs are never picked up): then switch to macos-15-intel.
-    runs-on: macos-26
+    # Only when nothing goes to TestFlight: the archive below checks the code
+    # too, and one Mac is easier to get than two. GitHub sometimes has no Macs
+    # of one kind free (jobs are never picked up): then try macos-26 or
+    # macos-15-intel.
+    if: github.event_name == 'workflow_dispatch' && !inputs.testflight
+    runs-on: macos-15
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
@@ -68,9 +71,9 @@ jobs:
 
   testflight:
     name: TestFlight
-    needs: build
     if: github.event_name == 'push' || inputs.testflight
-    runs-on: macos-26
+    runs-on: macos-15
+
     timeout-minutes: 45
     env:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
