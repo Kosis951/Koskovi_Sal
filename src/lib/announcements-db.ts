@@ -4,6 +4,7 @@ import {
   audienceOf,
   maxAnnouncementBodyLength,
   maxAnnouncementTitleLength,
+  parsePollOptions,
   type Announcement,
   type AnnouncementAudience,
   type AnnouncementKind,
@@ -11,7 +12,7 @@ import {
   type PlannedItem,
 } from "@/lib/announcements";
 import { getBookings, isScheduleBookingId } from "@/lib/bookings-db";
-import { isClubMember, type AdminAccess } from "@/lib/auth";
+import { createNameLookup, isClubMember, normalizeUsername, type AdminAccess } from "@/lib/auth";
 import { sortedDays } from "@/lib/camps";
 import { campViewer, getActiveCamps, getFreePlaces, getMyCamps, getPlannedCamps } from "@/lib/camps-db";
 import { getDb } from "@/lib/db";
@@ -31,6 +32,7 @@ type Row = {
   id: string;
   kind: string;
   pinned: number;
+  poll: string | null;
   title: string;
   updated_at: string | null;
 };
@@ -40,10 +42,28 @@ export type AnnouncementInput = {
   body: string;
   kind: AnnouncementKind;
   pinned: boolean;
+  // The vote's options; null: none; undefined (an app that does not know
+  // votes yet): the stored one stays when editing.
+  poll?: string[] | null;
   title: string;
 };
 
-function fromRow(row: Row): Announcement {
+// Who looks: their own answer, and whether they see who voted what.
+export type PollViewer = { canSeeVoters: boolean; username: string | null };
+
+function pollOptions(row: Row) {
+  try {
+    const options = row.poll ? (JSON.parse(row.poll) as unknown) : null;
+
+    return Array.isArray(options) && options.every((option) => typeof option === "string") ? options : null;
+  } catch {
+    return null;
+  }
+}
+
+function fromRow(row: Row, viewer?: PollViewer): Announcement {
+  const options = pollOptions(row);
+
   return {
     audience: audienceOf(row.audience),
     body: row.body,
@@ -51,8 +71,28 @@ function fromRow(row: Row): Announcement {
     id: row.id,
     kind: announcementKinds.find((item) => item.value === row.kind)?.value ?? "info",
     pinned: row.pinned === 1,
+    ...(options && { poll: pollOf(row.id, options, viewer) }),
     title: row.title,
     updatedAt: row.updated_at ?? undefined,
+  };
+}
+
+function pollOf(id: string, options: string[], viewer?: PollViewer) {
+  const votes = getDb()
+    .prepare("SELECT username, choice FROM announcement_votes WHERE announcement_id = ? ORDER BY voted_at")
+    .all(id) as Array<{ choice: number; username: string }>;
+  const own = viewer?.username ? normalizeUsername(viewer.username) : null;
+  const names = viewer?.canSeeVoters ? createNameLookup() : null;
+
+  return {
+    counts: options.map((_, index) => votes.filter((vote) => vote.choice === index).length),
+    mine: votes.find((vote) => vote.username === own)?.choice ?? null,
+    options,
+    ...(names && {
+      voters: votes
+        .filter((vote) => vote.choice < options.length)
+        .map((vote) => ({ choice: vote.choice, name: names.name(vote.username) })),
+    }),
   };
 }
 
@@ -74,30 +114,47 @@ export function parseAnnouncement(value: unknown): AnnouncementInput | string {
     return `Text může mít nejvýš ${maxAnnouncementBodyLength} znaků.`;
   }
 
+  const poll = input.poll === undefined ? undefined : parsePollOptions(input.poll);
+
+  if (typeof poll === "string") {
+    return poll;
+  }
+
   return {
     audience: audienceOf(input.audience),
     body,
     kind: announcementKinds.find((item) => item.value === input.kind)?.value ?? "info",
     pinned: input.pinned === true,
+    poll,
     title,
   };
 }
 
-export function readAnnouncement(id: string) {
+export function readAnnouncement(id: string, viewer?: PollViewer) {
   const row = getDb().prepare("SELECT * FROM announcements WHERE id = ?").get(id) as Row | undefined;
 
-  return row ? fromRow(row) : null;
+  return row ? fromRow(row, viewer) : null;
+}
+
+// Whether this person may read it (and so vote).
+export function canSeeAnnouncement(announcement: Announcement, viewer: { isClub: boolean; isSignedIn: boolean }) {
+  return (
+    announcement.audience === "all" ||
+    (announcement.audience === "members" ? viewer.isSignedIn : viewer.isClub)
+  );
 }
 
 // Pinned first, then the newest; what the viewer may read.
-export function getAnnouncements(viewer: { isClub: boolean; isSignedIn: boolean }) {
+export function getAnnouncements(viewer: { isClub: boolean; isSignedIn: boolean } & Partial<PollViewer>) {
+  const pollViewer = { canSeeVoters: viewer.canSeeVoters ?? false, username: viewer.username ?? null };
+
   return (
     getDb()
       .prepare("SELECT * FROM announcements ORDER BY pinned DESC, created_at DESC LIMIT ?")
       .all(maxListed * 2) as Row[]
   )
-    .map(fromRow)
-    .filter((item) => item.audience === "all" || (item.audience === "members" ? viewer.isSignedIn : viewer.isClub))
+    .map((row) => fromRow(row, pollViewer))
+    .filter((item) => canSeeAnnouncement(item, viewer))
     .slice(0, maxListed);
 }
 
@@ -106,22 +163,66 @@ export function addAnnouncement(input: AnnouncementInput, actor: string): Announ
 
   getDb()
     .prepare(
-      `INSERT INTO announcements (id, title, body, kind, audience, pinned, created_by, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO announcements (id, title, body, kind, audience, pinned, poll, created_by, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
-    .run(id, input.title, input.body, input.kind, input.audience, input.pinned ? 1 : 0, actor, new Date().toISOString());
+    .run(
+      id,
+      input.title,
+      input.body,
+      input.kind,
+      input.audience,
+      input.pinned ? 1 : 0,
+      input.poll ? JSON.stringify(input.poll) : null,
+      actor,
+      new Date().toISOString(),
+    );
 
   return readAnnouncement(id)!;
 }
 
 export function updateAnnouncement(id: string, input: AnnouncementInput) {
-  getDb()
-    .prepare(
+  const db = getDb();
+
+  db.transaction(() => {
+    db.prepare(
       "UPDATE announcements SET title = ?, body = ?, kind = ?, audience = ?, pinned = ?, updated_at = ? WHERE id = ?",
-    )
-    .run(input.title, input.body, input.kind, input.audience, input.pinned ? 1 : 0, new Date().toISOString(), id);
+    ).run(input.title, input.body, input.kind, input.audience, input.pinned ? 1 : 0, new Date().toISOString(), id);
+
+    if (input.poll !== undefined) {
+      db.prepare("UPDATE announcements SET poll = ? WHERE id = ?").run(input.poll ? JSON.stringify(input.poll) : null, id);
+      // Answers stay with options that stayed in place (a fixed typo keeps
+      // the votes); the rest are gone.
+      db.prepare("DELETE FROM announcement_votes WHERE announcement_id = ? AND choice >= ?").run(id, input.poll?.length ?? 0);
+    }
+  })();
 
   return readAnnouncement(id);
+}
+
+// One's answer (index of the option), or null to take it back. False when
+// the announcement has no such option.
+export function voteAnnouncement(id: string, username: string, choice: number | null) {
+  const announcement = readAnnouncement(id);
+
+  if (!announcement?.poll || (choice !== null && (choice < 0 || choice >= announcement.poll.options.length))) {
+    return false;
+  }
+
+  const key = normalizeUsername(username);
+
+  if (choice === null) {
+    getDb().prepare("DELETE FROM announcement_votes WHERE announcement_id = ? AND username = ?").run(id, key);
+  } else {
+    getDb()
+      .prepare(
+        `INSERT INTO announcement_votes (announcement_id, username, choice, voted_at) VALUES (?, ?, ?, ?)
+         ON CONFLICT (announcement_id, username) DO UPDATE SET choice = excluded.choice, voted_at = excluded.voted_at`,
+      )
+      .run(id, key, choice, new Date().toISOString());
+  }
+
+  return true;
 }
 
 export function deleteAnnouncement(id: string) {
@@ -136,8 +237,10 @@ export async function getInfoOverview(access: AdminAccess | null): Promise<InfoO
 
   return {
     announcements: getAnnouncements({
+      canSeeVoters: can.editNews(access),
       isClub: access !== null && (isClubMember(access.username) || can.editNews(access)),
       isSignedIn: access !== null,
+      username: access?.username ?? null,
     }),
     camps: getActiveCamps(campViewer(access)).map((camp) => {
       const days = sortedDays(camp);

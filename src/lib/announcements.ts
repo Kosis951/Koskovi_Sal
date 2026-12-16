@@ -26,9 +26,64 @@ export type Announcement = {
   id: string;
   kind: AnnouncementKind;
   pinned: boolean;
+  // A vote under it ("Přijdu / Nepřijdu", "Ano / Ne"…).
+  poll?: AnnouncementPoll;
   title: string;
   updatedAt?: string;
 };
+
+export type AnnouncementPoll = {
+  // How many chose each option.
+  counts: number[];
+  // The viewer's own answer (index into options), if any.
+  mine: number | null;
+  options: string[];
+  // Who answered what: only for those who write the announcements.
+  voters?: Array<{ choice: number; name: string }>;
+};
+
+export const maxPollOptions = 6;
+export const maxPollOptionLength = 40;
+export const pollPresets = [
+  ["Přijdu", "Nepřijdu"],
+  ["Ano", "Ne"],
+  ["Přijdu", "Možná", "Nepřijdu"],
+];
+
+// The options as sent: trimmed, without empty ones and repeats. A string says
+// what is wrong; null: no vote.
+export function parsePollOptions(value: unknown): string[] | null | string {
+  if (value === null || value === false || (Array.isArray(value) && value.length === 0)) {
+    return null;
+  }
+
+  if (!Array.isArray(value)) {
+    return "Neplatné hlasování.";
+  }
+
+  const options = [
+    ...new Set(
+      value
+        .filter((option): option is string => typeof option === "string")
+        .map((option) => option.replace(/\s+/g, " ").trim())
+        .filter(Boolean),
+    ),
+  ];
+
+  if (options.length < 2) {
+    return "Hlasování potřebuje aspoň dvě různé možnosti.";
+  }
+
+  if (options.length > maxPollOptions) {
+    return `Hlasování může mít nejvýš ${maxPollOptions} možností.`;
+  }
+
+  if (options.some((option) => option.length > maxPollOptionLength)) {
+    return `Možnost může mít nejvýš ${maxPollOptionLength} znaků.`;
+  }
+
+  return options;
+}
 
 // A camp, a seminar… that is coming.
 export type PlannedItem = {

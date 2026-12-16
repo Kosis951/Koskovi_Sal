@@ -138,7 +138,8 @@ struct InfoScreen: View {
                                 item: item,
                                 onEdit: canEdit ? { editing = AnnouncementDraft(item) } : nil,
                                 onDelete: canEdit ? { deleting = item } : nil,
-                                onResend: canEdit ? { resending = item } : nil
+                                onResend: canEdit ? { resending = item } : nil,
+                                isSignedIn: session.isSignedIn && !TourModel.shared.isActive
                             )
                         }
 
@@ -321,6 +322,7 @@ private struct AnnouncementCard: View {
     let onEdit: (() -> Void)?
     let onDelete: (() -> Void)?
     var onResend: (() -> Void)? = nil
+    var isSignedIn = false
 
     private var icon: String {
         switch item.kind {
@@ -395,6 +397,12 @@ private struct AnnouncementCard: View {
                     .tint(Theme.accent)
                     .textSelection(.enabled)
             }
+            if let poll = item.poll {
+                PollSection(id: item.id, poll: poll, isSignedIn: isSignedIn)
+                    // A fresh load from the server starts it again.
+                    .id(poll)
+
+            }
             if let link {
                 Button {
                     link.open()
@@ -428,6 +436,107 @@ private struct AnnouncementCard: View {
     }
 }
 
+// The vote under an announcement: a tap answers, a tap on one's own answer
+// takes it back. Those who write announcements see who answered what.
+private struct PollSection: View {
+    let id: String
+    @State var poll: AnnouncementPoll
+    let isSignedIn: Bool
+    @State private var isSending = false
+    @State private var error: String?
+    @State private var showsVoters = false
+
+    init(id: String, poll: AnnouncementPoll, isSignedIn: Bool) {
+        self.id = id
+        _poll = State(initialValue: poll)
+        self.isSignedIn = isSignedIn
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), spacing: 8)], spacing: 8) {
+                ForEach(Array(poll.options.enumerated()), id: \.offset) { index, option in
+                    let isMine = poll.mine == index
+
+                    Button {
+                        Task { await vote(isMine ? nil : index) }
+                    } label: {
+                        HStack(spacing: 6) {
+                            if isMine {
+                                Image(systemName: "checkmark").font(.caption.weight(.bold))
+                            }
+                            Text(option).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                            Text("\(index < poll.counts.count ? poll.counts[index] : 0)")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(isMine ? Color.white.opacity(0.85) : Theme.inkMuted)
+                        }
+                        .foregroundStyle(isMine ? Color.white : Theme.ink)
+                        .padding(.horizontal, 10)
+                        .frame(maxWidth: .infinity, minHeight: 42)
+                        .background(Capsule().fill(isMine ? AnyShapeStyle(Theme.gradient) : AnyShapeStyle(Theme.subtle)))
+                        .overlay(Capsule().stroke(isMine ? Color.clear : Theme.line, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!isSignedIn || isSending)
+                    .accessibilityLabel("\(option), hlasů \(index < poll.counts.count ? poll.counts[index] : 0)")
+                    .accessibilityAddTraits(isMine ? .isSelected : [])
+                }
+            }
+            Text(!isSignedIn
+                ? "Hlasovat můžeš po přihlášení v Účtu."
+                : poll.mine != nil
+                ? "Tvůj hlas je uložený. Klepnutím na něj ho zrušíš."
+                : "Hlasovalo \(poll.counts.reduce(0, +)).")
+                .font(.caption)
+                .foregroundStyle(Theme.inkSoft)
+            if let error {
+                ErrorBanner(text: error)
+            }
+            if let voters = poll.voters {
+                Button(showsVoters ? "Skrýt, kdo hlasoval" : "Kdo hlasoval (\(voters.count))") {
+                    withAnimation(.snappy) { showsVoters.toggle() }
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.accent)
+                .buttonStyle(.plain)
+                if showsVoters {
+                    ForEach(Array(poll.options.enumerated()), id: \.offset) { index, option in
+                        let names = voters.filter { $0.choice == index }.map(\.name)
+
+                        Text("\(option) (\(names.count)): \(names.isEmpty ? "nikdo" : names.joined(separator: ", "))")
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.inkMuted)
+                    }
+                }
+            }
+        }
+    }
+
+    private func vote(_ choice: Int?) async {
+        isSending = true
+        error = nil
+        defer { isSending = false }
+        var value: Any = NSNull()
+        if let choice {
+            value = choice
+        }
+
+        do {
+            let response = try await API.send(
+                "POST",
+                "/api/info/\(API.segment(id))/hlas",
+                body: ["choice": value],
+                as: PollResponse.self
+            )
+            if let updated = response.poll {
+                poll = updated
+            }
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}
+
 // --- Adding and changing ---
 
 struct AnnouncementDraft: Identifiable {
@@ -439,6 +548,8 @@ struct AnnouncementDraft: Identifiable {
     var kind = "info"
     var audience = "all"
     var pinned = false
+    // The vote's options; nil: none.
+    var poll: [String]?
 
     init() {}
 
@@ -449,6 +560,7 @@ struct AnnouncementDraft: Identifiable {
         kind = item.kind
         audience = item.audience
         pinned = item.pinned
+        poll = item.poll?.options
     }
 
     // What Správa → Rozpis offers once the schedule is published.
@@ -469,6 +581,13 @@ struct AnnouncementEditView: View {
     @State private var isSaving = false
     @State private var error: String?
 
+    @State private var pollKind = "none"
+
+    private static let pollPresets = [["Přijdu", "Nepřijdu"], ["Ano", "Ne"], ["Přijdu", "Možná", "Nepřijdu"]]
+    private static let pollKinds = [("none", "Bez hlasování")]
+        + pollPresets.enumerated().map { ("\($0.offset)", $0.element.joined(separator: " / ")) }
+        + [("own", "Vlastní možnosti")]
+
     private static let kinds = [
         ("info", "Oznámení"), ("schedule", "Rozpis"), ("lessons", "Lekce"), ("hall", "Sál"), ("camp", "Soustředění"),
     ]
@@ -476,6 +595,9 @@ struct AnnouncementEditView: View {
     init(draft: AnnouncementDraft, onDone: @escaping (String) -> Void) {
         self.onDone = onDone
         _draft = State(initialValue: draft)
+        _pollKind = State(initialValue: draft.poll.map { options in
+            Self.pollPresets.firstIndex(of: options).map { "\($0)" } ?? "own"
+        } ?? "none")
     }
 
     private var isNew: Bool { draft.announcement == nil }
@@ -502,6 +624,8 @@ struct AnnouncementEditView: View {
                 }
             }
             .card()
+
+            pollCard
 
             VStack(alignment: .leading, spacing: 14) {
                 Text("Kdo ho uvidí").font(.footnote.weight(.semibold)).foregroundStyle(Theme.inkMuted)
@@ -534,6 +658,56 @@ struct AnnouncementEditView: View {
         }
     }
 
+    private var pollCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            MenuField(label: "Hlasování", options: Self.pollKinds, selection: $pollKind)
+                .onChange(of: pollKind) { _, value in
+                    switch value {
+                    case "none": draft.poll = nil
+                    case "own": draft.poll = (draft.poll?.count ?? 0) >= 2 ? draft.poll : ["", ""]
+                    default: draft.poll = Int(value).map { Self.pollPresets[$0] }
+                    }
+                }
+            if pollKind == "own", let options = draft.poll {
+                ForEach(options.indices, id: \.self) { index in
+                    HStack(spacing: 8) {
+                        FieldBox(label: "Možnost \(index + 1)") {
+                            TextField("Možnost \(index + 1)", text: Binding(
+                                get: { index < (draft.poll?.count ?? 0) ? draft.poll![index] : "" },
+                                set: { value in
+                                    if index < (draft.poll?.count ?? 0) { draft.poll![index] = String(value.prefix(40)) }
+                                }
+                            ))
+                        }
+                        if options.count > 2 {
+                            Button {
+                                draft.poll?.remove(at: index)
+                            } label: {
+                                Image(systemName: "xmark.circle.fill").font(.title3).foregroundStyle(Theme.inkSoft)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Odebrat možnost \(index + 1)")
+                        }
+                    }
+                }
+                if options.count < 6 {
+                    Button {
+                        draft.poll?.append("")
+                    } label: {
+                        Label("Přidat možnost", systemImage: "plus")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.accent)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            if draft.poll != nil {
+                FieldNote(text: "Hlasovat můžou přihlášení, kdo oznámení vidí. Počty vidí všichni, kdo jak hlasoval jen ti, kdo píšou oznámení.")
+            }
+        }
+        .card()
+    }
+
     private func save() async {
         isSaving = true
         defer { isSaving = false }
@@ -545,6 +719,15 @@ struct AnnouncementEditView: View {
             "pinned": draft.pinned,
             "title": title,
         ]
+        let options = (draft.poll ?? [])
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        if draft.poll == nil {
+            payload["poll"] = NSNull()
+        } else {
+            payload["poll"] = options
+        }
+
         if isNew {
             payload["push"] = sendsPush
         }

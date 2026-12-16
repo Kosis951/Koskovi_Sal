@@ -14,6 +14,9 @@ import {
   Trash2,
   type LucideIcon,
   BellRing,
+  Check,
+  Vote,
+  X,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -32,8 +35,12 @@ import {
   announcementKinds,
   maxAnnouncementBodyLength,
   maxAnnouncementTitleLength,
+  maxPollOptionLength,
+  maxPollOptions,
+  pollPresets,
   type Announcement,
   type AnnouncementKind,
+  type AnnouncementPoll,
   type InfoOverview,
 } from "@/lib/announcements";
 
@@ -80,11 +87,13 @@ type Draft = {
   id?: string;
   kind: AnnouncementKind;
   pinned: boolean;
+  // The vote's options; null: none.
+  poll: string[] | null;
   push: boolean;
   title: string;
 };
 
-const emptyDraft: Draft = { audience: "all", body: "", kind: "info", pinned: false, push: true, title: "" };
+const emptyDraft: Draft = { audience: "all", body: "", kind: "info", pinned: false, poll: null, push: true, title: "" };
 
 // /info: what goes on in the club, with announcements from its managers.
 export function InfoPage({
@@ -252,7 +261,7 @@ export function InfoPage({
                         <button
                           aria-label={`Upravit: ${item.title}`}
                           className="inline-flex h-9 w-9 items-center justify-center rounded-full text-ink-muted transition hover:bg-subtle hover:text-ink"
-                          onClick={() => setDraft({ ...item, push: false })}
+                          onClick={() => setDraft({ ...item, poll: item.poll?.options ?? null, push: false })}
                           type="button"
                         >
                           <Pencil size={16} />
@@ -277,6 +286,7 @@ export function InfoPage({
                       </>
                     ) : null
                   }
+                  isSignedIn={Boolean(session)}
                   item={item}
                   key={item.id}
                 />
@@ -385,7 +395,7 @@ function withLinks(text: string) {
   );
 }
 
-function AnnouncementCard({ actions, item }: { actions: ReactNode; item: Announcement }) {
+function AnnouncementCard({ actions, isSignedIn, item }: { actions: ReactNode; isSignedIn: boolean; item: Announcement }) {
   const Icon = kindIcons[item.kind];
   const href = announcementHref(item.kind);
 
@@ -414,6 +424,7 @@ function AnnouncementCard({ actions, item }: { actions: ReactNode; item: Announc
           {withLinks(item.body)}
         </p>
       ) : null}
+      {item.poll ? <PollBlock id={item.id} initial={item.poll} isSignedIn={isSignedIn} /> : null}
       {href !== "/info" ? (
         <Link className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-accent hover:underline" href={href}>
           {item.kind === "schedule" ? "Otevřít rozpis" : item.kind === "lessons" ? "Otevřít lekce" : item.kind === "camp" ? "Přihlášky na soustředění" : "Otevřít kalendář"}
@@ -436,9 +447,10 @@ function AnnouncementForm({ initial, onSaved }: { initial: Draft; onSaved: (mess
     setError("");
 
     try {
-      const { audience, body, id, kind, pinned, push, title } = draft;
+      const { audience, body, id, kind, pinned, poll, push, title } = draft;
+      const options = poll?.map((option) => option.trim()).filter(Boolean) ?? null;
       const response = await fetch(id ? `/api/info/${id}` : "/api/info", {
-        body: JSON.stringify({ audience, body, kind, pinned, title, ...(id ? {} : { push }) }),
+        body: JSON.stringify({ audience, body, kind, pinned, poll: options, title, ...(id ? {} : { push }) }),
         headers: { "Content-Type": "application/json" },
         method: id ? "PATCH" : "POST",
       });
@@ -511,6 +523,7 @@ function AnnouncementForm({ initial, onSaved }: { initial: Draft; onSaved: (mess
           ))}
         </div>
       </div>
+      <PollField onChange={(poll) => set({ poll })} value={draft.poll} />
       <CheckField checked={draft.pinned} label="Připnout nahoru" onChange={(pinned) => set({ pinned })} />
       {draft.id ? null : (
         <CheckField
@@ -531,6 +544,190 @@ function AnnouncementForm({ initial, onSaved }: { initial: Draft; onSaved: (mess
         {isSaving ? "Ukládám…" : draft.id ? "Uložit" : draft.push ? "Zveřejnit a upozornit" : "Zveřejnit"}
       </button>
     </form>
+  );
+}
+
+// The vote under an announcement: one tap answers, a tap on one's own answer
+// takes it back. Those who write announcements see who answered what.
+function PollBlock({ id, initial, isSignedIn }: { id: string; initial: AnnouncementPoll; isSignedIn: boolean }) {
+  const [poll, setPoll] = useState(initial);
+  const [isSending, setIsSending] = useState(false);
+  const [error, setError] = useState("");
+  const total = poll.counts.reduce((sum, count) => sum + count, 0);
+
+  async function vote(choice: number) {
+    setIsSending(true);
+    setError("");
+
+    try {
+      const response = await fetch(`/api/info/${id}/hlas`, {
+        body: JSON.stringify({ choice: poll.mine === choice ? null : choice }),
+        headers: { "Content-Type": "application/json" },
+        method: "POST",
+      });
+      const data = (await response.json().catch(() => ({}))) as { message?: string; poll?: AnnouncementPoll };
+
+      if (response.ok && data.poll) {
+        setPoll(data.poll);
+      } else {
+        setError(data.message ?? "Hlas se nepodařilo uložit.");
+      }
+    } catch {
+      setError("Nepodařilo se spojit se serverem.");
+    } finally {
+      setIsSending(false);
+    }
+  }
+
+  return (
+    <div className="mt-4 grid gap-2">
+      <div className="flex flex-wrap gap-2">
+        {poll.options.map((option, index) => {
+          const isMine = poll.mine === index;
+
+          return (
+            <button
+              aria-pressed={isMine}
+              className={`inline-flex min-h-10 items-center gap-2 rounded-full border px-4 text-sm font-semibold transition disabled:opacity-60 ${
+                isMine
+                  ? "border-accent bg-accent text-white"
+                  : "border-line-strong bg-surface text-ink hover:border-accent"
+              }`}
+              disabled={!isSignedIn || isSending}
+              key={option}
+              onClick={() => void vote(index)}
+              title={isMine ? "Klepnutím hlas zrušíš" : undefined}
+              type="button"
+            >
+              {isMine ? <Check size={15} /> : null}
+              {option}
+              <span className={`rounded-full px-2 text-xs ${isMine ? "bg-white/20" : "bg-subtle text-ink-muted"}`}>
+                {poll.counts[index] ?? 0}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <p className="text-xs text-ink-soft">
+        {!isSignedIn
+          ? "Hlasovat můžeš po přihlášení."
+          : poll.mine !== null
+            ? "Tvůj hlas je uložený. Změnit ho můžeš kdykoli."
+            : `Hlasovalo ${total}.`}
+      </p>
+      {error ? <p className={`rounded-lg border px-3 py-2 text-sm ${noticeTone.error}`}>{error}</p> : null}
+      {poll.voters ? (
+        <details className="rounded-lg border border-line bg-subtle px-3 py-2 text-sm">
+          <summary className="cursor-pointer font-semibold text-ink">Kdo hlasoval ({poll.voters.length})</summary>
+          <div className="mt-2 grid gap-2">
+            {poll.options.map((option, index) => {
+              const names = poll.voters!.filter((voter) => voter.choice === index).map((voter) => voter.name);
+
+              return (
+                <p className="text-ink-muted" key={option}>
+                  <span className="font-semibold text-ink">{option} ({names.length}):</span>{" "}
+                  {names.length > 0 ? names.join(", ") : "nikdo"}
+                </p>
+              );
+            })}
+          </div>
+        </details>
+      ) : null}
+    </div>
+  );
+}
+
+// Whether the announcement has a vote, and its options (a preset or own ones).
+function PollField({ onChange, value }: { onChange: (value: string[] | null) => void; value: string[] | null }) {
+  const preset = value ? pollPresets.findIndex((item) => item.join("|") === value.join("|")) : -1;
+  const [isOwn, setIsOwn] = useState(value !== null && preset === -1);
+
+  return (
+    <div className="grid gap-2 rounded-lg border border-line bg-subtle p-3">
+      <p className="flex items-center gap-2 text-sm font-semibold text-ink">
+        <Vote size={16} />
+        Hlasování
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <button
+          aria-pressed={value === null}
+          className={chipClass(value === null)}
+          onClick={() => {
+            setIsOwn(false);
+            onChange(null);
+          }}
+          type="button"
+        >
+          Bez hlasování
+        </button>
+        {pollPresets.map((options, index) => (
+          <button
+            aria-pressed={!isOwn && preset === index}
+            className={chipClass(!isOwn && preset === index)}
+            key={options.join("|")}
+            onClick={() => {
+              setIsOwn(false);
+              onChange(options);
+            }}
+            type="button"
+          >
+            {options.join(" / ")}
+          </button>
+        ))}
+        <button
+          aria-pressed={isOwn}
+          className={chipClass(isOwn)}
+          onClick={() => {
+            setIsOwn(true);
+            onChange(value && value.length >= 2 ? value : ["", ""]);
+          }}
+          type="button"
+        >
+          Vlastní možnosti
+        </button>
+      </div>
+      {isOwn && value ? (
+        <div className="grid gap-2">
+          {value.map((option, index) => (
+            <div className="flex items-center gap-2" key={index}>
+              <input
+                aria-label={`Možnost ${index + 1}`}
+                className="field-input min-h-10 flex-1"
+                maxLength={maxPollOptionLength}
+                onChange={(event) => onChange(value.map((item, other) => (other === index ? event.target.value : item)))}
+                placeholder={`Možnost ${index + 1}`}
+                value={option}
+              />
+              {value.length > 2 ? (
+                <button
+                  aria-label={`Odebrat možnost ${index + 1}`}
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-full text-ink-muted hover:bg-surface"
+                  onClick={() => onChange(value.filter((_, other) => other !== index))}
+                  type="button"
+                >
+                  <X size={16} />
+                </button>
+              ) : null}
+            </div>
+          ))}
+          {value.length < maxPollOptions ? (
+            <button
+              className="inline-flex items-center gap-1 justify-self-start text-sm font-semibold text-accent hover:underline"
+              onClick={() => onChange([...value, ""])}
+              type="button"
+            >
+              <Plus size={15} />
+              Přidat možnost
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      {value ? (
+        <p className="text-xs text-ink-muted">
+          Hlasovat můžou přihlášení, kdo oznámení vidí. Počty vidí všichni, kdo jak hlasoval jen ty a ostatní, kdo píšou oznámení.
+        </p>
+      ) : null}
+    </div>
   );
 }
 

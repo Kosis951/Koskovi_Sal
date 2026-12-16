@@ -16,10 +16,13 @@ export function notifyAnnouncement(announcement: Announcement) {
   void sendToTopic(
     "news",
     {
-      body: body || "Podrobnosti najdeš v Info.",
+      body: announcement.poll
+        ? `${body ? `${body}\n` : ""}Hlasuj v Info: ${announcement.poll.options.join(" / ")}`
+        : body || "Podrobnosti najdeš v Info.",
       tag: `news-${announcement.id}`,
       title: announcement.title,
-      url: announcementHref(announcement.kind),
+      // A vote is answered in Info.
+      url: announcement.poll ? "/info" : announcementHref(announcement.kind),
     },
     { clubOnly: announcement.audience === "club", membersOnly: announcement.audience !== "all" },
   ).catch((error) => console.error("[push] oznámení se nepodařilo rozeslat:", error));

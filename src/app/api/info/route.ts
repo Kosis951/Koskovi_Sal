@@ -44,7 +44,13 @@ export async function POST(request: NextRequest) {
 
   const announcement = addAnnouncement(input, auth.access.username);
 
-  logAdminAction(auth.access.username, "info.create", input.title, wantsPush ? { note: "s upozorněním" } : undefined);
+  const note = [
+    wantsPush ? "s upozorněním" : "",
+    input.poll ? `hlasování: ${input.poll.join(" / ")}` : "",
+  ].filter(Boolean).join(", ");
+
+  logAdminAction(auth.access.username, "info.create", input.title, note ? { note } : undefined);
+
 
   if (wantsPush) {
     notifyAnnouncement(announcement);

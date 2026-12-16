@@ -12,7 +12,29 @@ struct Announcement: Decodable, Identifiable, Hashable {
     let audience: String
     let pinned: Bool
     let createdAt: String
+    // A vote under it ("Přijdu / Nepřijdu"…).
+    var poll: AnnouncementPoll? = nil
 }
+
+// counts: how many chose each option; mine: the person's own answer;
+// voters: who answered what (only for those who write announcements).
+struct AnnouncementPoll: Decodable, Hashable {
+    let options: [String]
+    let counts: [Int]
+    let mine: Int?
+    let voters: [PollVoter]?
+}
+
+struct PollVoter: Decodable, Hashable {
+    let choice: Int
+    let name: String
+}
+
+struct PollResponse: Decodable {
+    let message: String?
+    let poll: AnnouncementPoll?
+}
+
 
 struct InfoSchedule: Decodable, Hashable {
     let title: String

@@ -17,7 +17,7 @@ export type Database = {
   transaction: <T extends (...args: never[]) => unknown>(fn: T) => T & { immediate: T };
 };
 
-const schemaVersion = 37;
+const schemaVersion = 38;
 
 // Regular trainings that existed before they became editable. `weekday` is
 // ISO (1 = Monday … 7 = Sunday); `alternate_title` is used every other week.
@@ -305,6 +305,21 @@ function migrate(db: Database) {
 
     if (version < 37) {
       migrateToV37(db);
+    }
+
+    // A vote under an announcement ("Přijdu / Nepřijdu"): its options as a
+    // JSON array, one answer per account (announcements-db.ts).
+    if (version < 38) {
+      db.exec(`
+        ALTER TABLE announcements ADD COLUMN poll TEXT;
+        CREATE TABLE announcement_votes (
+          announcement_id TEXT NOT NULL REFERENCES announcements(id) ON DELETE CASCADE,
+          username TEXT NOT NULL,
+          choice INTEGER NOT NULL,
+          voted_at TEXT NOT NULL,
+          PRIMARY KEY (announcement_id, username)
+        );
+      `);
     }
 
     db.pragma(`user_version = ${schemaVersion}`);
