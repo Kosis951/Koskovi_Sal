@@ -133,6 +133,7 @@ private object CompetitionText {
         else -> category.checkInEnd?.let { "${Dates.shortDay(category.date)}, prezence do $it" } ?: Dates.shortDay(category.date)
     }
 
+    @Composable
     fun style(tone: String) = when (tone) {
         "medal" -> P.cleanup
         "final" -> P.free
