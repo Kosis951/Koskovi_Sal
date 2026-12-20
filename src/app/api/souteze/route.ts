@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { getAdminAccess } from "@/lib/auth";
-import { getCompetitionsFor } from "@/lib/csts-demo";
+import { getWeekendCompetitions } from "@/lib/csts";
 
 export const dynamic = "force-dynamic";
 
@@ -10,5 +10,5 @@ export const dynamic = "force-dynamic";
 // and the later competitions with somebody from the club entered.
 export async function GET() {
   const access = getAdminAccess(await cookies());
-  return NextResponse.json(getCompetitionsFor(access?.username), { headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json(getWeekendCompetitions(access?.username), { headers: { "Cache-Control": "no-store" } });
 }

@@ -1,8 +1,7 @@
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminAccess } from "@/lib/auth";
-import { runCstsCheck, setLinkedIdt } from "@/lib/csts";
-import { getCompetitionsFor } from "@/lib/csts-demo";
+import { getWeekendCompetitions, runCstsCheck, setLinkedIdt } from "@/lib/csts";
 import { isRateLimited } from "@/lib/simple-rate-limit";
 
 export const dynamic = "force-dynamic";
@@ -32,5 +31,5 @@ export async function POST(request: NextRequest) {
   setLinkedIdt(access.username, idt);
   void runCstsCheck();
 
-  return NextResponse.json(getCompetitionsFor(access.username), { headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json(getWeekendCompetitions(access.username), { headers: { "Cache-Control": "no-store" } });
 }

@@ -1,8 +1,7 @@
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminAccess } from "@/lib/auth";
-import { setFollowing } from "@/lib/csts";
-import { getCompetitionsFor } from "@/lib/csts-demo";
+import { getWeekendCompetitions, setFollowing } from "@/lib/csts";
 import { isRateLimited } from "@/lib/simple-rate-limit";
 
 export const dynamic = "force-dynamic";
@@ -29,7 +28,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ message: "Neplatný požadavek." }, { status: 400 });
   }
 
-  const data = getCompetitionsFor(access.username);
+  const data = getWeekendCompetitions(access.username);
   const event = [...data.events, ...data.upcoming].find((candidate) => candidate.id === eventId);
 
   if (!event) {
