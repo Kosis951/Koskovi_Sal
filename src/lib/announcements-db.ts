@@ -4,8 +4,10 @@ import {
   audienceOf,
   maxAnnouncementBodyLength,
   maxAnnouncementTitleLength,
+  lessonOptions,
   parsePollOptions,
   type Announcement,
+  type PollSpec,
   type AnnouncementAudience,
   type AnnouncementKind,
   type InfoOverview,
@@ -43,27 +45,37 @@ export type AnnouncementInput = {
   body: string;
   kind: AnnouncementKind;
   pinned: boolean;
-  // The vote's options; null: none; undefined (an app that does not know
-  // votes yet): the stored one stays when editing.
-  poll?: string[] | null;
+  // The vote's options or { lessons: max }; null: none; undefined (an app
+  // that does not know votes yet): the stored one stays when editing.
+  poll?: PollSpec | null;
   title: string;
 };
 
 // Who looks: their own answer, and whether they see who voted what.
 export type PollViewer = { canSeeVoters: boolean; username: string | null };
 
-function pollOptions(row: Row) {
+// Own options, or "1 lekce" … for interest in lessons (`lessons`: the most).
+function pollOptions(row: Row): { lessons?: number; options: string[] } | null {
   try {
-    const options = row.poll ? (JSON.parse(row.poll) as unknown) : null;
+    const spec = row.poll ? (JSON.parse(row.poll) as unknown) : null;
 
-    return Array.isArray(options) && options.every((option) => typeof option === "string") ? options : null;
+    if (spec && typeof spec === "object" && !Array.isArray(spec)) {
+      const lessons = Number((spec as { lessons?: unknown }).lessons);
+      return Number.isInteger(lessons) && lessons > 0 ? { lessons, options: lessonOptions(lessons) } : null;
+    }
+
+    return Array.isArray(spec) && spec.every((option) => typeof option === "string") ? { options: spec } : null;
   } catch {
     return null;
   }
 }
 
+function optionCount(spec: PollSpec | null | undefined) {
+  return !spec ? 0 : Array.isArray(spec) ? spec.length : spec.lessons;
+}
+
 function fromRow(row: Row, viewer?: PollViewer): Announcement {
-  const options = pollOptions(row);
+  const spec = pollOptions(row);
 
   return {
     audience: audienceOf(row.audience),
@@ -72,21 +84,27 @@ function fromRow(row: Row, viewer?: PollViewer): Announcement {
     id: row.id,
     kind: announcementKinds.find((item) => item.value === row.kind)?.value ?? "info",
     pinned: row.pinned === 1,
-    ...(options && { poll: pollOf(row.id, options, viewer) }),
+    ...(spec && { poll: pollOf(row.id, spec.options, viewer, spec.lessons) }),
     title: row.title,
     updatedAt: row.updated_at ?? undefined,
   };
 }
 
-function pollOf(id: string, options: string[], viewer?: PollViewer) {
+function pollOf(id: string, options: string[], viewer?: PollViewer, lessons?: number) {
   const votes = getDb()
     .prepare("SELECT username, choice FROM announcement_votes WHERE announcement_id = ? ORDER BY voted_at")
     .all(id) as Array<{ choice: number; username: string }>;
   const own = viewer?.username ? normalizeUsername(viewer.username) : null;
   const names = viewer?.canSeeVoters ? createNameLookup() : null;
 
+  const counts = options.map((_, index) => votes.filter((vote) => vote.choice === index).length);
+
   return {
-    counts: options.map((_, index) => votes.filter((vote) => vote.choice === index).length),
+    counts,
+    ...(lessons && {
+      lessons,
+      totalLessons: counts.reduce((sum, count, index) => sum + count * (index + 1), 0),
+    }),
     mine: votes.find((vote) => vote.username === own)?.choice ?? null,
     options,
     ...(names && {
@@ -194,7 +212,7 @@ export function updateAnnouncement(id: string, input: AnnouncementInput) {
       db.prepare("UPDATE announcements SET poll = ? WHERE id = ?").run(input.poll ? JSON.stringify(input.poll) : null, id);
       // Answers stay with options that stayed in place (a fixed typo keeps
       // the votes); the rest are gone.
-      db.prepare("DELETE FROM announcement_votes WHERE announcement_id = ? AND choice >= ?").run(id, input.poll?.length ?? 0);
+      db.prepare("DELETE FROM announcement_votes WHERE announcement_id = ? AND choice >= ?").run(id, optionCount(input.poll));
     }
   })();
 

@@ -46,7 +46,11 @@ export async function POST(request: NextRequest) {
 
   const note = [
     wantsPush ? "s upozorněním" : "",
-    input.poll ? `hlasování: ${input.poll.join(" / ")}` : "",
+    input.poll
+      ? Array.isArray(input.poll)
+        ? `hlasování: ${input.poll.join(" / ")}`
+        : `zájem o lekce (nejvýš ${input.poll.lessons})`
+      : "",
   ].filter(Boolean).join(", ");
 
   logAdminAction(auth.access.username, "info.create", input.title, note ? { note } : undefined);

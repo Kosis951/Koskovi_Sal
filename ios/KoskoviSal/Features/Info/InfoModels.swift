@@ -23,6 +23,15 @@ struct AnnouncementPoll: Decodable, Hashable {
     let counts: [Int]
     let mine: Int?
     let voters: [PollVoter]?
+    // Interest in lessons: the most one may want (answer index + 1 lessons),
+    // and all of them together.
+    var lessons: Int? = nil
+    var totalLessons: Int? = nil
+
+    // "1 lekce", "3 lekce", "5 lekcí"
+    static func lessonsText(_ count: Int) -> String {
+        "\(count) \(count >= 5 || count == 0 ? "lekcí" : "lekce")"
+    }
 }
 
 struct PollVoter: Decodable, Hashable {

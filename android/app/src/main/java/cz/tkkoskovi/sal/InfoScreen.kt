@@ -1,5 +1,10 @@
 package cz.tkkoskovi.sal
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.border
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.CheckCircleOutline
@@ -92,7 +97,14 @@ data class AnnouncementPoll(
     val counts: List<Int> = emptyList(),
     val mine: Int? = null,
     val voters: List<PollVoter>? = null,
+    // Interest in lessons: the most one may want (answer index + 1 lessons),
+    // and all of them together.
+    val lessons: Int? = null,
+    val totalLessons: Int? = null,
 )
+
+// "1 lekce", "3 lekce", "5 lekcí"
+fun lessonsText(count: Int) = "$count ${if (count >= 5 || count == 0) "lekcí" else "lekce"}"
 
 @Serializable
 data class PollVoter(val choice: Int = 0, val name: String = "")
@@ -190,6 +202,8 @@ data class AnnouncementDraft(
     val pinned: Boolean = false,
     // The vote's options; null: none.
     val poll: List<String>? = null,
+    // Interest in lessons instead: the most one may want.
+    val pollLessons: Int? = null,
 ) {
     companion object {
         // What Správa → Rozpis offers once the schedule is published.
@@ -278,7 +292,8 @@ fun InfoScreen(model: InfoModel, session: SessionModel) {
                             announcement.kind,
                             announcement.audience,
                             announcement.pinned,
-                            announcement.poll?.options,
+                            announcement.poll?.options?.takeIf { announcement.poll.lessons == null },
+                            announcement.poll?.lessons,
                         )
                     }),
                     onDelete = if (!canEdit) null else ({ deleting = announcement }),
@@ -484,6 +499,24 @@ private fun PollSection(id: String, initial: AnnouncementPoll, isSignedIn: Boole
     var error by remember { mutableStateOf<String?>(null) }
     var showVoters by remember { mutableStateOf(false) }
 
+    fun vote(choice: Int?) {
+        sending = true
+        error = null
+        scope.launch {
+            runCatching {
+                Api.send<PollResponse>("POST", "/api/info/${Api.segment(id)}/hlas", mapOf("choice" to choice))
+            }
+                .onSuccess { response -> response.poll?.let { poll = it } }
+                .onFailure { error = it.message }
+            sending = false
+        }
+    }
+
+    poll.lessons?.let { max ->
+        LessonsPoll(poll, max, isSignedIn, sending, error, showVoters, { showVoters = !showVoters }, ::vote)
+        return
+    }
+
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         poll.options.forEachIndexed { index, option ->
             val isMine = poll.mine == index
@@ -605,6 +638,97 @@ private fun NewsPushCard() {
     }
 }
 
+// Interest in lessons: "Mám zájem", then how many (− / +); those who write
+// announcements see who wants how many.
+@Composable
+private fun LessonsPoll(
+    poll: AnnouncementPoll,
+    max: Int,
+    isSignedIn: Boolean,
+    sending: Boolean,
+    error: String?,
+    showVoters: Boolean,
+    onToggleVoters: () -> Unit,
+    onVote: (Int?) -> Unit,
+) {
+    val mine = poll.mine?.plus(1) ?: 0
+    val people = poll.counts.sum()
+
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(P.subtle).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (mine == 0) {
+            PrimaryButton("Mám zájem", enabled = isSignedIn && !sending && !Tour.isActive, icon = Icons.Rounded.Check) { onVote(0) }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Check, contentDescription = null, tint = P.accent, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Mám zájem", color = P.accent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                StepButton("−", "O lekci méně", !sending && mine > 1) { onVote(mine - 2) }
+                Text(
+                    lessonsText(mine),
+                    color = P.ink,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.widthIn(min = 76.dp),
+                )
+                StepButton("+", "O lekci víc", !sending && mine < max) { onVote(mine) }
+            }
+            Text(
+                "Zrušit zájem",
+                color = P.inkMuted,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clickable(enabled = !sending) { onVote(null) }.padding(vertical = 2.dp),
+            )
+        }
+        Text(
+            if (!isSignedIn) {
+                "Zájem můžeš dát po přihlášení v Účtu."
+            } else {
+                val who = if (people == 1) "člověk" else if (people in 2..4) "lidi" else "lidí"
+                "Zájem má $people $who, dohromady ${lessonsText(poll.totalLessons ?: 0)}."
+            },
+            color = P.inkSoft,
+            fontSize = 12.sp,
+        )
+        error?.let { ErrorBanner(it) }
+        poll.voters?.let { voters ->
+            Text(
+                if (showVoters) "Skrýt, kdo má zájem" else "Kdo má zájem (${voters.size})",
+                color = P.accent,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clickable { onToggleVoters() }.padding(vertical = 4.dp),
+            )
+            if (showVoters) {
+                voters.sortedByDescending { it.choice }.forEach { voter ->
+                    Row {
+                        Text(voter.name, color = P.ink, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                        Text(lessonsText(voter.choice + 1), color = P.inkMuted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StepButton(text: String, label: String, enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(38.dp)
+            .clip(CircleShape)
+            .background(P.surface)
+            .border(1.dp, P.line, CircleShape)
+            .clickable(enabled = enabled, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, color = if (enabled) P.ink else P.inkSoft, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
 // Adds an announcement or changes one.
 @Composable
 fun AnnouncementSheet(draft: AnnouncementDraft, onDismiss: () -> Unit, onDone: (String) -> Unit) {
@@ -616,10 +740,15 @@ fun AnnouncementSheet(draft: AnnouncementDraft, onDismiss: () -> Unit, onDone: (
     var audience by remember { mutableStateOf(draft.audience) }
     var pinned by remember { mutableStateOf(draft.pinned) }
     var poll by remember { mutableStateOf(draft.poll) }
-    // "none", a preset's index, or "own".
+    var pollLessons by remember { mutableStateOf(draft.pollLessons) }
+    // "none", a preset's index, "own" or "lessons".
     var pollKind by remember {
         mutableStateOf(
-            draft.poll?.let { options -> pollPresets.indexOf(options).takeIf { it >= 0 }?.toString() ?: "own" } ?: "none",
+            if (draft.pollLessons != null) {
+                "lessons"
+            } else {
+                draft.poll?.let { options -> pollPresets.indexOf(options).takeIf { it >= 0 }?.toString() ?: "own" } ?: "none"
+            },
         )
     }
     var push by remember { mutableStateOf(true) }
@@ -641,7 +770,7 @@ fun AnnouncementSheet(draft: AnnouncementDraft, onDismiss: () -> Unit, onDone: (
                     put("body", body.trim())
                     put("kind", kind)
                     put("pinned", pinned)
-                    put("poll", poll?.map { it.trim() }?.filter { it.isNotEmpty() })
+                    put("poll", pollLessons?.let { mapOf("lessons" to it) } ?: poll?.map { it.trim() }?.filter { it.isNotEmpty() })
                     put("title", title.trim())
                     if (isNew) put("push", push)
                 }
@@ -668,12 +797,13 @@ fun AnnouncementSheet(draft: AnnouncementDraft, onDismiss: () -> Unit, onDone: (
             ChoicePills(
                 listOf("none" to "Bez hlasování") +
                     pollPresets.mapIndexed { index, options -> index.toString() to options.joinToString(" / ") } +
-                    listOf("own" to "Vlastní"),
+                    listOf("own" to "Vlastní", "lessons" to "Zájem o lekce"),
                 pollKind,
             ) { value ->
                 pollKind = value
+                pollLessons = if (value == "lessons") pollLessons ?: 4 else null
                 poll = when (value) {
-                    "none" -> null
+                    "none", "lessons" -> null
                     "own" -> poll?.takeIf { it.size >= 2 } ?: listOf("", "")
                     else -> pollPresets[value.toInt()]
                 }
@@ -701,6 +831,15 @@ fun AnnouncementSheet(draft: AnnouncementDraft, onDismiss: () -> Unit, onDone: (
                         modifier = Modifier.clickable { poll = (poll ?: emptyList()) + "" }.padding(vertical = 4.dp),
                     )
                 }
+            }
+            pollLessons?.let { lessons ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Nejvýš ${lessonsText(lessons)} na člověka", color = P.ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    StepButton("−", "Méně lekcí", lessons > 1) { pollLessons = lessons - 1 }
+                    Spacer(Modifier.width(8.dp))
+                    StepButton("+", "Víc lekcí", lessons < 10) { pollLessons = lessons + 1 }
+                }
+                FieldNote("Lidi klepnou na Mám zájem a vyberou počet lekcí. Kdo kolik chce a součet lekcí vidí jen ti, kdo píšou oznámení.")
             }
             if (poll != null) {
                 FieldNote("Hlasovat můžou přihlášení, kdo oznámení vidí. Počty vidí všichni, kdo jak hlasoval jen ti, kdo píšou oznámení.")

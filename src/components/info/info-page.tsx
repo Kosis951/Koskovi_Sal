@@ -36,9 +36,13 @@ import {
   announcementKinds,
   maxAnnouncementBodyLength,
   maxAnnouncementTitleLength,
+  defaultPollLessons,
+  lessonsText,
+  maxPollLessons,
   maxPollOptionLength,
   maxPollOptions,
   pollPresets,
+  type PollSpec,
   type Announcement,
   type AnnouncementKind,
   type AnnouncementPoll,
@@ -89,8 +93,8 @@ type Draft = {
   id?: string;
   kind: AnnouncementKind;
   pinned: boolean;
-  // The vote's options; null: none.
-  poll: string[] | null;
+  // The vote's options or interest in lessons; null: none.
+  poll: PollSpec | null;
   push: boolean;
   title: string;
 };
@@ -267,7 +271,13 @@ export function InfoPage({
                         <button
                           aria-label={`Upravit: ${item.title}`}
                           className="inline-flex h-9 w-9 items-center justify-center rounded-full text-ink-muted transition hover:bg-subtle hover:text-ink"
-                          onClick={() => setDraft({ ...item, poll: item.poll?.options ?? null, push: false })}
+                          onClick={() =>
+                            setDraft({
+                              ...item,
+                              poll: item.poll?.lessons ? { lessons: item.poll.lessons } : (item.poll?.options ?? null),
+                              push: false,
+                            })
+                          }
                           type="button"
                         >
                           <Pencil size={16} />
@@ -454,7 +464,7 @@ function AnnouncementForm({ initial, onSaved }: { initial: Draft; onSaved: (mess
 
     try {
       const { audience, body, id, kind, pinned, poll, push, title } = draft;
-      const options = poll?.map((option) => option.trim()).filter(Boolean) ?? null;
+      const options = Array.isArray(poll) ? poll.map((option) => option.trim()).filter(Boolean) : poll;
       const response = await fetch(id ? `/api/info/${id}` : "/api/info", {
         body: JSON.stringify({ audience, body, kind, pinned, poll: options, title, ...(id ? {} : { push }) }),
         headers: { "Content-Type": "application/json" },
@@ -561,7 +571,7 @@ function PollBlock({ id, initial, isSignedIn }: { id: string; initial: Announcem
   const [error, setError] = useState("");
   const total = poll.counts.reduce((sum, count) => sum + count, 0);
 
-  async function vote(choice: number) {
+  async function vote(choice: number | null) {
     setIsSending(true);
     setError("");
 
@@ -583,6 +593,12 @@ function PollBlock({ id, initial, isSignedIn }: { id: string; initial: Announcem
     } finally {
       setIsSending(false);
     }
+  }
+
+  if (poll.lessons) {
+    return (
+      <LessonsPoll error={error} isSending={isSending} isSignedIn={isSignedIn} onVote={(choice) => void vote(choice)} poll={poll} />
+    );
   }
 
   return (
@@ -643,10 +659,110 @@ function PollBlock({ id, initial, isSignedIn }: { id: string; initial: Announcem
   );
 }
 
-// Whether the announcement has a vote, and its options (a preset or own ones).
-function PollField({ onChange, value }: { onChange: (value: string[] | null) => void; value: string[] | null }) {
-  const preset = value ? pollPresets.findIndex((item) => item.join("|") === value.join("|")) : -1;
-  const [isOwn, setIsOwn] = useState(value !== null && preset === -1);
+// Interest in lessons (a visiting trainer): "Mám zájem" and how many lessons;
+// those who write announcements see who wants how many, and the total.
+function LessonsPoll({
+  error,
+  isSending,
+  isSignedIn,
+  onVote,
+  poll,
+}: {
+  error: string;
+  isSending: boolean;
+  isSignedIn: boolean;
+  onVote: (choice: number | null) => void;
+  poll: AnnouncementPoll;
+}) {
+  const max = poll.lessons ?? 1;
+  const mine = poll.mine === null ? 0 : poll.mine + 1;
+  const people = poll.counts.reduce((sum, count) => sum + count, 0);
+  const stepButton =
+    "inline-flex h-10 w-10 items-center justify-center rounded-full border border-line-strong bg-surface text-lg font-bold text-ink transition hover:border-accent disabled:opacity-40";
+
+  return (
+    <div className="mt-4 grid gap-2 rounded-xl border border-line bg-subtle p-3">
+      {mine === 0 ? (
+        <button
+          className="inline-flex min-h-10 items-center justify-center gap-2 justify-self-start rounded-full bg-accent px-5 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-60"
+          disabled={!isSignedIn || isSending}
+          onClick={() => onVote(0)}
+          type="button"
+        >
+          <Check size={15} />
+          Mám zájem
+        </button>
+      ) : (
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-accent">
+            <Check size={15} /> Mám zájem
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              aria-label="O lekci méně"
+              className={stepButton}
+              disabled={isSending || mine <= 1}
+              onClick={() => onVote(mine - 2)}
+              type="button"
+            >
+              −
+            </button>
+            <span className="min-w-20 text-center text-sm font-bold text-ink">{lessonsText(mine)}</span>
+            <button
+              aria-label="O lekci víc"
+              className={stepButton}
+              disabled={isSending || mine >= max}
+              onClick={() => onVote(mine)}
+              type="button"
+            >
+              +
+            </button>
+          </div>
+          <button
+            className="text-sm font-semibold text-ink-muted hover:text-ink hover:underline disabled:opacity-60"
+            disabled={isSending}
+            onClick={() => onVote(null)}
+            type="button"
+          >
+            Zrušit zájem
+          </button>
+        </div>
+      )}
+      <p className="text-xs text-ink-soft">
+        {!isSignedIn
+          ? "Zájem můžeš dát po přihlášení."
+          : `Zájem má ${people} ${people === 1 ? "člověk" : people >= 2 && people <= 4 ? "lidi" : "lidí"}, dohromady ${lessonsText(poll.totalLessons ?? 0)}.${
+              mine > 0 ? " Počet lekcí můžeš kdykoli změnit." : ""
+            }`}
+      </p>
+      {error ? <p className={`rounded-lg border px-3 py-2 text-sm ${noticeTone.error}`}>{error}</p> : null}
+      {poll.voters ? (
+        <details className="rounded-lg border border-line bg-surface px-3 py-2 text-sm">
+          <summary className="cursor-pointer font-semibold text-ink">
+            Kdo má zájem ({poll.voters.length}) · {lessonsText(poll.totalLessons ?? 0)}
+          </summary>
+          <ul className="mt-2 grid gap-1">
+            {[...poll.voters]
+              .sort((a, b) => b.choice - a.choice || a.name.localeCompare(b.name, "cs"))
+              .map((voter) => (
+                <li className="flex justify-between gap-3 text-ink-muted" key={voter.name}>
+                  <span className="text-ink">{voter.name}</span>
+                  <span className="font-semibold">{lessonsText(voter.choice + 1)}</span>
+                </li>
+              ))}
+          </ul>
+        </details>
+      ) : null}
+    </div>
+  );
+}
+
+// Whether the announcement has a vote, and its options (a preset, own ones or
+// interest in lessons).
+function PollField({ onChange, value }: { onChange: (value: PollSpec | null) => void; value: PollSpec | null }) {
+  const lessons = value && !Array.isArray(value) ? value.lessons : null;
+  const preset = Array.isArray(value) ? pollPresets.findIndex((item) => item.join("|") === value.join("|")) : -1;
+  const [isOwn, setIsOwn] = useState(Array.isArray(value) && preset === -1);
 
   return (
     <div className="grid gap-2 rounded-lg border border-line bg-subtle p-3">
@@ -665,6 +781,17 @@ function PollField({ onChange, value }: { onChange: (value: string[] | null) => 
           type="button"
         >
           Bez hlasování
+        </button>
+        <button
+          aria-pressed={lessons !== null}
+          className={chipClass(lessons !== null)}
+          onClick={() => {
+            setIsOwn(false);
+            onChange({ lessons: lessons ?? defaultPollLessons });
+          }}
+          type="button"
+        >
+          Zájem o lekce
         </button>
         {pollPresets.map((options, index) => (
           <button
@@ -685,14 +812,30 @@ function PollField({ onChange, value }: { onChange: (value: string[] | null) => 
           className={chipClass(isOwn)}
           onClick={() => {
             setIsOwn(true);
-            onChange(value && value.length >= 2 ? value : ["", ""]);
+            onChange(Array.isArray(value) && value.length >= 2 ? value : ["", ""]);
           }}
           type="button"
         >
           Vlastní možnosti
         </button>
       </div>
-      {isOwn && value ? (
+      {lessons !== null ? (
+        <label className="flex flex-wrap items-center gap-2 text-sm text-ink">
+          Nejvýš lekcí na člověka
+          <select
+            className="field-input min-h-10 w-24"
+            onChange={(event) => onChange({ lessons: Number(event.target.value) })}
+            value={lessons}
+          >
+            {Array.from({ length: maxPollLessons }, (_, index) => index + 1).map((count) => (
+              <option key={count} value={count}>
+                {count}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
+      {isOwn && Array.isArray(value) ? (
         <div className="grid gap-2">
           {value.map((option, index) => (
             <div className="flex items-center gap-2" key={index}>
@@ -728,7 +871,12 @@ function PollField({ onChange, value }: { onChange: (value: string[] | null) => 
           ) : null}
         </div>
       ) : null}
-      {value ? (
+      {lessons !== null ? (
+        <p className="text-xs text-ink-muted">
+          Lidi kliknou „Mám zájem“ a vyberou počet lekcí. Kdo kolik chce a součet lekcí vidíš ty a ostatní, kdo píšou
+          oznámení.
+        </p>
+      ) : value ? (
         <p className="text-xs text-ink-muted">
           Hlasovat můžou přihlášení, kdo oznámení vidí. Počty vidí všichni, kdo jak hlasoval jen ty a ostatní, kdo píšou oznámení.
         </p>

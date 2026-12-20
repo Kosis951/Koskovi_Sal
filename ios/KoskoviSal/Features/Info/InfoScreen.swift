@@ -449,6 +449,97 @@ private struct PollSection: View {
     }
 
     var body: some View {
+        if let max = poll.lessons {
+            lessonsBody(max: max)
+        } else {
+            choiceBody
+        }
+    }
+
+    // Interest in lessons: "Mám zájem", then how many (− / +).
+    private func lessonsBody(max: Int) -> some View {
+        let mine = poll.mine.map { $0 + 1 } ?? 0
+        let people = poll.counts.reduce(0, +)
+
+        return VStack(alignment: .leading, spacing: 10) {
+            if mine == 0 {
+                Button {
+                    Task { await vote(0) }
+                } label: {
+                    Label("Mám zájem", systemImage: "checkmark")
+                }
+                .buttonStyle(PrimaryButtonStyle())
+                .disabled(!isSignedIn || isSending)
+            } else {
+                HStack(spacing: 12) {
+                    Label("Mám zájem", systemImage: "checkmark")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.accent)
+                    Spacer(minLength: 4)
+                    stepButton("minus", label: "O lekci méně", disabled: mine <= 1) { await vote(mine - 2) }
+                    Text(AnnouncementPoll.lessonsText(mine))
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(Theme.ink)
+                        .frame(minWidth: 70)
+                    stepButton("plus", label: "O lekci víc", disabled: mine >= max) { await vote(mine) }
+                }
+                Button("Zrušit zájem") {
+                    Task { await vote(nil) }
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.inkMuted)
+                .buttonStyle(.plain)
+                .disabled(isSending)
+            }
+            Text(!isSignedIn
+                ? "Zájem můžeš dát po přihlášení v Účtu."
+                : "Zájem má \(people) \(people == 1 ? "člověk" : people >= 2 && people <= 4 ? "lidi" : "lidí"), dohromady \(AnnouncementPoll.lessonsText(poll.totalLessons ?? 0)).")
+                .font(.caption)
+                .foregroundStyle(Theme.inkSoft)
+            if let error {
+                ErrorBanner(text: error)
+            }
+            if let voters = poll.voters {
+                Button(showsVoters ? "Skrýt, kdo má zájem" : "Kdo má zájem (\(voters.count))") {
+                    withAnimation(.snappy) { showsVoters.toggle() }
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.accent)
+                .buttonStyle(.plain)
+                if showsVoters {
+                    ForEach(Array(voters.sorted { $0.choice > $1.choice }.enumerated()), id: \.offset) { _, voter in
+                        HStack {
+                            Text(voter.name).foregroundStyle(Theme.ink)
+                            Spacer(minLength: 8)
+                            Text(AnnouncementPoll.lessonsText(voter.choice + 1)).fontWeight(.semibold).foregroundStyle(Theme.inkMuted)
+                        }
+                        .font(.subheadline)
+                    }
+                }
+            }
+        }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 14).fill(Theme.subtle))
+    }
+
+    private func stepButton(_ icon: String, label: String, disabled: Bool, action: @escaping () async -> Void) -> some View {
+        Button {
+            Task { await action() }
+        } label: {
+            Image(systemName: icon)
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(Theme.ink)
+                .frame(width: 38, height: 38)
+                .background(Circle().fill(Theme.surface))
+                .overlay(Circle().stroke(Theme.line, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .disabled(disabled || isSending)
+        .opacity(disabled ? 0.4 : 1)
+        .accessibilityLabel(label)
+    }
+
+    private var choiceBody: some View {
         VStack(alignment: .leading, spacing: 8) {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), spacing: 8)], spacing: 8) {
                 ForEach(Array(poll.options.enumerated()), id: \.offset) { index, option in
@@ -546,6 +637,8 @@ struct AnnouncementDraft: Identifiable {
     var pinned = false
     // The vote's options; nil: none.
     var poll: [String]?
+    // Interest in lessons instead: the most one may want.
+    var pollLessons: Int?
 
     init() {}
 
@@ -556,7 +649,11 @@ struct AnnouncementDraft: Identifiable {
         kind = item.kind
         audience = item.audience
         pinned = item.pinned
-        poll = item.poll?.options
+        if let lessons = item.poll?.lessons {
+            pollLessons = lessons
+        } else {
+            poll = item.poll?.options
+        }
     }
 
     // What Správa → Rozpis offers once the schedule is published.
@@ -582,7 +679,7 @@ struct AnnouncementEditView: View {
     private static let pollPresets = [["Přijdu", "Nepřijdu"], ["Ano", "Ne"], ["Přijdu", "Možná", "Nepřijdu"]]
     private static let pollKinds = [("none", "Bez hlasování")]
         + pollPresets.enumerated().map { ("\($0.offset)", $0.element.joined(separator: " / ")) }
-        + [("own", "Vlastní možnosti")]
+        + [("own", "Vlastní možnosti"), ("lessons", "Zájem o lekce (počet)")]
 
     private static let kinds = [
         ("info", "Oznámení"), ("schedule", "Rozpis"), ("lessons", "Lekce"), ("hall", "Sál"), ("camp", "Soustředění"),
@@ -591,7 +688,7 @@ struct AnnouncementEditView: View {
     init(draft: AnnouncementDraft, onDone: @escaping (String) -> Void) {
         self.onDone = onDone
         _draft = State(initialValue: draft)
-        _pollKind = State(initialValue: draft.poll.map { options in
+        _pollKind = State(initialValue: draft.pollLessons != nil ? "lessons" : draft.poll.map { options in
             Self.pollPresets.firstIndex(of: options).map { "\($0)" } ?? "own"
         } ?? "none")
     }
@@ -658,8 +755,9 @@ struct AnnouncementEditView: View {
         VStack(alignment: .leading, spacing: 12) {
             MenuField(label: "Hlasování", options: Self.pollKinds, selection: $pollKind)
                 .onChange(of: pollKind) { _, value in
+                    draft.pollLessons = value == "lessons" ? (draft.pollLessons ?? 4) : nil
                     switch value {
-                    case "none": draft.poll = nil
+                    case "none", "lessons": draft.poll = nil
                     case "own": draft.poll = (draft.poll?.count ?? 0) >= 2 ? draft.poll : ["", ""]
                     default: draft.poll = Int(value).map { Self.pollPresets[$0] }
                     }
@@ -697,6 +795,12 @@ struct AnnouncementEditView: View {
                     .buttonStyle(.plain)
                 }
             }
+            if let lessons = draft.pollLessons {
+                Stepper(value: Binding(get: { lessons }, set: { draft.pollLessons = $0 }), in: 1...10) {
+                    Text("Nejvýš \(AnnouncementPoll.lessonsText(lessons)) na člověka").font(.body.weight(.semibold))
+                }
+                FieldNote(text: "Lidi klepnou na Mám zájem a vyberou počet lekcí. Kdo kolik chce a součet lekcí vidí jen ti, kdo píšou oznámení.")
+            }
             if draft.poll != nil {
                 FieldNote(text: "Hlasovat můžou přihlášení, kdo oznámení vidí. Počty vidí všichni, kdo jak hlasoval jen ti, kdo píšou oznámení.")
             }
@@ -718,7 +822,9 @@ struct AnnouncementEditView: View {
         let options = (draft.poll ?? [])
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
-        if draft.poll == nil {
+        if let lessons = draft.pollLessons {
+            payload["poll"] = ["lessons": lessons]
+        } else if draft.poll == nil {
             payload["poll"] = NSNull()
         } else {
             payload["poll"] = options

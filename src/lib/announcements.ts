@@ -35,6 +35,12 @@ export type Announcement = {
 export type AnnouncementPoll = {
   // How many chose each option.
   counts: number[];
+  // Interest in lessons (a visiting trainer): one says how many lessons they
+  // want, up to this. The options are then "1 lekce" … (index + 1 lessons), so
+  // an app that does not know this shows a plain vote.
+  lessons?: number;
+  // All the lessons wanted together (with `lessons`).
+  totalLessons?: number;
   // The viewer's own answer (index into options), if any.
   mine: number | null;
   options: string[];
@@ -43,6 +49,20 @@ export type AnnouncementPoll = {
 };
 
 export const maxPollOptions = 6;
+export const maxPollLessons = 10;
+export const defaultPollLessons = 4;
+
+// What the announcement's vote is: own options, or interest in lessons.
+export type PollSpec = string[] | { lessons: number };
+
+// "1 lekce", "2 lekce", "5 lekcí"
+export function lessonsText(count: number) {
+  return `${count} ${count === 1 ? "lekce" : count < 5 ? "lekce" : "lekcí"}`;
+}
+
+export function lessonOptions(max: number) {
+  return Array.from({ length: max }, (_, index) => lessonsText(index + 1));
+}
 export const maxPollOptionLength = 40;
 export const pollPresets = [
   ["Přijdu", "Nepřijdu"],
@@ -50,11 +70,21 @@ export const pollPresets = [
   ["Přijdu", "Možná", "Nepřijdu"],
 ];
 
-// The options as sent: trimmed, without empty ones and repeats. A string says
-// what is wrong; null: no vote.
-export function parsePollOptions(value: unknown): string[] | null | string {
+// The options as sent: trimmed, without empty ones and repeats, or
+// { lessons: max }. A string says what is wrong; null: no vote.
+export function parsePollOptions(value: unknown): PollSpec | null | string {
   if (value === null || value === false || (Array.isArray(value) && value.length === 0)) {
     return null;
+  }
+
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    const lessons = Number((value as { lessons?: unknown }).lessons);
+
+    if (!Number.isInteger(lessons) || lessons < 1 || lessons > maxPollLessons) {
+      return `Počet lekcí může být 1 až ${maxPollLessons}.`;
+    }
+
+    return { lessons };
   }
 
   if (!Array.isArray(value)) {
