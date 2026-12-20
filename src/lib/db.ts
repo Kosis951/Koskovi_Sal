@@ -17,7 +17,7 @@ export type Database = {
   transaction: <T extends (...args: never[]) => unknown>(fn: T) => T & { immediate: T };
 };
 
-const schemaVersion = 39;
+const schemaVersion = 40;
 
 // Regular trainings that existed before they became editable. `weekday` is
 // ISO (1 = Monday … 7 = Sunday); `alternate_title` is used every other week.
@@ -326,6 +326,20 @@ function migrate(db: Database) {
     // csts.ts), refreshed by the background job.
     if (version < 39) {
       db.exec("CREATE TABLE csts_cache (key TEXT PRIMARY KEY, data TEXT NOT NULL, fetched_at TEXT NOT NULL);");
+    }
+
+    // Who follows which of the club's couples at which competition (and gets
+    // a notification of their results), csts.ts.
+    if (version < 40) {
+      db.exec(`
+        CREATE TABLE csts_follows (
+          username TEXT NOT NULL,
+          event_id INTEGER NOT NULL,
+          competitor_id INTEGER NOT NULL,
+          created_at TEXT NOT NULL,
+          PRIMARY KEY (username, event_id, competitor_id)
+        );
+      `);
     }
 
     db.pragma(`user_version = ${schemaVersion}`);

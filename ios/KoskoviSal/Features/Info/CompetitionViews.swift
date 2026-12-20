@@ -12,6 +12,8 @@ struct CompetitionWeekend: Decodable {
     let updatedAt: String?
     // Later competitions with somebody from the club entered.
     let upcoming: [CompetitionEvent]?
+    // Signed in, so it may follow couples.
+    let canFollow: Bool?
 }
 
 struct CompetitionCouple: Decodable, Identifiable, Hashable {
@@ -32,6 +34,8 @@ struct CompetitionEvent: Decodable, Identifiable, Hashable {
     let couples: [CompetitionCouple]?
     // When entries close (ISO), while they are open.
     let deadline: String?
+    // Of `couples`, those followed (notified of their results).
+    let following: [Int]?
 
     var isUpcoming: Bool { categories.allSatisfy { $0.status == "upcoming" } }
 
@@ -82,6 +86,10 @@ final class CompetitionModel {
     static let shared = CompetitionModel()
 
     private(set) var weekend: CompetitionWeekend?
+    // Followed couples by competition (changed right away, then saved).
+    private(set) var following: [Int: Set<Int>] = [:]
+
+    var canFollow: Bool { weekend?.canFollow ?? false }
 
     func load() async {
         if Demo.isOn || TourModel.shared.isActive {
@@ -92,6 +100,30 @@ final class CompetitionModel {
         // An older web without competitions: nothing to show.
         if let loaded = try? await API.get("/api/souteze", as: CompetitionWeekend.self) {
             weekend = loaded
+            following = Dictionary(
+                (loaded.events + (loaded.upcoming ?? [])).map { ($0.id, Set($0.following ?? [])) },
+                uniquingKeysWith: { first, _ in first }
+            )
+        }
+    }
+
+    private struct Followed: Decodable { let following: [Int] }
+
+    // Whom of the club's couples at the competition the account follows.
+    func setFollowing(_ eventId: Int, _ ids: Set<Int>) async throws {
+        let previous = following[eventId] ?? []
+        following[eventId] = ids
+        do {
+            let saved = try await API.send(
+                "POST",
+                "/api/souteze/sledovat",
+                body: ["eventId": eventId, "competitorIds": Array(ids)],
+                as: Followed.self
+            )
+            following[eventId] = Set(saved.following)
+        } catch {
+            following[eventId] = previous
+            throw error
         }
     }
 
@@ -221,6 +253,10 @@ private struct UpcomingCompetitionCard: View {
             }
             .multilineTextAlignment(.leading)
             Spacer(minLength: 4)
+            if !(CompetitionModel.shared.following[event.id] ?? []).isEmpty {
+                Image(systemName: "bell.fill").font(.caption).foregroundStyle(Theme.accent)
+                    .accessibilityLabel("Upozornění zapnuté")
+            }
             Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.inkSoft)
         }
         .card(padding: 14)
@@ -231,6 +267,8 @@ private struct UpcomingCompetitionCard: View {
 struct CompetitionEventScreen: View {
     let eventId: Int
     @State private var opened: Set<Int> = []
+    @State private var saving = false
+    @State private var error: String?
     private var model: CompetitionModel { CompetitionModel.shared }
 
     var body: some View {
@@ -246,10 +284,13 @@ struct CompetitionEventScreen: View {
                     .padding(.horizontal, 4)
 
                     if event.isUpcoming, let couples = event.couples, !couples.isEmpty {
-                        couplesCard(event, couples)
+                        couplesCard(event, couples, title: "Přihlášení z klubu")
                     } else {
                         ForEach(event.categories) { category in
                             categoryCard(category)
+                        }
+                        if model.canFollow, let couples = event.couples, !couples.isEmpty {
+                            couplesCard(event, couples, title: "Upozornění na výsledky")
                         }
                     }
 
@@ -259,7 +300,9 @@ struct CompetitionEventScreen: View {
                         }
                         .buttonStyle(SecondaryButtonStyle())
                     }
-                    FieldNote(text: "Výsledky jsou z webu ČSTS, obvykle pár minut po skončení kategorie. Upozornění na ně zapneš v Účtu.")
+                    FieldNote(text: model.canFollow
+                        ? "Výsledky jsou z webu ČSTS, obvykle pár minut po skončení kategorie. Zvonečkem u páru si zapneš upozornění jen na jeho výsledky z této soutěže, na všechny páry z klubu v Účtu → Upozornění."
+                        : "Výsledky jsou z webu ČSTS, obvykle pár minut po skončení kategorie. Po přihlášení si můžeš zapnout upozornění na vybrané páry.")
                 } else {
                     EmptyCard(icon: "trophy", title: "Soutěž už tu není", text: "Výsledky jsou jen pro aktuální víkend.")
                 }
@@ -274,15 +317,27 @@ struct CompetitionEventScreen: View {
     }
 
     // Who of the club is entered, each with its categories.
-    private func couplesCard(_ event: CompetitionEvent, _ couples: [CompetitionCouple]) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+    private func couplesCard(_ event: CompetitionEvent, _ couples: [CompetitionCouple], title: String) -> some View {
+        let followed = model.following[event.id] ?? []
+        let allIds = Set(couples.map(\.id))
+
+        return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Přihlášení z klubu").font(.headline).foregroundStyle(Theme.ink)
+                Text(title).font(.headline).foregroundStyle(Theme.ink)
                 Spacer(minLength: 8)
-                Text(CompetitionText.couples(couples.count)).font(.caption).foregroundStyle(Theme.inkSoft)
+                if model.canFollow && couples.count > 1 {
+                    Button(followed == allIds ? "Vypnout u všech" : "Zapnout u všech") {
+                        save(event.id, followed == allIds ? [] : allIds)
+                    }
+                    .font(.caption.weight(.semibold))
+                    .disabled(saving)
+                } else {
+                    Text(CompetitionText.couples(couples.count)).font(.caption).foregroundStyle(Theme.inkSoft)
+                }
             }
             ForEach(couples) { couple in
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                let on = followed.contains(couple.id)
+                HStack(alignment: .center, spacing: 10) {
                     Image(systemName: "person.2").font(.footnote).foregroundStyle(Theme.inkSoft)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(couple.names.isEmpty ? "Bez jména" : couple.names)
@@ -293,13 +348,43 @@ struct CompetitionEventScreen: View {
                             .foregroundStyle(Theme.inkMuted)
                     }
                     Spacer(minLength: 0)
+                    if model.canFollow {
+                        Button {
+                            save(event.id, on ? followed.subtracting([couple.id]) : followed.union([couple.id]))
+                        } label: {
+                            Image(systemName: on ? "bell.fill" : "bell.slash")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(on ? Color.white : Theme.inkSoft)
+                                .frame(width: 36, height: 36)
+                                .background(Circle().fill(on ? Theme.accent : Theme.subtle))
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(saving)
+                        .accessibilityLabel(on ? "Vypnout upozornění: \(couple.names)" : "Zapnout upozornění: \(couple.names)")
+                    }
                 }
+            }
+            if let error {
+                Text(error).font(.caption.weight(.semibold)).foregroundStyle(.red)
             }
             if let deadline = event.deadline {
                 FieldNote(text: "Přihlášky jsou otevřené do \(Dates.dateTime(deadline)).")
             }
         }
         .card(padding: 14)
+    }
+
+    private func save(_ eventId: Int, _ ids: Set<Int>) {
+        saving = true
+        error = nil
+        Task {
+            do {
+                try await model.setFollowing(eventId, ids)
+            } catch {
+                self.error = error.localizedDescription
+            }
+            saving = false
+        }
     }
 
     private func categoryCard(_ category: CompetitionCategory) -> some View {

@@ -1,5 +1,6 @@
 import { normalizeUsername } from "@/lib/auth";
 import {
+  getFollowing,
   getWeekendCompetitions,
   weekendWindow,
   type CompetitionResultRow,
@@ -23,8 +24,8 @@ function demoUsers() {
 export function getCompetitionsFor(username: string | null | undefined): WeekendCompetitions {
   const users = demoUsers();
   return users.includes("*") || (username && users.includes(normalizeUsername(username)))
-    ? demoCompetitions()
-    : getWeekendCompetitions();
+    ? demoCompetitions(username)
+    : getWeekendCompetitions(username);
 }
 
 function addDays(dateKey: string, days: number) {
@@ -97,7 +98,12 @@ function category(
   };
 }
 
-export function demoCompetitions(): WeekendCompetitions {
+export function demoCompetitions(username?: string | null): WeekendCompetitions {
+  const following = getFollowing(username);
+  const followed = (event: Omit<WeekendEvent, "following">): WeekendEvent => ({
+    ...event,
+    following: (following.get(event.id) ?? []).filter((id) => event.couples.some((couple) => couple.id === id)),
+  });
   const { from, to } = weekendWindow();
   const saturday = addDays(from, 1);
   const sunday = to;
@@ -107,7 +113,7 @@ export function demoCompetitions(): WeekendCompetitions {
   const horak = "Petr Horák & Lucie Šimková";
   const cerny = "Tomáš Černý & Anna Veselá";
 
-  const hradec: WeekendEvent = {
+  const hradec: Omit<WeekendEvent, "following"> = {
     categories: [
       category(9101, "Dospělí C LAT", saturday, "done", [
         { excused: false, id: 1, names: novak, summary: "Finále · 2. místo", tone: "medal" },
@@ -137,7 +143,7 @@ export function demoCompetitions(): WeekendCompetitions {
     title: "Ukázka – Vánoční pohár",
   };
 
-  const ostrava: WeekendEvent = {
+  const ostrava: Omit<WeekendEvent, "following"> = {
     categories: [
       category(9201, "Junioři-1 D STT", sunday, "upcoming", [
         { excused: false, id: 5, names: cerny, summary: "Prezence do 9:30", tone: "waiting" },
@@ -156,7 +162,7 @@ export function demoCompetitions(): WeekendCompetitions {
   const deadline = (date: string) => `${addDays(date, -4)}T21:59:59+01:00`;
   const brnoDate = addDays(saturday, 21);
   const prahaDate = addDays(sunday, 28);
-  const upcoming = (id: number, title: string, city: string, date: string, couples: WeekendEvent["couples"]): WeekendEvent => ({
+  const upcoming = (id: number, title: string, city: string, date: string, couples: WeekendEvent["couples"]) => followed({
     categories: couples.flatMap((couple, index) =>
       couple.categories.map((label, offset) =>
         category(id * 10 + index * 3 + offset, label, date, "upcoming", [
@@ -175,7 +181,8 @@ export function demoCompetitions(): WeekendCompetitions {
   });
 
   return {
-    events: [hradec, ostrava],
+    canFollow: Boolean(username),
+    events: [followed(hradec), followed(ostrava)],
     from,
     to,
     upcoming: [

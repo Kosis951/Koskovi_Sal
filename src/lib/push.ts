@@ -180,7 +180,13 @@ export function getSubscriptionTopics(endpoint: string): PushTopic[] | null {
 // `membersOnly`: only phones with a signed-in account (browsers are not linked
 // to accounts).
 // `clubOnly`: only phones of the club's members.
-export async function sendToTopic(topic: PushTopic, payload: PushPayload, { clubOnly = false, membersOnly = false } = {}) {
+// `exceptUsers`: accounts whose phones get their own message instead.
+export async function sendToTopic(
+  topic: PushTopic,
+  payload: PushPayload,
+  { clubOnly = false, exceptUsers = [] as string[], membersOnly = false } = {},
+) {
+  const except = new Set(exceptUsers.map(normalizeUsername));
   const rows = isPushConfigured() && !membersOnly
     ? (getDb().prepare("SELECT * FROM push_subscriptions").all() as SubscriptionRow[]).filter((row) =>
         row.topics.split(",").includes(topic),
@@ -191,6 +197,7 @@ export async function sendToTopic(topic: PushTopic, payload: PushPayload, { club
         (row) =>
           row.topics.split(",").includes(topic) &&
           (!membersOnly || row.username) &&
+          (row.username === null || !except.has(normalizeUsername(row.username))) &&
           (!clubOnly || (row.username !== null && isClubMember(row.username))),
       )
     : [];

@@ -1,0 +1,91 @@
+"use client";
+
+import { Bell, BellOff, Users } from "lucide-react";
+import { useState } from "react";
+import type { WeekendEvent } from "@/lib/csts";
+
+// The club's couples at a competition; signed in, a bell at each turns on
+// the notification of its results (to the phones with the app).
+export function FollowCouples({ canFollow, event }: { canFollow: boolean; event: WeekendEvent }) {
+  const [following, setFollowing] = useState(event.following);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function save(next: number[]) {
+    const previous = following;
+    setFollowing(next);
+    setBusy(true);
+    setError("");
+
+    try {
+      const response = await fetch("/api/souteze/sledovat", {
+        body: JSON.stringify({ competitorIds: next, eventId: event.id }),
+        headers: { "Content-Type": "application/json" },
+        method: "POST",
+      });
+      const data = (await response.json().catch(() => null)) as { following?: number[]; message?: string } | null;
+
+      if (!response.ok) {
+        throw new Error(data?.message ?? "Nepodařilo se uložit.");
+      }
+
+      setFollowing(data?.following ?? next);
+    } catch (caught) {
+      setFollowing(previous);
+      setError(caught instanceof Error ? caught.message : "Nepodařilo se uložit.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const allIds = event.couples.map((couple) => couple.id);
+  const all = allIds.length > 0 && allIds.every((id) => following.includes(id));
+
+  return (
+    <>
+      {canFollow && event.couples.length > 1 ? (
+        <li className="flex items-center justify-between gap-3 px-3.5 py-2">
+          <span className="text-xs text-ink-muted">
+            {following.length > 0 ? `Upozornění: ${following.length} z ${event.couples.length}` : "Upozornění na výsledky si zapni u párů"}
+          </span>
+          <button
+            className="text-xs font-semibold text-accent disabled:opacity-50"
+            disabled={busy}
+            onClick={() => void save(all ? [] : allIds)}
+            type="button"
+          >
+            {all ? "Vypnout u všech" : "Zapnout u všech"}
+          </button>
+        </li>
+      ) : null}
+      {event.couples.map((couple) => {
+        const on = following.includes(couple.id);
+
+        return (
+          <li className="flex items-center gap-3 px-3.5 py-2.5" key={couple.id}>
+            <Users className="shrink-0 text-ink-soft" size={16} />
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-semibold text-ink">{couple.names || "Bez jména"}</span>
+              <span className="block text-xs text-ink-muted">{couple.categories.join(" · ")}</span>
+            </span>
+            {canFollow ? (
+              <button
+                aria-label={`${on ? "Vypnout" : "Zapnout"} upozornění na výsledky: ${couple.names}`}
+                aria-pressed={on}
+                className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition disabled:opacity-50 ${
+                  on ? "bg-brand-gradient text-white" : "text-ink-soft hover:bg-subtle hover:text-ink"
+                }`}
+                disabled={busy}
+                onClick={() => void save(on ? following.filter((id) => id !== couple.id) : [...following, couple.id])}
+                type="button"
+              >
+                {on ? <Bell size={16} /> : <BellOff size={16} />}
+              </button>
+            ) : null}
+          </li>
+        );
+      })}
+      {error ? <li className="px-3.5 py-2 text-xs font-semibold text-busy-ink">{error}</li> : null}
+    </>
+  );
+}

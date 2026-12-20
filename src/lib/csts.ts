@@ -1,5 +1,6 @@
 import { getDb } from "@/lib/db";
-import { readPushState, sendToTopic, writePushState } from "@/lib/push";
+import { normalizeUsername } from "@/lib/auth";
+import { readPushState, sendToTopic, sendToUsers, writePushState } from "@/lib/push";
 
 // Results of the ČSTS competitions (Czech DanceSport Federation) of the club's
 // couples and soloists, for the current weekend. The data come from the
@@ -167,6 +168,8 @@ export type WeekendCategory = {
 
 export type WeekendEvent = {
   categories: WeekendCategory[];
+  // Of `couples`, those the signed-in account follows (notified of).
+  following: number[];
   city: string;
   // The club's couples and soloists entered (not excused), each with its
   // categories.
@@ -181,6 +184,8 @@ export type WeekendEvent = {
 };
 
 export type WeekendCompetitions = {
+  // Signed in, so it may follow couples.
+  canFollow: boolean;
   events: WeekendEvent[];
   from: string;
   to: string;
@@ -261,6 +266,62 @@ function writeCache(key: string, data: unknown) {
 function pruneCache() {
   const cutoff = new Date(Date.now() - 14 * 24 * 60 * 60_000).toISOString();
   getDb().prepare("DELETE FROM csts_cache WHERE fetched_at < ?").run(cutoff);
+  // A follow is for one competition, at most a few months ahead.
+  getDb()
+    .prepare("DELETE FROM csts_follows WHERE created_at < ?")
+    .run(new Date(Date.now() - 150 * 24 * 60 * 60_000).toISOString());
+}
+
+// --- Following couples (per account and competition) ---
+
+// The couples the account follows, by competition.
+export function getFollowing(username: string | null | undefined) {
+  const following = new Map<number, number[]>();
+
+  if (!username) {
+    return following;
+  }
+
+  const rows = getDb()
+    .prepare("SELECT event_id, competitor_id FROM csts_follows WHERE username = ?")
+    .all(normalizeUsername(username)) as Array<{ competitor_id: number; event_id: number }>;
+
+  for (const row of rows) {
+    following.set(row.event_id, [...(following.get(row.event_id) ?? []), row.competitor_id]);
+  }
+
+  return following;
+}
+
+// Replaces whom the account follows at the competition.
+export function setFollowing(username: string, eventId: number, competitorIds: number[]) {
+  const db = getDb();
+  const key = normalizeUsername(username);
+  const now = new Date().toISOString();
+
+  db.transaction(() => {
+    db.prepare("DELETE FROM csts_follows WHERE username = ? AND event_id = ?").run(key, eventId);
+    const insert = db.prepare(
+      "INSERT OR IGNORE INTO csts_follows (username, event_id, competitor_id, created_at) VALUES (?, ?, ?, ?)",
+    );
+
+    for (const id of competitorIds) {
+      insert.run(key, eventId, id, now);
+    }
+  })();
+}
+
+function followersOf(eventId: number) {
+  const followers = new Map<string, Set<number>>();
+  const rows = getDb()
+    .prepare("SELECT username, competitor_id FROM csts_follows WHERE event_id = ?")
+    .all(eventId) as Array<{ competitor_id: number; username: string }>;
+
+  for (const row of rows) {
+    followers.set(row.username, (followers.get(row.username) ?? new Set()).add(row.competitor_id));
+  }
+
+  return followers;
 }
 
 // --- Requests to ČSTS (one at a time, shared by every copy of this module) ---
@@ -655,12 +716,26 @@ async function notifyResult(event: StoredEvent, category: StoredCategory, rows: 
 
   writePushState(stateKey, new Date().toISOString());
 
-  await sendToTopic("results", {
-    body: ours.map((row) => `${row.names}: ${resultSentence(row)}`).join("\n"),
+  const message = (rows: CompetitionResultRow[]) => ({
+    body: rows.map((row) => `${row.names}: ${resultSentence(row)}`).join("\n"),
     tag: `csts-${category.id}`,
     title: `${category.label} · ${event.title}`,
     url: "/info#souteze",
   });
+  const notified: string[] = [];
+
+  // Those following some of the couples: just about them, to their phones.
+  for (const [username, ids] of followersOf(event.id)) {
+    const followed = ours.filter((row) => ids.has(row.id));
+
+    if (followed.length > 0) {
+      notified.push(username);
+      await sendToUsers([username], message(followed));
+    }
+  }
+
+  // Everybody else who wants all of the club's couples ("results").
+  await sendToTopic("results", message(ours), { exceptUsers: notified });
 }
 
 // "2. místo ve finále", "postup do semifinále, 7. místo", "1. kolo, 13.–15. místo"
@@ -686,8 +761,9 @@ function roundAccusative(round: string) {
 
 // --- For the apps ---
 
-export function getWeekendCompetitions(date = new Date()): WeekendCompetitions {
+export function getWeekendCompetitions(username?: string | null, date = new Date()): WeekendCompetitions {
   const { from, to } = weekendWindow(date);
+  const following = getFollowing(username);
   const now = pragueNow(date);
   const calendar = readCache<StoredCalendar>(`cal:${from}`);
   const later = readCache<StoredCalendar>("cal:upcoming");
@@ -695,16 +771,17 @@ export function getWeekendCompetitions(date = new Date()): WeekendCompetitions {
   const byDate = (a: WeekendEvent, b: WeekendEvent) =>
     a.dateFrom.localeCompare(b.dateFrom) || a.title.localeCompare(b.title, "cs");
   const events = (calendar?.data.events ?? [])
-    .map((item) => buildEvent(item, now, stamp))
+    .map((item) => buildEvent(item, now, stamp, following))
     .filter((event): event is WeekendEvent => event !== null)
     .sort(byDate);
   const upcoming = (later?.data.events ?? [])
     .filter((item) => item.dateFrom > to && item.dateTo >= now.dateKey)
-    .map((item) => buildEvent(item, now, stamp))
+    .map((item) => buildEvent(item, now, stamp, following))
     .filter((event): event is WeekendEvent => event !== null)
     .sort(byDate);
 
   return {
+    canFollow: Boolean(username),
     events,
     from,
     to,
@@ -713,7 +790,12 @@ export function getWeekendCompetitions(date = new Date()): WeekendCompetitions {
   };
 }
 
-function buildEvent(item: StoredCalendarEvent, now: ReturnType<typeof pragueNow>, stamp: { updatedAt: number }): WeekendEvent | null {
+function buildEvent(
+  item: StoredCalendarEvent,
+  now: ReturnType<typeof pragueNow>,
+  stamp: { updatedAt: number },
+  following: Map<number, number[]>,
+): WeekendEvent | null {
   const entries = item.competitionIds.flatMap(
     (competitionId) => readCache<StoredEntry[]>(`entries:${item.id}:${competitionId}`)?.data ?? [],
   );
@@ -779,6 +861,7 @@ function buildEvent(item: StoredCalendarEvent, now: ReturnType<typeof pragueNow>
     couples: [...couples.values()].sort((a, b) => a.names.localeCompare(b.names, "cs")),
     dateFrom: item.dateFrom,
     dateTo: item.dateTo,
+    following: (following.get(item.id) ?? []).filter((id) => couples.has(id)),
     deadline: item.deadline && Date.parse(item.deadline) > Date.now() ? item.deadline : null,
     id: item.id,
     // Before the competition its list of entries, then its results.

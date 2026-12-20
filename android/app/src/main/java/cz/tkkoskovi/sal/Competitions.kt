@@ -21,6 +21,8 @@ import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.EventAvailable
 import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.MilitaryTech
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -28,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
 // The club's couples at this weekend's ČSTS competitions (GET /api/souteze):
@@ -53,7 +57,12 @@ data class CompetitionWeekend(
     val updatedAt: String? = null,
     // Later competitions with somebody from the club entered.
     val upcoming: List<CompetitionEvent> = emptyList(),
+    // Signed in, so it may follow couples.
+    val canFollow: Boolean = false,
 )
+
+@Serializable
+data class CompetitionFollowed(val following: List<Int> = emptyList())
 
 @Serializable
 data class CompetitionCouple(
@@ -75,6 +84,8 @@ data class CompetitionEvent(
     val couples: List<CompetitionCouple> = emptyList(),
     // When entries close (ISO), while they are open.
     val deadline: String? = null,
+    // Of `couples`, those followed (notified of their results).
+    val following: List<Int> = emptyList(),
 ) {
     val isUpcoming get() = categories.all { it.status == "upcoming" }
     val dates get() = if (dateFrom == dateTo) Dates.dayTitle(dateFrom) else "${Dates.shortDay(dateFrom)} – ${Dates.shortDay(dateTo)}"
@@ -128,7 +139,28 @@ object Competitions {
             return
         }
         // An older web without competitions: nothing to show.
-        runCatching { Api.get<CompetitionWeekend>("/api/souteze") }.onSuccess { weekend = it }
+        runCatching { Api.get<CompetitionWeekend>("/api/souteze") }.onSuccess { loaded ->
+            weekend = loaded
+            following = (loaded.events + loaded.upcoming).associate { it.id to it.following.toSet() }
+        }
+    }
+
+    // Followed couples by competition (changed right away, then saved).
+    var following by mutableStateOf<Map<Int, Set<Int>>>(emptyMap())
+        private set
+
+    // Whom of the club's couples at the competition the account follows.
+    suspend fun setFollowing(eventId: Int, ids: Set<Int>): Result<Unit> {
+        val previous = following[eventId].orEmpty()
+        following = following + (eventId to ids)
+        return runCatching {
+            val saved = Api.send<CompetitionFollowed>(
+                "POST",
+                "/api/souteze/sledovat",
+                mapOf("eventId" to eventId, "competitorIds" to ids.toList()),
+            )
+            following = following + (eventId to saved.following.toSet())
+        }.onFailure { following = following + (eventId to previous) }
     }
 
     fun event(id: Int) = weekend?.events?.firstOrNull { it.id == id } ?: weekend?.upcoming?.firstOrNull { it.id == id }
@@ -211,6 +243,9 @@ private fun UpcomingCompetitionCard(event: CompetitionEvent, onClick: () -> Unit
                 Muted(event.place, 13)
                 Text(summary, color = P.inkMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
+            if (Competitions.following[event.id].orEmpty().isNotEmpty()) {
+                Icon(Icons.Rounded.Notifications, contentDescription = "Upozornění zapnuté", tint = P.accent, modifier = Modifier.size(16.dp))
+            }
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = P.inkSoft)
         }
     }
@@ -278,30 +313,7 @@ fun CompetitionEventScreen(eventId: Int, onBack: () -> Unit) {
         }
 
         if (event.isUpcoming && event.couples.isNotEmpty()) {
-            item {
-                Card(padding = 14) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Přihlášení z klubu", color = P.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                        Text(CompetitionText.couples(event.couples.size), color = P.inkSoft, fontSize = 12.sp)
-                    }
-                    Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        event.couples.forEach { couple ->
-                            Row(verticalAlignment = Alignment.Top) {
-                                Icon(Icons.Rounded.People, contentDescription = null, tint = P.inkSoft, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(10.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(couple.names.ifEmpty { "Bez jména" }, color = P.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                                    Text(couple.categories.joinToString(" · "), color = P.inkMuted, fontSize = 12.sp)
-                                }
-                            }
-                        }
-                    }
-                    event.deadline?.let {
-                        Spacer(Modifier.padding(top = 10.dp))
-                        Muted("Přihlášky jsou otevřené do ${CompetitionText.deadline(it)}.", 12)
-                    }
-                }
-            }
+            item { FollowCouplesCard(event, "Přihlášení z klubu") }
         }
 
         if (!event.isUpcoming || event.couples.isEmpty()) event.categories.forEach { category ->
@@ -344,6 +356,10 @@ fun CompetitionEventScreen(eventId: Int, onBack: () -> Unit) {
             }
         }
 
+        if (!event.isUpcoming && event.couples.isNotEmpty() && Competitions.weekend?.canFollow == true) {
+            item { FollowCouplesCard(event, "Upozornění na výsledky") }
+        }
+
         if (event.link.isNotEmpty()) {
             item {
                 SecondaryButton(
@@ -353,7 +369,95 @@ fun CompetitionEventScreen(eventId: Int, onBack: () -> Unit) {
                 ) { uri.openUri(event.link) }
             }
         }
-        item { FieldNote("Výsledky jsou z webu ČSTS, obvykle pár minut po skončení kategorie. Upozornění na ně zapneš v Účtu.") }
+        item {
+            FieldNote(
+                if (Competitions.weekend?.canFollow == true) {
+                    "Výsledky jsou z webu ČSTS, obvykle pár minut po skončení kategorie. Zvonečkem u páru si zapneš upozornění jen na jeho výsledky z této soutěže, na všechny páry z klubu v Účtu → Upozornění."
+                } else {
+                    "Výsledky jsou z webu ČSTS, obvykle pár minut po skončení kategorie. Po přihlášení si můžeš zapnout upozornění na vybrané páry."
+                },
+            )
+        }
+    }
+}
+
+// The club's couples at a competition, signed in with a bell at each that
+// turns on the notification of its results.
+@Composable
+private fun FollowCouplesCard(event: CompetitionEvent, title: String) {
+    val scope = rememberCoroutineScope()
+    val canFollow = Competitions.weekend?.canFollow == true
+    val followed = Competitions.following[event.id].orEmpty()
+    val allIds = event.couples.map { it.id }.toSet()
+    var saving by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    fun save(ids: Set<Int>) {
+        saving = true
+        error = null
+        scope.launch {
+            Competitions.setFollowing(event.id, ids).onFailure { error = it.message ?: "Nepodařilo se uložit." }
+            saving = false
+        }
+    }
+
+    Card(padding = 14) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, color = P.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            if (canFollow && event.couples.size > 1) {
+                val all = followed == allIds
+                Text(
+                    if (all) "Vypnout u všech" else "Zapnout u všech",
+                    color = P.accent,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(enabled = !saving) { save(if (all) emptySet() else allIds) }
+                        .padding(4.dp),
+                )
+            } else {
+                Text(CompetitionText.couples(event.couples.size), color = P.inkSoft, fontSize = 12.sp)
+            }
+        }
+        Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            event.couples.forEach { couple ->
+                val on = couple.id in followed
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.People, contentDescription = null, tint = P.inkSoft, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(couple.names.ifEmpty { "Bez jména" }, color = P.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text(couple.categories.joinToString(" · "), color = P.inkMuted, fontSize = 12.sp)
+                    }
+                    if (canFollow) {
+                        Box(
+                            Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(19.dp))
+                                .background(if (on) P.accent else P.subtle)
+                                .clickable(enabled = !saving) { save(if (on) followed - couple.id else followed + couple.id) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                if (on) Icons.Rounded.Notifications else Icons.Rounded.NotificationsOff,
+                                contentDescription = if (on) "Vypnout upozornění: ${couple.names}" else "Zapnout upozornění: ${couple.names}",
+                                tint = if (on) Color.White else P.inkSoft,
+                                modifier = Modifier.size(19.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        error?.let {
+            Spacer(Modifier.padding(top = 8.dp))
+            Text(it, color = P.busy.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        }
+        event.deadline?.let {
+            Spacer(Modifier.padding(top = 10.dp))
+            Muted("Přihlášky jsou otevřené do ${CompetitionText.deadline(it)}.", 12)
+        }
     }
 }
 

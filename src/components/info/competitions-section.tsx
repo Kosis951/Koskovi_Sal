@@ -1,4 +1,5 @@
-import { CalendarClock, ChevronDown, ExternalLink, Medal, Trophy, Users } from "lucide-react";
+import { Bell, CalendarClock, ChevronDown, ExternalLink, Medal, Trophy } from "lucide-react";
+import { FollowCouples } from "@/components/info/follow-couples";
 import type { CompetitionTone, WeekendCompetitions, WeekendEvent } from "@/lib/csts";
 
 const dayFormat = new Intl.DateTimeFormat("cs-CZ", { day: "numeric", month: "numeric", timeZone: "Europe/Prague", weekday: "short" });
@@ -131,26 +132,43 @@ export function CompetitionsSection({ data }: { data: WeekendCompetitions }) {
               </li>
             ))}
           </ul>
+          {event.couples.length > 0 ? (
+            <details className="group border-t border-line">
+              <summary className="flex cursor-pointer list-none items-center gap-2 px-3.5 py-2.5 text-sm font-semibold text-ink-muted">
+                <Bell className={event.following.length > 0 ? "text-accent" : ""} size={15} />
+                <span className="flex-1">
+                  {event.following.length > 0
+                    ? `Upozornění na výsledky: ${event.following.length} z ${event.couples.length}`
+                    : "Upozornění na výsledky párů"}
+                </span>
+                <ChevronDown className="text-ink-soft transition group-open:rotate-180" size={16} />
+              </summary>
+              <ul className="divide-y divide-line border-t border-line">
+                <FollowCouples canFollow={data.canFollow} event={event} />
+              </ul>
+            </details>
+          ) : null}
         </article>
       ))}
       {upcoming.length > 0 ? (
         <>
           <h2 className="mt-2 text-lg font-black">Další soutěže</h2>
           {upcoming.map((event) => (
-            <UpcomingCard event={event} key={event.id} />
+            <UpcomingCard canFollow={data.canFollow} event={event} key={event.id} />
           ))}
         </>
       ) : null}
 
       <p className="text-xs text-ink-soft">
-        Výsledky z webu ČSTS, obvykle pár minut po skončení kategorie. Upozornění na ně zapneš v nastavení upozornění.
+        Výsledky z webu ČSTS, obvykle pár minut po skončení kategorie. Upozornění na výsledky vybraných párů zapneš
+        zvonečkem u páru (přijdou do aplikace v telefonu), na všechny páry z klubu v nastavení upozornění.
       </p>
     </section>
   );
 }
 
 // A later competition: tap to see who of the club is entered.
-function UpcomingCard({ event }: { event: WeekendEvent }) {
+function UpcomingCard({ canFollow, event }: { canFollow: boolean; event: WeekendEvent }) {
   const deadline = event.deadline ? new Date(event.deadline) : null;
 
   return (
@@ -165,20 +183,18 @@ function UpcomingCard({ event }: { event: WeekendEvent }) {
           <span className="block text-xs font-semibold text-ink-muted">
             {couplesText(event.couples.length)}
             {deadline ? ` · přihlášky do ${deadlineFormat.format(deadline)}` : ""}
+            {event.following.length > 0 ? " · " : ""}
           </span>
+          {event.following.length > 0 ? (
+            <span className="inline-flex items-center gap-1 text-xs font-semibold text-accent">
+              <Bell size={12} /> upozornění
+            </span>
+          ) : null}
         </span>
         <ChevronDown className="shrink-0 text-ink-soft transition group-open:rotate-180" size={18} />
       </summary>
       <ul className="divide-y divide-line border-t border-line">
-        {event.couples.map((couple) => (
-          <li className="flex items-start gap-3 px-3.5 py-2.5" key={couple.id}>
-            <Users className="mt-0.5 shrink-0 text-ink-soft" size={16} />
-            <span className="min-w-0 flex-1">
-              <span className="block text-sm font-semibold text-ink">{couple.names || "Bez jména"}</span>
-              <span className="block text-xs text-ink-muted">{couple.categories.join(" · ")}</span>
-            </span>
-          </li>
-        ))}
+        <FollowCouples canFollow={canFollow} event={event} />
         <li className="px-3.5 py-2.5">
           <a className="inline-flex items-center gap-1.5 text-sm font-semibold text-accent" href={event.link} rel="noreferrer" target="_blank">
             Seznam přihlášených na webu ČSTS <ExternalLink size={14} />
