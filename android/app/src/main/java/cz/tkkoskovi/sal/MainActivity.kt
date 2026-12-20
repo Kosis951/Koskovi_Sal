@@ -73,6 +73,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Api.init(applicationContext)
+        Appearance.init(applicationContext)
         Camps.init(applicationContext)
         Demo.start(intent)
         Push.init(applicationContext)

@@ -1,5 +1,6 @@
 package cz.tkkoskovi.sal
 
+import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.MenuBook
 
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -151,6 +152,14 @@ fun AccountScreen(session: SessionModel) {
         }
 
         item { Box(Modifier.tourTarget(TourTarget.Notifications)) { NotificationsCard(session) } }
+
+        // Light or dark, as on the web (the sun and moon in its header).
+        item {
+            Card {
+                CardTitle("Vzhled", Icons.Rounded.Contrast)
+                ChoicePills(Appearance.options, Appearance.mode) { Appearance.set(it) }
+            }
+        }
 
         item {
             Card(padding = 8) {

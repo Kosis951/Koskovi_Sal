@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct AccountScreen: View {
+    @AppStorage(Appearance.storageKey) private var appearance = Appearance.system.rawValue
     @Environment(SessionModel.self) private var session
     @Environment(PushModel.self) private var push
     @Environment(\.refreshApp) private var refreshApp
@@ -41,6 +42,7 @@ struct AccountScreen: View {
                     }
 
                     notificationsCard
+                    appearanceCard
                         .tourTarget(.notifications)
                     linksCard
 
@@ -202,6 +204,17 @@ struct AccountScreen: View {
                     .font(.footnote)
                     .foregroundStyle(Theme.inkMuted)
             }
+        }
+        .card()
+    }
+
+    // Light or dark, as on the web (the sun and moon in its header).
+    private var appearanceCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label("Vzhled", systemImage: "circle.lefthalf.filled")
+                .font(.headline)
+                .foregroundStyle(Theme.ink)
+            ChoicePills(options: Appearance.allCases.map { ($0.rawValue, $0.title) }, selection: $appearance)
         }
         .card()
     }

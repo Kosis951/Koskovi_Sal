@@ -5,6 +5,7 @@ struct KoskoviSalApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var session = SessionModel()
     @State private var push = PushModel.shared
+    @AppStorage(Appearance.storageKey) private var appearance = Appearance.system.rawValue
 
     var body: some Scene {
         WindowGroup {
@@ -12,6 +13,9 @@ struct KoskoviSalApp: App {
                 .environment(session)
                 .environment(push)
                 .tint(Theme.accent)
+                .preferredColorScheme(Appearance(rawValue: appearance)?.scheme)
+                .onAppear { Appearance.apply(Appearance(rawValue: appearance) ?? .system) }
+                .onChange(of: appearance) { _, value in Appearance.apply(Appearance(rawValue: value) ?? .system) }
                 .task { await session.refresh() }
         }
     }

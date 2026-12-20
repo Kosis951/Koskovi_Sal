@@ -21,6 +21,46 @@ extension UIColor {
     }
 }
 
+// Light or dark, as chosen in Účet → Vzhled ("system": as the phone is).
+enum Appearance: String, CaseIterable {
+    case system, light, dark
+
+    static let storageKey = "appearance"
+
+    var title: String {
+        switch self {
+        case .system: "Podle telefonu"
+        case .light: "Světlý"
+        case .dark: "Tmavý"
+        }
+    }
+
+    var scheme: ColorScheme? {
+        switch self {
+        case .system: nil
+        case .light: .light
+        case .dark: .dark
+        }
+    }
+
+    var interfaceStyle: UIUserInterfaceStyle {
+        switch self {
+        case .system: .unspecified
+        case .light: .light
+        case .dark: .dark
+        }
+    }
+
+    // Alerts and sheets of UIKit too: the whole window.
+    static func apply(_ value: Appearance) {
+        for scene in UIApplication.shared.connectedScenes {
+            for window in (scene as? UIWindowScene)?.windows ?? [] {
+                window.overrideUserInterfaceStyle = value.interfaceStyle
+            }
+        }
+    }
+}
+
 // A calendar item's look: background, text and border.
 struct KindStyle {
     let background: Color

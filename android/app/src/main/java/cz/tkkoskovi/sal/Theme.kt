@@ -152,12 +152,35 @@ private val Dark = Palette(
 
 val LocalPalette = staticCompositionLocalOf { Light }
 
+// Light or dark, as chosen in Účet → Vzhled ("system": as the phone is).
+object Appearance {
+    val options = listOf("system" to "Podle telefonu", "light" to "Světlý", "dark" to "Tmavý")
+    private var prefs: android.content.SharedPreferences? = null
+    var mode by mutableStateOf("system")
+        private set
+
+    fun init(context: android.content.Context) {
+        prefs = context.getSharedPreferences("app", android.content.Context.MODE_PRIVATE)
+        mode = prefs?.getString("appearance", "system") ?: "system"
+    }
+
+    fun set(value: String) {
+        mode = value
+        prefs?.edit()?.putString("appearance", value)?.apply()
+    }
+}
+
 val P: Palette
     @Composable get() = LocalPalette.current
 
 @Composable
 fun KoskoviTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
+    val system = isSystemInDarkTheme()
+    val dark = when (Appearance.mode) {
+        "light" -> false
+        "dark" -> true
+        else -> system
+    }
     val palette = if (dark) Dark else Light
     // Menus, calendars and dialogs in the club's colours (not Material's own).
     val scheme = (if (dark) darkColorScheme() else lightColorScheme()).copy(
