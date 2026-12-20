@@ -49,6 +49,8 @@ import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
 import kotlinx.serialization.Serializable
 
 // The club's couples at this weekend's ČSTS competitions (GET /api/souteze):
@@ -69,10 +71,76 @@ data class CompetitionWeekend(
     val me: CompetitionMe? = null,
     // Where that member is a judge or another official.
     val judging: List<CompetitionJudging> = emptyList(),
+    // Couples the account keeps an eye on.
+    val favourites: List<CompetitionFavourite> = emptyList(),
+    // The account's competitions as a calendar to subscribe to.
+    val calendarUrl: String? = null,
+)
+
+@Serializable
+data class CompetitionFavourite(
+    val id: Int,
+    val names: String = "",
+    val next: CompetitionFavouriteNext? = null,
+)
+
+@Serializable
+data class CompetitionFavouriteNext(val id: Int, val title: String = "", val date: String = "")
+
+// A couple of the club (GET /api/souteze/par/{id}).
+@Serializable
+data class CoupleProfile(
+    val id: Int,
+    val names: String = "",
+    val favourite: Boolean = false,
+    val mine: Boolean = false,
+    val ranking: List<CoupleRanking>? = null,
+    val history: List<CoupleHistoryEvent>? = null,
+    val upcoming: List<CoupleUpcoming> = emptyList(),
+)
+
+@Serializable
+data class CoupleRanking(
+    val competitorId: Int = 0,
+    val discipline: String = "",
+    @kotlinx.serialization.SerialName("class") val className: String = "",
+    val points: Int = 0,
+    val finals: Int = 0,
+    val partner: String = "",
+    val series: String = "",
+)
+
+@Serializable
+data class CoupleUpcoming(
+    val id: Int,
+    val title: String = "",
+    val city: String = "",
+    val date: String = "",
+    val categories: List<String> = emptyList(),
+)
+
+@Serializable
+data class CoupleHistoryItem(
+    val label: String = "",
+    val rank: String = "",
+    @kotlinx.serialization.SerialName("final") val isFinal: Boolean = false,
+    val count: Int = 0,
+    val points: Int = 0,
+)
+
+@Serializable
+data class CoupleHistoryEvent(
+    val id: Int,
+    val title: String = "",
+    val city: String = "",
+    val date: String = "",
+    val items: List<CoupleHistoryItem> = emptyList(),
 )
 
 @Serializable
 data class CompetitionMe(
+    // The member's couples (and as a soloist).
+    val competitorIds: List<Int> = emptyList(),
     val idt: Int,
     val name: String? = null,
     // "pending" (being looked up), "linked" or "notFound"
@@ -175,6 +243,19 @@ object Competitions {
     private fun applyLoaded(loaded: CompetitionWeekend) {
         weekend = loaded
         following = (loaded.events + loaded.upcoming).associate { it.id to it.following.toSet() }
+    }
+
+    val favouriteIds get() = weekend?.favourites.orEmpty().map { it.id }.toSet()
+
+    // A couple of the club the account keeps an eye on.
+    suspend fun setFavourite(competitorId: Int, favourite: Boolean): Result<Unit> = runCatching {
+        applyLoaded(
+            Api.send<CompetitionWeekend>(
+                "POST",
+                "/api/souteze/oblibene",
+                mapOf("competitorId" to competitorId, "favourite" to favourite),
+            ),
+        )
     }
 
     // Links the account to the ČSTS member with this IDT (null unlinks).
@@ -345,7 +426,7 @@ private fun CompetitionEventCard(event: CompetitionEvent, onClick: () -> Unit) {
 }
 
 @Composable
-fun CompetitionEventScreen(eventId: Int, onBack: () -> Unit) {
+fun CompetitionEventScreen(eventId: Int, onCouple: (Int) -> Unit = {}, onBack: () -> Unit) {
     val event = Competitions.event(eventId)
     val uri = LocalUriHandler.current
     var opened by remember { mutableStateOf(setOf<Int>()) }
@@ -362,7 +443,7 @@ fun CompetitionEventScreen(eventId: Int, onBack: () -> Unit) {
         }
 
         if (event.isUpcoming && event.couples.isNotEmpty()) {
-            item { FollowCouplesCard(event, "Přihlášení z klubu") }
+            item { FollowCouplesCard(event, "Přihlášení z klubu", onCouple) }
         }
 
         if (!event.isUpcoming || event.couples.isEmpty()) event.categories.forEach { category ->
@@ -406,7 +487,7 @@ fun CompetitionEventScreen(eventId: Int, onBack: () -> Unit) {
         }
 
         if (!event.isUpcoming && event.couples.isNotEmpty() && Competitions.weekend?.canFollow == true) {
-            item { FollowCouplesCard(event, "Upozornění na výsledky") }
+            item { FollowCouplesCard(event, "Upozornění na výsledky", onCouple) }
         }
 
         if (event.link.isNotEmpty()) {
@@ -433,7 +514,7 @@ fun CompetitionEventScreen(eventId: Int, onBack: () -> Unit) {
 // The club's couples at a competition, signed in with a bell at each that
 // turns on the notification of its results.
 @Composable
-private fun FollowCouplesCard(event: CompetitionEvent, title: String) {
+private fun FollowCouplesCard(event: CompetitionEvent, title: String, onCouple: (Int) -> Unit) {
     val scope = rememberCoroutineScope()
     val canFollow = Competitions.weekend?.canFollow == true
     val followed = Competitions.following[event.id].orEmpty()
@@ -472,12 +553,23 @@ private fun FollowCouplesCard(event: CompetitionEvent, title: String) {
         Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             event.couples.forEach { couple ->
                 val on = couple.id in followed
+                val favourite = couple.id in Competitions.favouriteIds
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.People, contentDescription = null, tint = P.inkSoft, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(couple.names.ifEmpty { "Bez jména" }, color = P.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        Text(couple.categories.joinToString(" · "), color = P.inkMuted, fontSize = 12.sp)
+                    Row(
+                        Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable { onCouple(couple.id) },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            if (favourite) Icons.Rounded.Star else Icons.Rounded.People,
+                            contentDescription = null,
+                            tint = if (favourite) P.accent else P.inkSoft,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(couple.names.ifEmpty { "Bez jména" }, color = P.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text(couple.categories.joinToString(" · "), color = P.inkMuted, fontSize = 12.sp)
+                        }
                     }
                     if (canFollow) {
                         Box(
@@ -595,11 +687,17 @@ fun CompetitionsEntryCard(onOpen: () -> Unit) {
 @Composable
 fun CompetitionsScreen(onBack: () -> Unit) {
     var open by remember { mutableStateOf<Int?>(null) }
+    var couple by remember { mutableStateOf<Int?>(null) }
     val uri = LocalUriHandler.current
     val weekend = Competitions.weekend
 
+    couple?.let { id ->
+        CoupleScreen(id) { couple = null }
+        return
+    }
+
     open?.let { id ->
-        CompetitionEventScreen(id) { open = null }
+        CompetitionEventScreen(id, onCouple = { couple = it }) { open = null }
         return
     }
 
@@ -621,7 +719,31 @@ fun CompetitionsScreen(onBack: () -> Unit) {
     ) {
         if (weekend == null) return@ScreenScaffold
 
-        if (weekend.canFollow) item { CstsLinkCard(weekend.me) }
+        if (weekend.canFollow) item { CstsLinkCard(weekend.me) { couple = it } }
+
+        if (weekend.favourites.isNotEmpty()) {
+            item { SectionTitle("Oblíbené páry", Icons.Rounded.Star) }
+            weekend.favourites.forEach { favourite ->
+                item(key = "favourite-${favourite.id}") {
+                    Card(Modifier.clip(RoundedCornerShape(18.dp)).clickable { couple = favourite.id }, padding = 14) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(P.subtle),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(Icons.Rounded.Star, contentDescription = null, tint = P.accent, modifier = Modifier.size(20.dp))
+                            }
+                            Spacer(Modifier.width(14.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(favourite.names, color = P.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                                Muted(favourite.next?.let { "${it.title} · ${Dates.dayTitle(it.date)}" } ?: "Teď nikam přihlášení", 13)
+                            }
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = P.inkSoft)
+                        }
+                    }
+                }
+            }
+        }
 
         if (weekend.judging.isNotEmpty()) {
             item { SectionTitle("Porotuješ", Icons.Rounded.Gavel) }
@@ -654,13 +776,26 @@ fun CompetitionsScreen(onBack: () -> Unit) {
             item { EmptyCard(Icons.Rounded.EmojiEvents, "Zatím žádné soutěže", "Na příštích 6 týdnů není nikdo z klubu přihlášený.") }
         }
 
-        item { FieldNote("Data z webu ČSTS: přihlášky na 6 týdnů dopředu, výsledky obvykle pár minut po skončení kategorie.") }
+        weekend.calendarUrl?.let { calendar ->
+            item {
+                SecondaryButton("Moje soutěže do kalendáře", Modifier.fillMaxWidth(), icon = Icons.Rounded.EventAvailable) {
+                    // Google Calendar subscribes to the link (webcal).
+                    uri.openUri("https://calendar.google.com/calendar/r?cid=" + java.net.URLEncoder.encode(calendar.replace("https://", "webcal://"), "UTF-8"))
+                }
+            }
+        }
+        item {
+            FieldNote(
+                "Data z webu ČSTS: přihlášky na 6 týdnů dopředu, výsledky obvykle pár minut po skončení kategorie. " +
+                    "Hvězdičkou na stránce páru si ho přidáš do oblíbených: upozornění na jeho výsledky a konec přihlášek dostaneš ze všech soutěží.",
+            )
+        }
     }
 }
 
 // Links the account to its ČSTS member by IDT.
 @Composable
-private fun CstsLinkCard(me: CompetitionMe?) {
+private fun CstsLinkCard(me: CompetitionMe?, onCouple: (Int) -> Unit) {
     val scope = rememberCoroutineScope()
     val uri = LocalUriHandler.current
     var idt by remember { mutableStateOf("") }
@@ -690,6 +825,15 @@ private fun CstsLinkCard(me: CompetitionMe?) {
                     "linked" -> {
                         Text("${me.name.orEmpty()} · IDT ${me.idt}", color = P.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                         Muted("Tvoje soutěže jsou označené „Můj pár“, výsledky tvého páru ti přijdou samy a uvidíš, kde porotuješ.", 13)
+                        me.competitorIds.firstOrNull()?.let { own ->
+                            Text(
+                                "Body a výsledky mého páru",
+                                color = P.accent,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onCouple(own) }.padding(vertical = 4.dp),
+                            )
+                        }
                     }
                     "notFound" -> Text("IDT ${me.idt} v ČSTS nenacházím. Zkontroluj číslo a zkus to znovu.", color = P.busy.ink, fontSize = 13.sp)
                     else -> Row(verticalAlignment = Alignment.CenterVertically) {
@@ -721,6 +865,131 @@ private fun CstsLinkCard(me: CompetitionMe?) {
                 )
             }
             error?.let { Text(it, color = P.busy.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
+        }
+    }
+}
+
+// A couple of the club: class and points, next competitions, results of the
+// last year; a star makes it a favourite.
+@Composable
+fun CoupleScreen(competitorId: Int, onBack: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var profile by remember { mutableStateOf<CoupleProfile?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
+
+    suspend fun load() {
+        runCatching { Api.get<CoupleProfile>("/api/souteze/par/$competitorId") }
+            .onSuccess {
+                profile = it
+                error = null
+            }
+            .onFailure { error = it.message }
+    }
+
+    BackHandler(onBack = onBack)
+    LaunchedEffect(competitorId) { load() }
+
+    ScreenScaffold(
+        header = { SubHeader(profile?.names ?: "Pár", if (profile?.mine == true) "Můj pár" else null, onBack) },
+        onRefresh = { load() },
+    ) {
+        error?.let { item { ErrorBanner(it) } }
+        val current = profile ?: return@ScreenScaffold
+
+        if (Competitions.weekend?.canFollow == true && !current.mine) {
+            item {
+                PrimaryButton(
+                    if (current.favourite) "Odebrat z oblíbených" else "Přidat do oblíbených",
+                    Modifier.fillMaxWidth(),
+                    working = saving,
+                    icon = if (current.favourite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                ) {
+                    saving = true
+                    scope.launch {
+                        Competitions.setFavourite(current.id, !current.favourite)
+                            .onSuccess { load() }
+                            .onFailure { error = it.message }
+                        saving = false
+                    }
+                }
+            }
+        }
+
+        current.ranking?.takeIf { it.isNotEmpty() }?.let { ranking ->
+            item {
+                Card(padding = 14) {
+                    Text("Třída a body", color = P.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ranking.forEach { item ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(listOf(item.discipline, item.series).filter { it.isNotEmpty() }.joinToString(" · "), color = P.ink, fontSize = 14.sp)
+                                    if (item.partner.isNotEmpty()) Text("s ${item.partner}", color = P.inkSoft, fontSize = 12.sp)
+                                }
+                                Text(
+                                    "${item.className.ifEmpty { "–" }} · ${item.points} b. · ${item.finals}× finále",
+                                    color = P.ink,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (current.upcoming.isNotEmpty()) {
+            item { SectionTitle("Přihlášky", Icons.Rounded.EventAvailable) }
+            current.upcoming.forEach { upcoming ->
+                item(key = "upcoming-${upcoming.id}") {
+                    Card(padding = 14) {
+                        Text(upcoming.title, color = P.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        Muted(listOf(upcoming.city, Dates.dayTitle(upcoming.date)).filter { it.isNotEmpty() }.joinToString(" · "), 13)
+                        Text(upcoming.categories.joinToString(" · "), color = P.inkSoft, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+
+        current.history?.takeIf { it.isNotEmpty() }?.let { history ->
+            item { SectionTitle("Výsledky za poslední rok", Icons.Rounded.EmojiEvents) }
+            history.forEach { event ->
+                item(key = "history-${event.id}-${event.date}") {
+                    Card(padding = 14) {
+                        Text(event.title, color = P.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Muted(listOf(event.city, Dates.dayTitle(event.date)).filter { it.isNotEmpty() }.joinToString(" · "), 12)
+                        Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            event.items.forEach { item ->
+                                Row {
+                                    Text(item.label, color = P.ink, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                                    Text(
+                                        buildList {
+                                            add(if (item.rank.isEmpty()) "–" else "${item.rank} z ${item.count}")
+                                            if (item.isFinal) add("finále")
+                                            if (item.points > 0) add("+${item.points} b.")
+                                        }.joinToString(" · "),
+                                        color = if (item.isFinal) P.accent else P.inkMuted,
+                                        fontSize = 13.sp,
+                                        fontWeight = if (item.isFinal) FontWeight.Bold else FontWeight.Normal,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            FieldNote(
+                if (current.favourite || current.mine) {
+                    "Body a výsledky z webu ČSTS, obnovují se jednou denně."
+                } else {
+                    "Body a výsledky se načtou, až si pár přidáš do oblíbených."
+                },
+            )
         }
     }
 }

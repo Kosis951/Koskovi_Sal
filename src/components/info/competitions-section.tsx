@@ -1,4 +1,4 @@
-import { Bell, CalendarClock, ChevronDown, ExternalLink, Gavel, Medal, Trophy } from "lucide-react";
+import { Bell, CalendarClock, CalendarPlus, ChevronDown, ExternalLink, Gavel, Medal, Star, Trophy } from "lucide-react";
 import { CstsLink } from "@/components/info/csts-link";
 import { FollowCouples } from "@/components/info/follow-couples";
 import type { CompetitionTone, WeekendCompetitions, WeekendEvent } from "@/lib/csts";
@@ -36,6 +36,7 @@ const toneClass: Record<CompetitionTone, string> = {
 export function CompetitionsSection({ data }: { data: WeekendCompetitions }) {
   const upcoming = data.upcoming ?? [];
   const judging = data.judging ?? [];
+  const favouriteIds = (data.favourites ?? []).map((favourite) => favourite.id);
 
   if (data.events.length === 0 && upcoming.length === 0 && !data.canFollow) {
     return null;
@@ -44,6 +45,21 @@ export function CompetitionsSection({ data }: { data: WeekendCompetitions }) {
   return (
     <section className="grid gap-2.5 scroll-mt-20" id="souteze">
       {data.canFollow ? <CstsLink me={data.me ?? null} /> : null}
+      {(data.favourites ?? []).length > 0 ? (
+        <div className="grid gap-1.5 rounded-xl border border-line bg-surface p-3.5">
+          <p className="flex items-center gap-2 font-semibold text-ink">
+            <Star className="text-accent" fill="currentColor" size={16} /> Oblíbené páry
+          </p>
+          {(data.favourites ?? []).map((favourite) => (
+            <p className="text-sm" key={favourite.id}>
+              <span className="font-semibold text-ink">{favourite.names}</span>
+              <span className="text-ink-muted">
+                {favourite.next ? ` · ${favourite.next.title}, ${formatDay(favourite.next.date)}` : " · teď nikam přihlášení"}
+              </span>
+            </p>
+          ))}
+        </div>
+      ) : null}
       {judging.length > 0 ? (
         <>
           <h2 className="mt-1 text-lg font-black">Porotuješ</h2>
@@ -176,7 +192,7 @@ export function CompetitionsSection({ data }: { data: WeekendCompetitions }) {
                 <ChevronDown className="text-ink-soft transition group-open:rotate-180" size={16} />
               </summary>
               <ul className="divide-y divide-line border-t border-line">
-                <FollowCouples canFollow={data.canFollow} event={event} />
+                <FollowCouples canFollow={data.canFollow} event={event} favourites={favouriteIds} />
               </ul>
             </details>
           ) : null}
@@ -186,12 +202,22 @@ export function CompetitionsSection({ data }: { data: WeekendCompetitions }) {
         <>
           <h2 className="mt-2 text-lg font-black">Další soutěže</h2>
           {upcoming.map((event) => (
-            <UpcomingCard canFollow={data.canFollow} event={event} key={event.id} />
+            <UpcomingCard canFollow={data.canFollow} event={event} favourites={favouriteIds} key={event.id} />
           ))}
         </>
       ) : null}
 
+      {data.calendarUrl ? (
+        <a
+          className="inline-flex items-center gap-2 justify-self-start text-sm font-semibold text-accent"
+          href={data.calendarUrl.replace(/^https:\/\//, "webcal://")}
+        >
+          <CalendarPlus size={16} /> Moje soutěže do kalendáře (odběr)
+        </a>
+      ) : null}
+
       <p className="text-xs text-ink-soft">
+        Hvězdička u páru ho přidá do oblíbených: upozornění na jeho výsledky a konec přihlášek ze všech soutěží.
         Výsledky z webu ČSTS, obvykle pár minut po skončení kategorie. Upozornění na výsledky vybraných párů zapneš
         zvonečkem u páru (přijdou do aplikace v telefonu), na všechny páry z klubu v nastavení upozornění.
       </p>
@@ -200,7 +226,7 @@ export function CompetitionsSection({ data }: { data: WeekendCompetitions }) {
 }
 
 // A later competition: tap to see who of the club is entered.
-function UpcomingCard({ canFollow, event }: { canFollow: boolean; event: WeekendEvent }) {
+function UpcomingCard({ canFollow, event, favourites }: { canFollow: boolean; event: WeekendEvent; favourites: number[] }) {
   const deadline = event.deadline ? new Date(event.deadline) : null;
 
   return (
@@ -231,7 +257,7 @@ function UpcomingCard({ canFollow, event }: { canFollow: boolean; event: Weekend
         <ChevronDown className="shrink-0 text-ink-soft transition group-open:rotate-180" size={18} />
       </summary>
       <ul className="divide-y divide-line border-t border-line">
-        <FollowCouples canFollow={canFollow} event={event} />
+        <FollowCouples canFollow={canFollow} event={event} favourites={favourites} />
         <li className="px-3.5 py-2.5">
           <a className="inline-flex items-center gap-1.5 text-sm font-semibold text-accent" href={event.link} rel="noreferrer" target="_blank">
             Seznam přihlášených na webu ČSTS <ExternalLink size={14} />

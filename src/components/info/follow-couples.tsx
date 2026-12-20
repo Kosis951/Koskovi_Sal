@@ -1,12 +1,23 @@
 "use client";
 
-import { Bell, BellOff, Users } from "lucide-react";
+import { Bell, BellOff, Star, Users } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { WeekendEvent } from "@/lib/csts";
 
 // The club's couples at a competition; signed in, a bell at each turns on
 // the notification of its results (to the phones with the app).
-export function FollowCouples({ canFollow, event }: { canFollow: boolean; event: WeekendEvent }) {
+export function FollowCouples({
+  canFollow,
+  event,
+  favourites,
+}: {
+  canFollow: boolean;
+  event: WeekendEvent;
+  // Couples the account keeps an eye on (a star).
+  favourites: number[];
+}) {
+  const router = useRouter();
   const [following, setFollowing] = useState(event.following);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -32,6 +43,30 @@ export function FollowCouples({ canFollow, event }: { canFollow: boolean; event:
       setFollowing(data?.following ?? next);
     } catch (caught) {
       setFollowing(previous);
+      setError(caught instanceof Error ? caught.message : "Nepodařilo se uložit.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function toggleFavourite(competitorId: number, favourite: boolean) {
+    setBusy(true);
+    setError("");
+
+    try {
+      const response = await fetch("/api/souteze/oblibene", {
+        body: JSON.stringify({ competitorId, favourite }),
+        headers: { "Content-Type": "application/json" },
+        method: "POST",
+      });
+      const data = (await response.json().catch(() => null)) as { message?: string } | null;
+
+      if (!response.ok) {
+        throw new Error(data?.message ?? "Nepodařilo se uložit.");
+      }
+
+      router.refresh();
+    } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Nepodařilo se uložit.");
     } finally {
       setBusy(false);
@@ -68,6 +103,21 @@ export function FollowCouples({ canFollow, event }: { canFollow: boolean; event:
               <span className="block text-sm font-semibold text-ink">{couple.names || "Bez jména"}</span>
               <span className="block text-xs text-ink-muted">{couple.categories.join(" · ")}</span>
             </span>
+            {canFollow ? (
+              <button
+                aria-label={`${favourites.includes(couple.id) ? "Odebrat z oblíbených" : "Přidat do oblíbených"}: ${couple.names}`}
+                aria-pressed={favourites.includes(couple.id)}
+                className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition disabled:opacity-50 ${
+                  favourites.includes(couple.id) ? "text-accent" : "text-ink-soft hover:bg-subtle hover:text-ink"
+                }`}
+                disabled={busy}
+                onClick={() => void toggleFavourite(couple.id, !favourites.includes(couple.id))}
+                title="Oblíbený pár: upozornění ze všech jeho soutěží"
+                type="button"
+              >
+                <Star fill={favourites.includes(couple.id) ? "currentColor" : "none"} size={16} />
+              </button>
+            ) : null}
             {canFollow ? (
               <button
                 aria-label={`${on ? "Vypnout" : "Zapnout"} upozornění na výsledky: ${couple.names}`}

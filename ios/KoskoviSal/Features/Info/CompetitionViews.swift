@@ -18,9 +18,27 @@ struct CompetitionWeekend: Decodable {
     let me: CompetitionMe?
     // Where that member is a judge or another official.
     let judging: [CompetitionJudging]?
+    // Couples the account keeps an eye on.
+    let favourites: [CompetitionFavourite]?
+    // The account's competitions as a calendar to subscribe to.
+    let calendarUrl: String?
+}
+
+struct CompetitionFavourite: Decodable, Identifiable, Hashable {
+    struct Next: Decodable, Hashable {
+        let id: Int
+        let title: String
+        let date: String
+    }
+
+    let id: Int
+    let names: String
+    let next: Next?
 }
 
 struct CompetitionMe: Decodable, Hashable {
+    // The member's couples (and as a soloist).
+    let competitorIds: [Int]?
     let idt: Int
     let name: String?
     // "pending" (being looked up), "linked" or "notFound"
@@ -131,6 +149,18 @@ final class CompetitionModel {
             (loaded.events + (loaded.upcoming ?? [])).map { ($0.id, Set($0.following ?? [])) },
             uniquingKeysWith: { first, _ in first }
         )
+    }
+
+    var favouriteIds: Set<Int> { Set((weekend?.favourites ?? []).map(\.id)) }
+
+    // A couple of the club the account keeps an eye on.
+    func setFavourite(_ competitorId: Int, _ favourite: Bool) async throws {
+        apply(try await API.send(
+            "POST",
+            "/api/souteze/oblibene",
+            body: ["competitorId": competitorId, "favourite": favourite],
+            as: CompetitionWeekend.self
+        ))
     }
 
     // Links the account to the ČSTS member with this IDT (nil unlinks).
@@ -371,16 +401,27 @@ struct CompetitionEventScreen: View {
             ForEach(couples) { couple in
                 let on = followed.contains(couple.id)
                 HStack(alignment: .center, spacing: 10) {
-                    Image(systemName: "person.2").font(.footnote).foregroundStyle(Theme.inkSoft)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(couple.names.isEmpty ? "Bez jména" : couple.names)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Theme.ink)
-                        Text(couple.categories.joined(separator: " · "))
-                            .font(.caption)
-                            .foregroundStyle(Theme.inkMuted)
+                    NavigationLink {
+                        CoupleScreen(competitorId: couple.id).toolbar(.visible, for: .navigationBar)
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: model.favouriteIds.contains(couple.id) ? "star.fill" : "person.2")
+                                .font(.footnote)
+                                .foregroundStyle(model.favouriteIds.contains(couple.id) ? Theme.accent : Theme.inkSoft)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(couple.names.isEmpty ? "Bez jména" : couple.names)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(Theme.ink)
+                                Text(couple.categories.joined(separator: " · "))
+                                    .font(.caption)
+                                    .foregroundStyle(Theme.inkMuted)
+                            }
+                            .multilineTextAlignment(.leading)
+                            Spacer(minLength: 0)
+                        }
+                        .contentShape(Rectangle())
                     }
-                    Spacer(minLength: 0)
+                    .buttonStyle(.plain)
                     if model.canFollow {
                         Button {
                             save(event.id, on ? followed.subtracting([couple.id]) : followed.union([couple.id]))
@@ -554,6 +595,14 @@ enum CompetitionText {
         }
     }
 
+    // "2. z 12 · finále · +19 b."
+    static func historyResult(_ item: CoupleProfile.HistoryItem) -> String {
+        var parts = [item.rank.isEmpty ? "–" : "\(item.rank) z \(item.count)"]
+        if item.isFinal { parts.append("finále") }
+        if item.points > 0 { parts.append("+\(item.points) b.") }
+        return parts.joined(separator: " · ")
+    }
+
     // "2 tento víkend · 3 další · porotuješ 1"
     static func entrySummary(_ weekend: CompetitionWeekend) -> String {
         var parts: [String] = []
@@ -632,6 +681,18 @@ struct CompetitionsScreen: View {
                     if weekend.canFollow == true {
                         CstsLinkCard(me: weekend.me)
                     }
+                    if let favourites = weekend.favourites, !favourites.isEmpty {
+                        SectionTitle(text: "Oblíbené páry", systemImage: "star")
+                            .padding(.top, 4)
+                        ForEach(favourites) { favourite in
+                            NavigationLink {
+                                CoupleScreen(competitorId: favourite.id).toolbar(.visible, for: .navigationBar)
+                            } label: {
+                                FavouriteRow(favourite: favourite)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
                     if let judging = weekend.judging, !judging.isEmpty {
                         SectionTitle(text: "Porotuješ", systemImage: "person.badge.shield.checkmark")
                             .padding(.top, 4)
@@ -643,7 +704,14 @@ struct CompetitionsScreen: View {
                     if weekend.events.isEmpty && (weekend.upcoming ?? []).isEmpty {
                         EmptyCard(icon: "trophy", title: "Zatím žádné soutěže", text: "Na příštích 6 týdnů není nikdo z klubu přihlášený.")
                     }
-                    FieldNote(text: "Data z webu ČSTS: přihlášky na 6 týdnů dopředu, výsledky obvykle pár minut po skončení kategorie.")
+                    if let calendar = weekend.calendarUrl,
+                       let url = URL(string: calendar.replacingOccurrences(of: "https://", with: "webcal://")) {
+                        Link(destination: url) {
+                            Label("Moje soutěže do kalendáře v telefonu", systemImage: "calendar.badge.plus")
+                        }
+                        .buttonStyle(SecondaryButtonStyle())
+                    }
+                    FieldNote(text: "Data z webu ČSTS: přihlášky na 6 týdnů dopředu, výsledky obvykle pár minut po skončení kategorie. Hvězdičkou na stránce páru si ho přidáš do oblíbených: upozornění na jeho výsledky a konec přihlášek dostaneš ze všech soutěží.")
                 } else {
                     ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
                 }
@@ -716,6 +784,14 @@ private struct CstsLinkCard: View {
                     Text("\(me.name ?? "") · IDT \(me.idt)").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                     Text("Tvoje soutěže jsou označené „Můj pár“, výsledky tvého páru ti přijdou samy a uvidíš, kde porotuješ.")
                         .font(.footnote).foregroundStyle(Theme.inkMuted)
+                    if let own = me.competitorIds?.first {
+                        NavigationLink {
+                            CoupleScreen(competitorId: own).toolbar(.visible, for: .navigationBar)
+                        } label: {
+                            Label("Body a výsledky mého páru", systemImage: "chart.bar")
+                                .font(.footnote.weight(.semibold))
+                        }
+                    }
                 case "notFound":
                     Text("IDT \(me.idt) v ČSTS nenacházím. Zkontroluj číslo a zkus to znovu.")
                         .font(.footnote).foregroundStyle(Theme.busy.ink)
@@ -760,6 +836,230 @@ private struct CstsLinkCard: View {
             do {
                 try await model.link(value)
                 idt = ""
+            } catch {
+                self.error = error.localizedDescription
+            }
+            saving = false
+        }
+    }
+}
+
+private struct FavouriteRow: View {
+    let favourite: CompetitionFavourite
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: "star.fill")
+                .font(.headline)
+                .foregroundStyle(Theme.accent)
+                .frame(width: 40, height: 40)
+                .background(RoundedRectangle(cornerRadius: 12).fill(Theme.subtle))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(favourite.names).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                Text(favourite.next.map { "\($0.title) · \(Dates.dayTitle($0.date))" } ?? "Teď nikam přihlášení")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.inkMuted)
+            }
+            .multilineTextAlignment(.leading)
+            Spacer(minLength: 4)
+            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.inkSoft)
+        }
+        .card(padding: 14)
+        .contentShape(Rectangle())
+    }
+}
+
+// A couple of the club (GET /api/souteze/par/{id}): class and points, next
+// competitions, results of the last year; a star makes it a favourite.
+struct CoupleProfile: Decodable {
+    struct Ranking: Decodable, Hashable {
+        let competitorId: Int
+        let discipline: String
+        let className: String
+        let points: Int
+        let finals: Int
+        let partner: String
+        let series: String
+
+        enum CodingKeys: String, CodingKey {
+            case competitorId, discipline, points, finals, partner, series
+            case className = "class"
+        }
+    }
+
+    struct Upcoming: Decodable, Identifiable, Hashable {
+        let id: Int
+        let title: String
+        let city: String
+        let date: String
+        let categories: [String]
+    }
+
+    struct HistoryItem: Decodable, Hashable {
+        let label: String
+        let rank: String
+        let isFinal: Bool
+        let count: Int
+        let points: Int
+
+        enum CodingKeys: String, CodingKey {
+            case label, rank, count, points
+            case isFinal = "final"
+        }
+    }
+
+    struct HistoryEvent: Decodable, Identifiable, Hashable {
+        let id: Int
+        let title: String
+        let city: String
+        let date: String
+        let items: [HistoryItem]
+    }
+
+    let id: Int
+    let names: String
+    let favourite: Bool
+    let mine: Bool
+    let ranking: [Ranking]?
+    let history: [HistoryEvent]?
+    let upcoming: [Upcoming]
+}
+
+struct CoupleScreen: View {
+    let competitorId: Int
+    @State private var profile: CoupleProfile?
+    @State private var error: String?
+    @State private var saving = false
+    private var model: CompetitionModel { CompetitionModel.shared }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 14) {
+                if let error {
+                    ErrorBanner(text: error)
+                }
+                if let profile {
+                    header(profile)
+                    rankingCard(profile)
+                    if !profile.upcoming.isEmpty {
+                        SectionTitle(text: "Přihlášky", systemImage: "calendar.badge.clock").padding(.top, 4)
+                        ForEach(profile.upcoming) { item in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(item.title).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                                Text([item.city, Dates.dayTitle(item.date)].filter { !$0.isEmpty }.joined(separator: " · "))
+                                    .font(.footnote).foregroundStyle(Theme.inkMuted)
+                                Text(item.categories.joined(separator: " · ")).font(.caption).foregroundStyle(Theme.inkSoft)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .card(padding: 14)
+                        }
+                    }
+                    if let history = profile.history, !history.isEmpty {
+                        SectionTitle(text: "Výsledky za poslední rok", systemImage: "trophy").padding(.top, 4)
+                        ForEach(history) { event in
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(event.title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                                Text([event.city, Dates.dayTitle(event.date)].filter { !$0.isEmpty }.joined(separator: " · "))
+                                    .font(.caption).foregroundStyle(Theme.inkMuted)
+                                ForEach(Array(event.items.enumerated()), id: \.offset) { _, item in
+                                    HStack {
+                                        Text(item.label).font(.footnote).foregroundStyle(Theme.ink)
+                                        Spacer(minLength: 8)
+                                        Text(CompetitionText.historyResult(item))
+                                            .font(.footnote.weight(item.isFinal ? .bold : .regular))
+                                            .foregroundStyle(item.isFinal ? Theme.accent : Theme.inkMuted)
+                                    }
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .card(padding: 14)
+                        }
+                    }
+                    FieldNote(text: profile.favourite || profile.mine
+                        ? "Body a výsledky z webu ČSTS, obnovují se jednou denně."
+                        : "Body a výsledky se načtou, až si pár přidáš do oblíbených.")
+                } else if error == nil {
+                    ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
+        }
+        .pageBackground()
+        .navigationTitle(profile?.names ?? "Pár")
+        .navigationBarTitleDisplayMode(.inline)
+        .refreshable { await load() }
+        .task { await load() }
+    }
+
+    private func header(_ profile: CoupleProfile) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(profile.names).font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
+                if profile.mine {
+                    Text("Můj pár").font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
+                }
+            }
+            Spacer(minLength: 8)
+            if model.canFollow && !profile.mine {
+                Button {
+                    toggleFavourite(profile)
+                } label: {
+                    Label(profile.favourite ? "Oblíbený" : "Do oblíbených", systemImage: profile.favourite ? "star.fill" : "star")
+                        .font(.footnote.weight(.semibold))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .foregroundStyle(profile.favourite ? Color.white : Theme.accent)
+                        .background(Capsule().fill(profile.favourite ? Theme.accent : Theme.subtle))
+                }
+                .buttonStyle(.plain)
+                .disabled(saving)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card(padding: 14)
+    }
+
+    @ViewBuilder
+    private func rankingCard(_ profile: CoupleProfile) -> some View {
+        if let ranking = profile.ranking, !ranking.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Třída a body").font(.headline).foregroundStyle(Theme.ink)
+                ForEach(Array(ranking.enumerated()), id: \.offset) { _, item in
+                    HStack(alignment: .firstTextBaseline) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text([item.discipline, item.series].filter { !$0.isEmpty }.joined(separator: " · "))
+                                .font(.subheadline).foregroundStyle(Theme.ink)
+                            if !item.partner.isEmpty {
+                                Text("s \(item.partner)").font(.caption).foregroundStyle(Theme.inkSoft)
+                            }
+                        }
+                        Spacer(minLength: 8)
+                        Text("\(item.className.isEmpty ? "–" : item.className) · \(item.points) b. · \(item.finals)× finále")
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .card(padding: 14)
+        }
+    }
+
+    private func load() async {
+        do {
+            profile = try await API.get("/api/souteze/par/\(competitorId)", as: CoupleProfile.self)
+            error = nil
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func toggleFavourite(_ current: CoupleProfile) {
+        saving = true
+        Task {
+            do {
+                try await model.setFavourite(current.id, !current.favourite)
+                await load()
             } catch {
                 self.error = error.localizedDescription
             }

@@ -206,6 +206,8 @@ export type JudgingEvent = {
 
 // The account's link to a ČSTS member.
 export type CompetitionMe = {
+  // The member's couples (and as a soloist), for its couple's page.
+  competitorIds: number[];
   idt: number;
   name: string | null;
   state: "linked" | "notFound" | "pending";
@@ -413,6 +415,7 @@ export function getCompetitionMe(username: string | null | undefined): Competiti
   const athlete = readCache<StoredAthlete>(`athlete:${idt}`)?.data;
 
   return {
+    competitorIds: athlete?.competitorIds ?? [],
     idt,
     name: athlete?.found ? athlete.name : null,
     state: !athlete ? "pending" : athlete.found ? "linked" : "notFound",
