@@ -8,7 +8,8 @@ import type { PushPayload } from "@/lib/push";
 
 export type NativePlatform = "android" | "ios";
 // "ios-live": an iPhone's token for starting a Live Activity (lesson countdown).
-export type RelayPlatform = NativePlatform | "ios-live";
+// "ios-activity": the token of a running Live Activity (to update or end it).
+export type RelayPlatform = NativePlatform | "ios-live" | "ios-activity";
 export type RelayResult = "delivered" | "failed" | "gone";
 
 export function getRelayUrl() {

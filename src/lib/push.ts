@@ -20,6 +20,23 @@ export type PushPayload = {
   tag?: string;
   title: string;
   url?: string;
+  // A competition-day Live Activity on a trainer's iPhone (started, updated
+  // or ended; only to the "ios-live" and "ios-activity" tokens).
+  activity?: CompetitionActivityPush;
+};
+
+export type CompetitionActivityPush = {
+  // Shows the title and body as a notification too.
+  alert?: boolean;
+  // Only when it starts.
+  attributes?: { city: string; eventId: number; title: string };
+  contentState: { done: number; headline: string; lines: string[]; total: number };
+  // Unix seconds: when an ended one leaves the lock screen.
+  dismissalDate?: number;
+  event: "start" | "update" | "end";
+  // Unix seconds: when it is shown as out of date.
+  staleDate?: number;
+  type: "CompetitionActivityAttributes";
 };
 
 export type LessonCountdown = {
@@ -261,6 +278,12 @@ export function saveNativeDevice(
   ).run(token, platform, topics.join(","), username, liveToken ?? null, now, now, liveToken === undefined ? 0 : 1);
 
   return true;
+}
+
+// The iPhone's token for starting the competition-day Live Activity (null
+// forgets it).
+export function saveCompetitionLiveToken(token: string, liveToken: string | null) {
+  getDb().prepare("UPDATE native_push_devices SET csts_live_token = ? WHERE token = ?").run(liveToken, token);
 }
 
 // Phones that want reminders of their account's own lessons.

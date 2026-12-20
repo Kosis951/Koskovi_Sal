@@ -1,4 +1,4 @@
-import { runCstsCheck, runCstsReminders } from "@/lib/csts";
+import { runCstsCheck, runCstsLive, runCstsReminders } from "@/lib/csts";
 import { runLessonShifts } from "@/lib/lessons-db";
 import { isPushConfigured, sendToUsers } from "@/lib/push";
 import { runPushChecks } from "@/lib/push-notifications";
@@ -23,6 +23,8 @@ setTimeout(() => void runCstsCheck(), 20_000);
 setInterval(() => void runCstsCheck(), 60_000);
 // Entries closing, judging tomorrow (to the accounts' phones).
 setInterval(() => void runCstsReminders().catch((error) => console.error("[csts] připomínky:", error)), 60_000);
+// The competition day on trainers' iPhones (Live Activity).
+setInterval(() => void runCstsLive().catch((error) => console.error("[csts] živá aktivita:", error)), 60_000);
 
 if (isPushConfigured() || getRelayUrl()) {
   setTimeout(() => void runPushChecks(), 15_000);

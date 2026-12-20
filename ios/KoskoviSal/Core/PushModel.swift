@@ -44,6 +44,8 @@ final class PushModel {
     // Apple's token for starting the lesson countdown from the server.
     private(set) var liveToken: String?
     private var isWatchingLiveToken = false
+    // The same for the competition day of the couples a trainer follows.
+    private(set) var competitionLiveToken: String?
     private(set) var topics: Set<PushTopic>
     private(set) var isAuthorized = false
     private(set) var isBusy = false
@@ -95,6 +97,28 @@ final class PushModel {
         isWatchingLiveToken = true
 
         Task {
+            for await data in Activity<CompetitionActivityAttributes>.pushToStartTokenUpdates {
+                let hex = data.map { String(format: "%02x", $0) }.joined()
+                guard hex != competitionLiveToken else { continue }
+                competitionLiveToken = hex
+                if token != nil && !topics.isEmpty {
+                    await sync(test: false)
+                }
+            }
+        }
+
+        // Each competition day the web starts: its token, so the web can
+        // update it with results and end it.
+        Task {
+            for activity in Activity<CompetitionActivityAttributes>.activities {
+                watchCompetitionActivity(activity)
+            }
+            for await activity in Activity<CompetitionActivityAttributes>.activityUpdates {
+                watchCompetitionActivity(activity)
+            }
+        }
+
+        Task {
             for await data in Activity<LessonActivityAttributes>.pushToStartTokenUpdates {
                 let hex = data.map { String(format: "%02x", $0) }.joined()
                 guard hex != liveToken else { continue }
@@ -102,6 +126,21 @@ final class PushModel {
                 if token != nil && topics.contains(.lessons) {
                     await sync(test: false)
                 }
+            }
+        }
+    }
+
+    private func watchCompetitionActivity(_ activity: Activity<CompetitionActivityAttributes>) {
+        let eventId = activity.attributes.eventId
+        Task {
+            for await data in activity.pushTokenUpdates {
+                let hex = data.map { String(format: "%02x", $0) }.joined()
+                _ = try? await API.send(
+                    "POST",
+                    "/api/souteze/aktivita",
+                    body: ["eventId": eventId, "token": hex],
+                    as: Empty.self
+                )
             }
         }
     }
@@ -161,6 +200,9 @@ final class PushModel {
         ]
         if let liveToken {
             body["liveToken"] = liveToken
+        }
+        if let competitionLiveToken {
+            body["cstsLiveToken"] = competitionLiveToken
         }
 
         do {

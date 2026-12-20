@@ -1,7 +1,8 @@
 import { getDb } from "@/lib/db";
 import { randomBytes } from "node:crypto";
 import { normalizeUsername } from "@/lib/auth";
-import { readPushState, sendToTopic, sendToUsers, writePushState } from "@/lib/push";
+import { type CompetitionActivityPush, readPushState, sendToTopic, sendToUsers, writePushState } from "@/lib/push";
+import { getRelayUrl, sendThroughRelay } from "@/lib/push-relay";
 
 // Results of the ČSTS competitions (Czech DanceSport Federation) of the club's
 // couples and soloists, for the current weekend. The data come from the
@@ -1557,4 +1558,190 @@ export function getCalendarIcs(token: string) {
   lines.push("END:VCALENDAR");
   // Lines of an iCalendar end with CRLF.
   return `${lines.join("\r\n")}\r\n`;
+}
+
+// --- Live Activity on a trainer's iPhone on the day of a competition ---
+// From 7:00 on a competition day, an iPhone whose account follows couples
+// other than its own (a trainer: bells or favourites) shows the day on the
+// lock screen and in the Dynamic Island: the latest result, what is on, how
+// many of the categories are over. It ends after the last one (at 22:00 at
+// the latest). The app reports the token of each running one
+// (/api/souteze/aktivita).
+
+type LiveState = CompetitionActivityPush["contentState"];
+
+function liveStateOf(username: string, event: WeekendEvent, today: string): LiveState | null {
+  const own = ownCompetitorIds(username);
+  const followed = new Set(event.following.filter((id) => !own.has(id)));
+  const categories = event.categories.filter(
+    (category) => category.date === today && category.entries.some((entry) => followed.has(entry.id) && !entry.excused),
+  );
+
+  if (categories.length === 0) {
+    return null;
+  }
+
+  const lineOf = (category: WeekendCategory) =>
+    category.entries
+      .filter((entry) => followed.has(entry.id) && !entry.excused)
+      .map((entry) => `${category.label} · ${entry.names}: ${entry.summary}`);
+  const done = categories
+    .filter((category) => category.status === "done")
+    .sort((a, b) => (b.completedAt ?? "").localeCompare(a.completedAt ?? ""));
+  const waiting = categories.filter((category) => category.status !== "done");
+  const latest = done[0]?.entries.find((entry) => followed.has(entry.id) && !entry.excused);
+  const next = waiting[0];
+
+  return {
+    done: done.length,
+    headline: latest
+      ? `${latest.names}: ${latest.summary}`
+      : next?.status === "running" || next?.status === "finished"
+        ? `Probíhá ${next.label}`
+        : next?.checkInEnd
+          ? `${next.label} · prezence do ${next.checkInEnd}`
+          : `Dnes ${categories.length} ${categories.length === 1 ? "kategorie" : categories.length < 5 ? "kategorie" : "kategorií"}`,
+    // What is on and next, then the latest results.
+    lines: [...waiting.flatMap(lineOf), ...done.flatMap(lineOf)].slice(0, 4).map((line) => line.slice(0, 100)),
+    total: categories.length,
+  };
+}
+
+const liveJob = globalThis as typeof globalThis & { __cstsLiveRunning?: boolean };
+
+export async function runCstsLive() {
+  if (!getRelayUrl() || liveJob.__cstsLiveRunning) {
+    return;
+  }
+
+  liveJob.__cstsLiveRunning = true;
+
+  try {
+    await updateLiveActivities();
+  } finally {
+    liveJob.__cstsLiveRunning = false;
+  }
+}
+
+async function updateLiveActivities() {
+  const db = getDb();
+  const now = pragueNow();
+  const today = now.dateKey;
+  const nowSeconds = Math.floor(Date.now() / 1000);
+
+  // Activities of past days are over (Apple ends them after 8 hours anyway).
+  db.prepare("DELETE FROM csts_activities WHERE created_at < ?").run(new Date(Date.now() - 20 * 60 * 60_000).toISOString());
+
+  const starters = new Map<string, string[]>();
+
+  for (const row of db
+    .prepare("SELECT username, csts_live_token FROM native_push_devices WHERE platform = 'ios' AND username IS NOT NULL AND csts_live_token IS NOT NULL")
+    .all() as Array<{ csts_live_token: string; username: string }>) {
+    starters.set(row.username, [...(starters.get(row.username) ?? []), row.csts_live_token]);
+  }
+
+  const running = db.prepare("SELECT token, username, event_id FROM csts_activities").all() as Array<{
+    event_id: number;
+    token: string;
+    username: string;
+  }>;
+
+  for (const username of new Set([...starters.keys(), ...running.map((row) => row.username)])) {
+    const data = getWeekendCompetitions(username);
+
+    for (const event of data.events.filter((item) => item.dateFrom <= today && item.dateTo >= today)) {
+      const state = liveStateOf(username, event, today);
+      const key = `csts-live:${event.id}:${today}:${username}`;
+      const sent = readPushState(key);
+
+      if (!state || sent === "ended") {
+        continue;
+      }
+
+      const finished = state.done >= state.total;
+      const text = JSON.stringify(state);
+
+      if (!sent) {
+        const tokens = starters.get(username) ?? [];
+
+        if (finished || tokens.length === 0 || now.minutes < 7 * 60 || now.minutes >= 21 * 60) {
+          continue;
+        }
+
+        writePushState(key, text);
+        const results = await sendThroughRelay(
+          tokens.map((token) => ({ platform: "ios-live" as const, token })),
+          {
+            activity: {
+              alert: true,
+              attributes: { city: event.city, eventId: event.id, title: event.title },
+              contentState: state,
+              event: "start",
+              type: "CompetitionActivityAttributes",
+            },
+            body: state.headline,
+            title: `Dnes soutěží: ${event.title}`,
+          },
+        );
+
+        for (const token of tokens) {
+          if (results.get(token) === "gone") {
+            db.prepare("UPDATE native_push_devices SET csts_live_token = NULL WHERE csts_live_token = ?").run(token);
+          }
+        }
+
+        continue;
+      }
+
+      const late = now.minutes >= 22 * 60;
+
+      if (sent === text && !late) {
+        continue;
+      }
+
+      const end = finished || late;
+      writePushState(key, end ? "ended" : text);
+      const tokens = running.filter((row) => row.username === username && row.event_id === event.id).map((row) => row.token);
+
+      if (tokens.length === 0) {
+        continue;
+      }
+
+      const results = await sendThroughRelay(
+        tokens.map((token) => ({ platform: "ios-activity" as const, token })),
+        {
+          activity: {
+            contentState: state,
+            // Stays on the lock screen for an hour after the last result.
+            ...(end ? { dismissalDate: nowSeconds + 60 * 60 } : {}),
+            event: end ? "end" : "update",
+            type: "CompetitionActivityAttributes",
+          },
+          body: state.headline,
+          title: event.title,
+        },
+      );
+
+      for (const token of tokens) {
+        if (end || results.get(token) === "gone") {
+          db.prepare("DELETE FROM csts_activities WHERE token = ?").run(token);
+        }
+      }
+    }
+  }
+}
+
+// The token of a Live Activity the app shows (to update and end it).
+export function saveLiveActivity(username: string, eventId: number, token: string) {
+  const key = normalizeUsername(username);
+  const db = getDb();
+  db.prepare(
+    `INSERT INTO csts_activities (token, username, event_id, created_at) VALUES (?, ?, ?, ?)
+     ON CONFLICT(token) DO UPDATE SET username = excluded.username, event_id = excluded.event_id`,
+  ).run(token, key, eventId, new Date().toISOString());
+  // A handful per account at most.
+  db.prepare(
+    `DELETE FROM csts_activities WHERE username = ? AND token NOT IN
+       (SELECT token FROM csts_activities WHERE username = ? ORDER BY created_at DESC LIMIT 6)`,
+  ).run(key, key);
 }

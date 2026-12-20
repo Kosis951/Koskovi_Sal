@@ -17,7 +17,7 @@ export type Database = {
   transaction: <T extends (...args: never[]) => unknown>(fn: T) => T & { immediate: T };
 };
 
-const schemaVersion = 42;
+const schemaVersion = 43;
 
 // Regular trainings that existed before they became editable. `weekday` is
 // ISO (1 = Monday … 7 = Sunday); `alternate_title` is used every other week.
@@ -361,6 +361,20 @@ function migrate(db: Database) {
           PRIMARY KEY (username, competitor_id)
         );
         CREATE TABLE csts_calendars (username TEXT PRIMARY KEY, token TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL);
+      `);
+    }
+
+    // A trainer's iPhone: Apple's token for starting the competition-day Live
+    // Activity, and the tokens of the running ones (csts.ts).
+    if (version < 43) {
+      db.exec(`
+        ALTER TABLE native_push_devices ADD COLUMN csts_live_token TEXT;
+        CREATE TABLE csts_activities (
+          token TEXT PRIMARY KEY,
+          username TEXT NOT NULL,
+          event_id INTEGER NOT NULL,
+          created_at TEXT NOT NULL
+        );
       `);
     }
 
