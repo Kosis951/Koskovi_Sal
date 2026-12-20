@@ -296,6 +296,8 @@ private struct ProfileResponse: Decodable {
     }
 
     let profile: Profile
+    // The link to a ČSTS member (by IDT).
+    let csts: CompetitionMe?
 }
 
 struct ProfileView: View {
@@ -307,6 +309,8 @@ struct ProfileView: View {
     @State private var partnerName = ""
     @State private var phone = ""
     @State private var scheduleName = ""
+    @State private var cstsIdt = ""
+    @State private var csts: CompetitionMe?
     @State private var isLoaded = false
     @State private var isSaving = false
     @State private var error: String?
@@ -359,6 +363,15 @@ struct ProfileView: View {
                     FieldNote(text: "Nepovinné. Vidí ho jen trenér, u kterého máš lekci, aby ti mohl napsat přes WhatsApp.")
                 }
                 .card()
+
+                VStack(spacing: 14) {
+                    FieldBox(label: "IDT v ČSTS") {
+                        TextField("nepovinné, např. 10512345", text: $cstsIdt)
+                            .keyboardType(.numberPad)
+                    }
+                    FieldNote(text: cstsNote)
+                }
+                .card()
             }
 
             if let error {
@@ -366,6 +379,15 @@ struct ProfileView: View {
             }
         }
         .task { await load() }
+    }
+
+    private var cstsNote: String {
+        switch csts?.state {
+        case "linked": return "Propojeno s ČSTS: \(csts?.name ?? ""). Svoje soutěže, výsledky páru a porotování najdeš v Infu → Soutěže."
+        case "notFound": return "Tohle IDT v ČSTS nenacházím, zkontroluj ho."
+        case "pending": return "Hledám v ČSTS, chvilku to trvá."
+        default: return "Číslo z průkazu ČSTS. Propojí účet s tvým párem: uvidíš svoje soutěže, výsledky ti přijdou samy a trenéři uvidí, kde porotují."
+        }
     }
 
     private func load() async {
@@ -383,6 +405,8 @@ struct ProfileView: View {
             partnerName = response.profile.partnerName ?? ""
             phone = response.profile.phone ?? ""
             scheduleName = response.profile.scheduleName ?? ""
+            csts = response.csts
+            cstsIdt = response.csts.map { String($0.idt) } ?? ""
         } catch {
             self.error = error.localizedDescription
         }
@@ -408,10 +432,12 @@ struct ProfileView: View {
                     "lastName": lastName.trimmingCharacters(in: .whitespaces),
                     "phone": phone.trimmingCharacters(in: .whitespaces),
                     "scheduleName": wantedScheduleName,
+                    "cstsIdt": cstsIdt.filter(\.isNumber),
                 ],
                 as: ProfileSaveResponse.self
             )
             try response.check(scheduleName: wantedScheduleName)
+            Task { await CompetitionModel.shared.load() }
             onSaved(response.message ?? "Profil je uložený.")
             dismiss()
         } catch {

@@ -1,5 +1,7 @@
 "use client";
 
+import { CstsLink } from "@/components/info/csts-link";
+import type { CompetitionMe } from "@/lib/csts";
 import { Save } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
@@ -19,9 +21,12 @@ import { formatPhone } from "@/lib/whatsapp";
 // /profil: the name shown instead of the login, the usual dance partner, and
 // the password.
 export function ProfilePage({
+  csts,
   initialProfile,
   initialSession,
 }: {
+  // The link to a ČSTS member (by IDT).
+  csts: CompetitionMe | null;
   initialProfile: UserProfile;
   initialSession: HeaderSession;
 }) {
@@ -79,6 +84,7 @@ export function ProfilePage({
                 />
               </section>
               {can.haveLessonCalendar(initialSession) ? null : <PartnerCard />}
+              <CstsLink me={csts} />
               <section className="rounded-xl border border-line bg-surface p-4 sm:p-5">
                 <h2 className="mb-3 text-lg font-black">Změna hesla</h2>
                 <PasswordChangeForm />

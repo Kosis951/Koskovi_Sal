@@ -296,4 +296,8 @@ data class Profile(
 )
 
 @Serializable
-data class ProfileResponse(val profile: Profile = Profile())
+data class ProfileResponse(
+    val profile: Profile = Profile(),
+    // The link to a ČSTS member (by IDT).
+    val csts: CompetitionMe? = null,
+)

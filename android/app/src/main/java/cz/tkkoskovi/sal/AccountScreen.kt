@@ -581,12 +581,19 @@ private fun ProfileSheet(onDismiss: () -> Unit, onSaved: (String) -> Unit) {
     var partnerName by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
     var scheduleName by remember { mutableStateOf("") }
+    var cstsIdt by remember { mutableStateOf("") }
+    var csts by remember { mutableStateOf<CompetitionMe?>(null) }
     var loaded by remember { mutableStateOf(false) }
     var working by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
-        runCatching { Api.get<ProfileResponse>("/api/account/profile").profile }
+        runCatching { Api.get<ProfileResponse>("/api/account/profile") }
+            .onSuccess { response ->
+                csts = response.csts
+                cstsIdt = response.csts?.idt?.toString().orEmpty()
+            }
+            .map { it.profile }
             .onSuccess {
                 firstName = it.firstName.orEmpty()
                 lastName = it.lastName.orEmpty()
@@ -627,10 +634,14 @@ private fun ProfileSheet(onDismiss: () -> Unit, onSaved: (String) -> Unit) {
                             "partnerName" to partnerName.trim(),
                             "phone" to phone.trim(),
                             "scheduleName" to scheduleName.trim(),
+                            "cstsIdt" to cstsIdt,
                         ),
                     )
                 }
-                    .onSuccess { onSaved(it.message ?: "Profil je uložený.") }
+                    .onSuccess {
+                        scope.launch { Competitions.load() }
+                        onSaved(it.message ?: "Profil je uložený.")
+                    }
                     .onFailure { error = it.message }
                 working = false
             }
@@ -648,6 +659,23 @@ private fun ProfileSheet(onDismiss: () -> Unit, onSaved: (String) -> Unit) {
             Field("Partner/ka bez vlastního účtu", partnerName, { partnerName = it }, placeholder = "nepovinné")
             FieldNote("Když tančí s tebou na jeden účet. Partner/ka s vlastním účtem se propojí v Účtu → Partner/ka.")
             Field("Jméno v rozpisu (jen když tě trenér píše jinak)", scheduleName, { scheduleName = it }, placeholder = "např. Novák")
+        }
+        Card {
+            Field(
+                "IDT v ČSTS",
+                cstsIdt,
+                { value -> cstsIdt = value.filter { it.isDigit() }.take(8) },
+                placeholder = "nepovinné, např. 10512345",
+                keyboard = KeyboardType.Number,
+            )
+            FieldNote(
+                when (csts?.state) {
+                    "linked" -> "Propojeno s ČSTS: ${csts?.name.orEmpty()}. Svoje soutěže, výsledky páru a porotování najdeš v Infu → Soutěže."
+                    "notFound" -> "Tohle IDT v ČSTS nenacházím, zkontroluj ho."
+                    "pending" -> "Hledám v ČSTS, chvilku to trvá."
+                    else -> "Číslo z průkazu ČSTS. Propojí účet s tvým párem: uvidíš svoje soutěže, výsledky ti přijdou samy a trenéři uvidí, kde porotují."
+                },
+            )
         }
         error?.let { ErrorBanner(it) }
     }
