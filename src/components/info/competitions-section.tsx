@@ -1,11 +1,22 @@
-import { ExternalLink, Medal, Trophy } from "lucide-react";
-import type { CompetitionTone, WeekendCompetitions } from "@/lib/csts";
+import { CalendarClock, ChevronDown, ExternalLink, Medal, Trophy, Users } from "lucide-react";
+import type { CompetitionTone, WeekendCompetitions, WeekendEvent } from "@/lib/csts";
 
 const dayFormat = new Intl.DateTimeFormat("cs-CZ", { day: "numeric", month: "numeric", timeZone: "Europe/Prague", weekday: "short" });
 const timeFormat = new Intl.DateTimeFormat("cs-CZ", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Prague" });
 
+const deadlineFormat = new Intl.DateTimeFormat("cs-CZ", { day: "numeric", month: "numeric", timeZone: "Europe/Prague" });
+
 function formatDay(key: string) {
   return dayFormat.format(new Date(`${key}T12:00:00Z`));
+}
+
+function formatDates(event: WeekendEvent) {
+  return event.dateFrom === event.dateTo ? formatDay(event.dateFrom) : `${formatDay(event.dateFrom)} – ${formatDay(event.dateTo)}`;
+}
+
+// 1 pár, 2 páry, 5 párů (soloists count as one)
+function couplesText(count: number) {
+  return count === 1 ? "1 pár" : count < 5 ? `${count} páry` : `${count} párů`;
 }
 
 const toneClass: Record<CompetitionTone, string> = {
@@ -21,12 +32,15 @@ const toneClass: Record<CompetitionTone, string> = {
 // each category with the club's people and, once it has finished, everybody's
 // placing (opens on a tap).
 export function CompetitionsSection({ data }: { data: WeekendCompetitions }) {
-  if (data.events.length === 0) {
+  const upcoming = data.upcoming ?? [];
+
+  if (data.events.length === 0 && upcoming.length === 0) {
     return null;
   }
 
   return (
     <section className="grid gap-2.5 scroll-mt-20" id="souteze">
+      {data.events.length > 0 ? (
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-lg font-black">Soutěže tento víkend</h2>
         <span className="text-xs text-ink-soft">
@@ -34,6 +48,7 @@ export function CompetitionsSection({ data }: { data: WeekendCompetitions }) {
           {data.updatedAt ? ` · ČSTS ${timeFormat.format(new Date(data.updatedAt))}` : ""}
         </span>
       </div>
+      ) : null}
 
       {data.events.map((event) => (
         <article className="rounded-xl border border-line bg-surface" key={event.id}>
@@ -44,7 +59,7 @@ export function CompetitionsSection({ data }: { data: WeekendCompetitions }) {
             <span className="min-w-0 flex-1">
               <span className="block font-semibold text-ink">{event.title}</span>
               <span className="block text-sm text-ink-muted">
-                {[event.city, event.dateFrom === event.dateTo ? formatDay(event.dateFrom) : `${formatDay(event.dateFrom)} – ${formatDay(event.dateTo)}`]
+                {[event.city, formatDates(event)]
                   .filter(Boolean)
                   .join(" · ")}
               </span>
@@ -102,7 +117,7 @@ export function CompetitionsSection({ data }: { data: WeekendCompetitions }) {
                                 <span className={`block ${row.ours ? "font-semibold" : ""}`}>{row.names}</span>
                                 <span className={`block text-xs ${row.ours ? "" : "text-ink-soft"}`}>{row.club}</span>
                               </td>
-                              <td className="px-2.5 py-1.5 text-right align-top text-xs">{row.final ? "finále" : row.lastRound}</td>
+                              <td className="px-2.5 py-1.5 text-right align-top text-xs">{row.final ? "finále" : row.lastRound.toLowerCase()}</td>
                             </tr>
                           ))}
                         </tbody>
@@ -118,9 +133,58 @@ export function CompetitionsSection({ data }: { data: WeekendCompetitions }) {
           </ul>
         </article>
       ))}
+      {upcoming.length > 0 ? (
+        <>
+          <h2 className="mt-2 text-lg font-black">Další soutěže</h2>
+          {upcoming.map((event) => (
+            <UpcomingCard event={event} key={event.id} />
+          ))}
+        </>
+      ) : null}
+
       <p className="text-xs text-ink-soft">
         Výsledky z webu ČSTS, obvykle pár minut po skončení kategorie. Upozornění na ně zapneš v nastavení upozornění.
       </p>
     </section>
+  );
+}
+
+// A later competition: tap to see who of the club is entered.
+function UpcomingCard({ event }: { event: WeekendEvent }) {
+  const deadline = event.deadline ? new Date(event.deadline) : null;
+
+  return (
+    <details className="group rounded-xl border border-line bg-surface">
+      <summary className="flex cursor-pointer list-none items-center gap-3 p-3.5">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-subtle text-accent">
+          <CalendarClock size={19} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold text-ink">{event.title}</span>
+          <span className="block text-sm text-ink-muted">{[event.city, formatDates(event)].filter(Boolean).join(" · ")}</span>
+          <span className="block text-xs font-semibold text-ink-muted">
+            {couplesText(event.couples.length)}
+            {deadline ? ` · přihlášky do ${deadlineFormat.format(deadline)}` : ""}
+          </span>
+        </span>
+        <ChevronDown className="shrink-0 text-ink-soft transition group-open:rotate-180" size={18} />
+      </summary>
+      <ul className="divide-y divide-line border-t border-line">
+        {event.couples.map((couple) => (
+          <li className="flex items-start gap-3 px-3.5 py-2.5" key={couple.id}>
+            <Users className="mt-0.5 shrink-0 text-ink-soft" size={16} />
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-semibold text-ink">{couple.names || "Bez jména"}</span>
+              <span className="block text-xs text-ink-muted">{couple.categories.join(" · ")}</span>
+            </span>
+          </li>
+        ))}
+        <li className="px-3.5 py-2.5">
+          <a className="inline-flex items-center gap-1.5 text-sm font-semibold text-accent" href={event.link} rel="noreferrer" target="_blank">
+            Seznam přihlášených na webu ČSTS <ExternalLink size={14} />
+          </a>
+        </li>
+      </ul>
+    </details>
   );
 }

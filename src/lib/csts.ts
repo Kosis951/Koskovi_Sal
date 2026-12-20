@@ -29,7 +29,7 @@ const notifyWithinMs = 12 * 60 * 60_000;
 type RawCalendarEvent = {
   dateFrom: string;
   dateTo: string;
-  eventCompetitions?: Array<{ id: number }>;
+  eventCompetitions?: Array<{ city?: string; id: number; name?: string; registrationDeadline?: string }>;
   id: number;
 };
 
@@ -87,7 +87,18 @@ type RawResult = {
 
 // --- What is kept (table csts_cache) ---
 
-type StoredCalendar = { events: Array<{ competitionIds: number[]; dateFrom: string; dateTo: string; id: number }> };
+type StoredCalendarEvent = {
+  city?: string;
+  competitionIds: number[];
+  dateFrom: string;
+  dateTo: string;
+  // When entries close (ISO).
+  deadline?: string | null;
+  id: number;
+  title?: string;
+};
+
+type StoredCalendar = { events: StoredCalendarEvent[] };
 
 type StoredCategory = {
   checkInEnd: string | null;
@@ -157,8 +168,13 @@ export type WeekendCategory = {
 export type WeekendEvent = {
   categories: WeekendCategory[];
   city: string;
+  // The club's couples and soloists entered (not excused), each with its
+  // categories.
+  couples: Array<{ categories: string[]; id: number; names: string }>;
   dateFrom: string;
   dateTo: string;
+  // When entries close (ISO), while they are still open.
+  deadline: string | null;
   id: number;
   link: string;
   title: string;
@@ -168,8 +184,13 @@ export type WeekendCompetitions = {
   events: WeekendEvent[];
   from: string;
   to: string;
+  // Later competitions (the next weeks) with somebody from the club entered.
+  upcoming: WeekendEvent[];
   updatedAt: string | null;
 };
+
+// How far ahead the club's entries are looked up.
+const upcomingDays = 42;
 
 // --- The weekend ---
 
@@ -350,6 +371,11 @@ function registrationNames(entry: RawRegistration) {
   return names.filter(Boolean).join(" & ");
 }
 
+// ČSTS does not mark every finalist as `final`; the last round tells.
+function isFinal(row: Pick<CompetitionResultRow, "final" | "lastRound">) {
+  return row.final || /^finále$/i.test(row.lastRound.trim());
+}
+
 function rankText(rank: number | undefined, rankTo: number | undefined) {
   if (!rank) {
     return "";
@@ -461,6 +487,45 @@ function nextTask(): Task | null {
     }
   }
 
+  // Later competitions: who of the club is entered (twice a day), and the
+  // categories' names of those with somebody entered. Only when the weekend
+  // has nothing more urgent.
+  const upcomingKey = "cal:upcoming";
+  const upcoming = readCache<StoredCalendar>(upcomingKey);
+
+  if (!isFresh(upcoming, 12 * 60 * 60_000)) {
+    candidates.push({
+      key: upcomingKey,
+      priority: upcoming ? 9 : 7,
+      run: () => loadCalendar(upcomingKey, addDays(to, 1), addDays(now.dateKey, upcomingDays)),
+    });
+  }
+
+  for (const event of upcoming?.data.events ?? []) {
+    if (event.dateFrom <= to || event.dateTo < now.dateKey) {
+      continue;
+    }
+
+    let hasOurs = false;
+
+    for (const competitionId of event.competitionIds) {
+      const key = `entries:${event.id}:${competitionId}`;
+      const stored = readCache<StoredEntry[]>(key);
+      hasOurs ||= (stored?.data ?? []).some((entry) => !entry.excused);
+
+      if (!isFresh(stored, 12 * 60 * 60_000)) {
+        candidates.push({ key, priority: stored ? 10 : 8, run: () => loadEntries(key, event.id, competitionId) });
+      }
+    }
+
+    const eventKey = `event:${event.id}`;
+    const stored = readCache<StoredEvent>(eventKey);
+
+    if (hasOurs && !isFresh(stored, 24 * 60 * 60_000)) {
+      candidates.push({ key: eventKey, priority: stored ? 10 : 8, run: () => loadEvent(eventKey, event.id) });
+    }
+  }
+
   return candidates.filter((task) => !recentlyFailed(task.key)).sort((a, b) => a.priority - b.priority)[0] ?? null;
 }
 
@@ -474,11 +539,14 @@ async function loadCalendar(key: string, from: string, to: string) {
 
   const events = unwrapList<RawCalendarEvent>(data)
     .filter((event) => event.dateTo >= from && event.dateFrom <= to)
-    .map((event) => ({
+    .map((event): StoredCalendarEvent => ({
+      city: event.eventCompetitions?.[0]?.city ?? "",
       competitionIds: (event.eventCompetitions ?? []).map((item) => item.id),
       dateFrom: event.dateFrom,
       dateTo: event.dateTo,
+      deadline: event.eventCompetitions?.[0]?.registrationDeadline ?? null,
       id: event.id,
+      title: event.eventCompetitions?.[0]?.name ?? "",
     }));
 
   writeCache(key, { events } satisfies StoredCalendar);
@@ -599,7 +667,7 @@ async function notifyResult(event: StoredEvent, category: StoredCategory, rows: 
 function resultSentence(row: CompetitionResultRow) {
   const place = row.rank ? `${row.rank} místo` : "bez umístění";
 
-  if (row.final) {
+  if (isFinal(row)) {
     return `${place} ve finále`;
   }
 
@@ -620,37 +688,59 @@ function roundAccusative(round: string) {
 
 export function getWeekendCompetitions(date = new Date()): WeekendCompetitions {
   const { from, to } = weekendWindow(date);
-  const calendar = readCache<StoredCalendar>(`cal:${from}`);
   const now = pragueNow(date);
-  let updatedAt = calendar?.fetchedAt ?? 0;
-  const events: WeekendEvent[] = [];
+  const calendar = readCache<StoredCalendar>(`cal:${from}`);
+  const later = readCache<StoredCalendar>("cal:upcoming");
+  const stamp = { updatedAt: calendar?.fetchedAt ?? 0 };
+  const byDate = (a: WeekendEvent, b: WeekendEvent) =>
+    a.dateFrom.localeCompare(b.dateFrom) || a.title.localeCompare(b.title, "cs");
+  const events = (calendar?.data.events ?? [])
+    .map((item) => buildEvent(item, now, stamp))
+    .filter((event): event is WeekendEvent => event !== null)
+    .sort(byDate);
+  const upcoming = (later?.data.events ?? [])
+    .filter((item) => item.dateFrom > to && item.dateTo >= now.dateKey)
+    .map((item) => buildEvent(item, now, stamp))
+    .filter((event): event is WeekendEvent => event !== null)
+    .sort(byDate);
 
-  for (const item of calendar?.data.events ?? []) {
-    const entries = item.competitionIds.flatMap(
-      (competitionId) => readCache<StoredEntry[]>(`entries:${item.id}:${competitionId}`)?.data ?? [],
-    );
+  return {
+    events,
+    from,
+    to,
+    upcoming,
+    updatedAt: stamp.updatedAt ? new Date(stamp.updatedAt).toISOString() : null,
+  };
+}
 
-    // Nobody from the club, or everybody excused.
-    if (entries.every((entry) => entry.excused)) {
-      continue;
-    }
+function buildEvent(item: StoredCalendarEvent, now: ReturnType<typeof pragueNow>, stamp: { updatedAt: number }): WeekendEvent | null {
+  const entries = item.competitionIds.flatMap(
+    (competitionId) => readCache<StoredEntry[]>(`entries:${item.id}:${competitionId}`)?.data ?? [],
+  );
 
-    const stored = readCache<StoredEvent>(`event:${item.id}`);
-    updatedAt = Math.max(updatedAt, stored?.fetchedAt ?? 0);
-    const byCategory = new Map<number, StoredEntry[]>();
+  // Nobody from the club, or everybody excused.
+  if (entries.every((entry) => entry.excused)) {
+    return null;
+  }
 
-    for (const entry of entries) {
-      byCategory.set(entry.competitionId, [...(byCategory.get(entry.competitionId) ?? []), entry]);
-    }
+  const stored = readCache<StoredEvent>(`event:${item.id}`);
+  stamp.updatedAt = Math.max(stamp.updatedAt, stored?.fetchedAt ?? 0);
+  const byCategory = new Map<number, StoredEntry[]>();
 
-    const categories = [...byCategory.entries()]
-      // Categories where the club's people are all excused are left out.
-      .filter(([, categoryEntries]) => categoryEntries.some((entry) => !entry.excused))
-      .map(([id, categoryEntries]): WeekendCategory => {
+  for (const entry of entries) {
+    byCategory.set(entry.competitionId, [...(byCategory.get(entry.competitionId) ?? []), entry]);
+  }
+
+  const labelOf = (id: number) => stored?.data.categories.find((candidate) => candidate.id === id)?.label ?? "Soutěž";
+
+  const categories = [...byCategory.entries()]
+    // Categories where the club's people are all excused are left out.
+    .filter(([, categoryEntries]) => categoryEntries.some((entry) => !entry.excused))
+    .map(([id, categoryEntries]): WeekendCategory => {
       const category = stored?.data.categories.find((candidate) => candidate.id === id);
       const result = readCache<StoredResult>(`result:${id}`);
-      const rows = result?.data.rows ?? null;
-      updatedAt = Math.max(updatedAt, result?.fetchedAt ?? 0);
+      const rows = result?.data.rows.map((row) => ({ ...row, final: isFinal(row) })) ?? null;
+      stamp.updatedAt = Math.max(stamp.updatedAt, result?.fetchedAt ?? 0);
       const date = category?.date ?? item.dateFrom;
       const started =
         date < now.dateKey ||
@@ -673,22 +763,31 @@ export function getWeekendCompetitions(date = new Date()): WeekendCompetitions {
       };
     });
 
-    categories.sort((a, b) => a.date.localeCompare(b.date) || (a.checkInEnd ?? "").localeCompare(b.checkInEnd ?? ""));
+  categories.sort((a, b) => a.date.localeCompare(b.date) || (a.checkInEnd ?? "").localeCompare(b.checkInEnd ?? ""));
 
-    events.push({
-      categories,
-      city: stored?.data.city ?? "",
-      dateFrom: item.dateFrom,
-      dateTo: item.dateTo,
-      id: item.id,
-      link: `${webBase}/vysledky_soutezi/event/${item.id}`,
-      title: stored?.data.title ?? "Soutěž ČSTS",
-    });
+  const couples = new Map<number, { categories: string[]; id: number; names: string }>();
+
+  for (const entry of entries.filter((candidate) => !candidate.excused)) {
+    const couple = couples.get(entry.competitorId) ?? { categories: [], id: entry.competitorId, names: entry.names };
+    couple.categories.push(labelOf(entry.competitionId));
+    couples.set(entry.competitorId, couple);
   }
 
-  events.sort((a, b) => a.dateFrom.localeCompare(b.dateFrom) || a.title.localeCompare(b.title, "cs"));
-
-  return { events, from, to, updatedAt: updatedAt ? new Date(updatedAt).toISOString() : null };
+  return {
+    categories,
+    city: stored?.data.city || item.city || "",
+    couples: [...couples.values()].sort((a, b) => a.names.localeCompare(b.names, "cs")),
+    dateFrom: item.dateFrom,
+    dateTo: item.dateTo,
+    deadline: item.deadline && Date.parse(item.deadline) > Date.now() ? item.deadline : null,
+    id: item.id,
+    // Before the competition its list of entries, then its results.
+    link:
+      item.dateFrom > now.dateKey && item.competitionIds.length > 0
+        ? `${webBase}/kalendar_akci/event/${item.id}/competition/${item.competitionIds[0]}/soutezici`
+        : `${webBase}/vysledky_soutezi/event/${item.id}`,
+    title: stored?.data.title || item.title || "Soutěž ČSTS",
+  };
 }
 
 function describeEntry(

@@ -10,6 +10,14 @@ struct CompetitionWeekend: Decodable {
     let from: String
     let to: String
     let updatedAt: String?
+    // Later competitions with somebody from the club entered.
+    let upcoming: [CompetitionEvent]?
+}
+
+struct CompetitionCouple: Decodable, Identifiable, Hashable {
+    let id: Int
+    let names: String
+    let categories: [String]
 }
 
 struct CompetitionEvent: Decodable, Identifiable, Hashable {
@@ -20,6 +28,14 @@ struct CompetitionEvent: Decodable, Identifiable, Hashable {
     let dateTo: String
     let link: String
     let categories: [CompetitionCategory]
+    // The club's people entered, each with its categories.
+    let couples: [CompetitionCouple]?
+    // When entries close (ISO), while they are open.
+    let deadline: String?
+
+    var isUpcoming: Bool { categories.allSatisfy { $0.status == "upcoming" } }
+
+    var place: String { [city, dates].filter { !$0.isEmpty }.joined(separator: " · ") }
 
     var dates: String {
         dateFrom == dateTo ? Dates.dayTitle(dateFrom) : "\(Dates.shortDay(dateFrom)) – \(Dates.shortDay(dateTo))"
@@ -80,7 +96,7 @@ final class CompetitionModel {
     }
 
     func event(_ id: Int) -> CompetitionEvent? {
-        weekend?.events.first { $0.id == id }
+        weekend?.events.first { $0.id == id } ?? weekend?.upcoming?.first { $0.id == id }
     }
 }
 
@@ -89,20 +105,33 @@ struct CompetitionsSection: View {
     private var model: CompetitionModel { CompetitionModel.shared }
 
     var body: some View {
-        if let weekend = model.weekend, !weekend.events.isEmpty {
-            SectionTitle(text: "Soutěže tento víkend", systemImage: "trophy")
-                .padding(.top, 4)
-                .id("souteze")
-            ForEach(weekend.events) { event in
-                NavigationLink {
-                    CompetitionEventScreen(eventId: event.id)
-                        .toolbar(.visible, for: .navigationBar)
-                } label: {
-                    CompetitionEventCard(event: event)
+        if let weekend = model.weekend {
+            if !weekend.events.isEmpty {
+                SectionTitle(text: "Soutěže tento víkend", systemImage: "trophy")
+                    .padding(.top, 4)
+                    .id("souteze")
+                ForEach(weekend.events) { event in
+                    link(event) { CompetitionEventCard(event: event) }
                 }
-                .buttonStyle(.plain)
+            }
+            if let upcoming = weekend.upcoming, !upcoming.isEmpty {
+                SectionTitle(text: "Další soutěže", systemImage: "calendar.badge.clock")
+                    .padding(.top, 4)
+                ForEach(upcoming) { event in
+                    link(event) { UpcomingCompetitionCard(event: event) }
+                }
             }
         }
+    }
+
+    private func link<Content: View>(_ event: CompetitionEvent, @ViewBuilder label: () -> Content) -> some View {
+        NavigationLink {
+            CompetitionEventScreen(eventId: event.id)
+                .toolbar(.visible, for: .navigationBar)
+        } label: {
+            label()
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -174,6 +203,31 @@ private struct CompetitionEventCard: View {
     }
 }
 
+// A later competition in Info: how many of the club go, until when entries are open.
+private struct UpcomingCompetitionCard: View {
+    let event: CompetitionEvent
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: "calendar.badge.clock")
+                .font(.headline)
+                .foregroundStyle(Theme.accent)
+                .frame(width: 40, height: 40)
+                .background(RoundedRectangle(cornerRadius: 12).fill(Theme.subtle))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(event.title).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                Text(event.place).font(.footnote).foregroundStyle(Theme.inkMuted)
+                Text(CompetitionText.upcomingSummary(event)).font(.footnote.weight(.semibold)).foregroundStyle(Theme.inkMuted)
+            }
+            .multilineTextAlignment(.leading)
+            Spacer(minLength: 4)
+            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.inkSoft)
+        }
+        .card(padding: 14)
+        .contentShape(Rectangle())
+    }
+}
+
 struct CompetitionEventScreen: View {
     let eventId: Int
     @State private var opened: Set<Int> = []
@@ -184,20 +238,24 @@ struct CompetitionEventScreen: View {
             VStack(spacing: 12) {
                 if let event = model.event(eventId) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text([event.city, event.dates].filter { !$0.isEmpty }.joined(separator: " · "))
+                        Text(event.place)
                             .font(.subheadline)
                             .foregroundStyle(Theme.inkMuted)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 4)
 
-                    ForEach(event.categories) { category in
-                        categoryCard(category)
+                    if event.isUpcoming, let couples = event.couples, !couples.isEmpty {
+                        couplesCard(event, couples)
+                    } else {
+                        ForEach(event.categories) { category in
+                            categoryCard(category)
+                        }
                     }
 
                     if let url = URL(string: event.link) {
                         Link(destination: url) {
-                            Label("Celá soutěž na webu ČSTS", systemImage: "safari")
+                            Label(event.isUpcoming ? "Seznam přihlášených na webu ČSTS" : "Celá soutěž na webu ČSTS", systemImage: "safari")
                         }
                         .buttonStyle(SecondaryButtonStyle())
                     }
@@ -213,6 +271,35 @@ struct CompetitionEventScreen: View {
         .navigationTitle(model.event(eventId)?.title ?? "Soutěž")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await model.load() }
+    }
+
+    // Who of the club is entered, each with its categories.
+    private func couplesCard(_ event: CompetitionEvent, _ couples: [CompetitionCouple]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Přihlášení z klubu").font(.headline).foregroundStyle(Theme.ink)
+                Spacer(minLength: 8)
+                Text(CompetitionText.couples(couples.count)).font(.caption).foregroundStyle(Theme.inkSoft)
+            }
+            ForEach(couples) { couple in
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Image(systemName: "person.2").font(.footnote).foregroundStyle(Theme.inkSoft)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(couple.names.isEmpty ? "Bez jména" : couple.names)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.ink)
+                        Text(couple.categories.joined(separator: " · "))
+                            .font(.caption)
+                            .foregroundStyle(Theme.inkMuted)
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+            if let deadline = event.deadline {
+                FieldNote(text: "Přihlášky jsou otevřené do \(Dates.dateTime(deadline)).")
+            }
+        }
+        .card(padding: 14)
     }
 
     private func categoryCard(_ category: CompetitionCategory) -> some View {
@@ -321,7 +408,7 @@ private struct ResultRowView: View {
                 Text(row.club).font(.caption).foregroundStyle(row.ours ? Theme.free.ink : Theme.inkSoft)
             }
             Spacer(minLength: 6)
-            Text(row.final ? "finále" : row.lastRound).font(.caption).foregroundStyle(row.ours ? Theme.free.ink : Theme.inkSoft)
+            Text(row.final ? "finále" : row.lastRound.lowercased()).font(.caption).foregroundStyle(row.ours ? Theme.free.ink : Theme.inkSoft)
         }
         .foregroundStyle(row.ours ? Theme.free.ink : Theme.ink)
         .padding(.horizontal, 10)
@@ -338,6 +425,23 @@ enum CompetitionText {
         case 2...4: return "\(count) starty"
         default: return "\(count) startů"
         }
+    }
+
+    // 1 pár, 2 páry, 5 párů (soloists count as one)
+    static func couples(_ count: Int) -> String {
+        switch count {
+        case 1: return "1 pár"
+        case 2...4: return "\(count) páry"
+        default: return "\(count) párů"
+        }
+    }
+
+    static func upcomingSummary(_ event: CompetitionEvent) -> String {
+        var parts = [couples(event.couples?.count ?? 0)]
+        if let deadline = event.deadline, let date = Dates.isoDate(deadline) {
+            parts.append("přihlášky do \(Dates.shortDay(Dates.key(date)))")
+        }
+        return parts.joined(separator: " · ")
     }
 
     static func status(_ category: CompetitionCategory) -> String {

@@ -18,6 +18,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.EventAvailable
+import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.MilitaryTech
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material3.Icon
@@ -49,6 +51,15 @@ data class CompetitionWeekend(
     val from: String = "",
     val to: String = "",
     val updatedAt: String? = null,
+    // Later competitions with somebody from the club entered.
+    val upcoming: List<CompetitionEvent> = emptyList(),
+)
+
+@Serializable
+data class CompetitionCouple(
+    val id: Int,
+    val names: String = "",
+    val categories: List<String> = emptyList(),
 )
 
 @Serializable
@@ -60,7 +71,12 @@ data class CompetitionEvent(
     val dateTo: String = "",
     val link: String = "",
     val categories: List<CompetitionCategory> = emptyList(),
+    // The club's people entered, each with its categories.
+    val couples: List<CompetitionCouple> = emptyList(),
+    // When entries close (ISO), while they are open.
+    val deadline: String? = null,
 ) {
+    val isUpcoming get() = categories.all { it.status == "upcoming" }
     val dates get() = if (dateFrom == dateTo) Dates.dayTitle(dateFrom) else "${Dates.shortDay(dateFrom)} – ${Dates.shortDay(dateTo)}"
     val place get() = listOf(city, dates).filter { it.isNotEmpty() }.joinToString(" · ")
 }
@@ -115,7 +131,7 @@ object Competitions {
         runCatching { Api.get<CompetitionWeekend>("/api/souteze") }.onSuccess { weekend = it }
     }
 
-    fun event(id: Int) = weekend?.events?.firstOrNull { it.id == id }
+    fun event(id: Int) = weekend?.events?.firstOrNull { it.id == id } ?: weekend?.upcoming?.firstOrNull { it.id == id }
 }
 
 private object CompetitionText {
@@ -125,6 +141,19 @@ private object CompetitionText {
         in 2..4 -> "$count starty"
         else -> "$count startů"
     }
+
+    // 1 pár, 2 páry, 5 párů (soloists count as one)
+    fun couples(count: Int) = when (count) {
+        1 -> "1 pár"
+        in 2..4 -> "$count páry"
+        else -> "$count párů"
+    }
+
+    // "6. 1." from "2027-01-06T21:59:59+01:00"
+    fun deadline(iso: String) = runCatching {
+        val date = java.time.OffsetDateTime.parse(iso).atZoneSameInstant(java.time.ZoneId.of("Europe/Prague"))
+        "${date.dayOfMonth}. ${date.monthValue}. ${"%02d:%02d".format(date.hour, date.minute)}"
+    }.getOrDefault(iso)
 
     fun status(category: CompetitionCategory) = when (category.status) {
         "done" -> "${category.total} ${if (category.total < 5) "soutěžící" else "soutěžících"}"
@@ -146,11 +175,44 @@ private object CompetitionText {
 @Composable
 fun CompetitionsSection(onOpen: (Int) -> Unit) {
     val weekend = Competitions.weekend ?: return
-    if (weekend.events.isEmpty()) return
+    if (weekend.events.isEmpty() && weekend.upcoming.isEmpty()) return
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        SectionTitle("Soutěže tento víkend", Icons.Rounded.EmojiEvents)
-        weekend.events.forEach { event -> CompetitionEventCard(event) { onOpen(event.id) } }
+        if (weekend.events.isNotEmpty()) {
+            SectionTitle("Soutěže tento víkend", Icons.Rounded.EmojiEvents)
+            weekend.events.forEach { event -> CompetitionEventCard(event) { onOpen(event.id) } }
+        }
+        if (weekend.upcoming.isNotEmpty()) {
+            SectionTitle("Další soutěže", Icons.Rounded.EventAvailable)
+            weekend.upcoming.forEach { event -> UpcomingCompetitionCard(event) { onOpen(event.id) } }
+        }
+    }
+}
+
+// A later competition in Info: how many of the club go, until when entries are open.
+@Composable
+private fun UpcomingCompetitionCard(event: CompetitionEvent, onClick: () -> Unit) {
+    val summary = listOfNotNull(
+        CompetitionText.couples(event.couples.size),
+        event.deadline?.let { "přihlášky do ${CompetitionText.deadline(it).substringBeforeLast(" ")}" },
+    ).joinToString(" · ")
+
+    Card(Modifier.clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick), padding = 14) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(P.subtle),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Rounded.EventAvailable, contentDescription = null, tint = P.accent, modifier = Modifier.size(21.dp))
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(event.title, color = P.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Muted(event.place, 13)
+                Text(summary, color = P.inkMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = P.inkSoft)
+        }
     }
 }
 
@@ -215,7 +277,34 @@ fun CompetitionEventScreen(eventId: Int, onBack: () -> Unit) {
             return@ScreenScaffold
         }
 
-        event.categories.forEach { category ->
+        if (event.isUpcoming && event.couples.isNotEmpty()) {
+            item {
+                Card(padding = 14) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Přihlášení z klubu", color = P.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Text(CompetitionText.couples(event.couples.size), color = P.inkSoft, fontSize = 12.sp)
+                    }
+                    Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        event.couples.forEach { couple ->
+                            Row(verticalAlignment = Alignment.Top) {
+                                Icon(Icons.Rounded.People, contentDescription = null, tint = P.inkSoft, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(10.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(couple.names.ifEmpty { "Bez jména" }, color = P.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(couple.categories.joinToString(" · "), color = P.inkMuted, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
+                    event.deadline?.let {
+                        Spacer(Modifier.padding(top = 10.dp))
+                        Muted("Přihlášky jsou otevřené do ${CompetitionText.deadline(it)}.", 12)
+                    }
+                }
+            }
+        }
+
+        if (!event.isUpcoming || event.couples.isEmpty()) event.categories.forEach { category ->
             item(key = category.id) {
                 val isOpen = category.id in opened
                 Card(padding = 14) {
@@ -256,7 +345,13 @@ fun CompetitionEventScreen(eventId: Int, onBack: () -> Unit) {
         }
 
         if (event.link.isNotEmpty()) {
-            item { SecondaryButton("Celá soutěž na webu ČSTS", Modifier.fillMaxWidth(), icon = Icons.Rounded.Public) { uri.openUri(event.link) } }
+            item {
+                SecondaryButton(
+                    if (event.isUpcoming) "Seznam přihlášených na webu ČSTS" else "Celá soutěž na webu ČSTS",
+                    Modifier.fillMaxWidth(),
+                    icon = Icons.Rounded.Public,
+                ) { uri.openUri(event.link) }
+            }
         }
         item { FieldNote("Výsledky jsou z webu ČSTS, obvykle pár minut po skončení kategorie. Upozornění na ně zapneš v Účtu.") }
     }
@@ -315,6 +410,6 @@ private fun ResultRow(row: CompetitionResultRow) {
             Text(row.club, color = soft, fontSize = 12.sp)
         }
         Spacer(Modifier.width(6.dp))
-        Text(if (row.final) "finále" else row.lastRound, color = soft, fontSize = 12.sp)
+        Text(if (row.final) "finále" else row.lastRound.lowercase(), color = soft, fontSize = 12.sp)
     }
 }
