@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { useInstallApp } from "@/components/pwa/use-install-app";
 import { buttonPrimary, buttonSecondary, eyebrow, noticeTone } from "@/components/ui/styles";
 
-type Topic = "hall" | "cleanup" | "news";
+type Topic = "hall" | "cleanup" | "news" | "results";
 
 const topicOptions: Array<{ description: string; label: string; topic: Topic }> = [
   {
@@ -22,6 +22,11 @@ const topicOptions: Array<{ description: string; label: string; topic: Topic }> 
     description: "Když správce klubu přidá oznámení do Info, třeba nový rozpis externího trenéra.",
     label: "Oznámení klubu",
     topic: "news",
+  },
+  {
+    description: "Když páry z klubu dotančí kategorii na soutěži ČSTS: kam postoupily a jaké mají umístění.",
+    label: "Výsledky soutěží",
+    topic: "results",
   },
 ];
 

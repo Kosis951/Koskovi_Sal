@@ -100,6 +100,7 @@ struct InfoScreen: View {
                                 }
                             }
                             nowCards(overview)
+                            CompetitionsSection()
                             if !TourModel.shared.isActive && !CampModel.shared.mine.isEmpty {
                                 SectionTitle(text: "Moje přihlášky", systemImage: "checkmark.seal")
                                     .padding(.top, 4)
@@ -172,13 +173,16 @@ struct InfoScreen: View {
             .tourOverlay(.info)
             .refreshable {
                 async let info: Void = model.load()
+                async let competitions: Void = CompetitionModel.shared.load()
                 async let app: Void = refreshApp()
-                _ = await (info, app)
+                _ = await (info, competitions, app)
                 model.markSeen()
             }
             .task {
+                async let competitions: Void = CompetitionModel.shared.load()
                 await model.load()
                 model.markSeen()
+                await competitions
             }
             .onDisappear { model.markSeen() }
             .campSheets()

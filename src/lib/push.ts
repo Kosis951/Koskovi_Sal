@@ -7,8 +7,9 @@ import { getRelayUrl, sendThroughRelay, type NativePlatform } from "@/lib/push-r
 // than trainings) and cancelled trainings; "cleanup" = hall waits for cleanup;
 // "lessons" = an hour before the dancer's own lesson in the visiting
 // trainer's schedule (apps only, needs a signed-in account with its name);
-// "news" = announcements in Info.
-export const pushTopics = ["hall", "cleanup", "lessons", "news", "market"] as const;
+// "news" = announcements in Info; "results" = the club's couples' results
+// at ČSTS competitions (csts.ts).
+export const pushTopics = ["hall", "cleanup", "lessons", "news", "market", "results"] as const;
 export type PushTopic = (typeof pushTopics)[number];
 
 export type PushPayload = {

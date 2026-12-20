@@ -37,6 +37,7 @@ enum class PushTopic(val title: String) {
     lessons("Moje lekce z rozpisu (hodinu předem)"),
     hall("Obsazený sál a zrušené tréninky"),
     cleanup("Sál čeká na úklid"),
+    results("Výsledky soutěží (páry z klubu)"),
 }
 
 // Notifications through Google (Firebase Cloud Messaging): the phone's token

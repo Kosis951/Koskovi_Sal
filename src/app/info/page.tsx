@@ -4,6 +4,7 @@ import { InfoPage } from "@/components/info/info-page";
 import { announcementKinds } from "@/lib/announcements";
 import { getInfoOverview } from "@/lib/announcements-db";
 import { getAdminAccess } from "@/lib/auth";
+import { getWeekendCompetitions } from "@/lib/csts";
 import { can } from "@/lib/permissions";
 
 export const dynamic = "force-dynamic";
@@ -19,6 +20,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ n
 
   return (
     <InfoPage
+      competitions={getWeekendCompetitions()}
       initialSession={access ? { permissions: access.permissions, role: access.role, username: access.username } : null}
       newKind={canEdit ? announcementKinds.find((kind) => kind.value === nove)?.value : undefined}
       overview={await getInfoOverview(access)}

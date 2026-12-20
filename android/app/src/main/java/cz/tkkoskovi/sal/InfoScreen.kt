@@ -232,6 +232,8 @@ fun InfoScreen(model: InfoModel, session: SessionModel) {
     var notice by remember { mutableStateOf<String?>(null) }
     // The diary open over Info: "" the own one, else a student's couple.
     var diary by remember { mutableStateOf<Pair<String, String>?>(null) }
+    // A competition of this weekend open over Info.
+    var competition by remember { mutableStateOf<Int?>(null) }
     val overview = model.overview
     val canEdit = session.canEditNews && overview?.canEdit == true
 
@@ -240,7 +242,15 @@ fun InfoScreen(model: InfoModel, session: SessionModel) {
         return
     }
 
-    LaunchedEffect(Unit) { model.load() }
+    competition?.let { id ->
+        CompetitionEventScreen(id) { competition = null }
+        return
+    }
+
+    LaunchedEffect(Unit) {
+        launch { Competitions.load() }
+        model.load()
+    }
     LaunchedEffect(overview) { model.markSeen() }
 
     ScreenScaffold(
@@ -249,7 +259,10 @@ fun InfoScreen(model: InfoModel, session: SessionModel) {
                 if (canEdit) HeaderButton(Icons.Rounded.Add, "Přidat oznámení") { editing = AnnouncementDraft() }
             }
         },
-        onRefresh = { model.load() },
+        onRefresh = {
+            Competitions.load()
+            model.load()
+        },
     ) {
         notice?.let { item { NoticeBanner(it) } }
         model.error?.let { item { ErrorBanner(it) } }
@@ -273,6 +286,7 @@ fun InfoScreen(model: InfoModel, session: SessionModel) {
                 if (overview.schedule == null && overview.today.isEmpty()) {
                     EmptyCard(Icons.Rounded.CheckCircleOutline, "Dnes nic mimořádného", "Žádný externí trenér se teď nechystá.")
                 }
+                CompetitionsSection { competition = it }
                 if (!Tour.isActive && Camps.mine.isNotEmpty()) {
                     SectionTitle("Moje přihlášky", Icons.Rounded.TaskAlt)
                     Camps.mine.forEach { mine -> MyCampRow(mine) { Camps.pendingRegistration = mine.token } }

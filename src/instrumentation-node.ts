@@ -1,3 +1,4 @@
+import { runCstsCheck } from "@/lib/csts";
 import { runLessonShifts } from "@/lib/lessons-db";
 import { isPushConfigured, sendToUsers } from "@/lib/push";
 import { runPushChecks } from "@/lib/push-notifications";
@@ -15,6 +16,11 @@ setInterval(
     ),
   60_000,
 );
+
+// The club's results at ČSTS competitions (csts.ts): at most one request to
+// ČSTS a minute, the job itself decides what to ask for.
+setTimeout(() => void runCstsCheck(), 20_000);
+setInterval(() => void runCstsCheck(), 60_000);
 
 if (isPushConfigured() || getRelayUrl()) {
   setTimeout(() => void runPushChecks(), 15_000);

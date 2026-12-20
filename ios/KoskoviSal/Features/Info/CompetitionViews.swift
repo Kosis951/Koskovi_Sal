@@ -1,0 +1,355 @@
+import Observation
+import SwiftUI
+
+// The club's couples at this weekend's ČSTS competitions (GET /api/souteze):
+// a card in Info, and a screen with every category, the club's people in it
+// and, once it has finished, everybody's placing.
+
+struct CompetitionWeekend: Decodable {
+    let events: [CompetitionEvent]
+    let from: String
+    let to: String
+    let updatedAt: String?
+}
+
+struct CompetitionEvent: Decodable, Identifiable, Hashable {
+    let id: Int
+    let title: String
+    let city: String
+    let dateFrom: String
+    let dateTo: String
+    let link: String
+    let categories: [CompetitionCategory]
+
+    var dates: String {
+        dateFrom == dateTo ? Dates.dayTitle(dateFrom) : "\(Dates.shortDay(dateFrom)) – \(Dates.shortDay(dateTo))"
+    }
+}
+
+struct CompetitionCategory: Decodable, Identifiable, Hashable {
+    let id: Int
+    let label: String
+    let date: String
+    let checkInEnd: String?
+    let completedAt: String?
+    // "upcoming", "running", "finished" (results on their way) or "done"
+    let status: String
+    let total: Int
+    let link: String
+    let entries: [CompetitionEntry]
+    let results: [CompetitionResultRow]?
+}
+
+struct CompetitionEntry: Decodable, Identifiable, Hashable {
+    let id: Int
+    let names: String
+    // "Finále · 2. místo", "Semifinále · 7. místo", "Prezence do 9:25"
+    let summary: String
+    // "medal", "final", "advanced", "out", "waiting" or "excused"
+    let tone: String
+    let excused: Bool
+}
+
+struct CompetitionResultRow: Decodable, Identifiable, Hashable {
+    let id: Int
+    let rank: String
+    let names: String
+    let club: String
+    let final: Bool
+    let lastRound: String
+    let ours: Bool
+}
+
+@MainActor
+@Observable
+final class CompetitionModel {
+    static let shared = CompetitionModel()
+
+    private(set) var weekend: CompetitionWeekend?
+
+    func load() async {
+        if Demo.isOn || TourModel.shared.isActive {
+            weekend = nil
+            return
+        }
+
+        // An older web without competitions: nothing to show.
+        if let loaded = try? await API.get("/api/souteze", as: CompetitionWeekend.self) {
+            weekend = loaded
+        }
+    }
+
+    func event(_ id: Int) -> CompetitionEvent? {
+        weekend?.events.first { $0.id == id }
+    }
+}
+
+// In Info, when somebody from the club competes this weekend.
+struct CompetitionsSection: View {
+    private var model: CompetitionModel { CompetitionModel.shared }
+
+    var body: some View {
+        if let weekend = model.weekend, !weekend.events.isEmpty {
+            SectionTitle(text: "Soutěže tento víkend", systemImage: "trophy")
+                .padding(.top, 4)
+                .id("souteze")
+            ForEach(weekend.events) { event in
+                NavigationLink {
+                    CompetitionEventScreen(eventId: event.id)
+                        .toolbar(.visible, for: .navigationBar)
+                } label: {
+                    CompetitionEventCard(event: event)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+}
+
+private struct CompetitionEventCard: View {
+    let event: CompetitionEvent
+
+    private var entries: [CompetitionEntry] {
+        event.categories.flatMap(\.entries).filter { !$0.excused }
+    }
+
+    private struct Highlight: Identifiable {
+        let category: String
+        let entry: CompetitionEntry
+        // A soloist can dance more categories.
+        var id: String { "\(category)-\(entry.id)" }
+    }
+
+    // The best results first, at most three.
+    private var highlights: [Highlight] {
+        let order = ["medal", "final", "advanced"]
+        let items = event.categories.flatMap { category in
+            category.entries.filter { order.contains($0.tone) }.map { Highlight(category: category.label, entry: $0) }
+        }
+        let rank = { (item: Highlight) in order.firstIndex(of: item.entry.tone) ?? order.count }
+        return Array(items.sorted { rank($0) < rank($1) }.prefix(3))
+    }
+
+    private var summary: String {
+        let finals = entries.filter { $0.tone == "medal" || $0.tone == "final" }.count
+        let medals = entries.filter { $0.tone == "medal" }.count
+        let done = entries.filter { $0.tone != "waiting" }.count
+        var parts = [CompetitionText.starts(entries.count)]
+        if done > 0 && done < entries.count { parts.append("dotančeno \(done)") }
+        if finals > 0 { parts.append("\(finals)× finále") }
+        if medals > 0 { parts.append("\(medals)× medaile") }
+        return parts.joined(separator: " · ")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 14) {
+                Image(systemName: "trophy")
+                    .font(.headline)
+                    .foregroundStyle(.white)
+                    .frame(width: 40, height: 40)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(Theme.gradient))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(event.title).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                    Text([event.city, event.dates].filter { !$0.isEmpty }.joined(separator: " · "))
+                        .font(.footnote)
+                        .foregroundStyle(Theme.inkMuted)
+                    Text(summary).font(.footnote.weight(.semibold)).foregroundStyle(Theme.inkMuted)
+                }
+                .multilineTextAlignment(.leading)
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.inkSoft)
+            }
+
+            if !highlights.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(highlights) { item in
+                        CompetitionEntryRow(entry: item.entry, category: item.category)
+                    }
+                }
+            }
+        }
+        .card(padding: 14)
+        .contentShape(Rectangle())
+    }
+}
+
+struct CompetitionEventScreen: View {
+    let eventId: Int
+    @State private var opened: Set<Int> = []
+    private var model: CompetitionModel { CompetitionModel.shared }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 12) {
+                if let event = model.event(eventId) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text([event.city, event.dates].filter { !$0.isEmpty }.joined(separator: " · "))
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.inkMuted)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 4)
+
+                    ForEach(event.categories) { category in
+                        categoryCard(category)
+                    }
+
+                    if let url = URL(string: event.link) {
+                        Link(destination: url) {
+                            Label("Celá soutěž na webu ČSTS", systemImage: "safari")
+                        }
+                        .buttonStyle(SecondaryButtonStyle())
+                    }
+                    FieldNote(text: "Výsledky jsou z webu ČSTS, obvykle pár minut po skončení kategorie. Upozornění na ně zapneš v Účtu.")
+                } else {
+                    EmptyCard(icon: "trophy", title: "Soutěž už tu není", text: "Výsledky jsou jen pro aktuální víkend.")
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
+        }
+        .pageBackground()
+        .navigationTitle(model.event(eventId)?.title ?? "Soutěž")
+        .navigationBarTitleDisplayMode(.inline)
+        .refreshable { await model.load() }
+    }
+
+    private func categoryCard(_ category: CompetitionCategory) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(category.label).font(.headline).foregroundStyle(Theme.ink)
+                Spacer(minLength: 8)
+                Text(CompetitionText.status(category)).font(.caption).foregroundStyle(Theme.inkSoft)
+            }
+
+            ForEach(category.entries) { entry in
+                CompetitionEntryRow(entry: entry, category: nil)
+            }
+
+            if let results = category.results, !results.isEmpty {
+                Button {
+                    withAnimation(.snappy) {
+                        if opened.contains(category.id) { opened.remove(category.id) } else { opened.insert(category.id) }
+                    }
+                } label: {
+                    Label(
+                        opened.contains(category.id) ? "Skrýt výsledky" : "Celé výsledky (\(results.count))",
+                        systemImage: opened.contains(category.id) ? "chevron.up" : "list.number"
+                    )
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Theme.accent)
+                }
+                .buttonStyle(.plain)
+
+                if opened.contains(category.id) {
+                    VStack(spacing: 0) {
+                        ForEach(results) { row in
+                            ResultRowView(row: row)
+                        }
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.line))
+                }
+            }
+        }
+        .card(padding: 14)
+    }
+}
+
+struct CompetitionEntryRow: View {
+    let entry: CompetitionEntry
+    let category: String?
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 10) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(entry.names)
+                    .font(.subheadline)
+                    .strikethrough(entry.excused)
+                    .foregroundStyle(entry.excused ? Theme.inkSoft : Theme.ink)
+                if let category {
+                    Text(category).font(.caption).foregroundStyle(Theme.inkSoft)
+                }
+            }
+            Spacer(minLength: 6)
+            CompetitionChip(text: entry.summary, tone: entry.tone)
+        }
+    }
+}
+
+struct CompetitionChip: View {
+    let text: String
+    let tone: String
+
+    private var style: KindStyle {
+        switch tone {
+        case "medal": return Theme.cleanup
+        case "final": return Theme.free
+        case "advanced": return Theme.training
+        default: return Theme.closed
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if tone == "medal" {
+                Image(systemName: "medal")
+            }
+            Text(text)
+        }
+        .font(.caption.weight(.semibold))
+        .foregroundStyle(style.ink)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 4)
+        .background(Capsule().fill(style.background))
+        .overlay(Capsule().stroke(style.line))
+        .fixedSize()
+    }
+}
+
+private struct ResultRowView: View {
+    let row: CompetitionResultRow
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text(row.rank)
+                .font(.subheadline.weight(.semibold).monospacedDigit())
+                .frame(minWidth: 44, alignment: .leading)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(row.names).font(.subheadline.weight(row.ours ? .semibold : .regular))
+                Text(row.club).font(.caption).foregroundStyle(row.ours ? Theme.free.ink : Theme.inkSoft)
+            }
+            Spacer(minLength: 6)
+            Text(row.final ? "finále" : row.lastRound).font(.caption).foregroundStyle(row.ours ? Theme.free.ink : Theme.inkSoft)
+        }
+        .foregroundStyle(row.ours ? Theme.free.ink : Theme.ink)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(row.ours ? Theme.free.background : Theme.surface)
+    }
+}
+
+enum CompetitionText {
+    // 1 start, 2 starty, 5 startů
+    static func starts(_ count: Int) -> String {
+        switch count {
+        case 1: return "1 start"
+        case 2...4: return "\(count) starty"
+        default: return "\(count) startů"
+        }
+    }
+
+    static func status(_ category: CompetitionCategory) -> String {
+        switch category.status {
+        case "done": return "\(category.total) \(category.total < 5 ? "soutěžící" : "soutěžících")"
+        case "running": return "probíhá"
+        case "finished": return "dotančeno"
+        default:
+            if let checkIn = category.checkInEnd {
+                return "\(Dates.shortDay(category.date)), prezence do \(checkIn)"
+            }
+            return Dates.shortDay(category.date)
+        }
+    }
+}

@@ -22,6 +22,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { MyCampLink } from "@/components/camps/my-camp-link";
+import { CompetitionsSection } from "@/components/info/competitions-section";
 import { StudentsCard } from "@/components/diary/diary-view";
 import { AppHeader, type HeaderSession } from "@/components/ui/app-header";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -43,6 +44,7 @@ import {
   type AnnouncementPoll,
   type InfoOverview,
 } from "@/lib/announcements";
+import type { WeekendCompetitions } from "@/lib/csts";
 
 const kindIcons: Record<AnnouncementKind, LucideIcon> = {
   camp: Tent,
@@ -97,10 +99,12 @@ const emptyDraft: Draft = { audience: "all", body: "", kind: "info", pinned: fal
 
 // /info: what goes on in the club, with announcements from its managers.
 export function InfoPage({
+  competitions,
   initialSession,
   newKind,
   overview,
 }: {
+  competitions: WeekendCompetitions;
   initialSession: HeaderSession;
   newKind?: AnnouncementKind;
   overview: InfoOverview;
@@ -219,6 +223,8 @@ export function InfoPage({
               </p>
             ) : null}
           </section>
+
+          <CompetitionsSection data={competitions} />
 
           {overview.mine.length > 0 ? (
             <section className="grid gap-2.5">

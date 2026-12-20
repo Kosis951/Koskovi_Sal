@@ -16,6 +16,9 @@ object HelpContent {
     )
 
     val all = listOf(
+        HelpTopic("results", Icons.Rounded.EmojiEvents, HelpAudience.All, true, "Výsledky soutěží", "Info → Soutěže tento víkend",
+            "Když páry z klubu tančí o víkendu soutěž ČSTS, uvidíš je v Infu pod Soutěže tento víkend. Po skončení každé kategorie se tu objeví, kam pár postoupil a jaké má umístění, a klepnutím otevřeš celé výsledky. V Účtu si zapni upozornění Výsledky soutěží a dozvíš se to hned.",
+            "/info"),
         HelpTopic("market", Icons.Rounded.SwapHorizontalCircle, HelpAudience.Dancer, true, "Burza lekcí", "Lekce → Burza",
             "Nemůžeš na svou potvrzenou lekci u trenéra? V Burze ji nabídni ostatním: buď k výměně za jinou lekci u stejného trenéra, nebo ji přenech či prodej (cenu napsat nemusíš). Kdo o ni má zájem, pošle žádost a ty ji potvrdíš. Platbu si domluvíte mimo aplikaci. Dole si vyber trenéry, jejichž nabídky chceš sledovat, a zapni si upozornění.",
             "/burza-lekci"),
