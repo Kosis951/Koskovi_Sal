@@ -25,6 +25,13 @@ struct AccountScreen: View {
                         profileCard
                         PartnerCard()
                             .tourTarget(.partner)
+                        if !TourModel.shared.isActive {
+                            if session.permissions.lessons == "trainer" {
+                                StudentsSection()
+                            } else {
+                                DiaryLinkCard()
+                            }
+                        }
                     } else {
                         SignInPrompt(
                             icon: "person.crop.circle",

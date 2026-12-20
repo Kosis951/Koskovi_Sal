@@ -168,6 +168,8 @@ export type WeekendCategory = {
 
 export type WeekendEvent = {
   categories: WeekendCategory[];
+  // The linked account's own couple (or the soloist) is entered.
+  mine: boolean;
   // Of `couples`, those the signed-in account follows (notified of).
   following: number[];
   city: string;
@@ -183,10 +185,29 @@ export type WeekendEvent = {
   title: string;
 };
 
+// Where the linked account is a judge or another official.
+export type JudgingEvent = {
+  city: string;
+  date: string;
+  id: number;
+  link: string;
+  roles: string[];
+  title: string;
+};
+
+// The account's link to a ČSTS member.
+export type CompetitionMe = {
+  idt: number;
+  name: string | null;
+  state: "linked" | "notFound" | "pending";
+};
+
 export type WeekendCompetitions = {
   // Signed in, so it may follow couples.
   canFollow: boolean;
   events: WeekendEvent[];
+  judging: JudgingEvent[];
+  me: CompetitionMe | null;
   from: string;
   to: string;
   // Later competitions (the next weeks) with somebody from the club entered.
@@ -274,7 +295,9 @@ function pruneCache() {
 
 // --- Following couples (per account and competition) ---
 
-// The couples the account follows, by competition.
+// The couples the account follows, by competition (chosen there by hand; a
+// competition not in the map follows the account's own couple). Competitor
+// 0 only marks the choice.
 export function getFollowing(username: string | null | undefined) {
   const following = new Map<number, number[]>();
 
@@ -287,10 +310,157 @@ export function getFollowing(username: string | null | undefined) {
     .all(normalizeUsername(username)) as Array<{ competitor_id: number; event_id: number }>;
 
   for (const row of rows) {
-    following.set(row.event_id, [...(following.get(row.event_id) ?? []), row.competitor_id]);
+    const ids = following.get(row.event_id) ?? [];
+    following.set(row.event_id, row.competitor_id ? [...ids, row.competitor_id] : ids);
   }
 
   return following;
+}
+
+// --- Accounts linked to ČSTS members (by IDT) ---
+
+type StoredAthlete = { competitorIds: number[]; found: boolean; idt: number; name: string };
+type StoredOfficial = { date: string; idt: number; name: string; role: number };
+
+const officialRoles: Record<number, string> = {
+  1: "Porotce",
+  2: "Vedoucí soutěže",
+  3: "Odborný dozor",
+  4: "Sčitatel",
+  5: "Moderátor",
+  6: "Komisař katalogu figur",
+  7: "Hlavní sčitatel",
+  8: "Trenér",
+};
+
+export function getLinkedIdt(username: string | null | undefined) {
+  if (!username) {
+    return null;
+  }
+
+  const row = getDb().prepare("SELECT idt FROM csts_links WHERE username = ?").get(normalizeUsername(username)) as
+    | { idt: number }
+    | undefined;
+
+  return row?.idt ?? null;
+}
+
+// `idt` null unlinks.
+export function setLinkedIdt(username: string, idt: number | null) {
+  const key = normalizeUsername(username);
+
+  if (idt === null) {
+    getDb().prepare("DELETE FROM csts_links WHERE username = ?").run(key);
+    return;
+  }
+
+  getDb()
+    .prepare(
+      "INSERT INTO csts_links (username, idt, linked_at) VALUES (?, ?, ?) ON CONFLICT(username) DO UPDATE SET idt = excluded.idt, linked_at = excluded.linked_at",
+    )
+    .run(key, idt, new Date().toISOString());
+}
+
+function allLinks() {
+  return getDb().prepare("SELECT username, idt FROM csts_links").all() as Array<{ idt: number; username: string }>;
+}
+
+// The couples (and the soloist) of the account's ČSTS member.
+export function ownCompetitorIds(username: string | null | undefined) {
+  const idt = getLinkedIdt(username);
+  const athlete = idt ? readCache<StoredAthlete>(`athlete:${idt}`) : null;
+  return new Set(athlete?.data.competitorIds ?? []);
+}
+
+export function getCompetitionMe(username: string | null | undefined): CompetitionMe | null {
+  const idt = getLinkedIdt(username);
+
+  if (!idt) {
+    return null;
+  }
+
+  const athlete = readCache<StoredAthlete>(`athlete:${idt}`)?.data;
+
+  return {
+    idt,
+    name: athlete?.found ? athlete.name : null,
+    state: !athlete ? "pending" : athlete.found ? "linked" : "notFound",
+  };
+}
+
+async function loadAthlete(key: string, idt: number) {
+  const data = await fetchCsts<unknown>(`/athletes/${idt}?calculatePartnership=true`, { allowNotFound: true });
+
+  if (data === null) {
+    return;
+  }
+
+  type RawAthlete = { name?: string; rankingPoints?: Array<{ competitorId?: number }> };
+  const athlete = data === notFound ? undefined : unwrapList<RawAthlete>(data)[0];
+
+  writeCache(key, {
+    competitorIds: [...new Set((athlete?.rankingPoints ?? []).map((item) => item.competitorId ?? 0))].filter(Boolean),
+    found: Boolean(athlete),
+    idt,
+    name: athlete?.name ?? "",
+  } satisfies StoredAthlete);
+}
+
+async function loadOfficials(key: string, eventId: number) {
+  const data = await fetchCsts<unknown>(`/events/${eventId}/officials`);
+
+  if (data === null) {
+    return;
+  }
+
+  type RawOfficial = { date?: string; idt?: number; name?: string; role?: number; surname?: string };
+  writeCache(
+    key,
+    unwrapList<RawOfficial>(data)
+      .filter((item) => item.idt)
+      .map((item): StoredOfficial => ({
+        date: item.date ?? "",
+        idt: item.idt ?? 0,
+        name: [item.name, item.surname].filter(Boolean).join(" "),
+        role: item.role ?? 0,
+      })),
+  );
+}
+
+// The competitions (this weekend and the next weeks) where the account's
+// member is an official.
+function judgingOf(idt: number | null, calendars: StoredCalendarEvent[], today: string): JudgingEvent[] {
+  if (!idt) {
+    return [];
+  }
+
+  const seen = new Set<number>();
+  const judging: JudgingEvent[] = [];
+
+  for (const event of calendars) {
+    if (seen.has(event.id) || event.dateTo < today) {
+      continue;
+    }
+
+    seen.add(event.id);
+    const mine = (readCache<StoredOfficial[]>(`officials:${event.id}`)?.data ?? []).filter((item) => item.idt === idt);
+
+    if (mine.length === 0) {
+      continue;
+    }
+
+    const stored = readCache<StoredEvent>(`event:${event.id}`)?.data;
+    judging.push({
+      city: stored?.city || event.city || "",
+      date: mine.map((item) => item.date).filter(Boolean).sort()[0] ?? event.dateFrom,
+      id: event.id,
+      link: `${webBase}/kalendar_akci/event/${event.id}`,
+      roles: [...new Set(mine.map((item) => officialRoles[item.role] ?? "Funkcionář"))],
+      title: stored?.title || event.title || "Soutěž ČSTS",
+    });
+  }
+
+  return judging.sort((a, b) => a.date.localeCompare(b.date));
 }
 
 // Replaces whom the account follows at the competition.
@@ -305,12 +475,15 @@ export function setFollowing(username: string, eventId: number, competitorIds: n
       "INSERT OR IGNORE INTO csts_follows (username, event_id, competitor_id, created_at) VALUES (?, ?, ?, ?)",
     );
 
-    for (const id of competitorIds) {
+    // Marks the choice, also of nobody (over the account's own couple).
+    for (const id of [0, ...competitorIds]) {
       insert.run(key, eventId, id, now);
     }
   })();
 }
 
+// Whom each account follows at the competition: chosen there, or else its
+// own couple.
 function followersOf(eventId: number) {
   const followers = new Map<string, Set<number>>();
   const rows = getDb()
@@ -318,7 +491,14 @@ function followersOf(eventId: number) {
     .all(eventId) as Array<{ competitor_id: number; username: string }>;
 
   for (const row of rows) {
-    followers.set(row.username, (followers.get(row.username) ?? new Set()).add(row.competitor_id));
+    const ids = followers.get(row.username) ?? new Set<number>();
+    followers.set(row.username, row.competitor_id ? ids.add(row.competitor_id) : ids);
+  }
+
+  for (const link of allLinks()) {
+    if (!followers.has(link.username)) {
+      followers.set(link.username, new Set(readCache<StoredAthlete>(`athlete:${link.idt}`)?.data.competitorIds ?? []));
+    }
   }
 
   return followers;
@@ -331,7 +511,11 @@ type JobState = { failedAt: Map<string, number>; nextAt: number; running: boolea
 const globalJob = globalThis as typeof globalThis & { __cstsJob?: JobState };
 const job: JobState = (globalJob.__cstsJob ??= { failedAt: new Map(), nextAt: 0, running: false });
 
-async function fetchCsts<T>(path: string): Promise<T | null> {
+const notFound = Symbol("notFound");
+
+async function fetchCsts<T>(path: string): Promise<T | null>;
+async function fetchCsts<T>(path: string, options: { allowNotFound: true }): Promise<T | typeof notFound | null>;
+async function fetchCsts<T>(path: string, { allowNotFound = false } = {}): Promise<T | typeof notFound | null> {
   job.nextAt = Date.now() + requestGapMs;
 
   const response = await fetch(`${apiBase}${path}`, {
@@ -345,6 +529,10 @@ async function fetchCsts<T>(path: string): Promise<T | null> {
     job.nextAt = Date.now() + (wait + 5) * 1000;
     console.warn(`[csts] příliš mnoho dotazů, další za ${wait + 5} s`);
     return null;
+  }
+
+  if (allowNotFound && (response.status === 404 || response.status === 400)) {
+    return notFound;
   }
 
   if (!response.ok) {
@@ -587,6 +775,36 @@ function nextTask(): Task | null {
     }
   }
 
+  // Linked accounts: their member first of all (just linked), then once a
+  // day; where they are officials (only with somebody linked).
+  const links = allLinks();
+
+  for (const idt of new Set(links.map((link) => link.idt))) {
+    const key = `athlete:${idt}`;
+    const stored = readCache<StoredAthlete>(key);
+
+    if (!isFresh(stored, 24 * 60 * 60_000)) {
+      candidates.push({ key, priority: stored ? 11 : -1, run: () => loadAthlete(key, idt) });
+    }
+  }
+
+  if (links.length > 0) {
+    const events = new Map(
+      [...(calendar?.data.events ?? []), ...(upcoming?.data.events ?? [])]
+        .filter((event) => event.dateTo >= now.dateKey)
+        .map((event) => [event.id, event]),
+    );
+
+    for (const event of events.values()) {
+      const key = `officials:${event.id}`;
+      const stored = readCache<StoredOfficial[]>(key);
+
+      if (!isFresh(stored, 24 * 60 * 60_000)) {
+        candidates.push({ key, priority: stored ? 12 : 9, run: () => loadOfficials(key, event.id) });
+      }
+    }
+  }
+
   return candidates.filter((task) => !recentlyFailed(task.key)).sort((a, b) => a.priority - b.priority)[0] ?? null;
 }
 
@@ -764,6 +982,7 @@ function roundAccusative(round: string) {
 export function getWeekendCompetitions(username?: string | null, date = new Date()): WeekendCompetitions {
   const { from, to } = weekendWindow(date);
   const following = getFollowing(username);
+  const own = ownCompetitorIds(username);
   const now = pragueNow(date);
   const calendar = readCache<StoredCalendar>(`cal:${from}`);
   const later = readCache<StoredCalendar>("cal:upcoming");
@@ -771,12 +990,12 @@ export function getWeekendCompetitions(username?: string | null, date = new Date
   const byDate = (a: WeekendEvent, b: WeekendEvent) =>
     a.dateFrom.localeCompare(b.dateFrom) || a.title.localeCompare(b.title, "cs");
   const events = (calendar?.data.events ?? [])
-    .map((item) => buildEvent(item, now, stamp, following))
+    .map((item) => buildEvent(item, now, stamp, following, own))
     .filter((event): event is WeekendEvent => event !== null)
     .sort(byDate);
   const upcoming = (later?.data.events ?? [])
     .filter((item) => item.dateFrom > to && item.dateTo >= now.dateKey)
-    .map((item) => buildEvent(item, now, stamp, following))
+    .map((item) => buildEvent(item, now, stamp, following, own))
     .filter((event): event is WeekendEvent => event !== null)
     .sort(byDate);
 
@@ -784,6 +1003,8 @@ export function getWeekendCompetitions(username?: string | null, date = new Date
     canFollow: Boolean(username),
     events,
     from,
+    judging: judgingOf(getLinkedIdt(username), [...(calendar?.data.events ?? []), ...(later?.data.events ?? [])], now.dateKey),
+    me: getCompetitionMe(username),
     to,
     upcoming,
     updatedAt: stamp.updatedAt ? new Date(stamp.updatedAt).toISOString() : null,
@@ -795,6 +1016,7 @@ function buildEvent(
   now: ReturnType<typeof pragueNow>,
   stamp: { updatedAt: number },
   following: Map<number, number[]>,
+  own: Set<number>,
 ): WeekendEvent | null {
   const entries = item.competitionIds.flatMap(
     (competitionId) => readCache<StoredEntry[]>(`entries:${item.id}:${competitionId}`)?.data ?? [],
@@ -861,7 +1083,8 @@ function buildEvent(
     couples: [...couples.values()].sort((a, b) => a.names.localeCompare(b.names, "cs")),
     dateFrom: item.dateFrom,
     dateTo: item.dateTo,
-    following: (following.get(item.id) ?? []).filter((id) => couples.has(id)),
+    following: (following.get(item.id) ?? [...own]).filter((id) => couples.has(id)),
+    mine: [...own].some((id) => couples.has(id)),
     deadline: item.deadline && Date.parse(item.deadline) > Date.now() ? item.deadline : null,
     id: item.id,
     // Before the competition its list of entries, then its results.

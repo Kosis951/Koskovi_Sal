@@ -1,5 +1,6 @@
 import { normalizeUsername } from "@/lib/auth";
 import {
+  getCompetitionMe,
   getFollowing,
   getWeekendCompetitions,
   weekendWindow,
@@ -100,9 +101,13 @@ function category(
 
 export function demoCompetitions(username?: string | null): WeekendCompetitions {
   const following = getFollowing(username);
-  const followed = (event: Omit<WeekendEvent, "following">): WeekendEvent => ({
+  const me = getCompetitionMe(username);
+  // Linked to ČSTS, the account is shown as the first made-up couple.
+  const own = me ? [1] : [];
+  const followed = (event: Omit<WeekendEvent, "following" | "mine">): WeekendEvent => ({
     ...event,
-    following: (following.get(event.id) ?? []).filter((id) => event.couples.some((couple) => couple.id === id)),
+    following: (following.get(event.id) ?? own).filter((id) => event.couples.some((couple) => couple.id === id)),
+    mine: event.couples.some((couple) => own.includes(couple.id)),
   });
   const { from, to } = weekendWindow();
   const saturday = addDays(from, 1);
@@ -113,7 +118,7 @@ export function demoCompetitions(username?: string | null): WeekendCompetitions 
   const horak = "Petr Horák & Lucie Šimková";
   const cerny = "Tomáš Černý & Anna Veselá";
 
-  const hradec: Omit<WeekendEvent, "following"> = {
+  const hradec: Omit<WeekendEvent, "following" | "mine"> = {
     categories: [
       category(9101, "Dospělí C LAT", saturday, "done", [
         { excused: false, id: 1, names: novak, summary: "Finále · 2. místo", tone: "medal" },
@@ -143,7 +148,7 @@ export function demoCompetitions(username?: string | null): WeekendCompetitions 
     title: "Ukázka – Vánoční pohár",
   };
 
-  const ostrava: Omit<WeekendEvent, "following"> = {
+  const ostrava: Omit<WeekendEvent, "following" | "mine"> = {
     categories: [
       category(9201, "Junioři-1 D STT", sunday, "upcoming", [
         { excused: false, id: 5, names: cerny, summary: "Prezence do 9:30", tone: "waiting" },
@@ -183,6 +188,19 @@ export function demoCompetitions(username?: string | null): WeekendCompetitions 
   return {
     canFollow: Boolean(username),
     events: [followed(hradec), followed(ostrava)],
+    judging: me
+      ? [
+          {
+            city: "Praha",
+            date: prahaDate,
+            id: 9004,
+            link: "https://www.csts.cz/dancesport/kalendar_akci",
+            roles: ["Porotce"],
+            title: "Ukázka – Zimní taneční liga",
+          },
+        ]
+      : [],
+    me,
     from,
     to,
     upcoming: [

@@ -121,7 +121,7 @@ final class TourModel {
                  text: "Nemůžeš na lekci? V Burze ji nabídni k výměně, přenechej ji nebo prodej. Vyber si trenéry, jejichž nabídky chceš sledovat, a přijde ti upozornění.",
                  lessons: .market),
         TourStep(tab: .info, target: .info, title: "Info z klubu",
-                 text: "Co se právě děje: externí trenér, akce v sále, soustředění a oznámení od klubu. Najdeš tu i tréninkový deník vašeho páru a své přihlášky na soustředění."),
+                 text: "Oznámení od klubu a co se právě děje: externí trenér, akce v sále, soutěže párů z klubu a soustředění. Najdeš tu i své přihlášky na soustředění."),
         TourStep(tab: .account, target: .notifications, title: "Upozornění",
                  text: "Zapni si, co chceš vědět: oznámení klubu, obsazený sál, úklid, nebo připomínku své lekce s odpočtem."),
         TourStep(tab: .account, target: .partner, title: "Partner/ka",

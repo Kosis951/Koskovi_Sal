@@ -14,6 +14,26 @@ struct CompetitionWeekend: Decodable {
     let upcoming: [CompetitionEvent]?
     // Signed in, so it may follow couples.
     let canFollow: Bool?
+    // The account's link to a ČSTS member (by IDT).
+    let me: CompetitionMe?
+    // Where that member is a judge or another official.
+    let judging: [CompetitionJudging]?
+}
+
+struct CompetitionMe: Decodable, Hashable {
+    let idt: Int
+    let name: String?
+    // "pending" (being looked up), "linked" or "notFound"
+    let state: String
+}
+
+struct CompetitionJudging: Decodable, Identifiable, Hashable {
+    let id: Int
+    let title: String
+    let city: String
+    let date: String
+    let roles: [String]
+    let link: String
 }
 
 struct CompetitionCouple: Decodable, Identifiable, Hashable {
@@ -36,6 +56,8 @@ struct CompetitionEvent: Decodable, Identifiable, Hashable {
     let deadline: String?
     // Of `couples`, those followed (notified of their results).
     let following: [Int]?
+    // The account's own couple (linked by IDT) is entered.
+    let mine: Bool?
 
     var isUpcoming: Bool { categories.allSatisfy { $0.status == "upcoming" } }
 
@@ -99,12 +121,22 @@ final class CompetitionModel {
 
         // An older web without competitions: nothing to show.
         if let loaded = try? await API.get("/api/souteze", as: CompetitionWeekend.self) {
-            weekend = loaded
-            following = Dictionary(
-                (loaded.events + (loaded.upcoming ?? [])).map { ($0.id, Set($0.following ?? [])) },
-                uniquingKeysWith: { first, _ in first }
-            )
+            apply(loaded)
         }
+    }
+
+    private func apply(_ loaded: CompetitionWeekend) {
+        weekend = loaded
+        following = Dictionary(
+            (loaded.events + (loaded.upcoming ?? [])).map { ($0.id, Set($0.following ?? [])) },
+            uniquingKeysWith: { first, _ in first }
+        )
+    }
+
+    // Links the account to the ČSTS member with this IDT (nil unlinks).
+    func link(_ idt: Int?) async throws {
+        let body: [String: Any] = ["idt": idt.map { $0 as Any } ?? NSNull()]
+        apply(try await API.send("POST", "/api/souteze/ucet", body: body, as: CompetitionWeekend.self))
     }
 
     private struct Followed: Decodable { let following: [Int] }
@@ -195,7 +227,8 @@ private struct CompetitionEventCard: View {
         let finals = entries.filter { $0.tone == "medal" || $0.tone == "final" }.count
         let medals = entries.filter { $0.tone == "medal" }.count
         let done = entries.filter { $0.tone != "waiting" }.count
-        var parts = [CompetitionText.starts(entries.count)]
+        var parts = event.mine == true ? ["Můj pár"] : []
+        parts.append(CompetitionText.starts(entries.count))
         if done > 0 && done < entries.count { parts.append("dotančeno \(done)") }
         if finals > 0 { parts.append("\(finals)× finále") }
         if medals > 0 { parts.append("\(medals)× medaile") }
@@ -521,8 +554,22 @@ enum CompetitionText {
         }
     }
 
+    // "2 tento víkend · 3 další · porotuješ 1"
+    static func entrySummary(_ weekend: CompetitionWeekend) -> String {
+        var parts: [String] = []
+        if !weekend.events.isEmpty { parts.append("\(weekend.events.count) tento víkend") }
+        let later = weekend.upcoming?.count ?? 0
+        if later > 0 { parts.append("\(later) \(later == 1 ? "další" : "dalších")") }
+        let mine = (weekend.events + (weekend.upcoming ?? [])).filter { $0.mine == true }.count
+        if mine > 0 { parts.append("můj pár \(mine)×") }
+        let judging = weekend.judging?.count ?? 0
+        if judging > 0 { parts.append("porotuješ \(judging)×") }
+        return parts.isEmpty ? "Přihlášky a výsledky párů z klubu" : parts.joined(separator: " · ")
+    }
+
     static func upcomingSummary(_ event: CompetitionEvent) -> String {
-        var parts = [couples(event.couples?.count ?? 0)]
+        var parts = event.mine == true ? ["Můj pár"] : []
+        parts.append(couples(event.couples?.count ?? 0))
         if let deadline = event.deadline, let date = Dates.isoDate(deadline) {
             parts.append("přihlášky do \(Dates.shortDay(Dates.key(date)))")
         }
@@ -539,6 +586,184 @@ enum CompetitionText {
                 return "\(Dates.shortDay(category.date)), prezence do \(checkIn)"
             }
             return Dates.shortDay(category.date)
+        }
+    }
+}
+
+// In Info under the announcements: what the competitions screen holds.
+struct CompetitionsEntryCard: View {
+    private var model: CompetitionModel { CompetitionModel.shared }
+
+    var body: some View {
+        if let weekend = model.weekend {
+            NavigationLink {
+                CompetitionsScreen().toolbar(.visible, for: .navigationBar)
+            } label: {
+                HStack(spacing: 14) {
+                    Image(systemName: "trophy.fill")
+                        .font(.headline)
+                        .foregroundStyle(.white)
+                        .frame(width: 40, height: 40)
+                        .background(RoundedRectangle(cornerRadius: 12).fill(Theme.gradient))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Soutěže").font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                        Text(CompetitionText.entrySummary(weekend)).font(.footnote).foregroundStyle(Theme.inkMuted)
+                    }
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.inkSoft)
+                }
+                .card(padding: 14)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+    }
+}
+
+// Every competition with the club's couples, the account's own (linked to
+// ČSTS) and where it judges.
+struct CompetitionsScreen: View {
+    private var model: CompetitionModel { CompetitionModel.shared }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 14) {
+                if let weekend = model.weekend {
+                    if weekend.canFollow == true {
+                        CstsLinkCard(me: weekend.me)
+                    }
+                    if let judging = weekend.judging, !judging.isEmpty {
+                        SectionTitle(text: "Porotuješ", systemImage: "person.badge.shield.checkmark")
+                            .padding(.top, 4)
+                        ForEach(judging) { item in
+                            JudgingRow(item: item)
+                        }
+                    }
+                    CompetitionsSection()
+                    if weekend.events.isEmpty && (weekend.upcoming ?? []).isEmpty {
+                        EmptyCard(icon: "trophy", title: "Zatím žádné soutěže", text: "Na příštích 6 týdnů není nikdo z klubu přihlášený.")
+                    }
+                    FieldNote(text: "Data z webu ČSTS: přihlášky na 6 týdnů dopředu, výsledky obvykle pár minut po skončení kategorie.")
+                } else {
+                    ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
+        }
+        .pageBackground()
+        .navigationTitle("Soutěže")
+        .navigationBarTitleDisplayMode(.inline)
+        .refreshable { await model.load() }
+        .task { await model.load() }
+        // A just linked IDT is looked up in ČSTS in a minute or two.
+        .task(id: model.weekend?.me?.state) {
+            guard model.weekend?.me?.state == "pending" else { return }
+            for _ in 0..<4 {
+                try? await Task.sleep(for: .seconds(45))
+                if Task.isCancelled { return }
+                await model.load()
+                if model.weekend?.me?.state != "pending" { return }
+            }
+        }
+    }
+}
+
+private struct JudgingRow: View {
+    let item: CompetitionJudging
+
+    var body: some View {
+        Link(destination: URL(string: item.link) ?? URL(string: "https://www.csts.cz")!) {
+            HStack(spacing: 14) {
+                Image(systemName: "person.badge.shield.checkmark")
+                    .font(.headline)
+                    .foregroundStyle(Theme.accent)
+                    .frame(width: 40, height: 40)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(Theme.subtle))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.title).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                    Text([item.city, Dates.dayTitle(item.date)].filter { !$0.isEmpty }.joined(separator: " · "))
+                        .font(.footnote).foregroundStyle(Theme.inkMuted)
+                    Text(item.roles.joined(separator: ", ")).font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
+                }
+                .multilineTextAlignment(.leading)
+                Spacer(minLength: 4)
+                Image(systemName: "arrow.up.right").font(.caption.weight(.bold)).foregroundStyle(Theme.inkSoft)
+            }
+            .card(padding: 14)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+// Links the account to its ČSTS member by IDT.
+private struct CstsLinkCard: View {
+    let me: CompetitionMe?
+    @State private var idt = ""
+    @State private var saving = false
+    @State private var error: String?
+    private var model: CompetitionModel { CompetitionModel.shared }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "link").foregroundStyle(Theme.accent)
+                Text("Můj ČSTS").font(.headline).foregroundStyle(Theme.ink)
+            }
+            if let me {
+                switch me.state {
+                case "linked":
+                    Text("\(me.name ?? "") · IDT \(me.idt)").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                    Text("Tvoje soutěže jsou označené „Můj pár“, výsledky tvého páru ti přijdou samy a uvidíš, kde porotuješ.")
+                        .font(.footnote).foregroundStyle(Theme.inkMuted)
+                case "notFound":
+                    Text("IDT \(me.idt) v ČSTS nenacházím. Zkontroluj číslo a zkus to znovu.")
+                        .font(.footnote).foregroundStyle(Theme.busy.ink)
+                default:
+                    HStack(spacing: 8) {
+                        ProgressView()
+                        Text("Hledám IDT \(me.idt) v ČSTS, chvilku to trvá…").font(.footnote).foregroundStyle(Theme.inkMuted)
+                    }
+                }
+                Button(me.state == "linked" ? "Zrušit propojení" : "Zadat jiné IDT") { save(nil) }
+                    .font(.footnote.weight(.semibold))
+                    .disabled(saving)
+            } else {
+                Text("Propoj účet se svým číslem IDT z ČSTS: uvidíš svoje soutěže, výsledky tvého páru ti přijdou samy a trenéři uvidí, kde porotují.")
+                    .font(.footnote).foregroundStyle(Theme.inkMuted)
+                HStack(spacing: 10) {
+                    FieldBox(label: "IDT") {
+                        TextField("např. 10512345", text: $idt)
+                            .keyboardType(.numberPad)
+                    }
+                    Button("Propojit") { save(Int(idt.trimmingCharacters(in: .whitespaces))) }
+                        .buttonStyle(PrimaryButtonStyle())
+                        .frame(width: 120)
+                        .disabled(saving || Int(idt.trimmingCharacters(in: .whitespaces)) == nil)
+                }
+                if let url = URL(string: "https://www.csts.cz/dancesport/evidence/lide") {
+                    Link("Najít svoje IDT na webu ČSTS", destination: url).font(.footnote.weight(.semibold))
+                }
+            }
+            if let error {
+                Text(error).font(.caption.weight(.semibold)).foregroundStyle(Theme.busy.ink)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card(padding: 14)
+    }
+
+    private func save(_ value: Int?) {
+        saving = true
+        error = nil
+        Task {
+            do {
+                try await model.link(value)
+                idt = ""
+            } catch {
+                self.error = error.localizedDescription
+            }
+            saving = false
         }
     }
 }

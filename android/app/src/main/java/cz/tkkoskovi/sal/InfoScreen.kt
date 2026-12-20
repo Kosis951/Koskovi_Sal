@@ -230,20 +230,13 @@ fun InfoScreen(model: InfoModel, session: SessionModel) {
     // An announcement whose notification goes out again (a reminder).
     var resending by remember { mutableStateOf<Announcement?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
-    // The diary open over Info: "" the own one, else a student's couple.
-    var diary by remember { mutableStateOf<Pair<String, String>?>(null) }
-    // A competition of this weekend open over Info.
-    var competition by remember { mutableStateOf<Int?>(null) }
+    // The competitions screen open over Info.
+    var competitions by remember { mutableStateOf(false) }
     val overview = model.overview
     val canEdit = session.canEditNews && overview?.canEdit == true
 
-    diary?.let { (key, name) ->
-        DiaryScreen(key.ifEmpty { null }, name.ifEmpty { "Tréninkový deník" }) { diary = null }
-        return
-    }
-
-    competition?.let { id ->
-        CompetitionEventScreen(id) { competition = null }
+    if (competitions) {
+        CompetitionsScreen { competitions = false }
         return
     }
 
@@ -269,50 +262,6 @@ fun InfoScreen(model: InfoModel, session: SessionModel) {
 
         if (overview == null) return@ScreenScaffold
 
-        item {
-            Column(Modifier.tourTarget(TourTarget.Info), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                overview.schedule?.let { schedule ->
-                    NowCard(kindIcon("schedule"), schedule.title, range(schedule.from, schedule.to)) { AppNavigation.open("/rozpis") }
-                }
-                if (overview.today.isNotEmpty()) {
-                    NowCard(
-                        kindIcon("hall"),
-                        "Dnes v sále",
-                        overview.today.joinToString("\n") {
-                            "${if (it.kind == "cancelled") "Odpadá " else ""}${it.start}–${it.end} ${it.title}"
-                        },
-                    ) { AppNavigation.open("/") }
-                }
-                if (overview.schedule == null && overview.today.isEmpty()) {
-                    EmptyCard(Icons.Rounded.CheckCircleOutline, "Dnes nic mimořádného", "Žádný externí trenér se teď nechystá.")
-                }
-                CompetitionsSection { competition = it }
-                if (!Tour.isActive && Camps.mine.isNotEmpty()) {
-                    SectionTitle("Moje přihlášky", Icons.Rounded.TaskAlt)
-                    Camps.mine.forEach { mine -> MyCampRow(mine) { Camps.pendingRegistration = mine.token } }
-                }
-                if (overview.plannedItems.isNotEmpty()) SectionTitle("Plánované akce", Icons.Rounded.EventNote)
-                overview.plannedItems.forEach { event ->
-                    NowCard(
-                        kindIcon("camp"),
-                        event.title,
-                        "${range(event.from, event.to)}\n${event.label}",
-                        warning = event.isWarning,
-                        onClick = event.link?.let { link -> { AppNavigation.open(link) } },
-                    )
-                }
-            }
-        }
-
-        if (session.isSignedIn) {
-            item { DiaryLinkCard { diary = "" to "" } }
-            item { StudentsSection { student -> diary = student.key to student.name } }
-        }
-
-        if (!session.isSignedIn) {
-            item { FieldNote("Některá soustředění jsou nejdřív jen pro členy TK Koškovi nebo pro přihlášené. Přihlásíš se v Účtu.") }
-        }
-
         item { SectionTitle("Oznámení", Icons.Rounded.Campaign) }
         if (overview.announcements.isEmpty()) {
             item { EmptyCard(Icons.Rounded.Campaign, "Zatím nic", "Až správce klubu něco oznámí, najdeš to tady.") }
@@ -337,6 +286,45 @@ fun InfoScreen(model: InfoModel, session: SessionModel) {
                     isSignedIn = session.isSignedIn,
                 )
             }
+        }
+
+        item {
+            Column(Modifier.tourTarget(TourTarget.Info), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                overview.schedule?.let { schedule ->
+                    NowCard(kindIcon("schedule"), schedule.title, range(schedule.from, schedule.to)) { AppNavigation.open("/rozpis") }
+                }
+                if (overview.today.isNotEmpty()) {
+                    NowCard(
+                        kindIcon("hall"),
+                        "Dnes v sále",
+                        overview.today.joinToString("\n") {
+                            "${if (it.kind == "cancelled") "Odpadá " else ""}${it.start}–${it.end} ${it.title}"
+                        },
+                    ) { AppNavigation.open("/") }
+                }
+                if (overview.schedule == null && overview.today.isEmpty()) {
+                    EmptyCard(Icons.Rounded.CheckCircleOutline, "Dnes nic mimořádného", "Žádný externí trenér se teď nechystá.")
+                }
+                CompetitionsEntryCard { competitions = true }
+                if (!Tour.isActive && Camps.mine.isNotEmpty()) {
+                    SectionTitle("Moje přihlášky", Icons.Rounded.TaskAlt)
+                    Camps.mine.forEach { mine -> MyCampRow(mine) { Camps.pendingRegistration = mine.token } }
+                }
+                if (overview.plannedItems.isNotEmpty()) SectionTitle("Plánované akce", Icons.Rounded.EventNote)
+                overview.plannedItems.forEach { event ->
+                    NowCard(
+                        kindIcon("camp"),
+                        event.title,
+                        "${range(event.from, event.to)}\n${event.label}",
+                        warning = event.isWarning,
+                        onClick = event.link?.let { link -> { AppNavigation.open(link) } },
+                    )
+                }
+            }
+        }
+
+        if (!session.isSignedIn) {
+            item { FieldNote("Některá soustředění jsou nejdřív jen pro členy TK Koškovi nebo pro přihlášené. Přihlásíš se v Účtu.") }
         }
 
         if (Push.isAvailable && PushTopic.news !in Push.topics) {

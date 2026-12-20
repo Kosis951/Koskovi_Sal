@@ -83,6 +83,13 @@ fun AccountScreen(session: SessionModel) {
     var signingOut by remember { mutableStateOf(false) }
     var sendingFeedback by remember { mutableStateOf(false) }
     var showingHelp by remember { mutableStateOf(false) }
+    // The diary open over the account: "" the own one, else a student's couple.
+    var diary by remember { mutableStateOf<Pair<String, String>?>(null) }
+
+    diary?.let { (key, name) ->
+        DiaryScreen(key.ifEmpty { null }, name.ifEmpty { "Tréninkový deník" }) { diary = null }
+        return
+    }
 
     ScreenScaffold(header = {
         BrandHeader("Účet", if (session.isSignedIn) session.displayName else "Nepřihlášen/a") {
@@ -129,6 +136,10 @@ fun AccountScreen(session: SessionModel) {
             }
 
             item { Box(Modifier.tourTarget(TourTarget.Partner)) { PartnerCard() } }
+            if (!Tour.isActive) {
+                item { DiaryLinkCard { diary = "" to "" } }
+                item { StudentsSection { student -> diary = student.key to student.name } }
+            }
         } else {
             item {
                 SignInPrompt(

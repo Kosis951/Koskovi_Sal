@@ -1,4 +1,5 @@
-import { Bell, CalendarClock, ChevronDown, ExternalLink, Medal, Trophy } from "lucide-react";
+import { Bell, CalendarClock, ChevronDown, ExternalLink, Gavel, Medal, Trophy } from "lucide-react";
+import { CstsLink } from "@/components/info/csts-link";
 import { FollowCouples } from "@/components/info/follow-couples";
 import type { CompetitionTone, WeekendCompetitions, WeekendEvent } from "@/lib/csts";
 
@@ -34,13 +35,39 @@ const toneClass: Record<CompetitionTone, string> = {
 // placing (opens on a tap).
 export function CompetitionsSection({ data }: { data: WeekendCompetitions }) {
   const upcoming = data.upcoming ?? [];
+  const judging = data.judging ?? [];
 
-  if (data.events.length === 0 && upcoming.length === 0) {
+  if (data.events.length === 0 && upcoming.length === 0 && !data.canFollow) {
     return null;
   }
 
   return (
     <section className="grid gap-2.5 scroll-mt-20" id="souteze">
+      {data.canFollow ? <CstsLink me={data.me ?? null} /> : null}
+      {judging.length > 0 ? (
+        <>
+          <h2 className="mt-1 text-lg font-black">Porotuješ</h2>
+          {judging.map((item) => (
+            <a
+              className="flex items-center gap-3 rounded-xl border border-line bg-surface p-3.5 transition hover:bg-subtle"
+              href={item.link}
+              key={item.id}
+              rel="noreferrer"
+              target="_blank"
+            >
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-subtle text-accent">
+                <Gavel size={18} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold text-ink">{item.title}</span>
+                <span className="block text-sm text-ink-muted">{[item.city, formatDay(item.date)].filter(Boolean).join(" · ")}</span>
+                <span className="block text-xs font-semibold text-accent">{item.roles.join(", ")}</span>
+              </span>
+              <ExternalLink className="shrink-0 text-ink-soft" size={16} />
+            </a>
+          ))}
+        </>
+      ) : null}
       {data.events.length > 0 ? (
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-lg font-black">Soutěže tento víkend</h2>
@@ -58,7 +85,12 @@ export function CompetitionsSection({ data }: { data: WeekendCompetitions }) {
               <Trophy size={19} />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block font-semibold text-ink">{event.title}</span>
+              <span className="block font-semibold text-ink">
+                {event.title}
+                {event.mine ? (
+                  <span className="ml-2 rounded-full bg-free px-2 py-0.5 align-middle text-[11px] font-bold text-free-ink">Můj pár</span>
+                ) : null}
+              </span>
               <span className="block text-sm text-ink-muted">
                 {[event.city, formatDates(event)]
                   .filter(Boolean)
@@ -178,7 +210,12 @@ function UpcomingCard({ canFollow, event }: { canFollow: boolean; event: Weekend
           <CalendarClock size={19} />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block font-semibold text-ink">{event.title}</span>
+          <span className="block font-semibold text-ink">
+                {event.title}
+                {event.mine ? (
+                  <span className="ml-2 rounded-full bg-free px-2 py-0.5 align-middle text-[11px] font-bold text-free-ink">Můj pár</span>
+                ) : null}
+              </span>
           <span className="block text-sm text-ink-muted">{[event.city, formatDates(event)].filter(Boolean).join(" · ")}</span>
           <span className="block text-xs font-semibold text-ink-muted">
             {couplesText(event.couples.length)}

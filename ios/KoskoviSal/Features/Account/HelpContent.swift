@@ -12,8 +12,8 @@ extension HelpTopic {
     ]
 
     static let all: [HelpTopic] = [
-        HelpTopic(id: "results", icon: "trophy", audience: .all, isNew: true, title: "Výsledky soutěží", place: "Info → Soutěže tento víkend",
-                  text: "Když páry z klubu tančí o víkendu soutěž ČSTS, uvidíš je v Infu pod Soutěže tento víkend. Po skončení každé kategorie se tu objeví, kam pár postoupil a jaké má umístění, a klepnutím otevřeš celé výsledky. V Účtu si zapni upozornění Výsledky soutěží a dozvíš se to hned.",
+        HelpTopic(id: "results", icon: "trophy", audience: .all, isNew: true, title: "Soutěže a výsledky", place: "Info → Soutěže",
+                  text: "V Infu pod oznámeními otevřeš Soutěže: kde jsou páry z klubu přihlášené na 6 týdnů dopředu a o víkendu, kam postoupily a jaké mají umístění. Zvonečkem u páru si zapneš upozornění na jeho výsledky. Propoj účet se svým číslem IDT z ČSTS (karta Můj ČSTS) a uvidíš svoje soutěže, výsledky svého páru dostaneš samy a trenéři uvidí, kde porotují.",
                   path: "/info"),
         HelpTopic(id: "market", icon: "arrow.left.arrow.right.square", audience: .dancer, isNew: true, title: "Burza lekcí", place: "Lekce → Burza",
                   text: "Nemůžeš na svou potvrzenou lekci u trenéra? V Burze ji nabídni ostatním: buď k výměně za jinou lekci u stejného trenéra, nebo ji přenech či prodej (cenu napsat nemusíš). Kdo o ni má zájem, pošle žádost a ty ji potvrdíš. Platbu si domluvíte mimo aplikaci. Dole si vyber trenéry, jejichž nabídky chceš sledovat, a zapni si upozornění.",
@@ -30,10 +30,10 @@ extension HelpTopic {
         HelpTopic(id: "week", icon: "calendar", audience: .trainer, isNew: true, title: "Týdenní kalendář lekcí", place: "Lekce → Trenéři",
                   text: "Jako trenér vidíš své lekce i jako kalendář na celý týden. Klepnutím do volna zapíšeš lekci, klepnutím na lekci ji potvrdíš, odmítneš nebo zrušíš. Při potvrzení můžeš vypnout posun, aby lekce zůstala v čase.",
                   path: "/lekce"),
-        HelpTopic(id: "diary", icon: "book.closed", audience: .dancer, isNew: false, title: "Tréninkový deník páru", place: "Info → Tréninkový deník",
+        HelpTopic(id: "diary", icon: "book.closed", audience: .dancer, isNew: false, title: "Tréninkový deník páru", place: "Účet → Tréninkový deník",
                   text: "Zapisuj tréninky a lekce, sleduj statistiky a zátěž vašeho páru. Poznámky od trenérů najdeš nahoře v části Od trenéra. Do deníku vidí partner/ka (s vlastním účtem) a trenéři, které si vyberete.",
                   path: "/info"),
-        HelpTopic(id: "students", icon: "person.2", audience: .trainer, isNew: false, title: "Žáci a poznámky do deníku", place: "Info → Žáci",
+        HelpTopic(id: "students", icon: "person.2", audience: .trainer, isNew: false, title: "Žáci a poznámky do deníku", place: "Účet → Žáci",
                   text: "Jako trenér tu najdeš deníky svých žáků. Ke každému záznamu můžeš připsat poznámku, pár ji uvidí v části Od trenéra.",
                   path: "/info"),
         HelpTopic(id: "camps", icon: "tent", audience: .all, isNew: false, title: "Soustředění", place: "Info",

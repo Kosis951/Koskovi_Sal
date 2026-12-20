@@ -16,8 +16,8 @@ object HelpContent {
     )
 
     val all = listOf(
-        HelpTopic("results", Icons.Rounded.EmojiEvents, HelpAudience.All, true, "Výsledky soutěží", "Info → Soutěže tento víkend",
-            "Když páry z klubu tančí o víkendu soutěž ČSTS, uvidíš je v Infu pod Soutěže tento víkend. Po skončení každé kategorie se tu objeví, kam pár postoupil a jaké má umístění, a klepnutím otevřeš celé výsledky. V Účtu si zapni upozornění Výsledky soutěží a dozvíš se to hned.",
+        HelpTopic("results", Icons.Rounded.EmojiEvents, HelpAudience.All, true, "Soutěže a výsledky", "Info → Soutěže",
+            "V Infu pod oznámeními otevřeš Soutěže: kde jsou páry z klubu přihlášené na 6 týdnů dopředu a o víkendu, kam postoupily a jaké mají umístění. Zvonečkem u páru si zapneš upozornění na jeho výsledky. Propoj účet se svým číslem IDT z ČSTS (karta Můj ČSTS) a uvidíš svoje soutěže, výsledky svého páru dostaneš samy a trenéři uvidí, kde porotují.",
             "/info"),
         HelpTopic("market", Icons.Rounded.SwapHorizontalCircle, HelpAudience.Dancer, true, "Burza lekcí", "Lekce → Burza",
             "Nemůžeš na svou potvrzenou lekci u trenéra? V Burze ji nabídni ostatním: buď k výměně za jinou lekci u stejného trenéra, nebo ji přenech či prodej (cenu napsat nemusíš). Kdo o ni má zájem, pošle žádost a ty ji potvrdíš. Platbu si domluvíte mimo aplikaci. Dole si vyber trenéry, jejichž nabídky chceš sledovat, a zapni si upozornění.",
@@ -34,10 +34,10 @@ object HelpContent {
         HelpTopic("week", Icons.Rounded.CalendarViewWeek, HelpAudience.Trainer, true, "Týdenní kalendář lekcí", "Lekce → Trenéři",
             "Jako trenér vidíš své lekce i jako kalendář na celý týden. Klepnutím do volna zapíšeš lekci, klepnutím na lekci ji potvrdíš, odmítneš nebo zrušíš. Při potvrzení můžeš vypnout posun, aby lekce zůstala v čase.",
             "/lekce"),
-        HelpTopic("diary", Icons.Rounded.MenuBook, HelpAudience.Dancer, false, "Tréninkový deník páru", "Info → Tréninkový deník",
+        HelpTopic("diary", Icons.Rounded.MenuBook, HelpAudience.Dancer, false, "Tréninkový deník páru", "Účet → Tréninkový deník",
             "Zapisuj tréninky a lekce, sleduj statistiky a zátěž vašeho páru. Poznámky od trenérů najdeš nahoře v části Od trenéra. Do deníku vidí partner/ka (s vlastním účtem) a trenéři, které si vyberete.",
             "/info"),
-        HelpTopic("students", Icons.Rounded.Groups, HelpAudience.Trainer, false, "Žáci a poznámky do deníku", "Info → Žáci",
+        HelpTopic("students", Icons.Rounded.Groups, HelpAudience.Trainer, false, "Žáci a poznámky do deníku", "Účet → Žáci",
             "Jako trenér tu najdeš deníky svých žáků. Ke každému záznamu můžeš připsat poznámku, pár ji uvidí v části Od trenéra.",
             "/info"),
         HelpTopic("camps", Icons.Rounded.Hiking, HelpAudience.All, false, "Soustředění", "Info",

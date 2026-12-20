@@ -190,7 +190,7 @@ object Tour {
         TourStep("/burza-lekci", null, "Burza lekcí", "Nemůžeš na lekci? V Burze ji nabídni k výměně, přenechej ji nebo prodej. Vyber si trenéry, jejichž nabídky chceš sledovat, a přijde ti upozornění."),
         TourStep(
             "/info", TourTarget.Info, "Info z klubu",
-            "Co se právě děje: externí trenér, akce v sále, soustředění a oznámení od klubu. Najdeš tu i tréninkový deník vašeho páru a své přihlášky na soustředění.",
+            "Oznámení od klubu a co se právě děje: externí trenér, akce v sále, soutěže párů z klubu a soustředění. Najdeš tu i své přihlášky na soustředění.",
         ),
         TourStep(
             "/profil", TourTarget.Notifications, "Upozornění",

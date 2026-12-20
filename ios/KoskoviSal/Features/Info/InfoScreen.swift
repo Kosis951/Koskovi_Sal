@@ -91,16 +91,23 @@ struct InfoScreen: View {
                     }
 
                     if let overview = model.overview {
+                        SectionTitle(text: "Oznámení", systemImage: "megaphone")
+                        if overview.announcements.isEmpty {
+                            EmptyCard(icon: "megaphone", title: "Zatím nic", text: "Až správce klubu něco oznámí, najdeš to tady.")
+                        }
+                        ForEach(overview.announcements) { item in
+                            AnnouncementCard(
+                                item: item,
+                                onEdit: canEdit ? { editing = AnnouncementDraft(item) } : nil,
+                                onDelete: canEdit ? { deleting = item } : nil,
+                                onResend: canEdit ? { resending = item } : nil,
+                                isSignedIn: session.isSignedIn && !TourModel.shared.isActive
+                            )
+                        }
+
                         VStack(spacing: 14) {
-                            if session.isSignedIn && !TourModel.shared.isActive {
-                                if session.permissions.lessons == "trainer" {
-                                    StudentsSection()
-                                } else {
-                                    DiaryLinkCard()
-                                }
-                            }
                             nowCards(overview)
-                            CompetitionsSection()
+                            CompetitionsEntryCard()
                             if !TourModel.shared.isActive && !CampModel.shared.mine.isEmpty {
                                 SectionTitle(text: "Moje přihlášky", systemImage: "checkmark.seal")
                                     .padding(.top, 4)
@@ -127,21 +134,6 @@ struct InfoScreen: View {
 
                         if !session.isSignedIn {
                             FieldNote(text: "Některá soustředění jsou nejdřív jen pro členy TK Koškovi nebo pro přihlášené. Přihlásíš se v Účtu.")
-                        }
-
-                        SectionTitle(text: "Oznámení", systemImage: "megaphone")
-                            .padding(.top, 4)
-                        if overview.announcements.isEmpty {
-                            EmptyCard(icon: "megaphone", title: "Zatím nic", text: "Až správce klubu něco oznámí, najdeš to tady.")
-                        }
-                        ForEach(overview.announcements) { item in
-                            AnnouncementCard(
-                                item: item,
-                                onEdit: canEdit ? { editing = AnnouncementDraft(item) } : nil,
-                                onDelete: canEdit ? { deleting = item } : nil,
-                                onResend: canEdit ? { resending = item } : nil,
-                                isSignedIn: session.isSignedIn && !TourModel.shared.isActive
-                            )
                         }
 
                         if !push.topics.contains(.news) && !Demo.isOn {
