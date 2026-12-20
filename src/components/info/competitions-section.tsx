@@ -1,6 +1,7 @@
 import { Bell, CalendarClock, CalendarPlus, ChevronDown, ExternalLink, Gavel, Medal, Star, Trophy } from "lucide-react";
 import { CstsLink } from "@/components/info/csts-link";
 import { FollowCouples } from "@/components/info/follow-couples";
+import { SendToTrainer } from "@/components/info/send-to-trainer";
 import type { CompetitionTone, WeekendCompetitions, WeekendEvent } from "@/lib/csts";
 
 const dayFormat = new Intl.DateTimeFormat("cs-CZ", { day: "numeric", month: "numeric", timeZone: "Europe/Prague", weekday: "short" });
@@ -180,6 +181,16 @@ export function CompetitionsSection({ data }: { data: WeekendCompetitions }) {
               </li>
             ))}
           </ul>
+          {event.mine &&
+          data.me?.trainers &&
+          event.categories.some(
+            (category) =>
+              category.status === "done" && category.entries.some((entry) => data.me?.competitorIds.includes(entry.id)),
+          ) ? (
+            <div className="border-t border-line px-3.5 py-3">
+              <SendToTrainer eventId={event.id} trainers={data.me.trainers} />
+            </div>
+          ) : null}
           {event.couples.length > 0 ? (
             <details className="group border-t border-line">
               <summary className="flex cursor-pointer list-none items-center gap-2 px-3.5 py-2.5 text-sm font-semibold text-ink-muted">

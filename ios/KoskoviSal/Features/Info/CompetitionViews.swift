@@ -39,6 +39,8 @@ struct CompetitionFavourite: Decodable, Identifiable, Hashable {
 struct CompetitionMe: Decodable, Hashable {
     // The member's couples (and as a soloist).
     let competitorIds: [Int]?
+    // The trainers chosen in the couple's diary; nil: no couple.
+    let trainers: [String]?
     let idt: Int
     let name: String?
     // "pending" (being looked up), "linked" or "notFound"
@@ -351,6 +353,12 @@ struct CompetitionEventScreen: View {
                     } else {
                         ForEach(event.categories) { category in
                             categoryCard(category)
+                        }
+                        if let me = model.weekend?.me, let trainers = me.trainers, event.mine == true,
+                           event.categories.contains(where: { category in
+                               category.status == "done" && category.entries.contains { (me.competitorIds ?? []).contains($0.id) }
+                           }) {
+                            SendToTrainerCard(eventId: event.id, trainers: trainers)
                         }
                         if model.canFollow, let couples = event.couples, !couples.isEmpty {
                             couplesCard(event, couples, title: "Upozornění na výsledky")
@@ -1064,6 +1072,65 @@ struct CoupleScreen: View {
                 self.error = error.localizedDescription
             }
             saving = false
+        }
+    }
+}
+
+// The own couple's results at the competition to the trainers chosen in the
+// diary, with an optional message.
+private struct SendToTrainerCard: View {
+    let eventId: Int
+    let trainers: [String]
+    @State private var note = ""
+    @State private var sending = false
+    @State private var message: String?
+    @State private var isError = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("Výsledek trenérovi", systemImage: "paperplane").font(.headline).foregroundStyle(Theme.ink)
+            if trainers.isEmpty {
+                FieldNote(text: "Výsledek můžeš poslat trenérovi, až si ho vybereš v Deníku (Účet).")
+            } else {
+                FieldBox(label: "Vzkaz (nepovinné)") {
+                    TextField("jak se ti tančilo", text: $note, axis: .vertical)
+                        .lineLimit(1...4)
+                        .onChange(of: note) { _, value in
+                            if value.count > 300 { note = String(value.prefix(300)) }
+                        }
+                }
+                Button {
+                    Task { await send() }
+                } label: {
+                    Label("Poslat výsledek trenérovi", systemImage: "paperplane.fill")
+                }
+                .buttonStyle(PrimaryButtonStyle())
+                .disabled(sending)
+                Text(message ?? "Dostane: \(trainers.joined(separator: ", ")). Soutěž se ti sama zapíše do deníku.")
+                    .font(.caption)
+                    .foregroundStyle(isError ? Theme.busy.ink : Theme.inkSoft)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card(padding: 14)
+    }
+
+    private func send() async {
+        sending = true
+        defer { sending = false }
+        do {
+            let response = try await API.send(
+                "POST",
+                "/api/souteze/trenerum",
+                body: ["eventId": eventId, "note": note],
+                as: MessageResponse.self
+            )
+            isError = false
+            message = response.message ?? "Posláno."
+            note = ""
+        } catch {
+            isError = true
+            message = error.localizedDescription
         }
     }
 }

@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.MilitaryTech
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -141,6 +142,8 @@ data class CoupleHistoryEvent(
 data class CompetitionMe(
     // The member's couples (and as a soloist).
     val competitorIds: List<Int> = emptyList(),
+    // The trainers chosen in the couple's diary; null: no couple.
+    val trainers: List<String>? = null,
     val idt: Int,
     val name: String? = null,
     // "pending" (being looked up), "linked" or "notFound"
@@ -484,6 +487,15 @@ fun CompetitionEventScreen(eventId: Int, onCouple: (Int) -> Unit = {}, onBack: (
                     }
                 }
             }
+        }
+
+        val me = Competitions.weekend?.me
+        val trainers = me?.trainers
+        if (
+            event.mine && trainers != null &&
+            event.categories.any { category -> category.status == "done" && category.entries.any { it.id in me?.competitorIds.orEmpty() } }
+        ) {
+            item(key = "trainer") { SendToTrainerCard(event.id, trainers) }
         }
 
         if (!event.isUpcoming && event.couples.isNotEmpty() && Competitions.weekend?.canFollow == true) {
@@ -989,6 +1001,55 @@ fun CoupleScreen(competitorId: Int, onBack: () -> Unit) {
                 } else {
                     "Body a výsledky se načtou, až si pár přidáš do oblíbených."
                 },
+            )
+        }
+    }
+}
+
+// The own couple's results at the competition to the trainers chosen in the
+// diary, with an optional message.
+@Composable
+private fun SendToTrainerCard(eventId: Int, trainers: List<String>) {
+    val scope = rememberCoroutineScope()
+    var note by remember { mutableStateOf("") }
+    var sending by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var isError by remember { mutableStateOf(false) }
+
+    Card(padding = 14) {
+        Text("Výsledek trenérovi", color = P.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        if (trainers.isEmpty()) {
+            FieldNote("Výsledek můžeš poslat trenérovi, až si ho vybereš v Deníku (Účet).")
+        } else {
+            Field("Vzkaz (nepovinné)", note, { note = it.take(300) }, placeholder = "jak se ti tančilo")
+            PrimaryButton(
+                "Poslat výsledek trenérovi",
+                Modifier.fillMaxWidth().padding(top = 8.dp),
+                working = sending,
+                icon = Icons.AutoMirrored.Rounded.Send,
+            ) {
+                sending = true
+                scope.launch {
+                    runCatching {
+                        Api.send<MessageResponse>("POST", "/api/souteze/trenerum", mapOf("eventId" to eventId, "note" to note))
+                    }
+                        .onSuccess {
+                            isError = false
+                            message = it.message ?: "Posláno."
+                            note = ""
+                        }
+                        .onFailure {
+                            isError = true
+                            message = it.message
+                        }
+                    sending = false
+                }
+            }
+            Text(
+                message ?: "Dostane: ${trainers.joinToString(", ")}. Soutěž se ti sama zapíše do deníku.",
+                color = if (isError) P.busy.ink else P.inkSoft,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(top = 6.dp),
             )
         }
     }

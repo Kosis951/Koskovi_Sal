@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { normalizeUsername } from "@/lib/auth";
 import { type CompetitionActivityPush, readPushState, sendToTopic, sendToUsers, writePushState } from "@/lib/push";
 import { getRelayUrl, sendThroughRelay } from "@/lib/push-relay";
+import { addEntry, getChosenTrainers, getOwnCouple } from "@/lib/diary-db";
 
 // Results of the ČSTS competitions (Czech DanceSport Federation) of the club's
 // couples and soloists, for the current weekend. The data come from the
@@ -209,6 +210,8 @@ export type JudgingEvent = {
 export type CompetitionMe = {
   // The member's couples (and as a soloist), for its couple's page.
   competitorIds: number[];
+  // The trainers chosen in the couple's diary (names); null: no couple.
+  trainers: string[] | null;
   idt: number;
   name: string | null;
   state: "linked" | "notFound" | "pending";
@@ -415,8 +418,11 @@ export function getCompetitionMe(username: string | null | undefined): Competiti
 
   const athlete = readCache<StoredAthlete>(`athlete:${idt}`)?.data;
 
+  const couple = username ? getOwnCouple(username) : null;
+
   return {
     competitorIds: athlete?.competitorIds ?? [],
+    trainers: couple ? getChosenTrainers(couple.key).map((trainer) => trainer.name) : null,
     idt,
     name: athlete?.found ? athlete.name : null,
     state: !athlete ? "pending" : athlete.found ? "linked" : "notFound",
@@ -986,6 +992,7 @@ async function loadResult(key: string, event: StoredEvent, category: StoredCateg
     rows,
   } satisfies StoredResult);
 
+  writeCompetitionDiary(event, category, rows, data.entity?.type === "preliminary");
   await notifyResult(event, category, rows);
 }
 
@@ -1407,6 +1414,9 @@ export async function runCstsReminders() {
   reminderState.__cstsRemindersAt = Date.now();
   const now = pragueNow();
 
+  // Results already loaded, for accounts linked after them.
+  syncCompetitionDiaries();
+
   // Not at night.
   if (now.minutes < 8 * 60 || now.minutes >= 21 * 60) {
     return;
@@ -1744,4 +1754,131 @@ export function saveLiveActivity(username: string, eventId: number, token: strin
     `DELETE FROM csts_activities WHERE username = ? AND token NOT IN
        (SELECT token FROM csts_activities WHERE username = ? ORDER BY created_at DESC LIMIT 6)`,
   ).run(key, key);
+}
+
+// --- The couple's diary: its competitions, and sending results to trainers ---
+
+// "Dospělí C STT" → stt; single dances by the dance.
+function diaryStyleOf(label: string): "stt" | "lat" | "both" | "none" {
+  if (/\b(KOMB|10T)\b/.test(label)) {
+    return "both";
+  }
+
+  if (/\bLAT\b/.test(label) || /Cha-cha|Rumba|Samba|Paso doble|Jive/.test(label)) {
+    return "lat";
+  }
+
+  if (/\bSTT\b/.test(label) || /Waltz|Tango|Valčík|Slowfox|Quickstep/.test(label)) {
+    return "stt";
+  }
+
+  return "none";
+}
+
+function roundsText(count: number) {
+  return `${count} ${count === 1 ? "kolo" : count >= 2 && count <= 4 ? "kola" : "kol"}`;
+}
+
+// A competition of a linked member's couple goes to the couple's diary
+// (once: both partners linked write the same entry).
+function writeCompetitionDiary(event: StoredEvent, category: StoredCategory, rows: CompetitionResultRow[], preliminary: boolean) {
+  if (preliminary || rows.length === 0) {
+    return;
+  }
+
+  for (const link of allLinks()) {
+    const own = ownCompetitorIds(link.username);
+    const row = rows.find((candidate) => own.has(candidate.id));
+    const couple = row ? getOwnCouple(link.username) : null;
+
+    if (!row || !couple) {
+      continue;
+    }
+
+    const rounds = row.rounds.length > 0 ? row.rounds : row.lastRound ? [row.lastRound] : [];
+
+    addEntry(couple, link.username, {
+      date: category.date,
+      intensity: 0,
+      kind: "soutez",
+      // About 10 minutes danced in a round (can be changed in the diary).
+      minutes: Math.max(1, rounds.length) * 10,
+      note: [
+        [event.title, event.city].filter(Boolean).join(", "),
+        `${category.label}: ${resultSentence(row)}`,
+        rounds.length > 0 ? `Tančili ${roundsText(rounds.length)}: ${rounds.join(" → ")}` : "",
+        `Na startu ${rows.length}.`,
+        "Zapsáno automaticky z výsledků ČSTS.",
+      ]
+        .filter(Boolean)
+        .join("\n"),
+      source: `csts|${category.id}|${row.id}`,
+      style: diaryStyleOf(category.label),
+    });
+  }
+}
+
+function syncCompetitionDiaries() {
+  if (allLinks().length === 0) {
+    return;
+  }
+
+  for (const item of readCache<StoredCalendar>(`cal:${weekendWindow().from}`)?.data.events ?? []) {
+    const event = readCache<StoredEvent>(`event:${item.id}`)?.data;
+
+    for (const category of event?.categories ?? []) {
+      const result = readCache<StoredResult>(`result:${category.id}`)?.data;
+
+      if (event && result) {
+        writeCompetitionDiary(event, category, result.rows, result.preliminary);
+      }
+    }
+  }
+}
+
+// The own couple's results at a competition to the trainers chosen in its
+// diary (to their phones; the diary has them anyway). A string: what is
+// wrong; otherwise the message for the dancer.
+export async function sendResultsToTrainers(username: string, eventId: number, note = "") {
+  const couple = getOwnCouple(username);
+
+  if (!couple) {
+    return { error: "Deník a trenéři jsou jen pro pár – přidej partnera v Účtu." };
+  }
+
+  const trainers = getChosenTrainers(couple.key);
+
+  if (trainers.length === 0) {
+    return { error: "Nejdřív si v Deníku vyber trenéry." };
+  }
+
+  const data = getWeekendCompetitions(username);
+  const event = [...data.events, ...data.upcoming].find((item) => item.id === eventId);
+  const own = ownCompetitorIds(username);
+  const lines = (event?.categories ?? [])
+    .filter((category) => category.status === "done")
+    .flatMap((category) =>
+      category.entries
+        .filter((entry) => own.has(entry.id) && !entry.excused)
+        .map((entry) => `${category.label}: ${entry.summary}`),
+    );
+
+  if (!event || lines.length === 0) {
+    return { error: "U téhle soutěže zatím nemáš výsledek." };
+  }
+
+  const message = note.replace(/\s+/g, " ").trim().slice(0, 300);
+  await sendToUsers(
+    trainers.map((trainer) => trainer.username),
+    {
+      body: [...lines, message ? `„${message}“` : ""].filter(Boolean).join("\n"),
+      tag: `csts-trainer-${eventId}`,
+      title: `${couple.name} · ${event.title}`,
+      url: `/denik?par=${encodeURIComponent(couple.key)}`,
+    },
+  );
+
+  return {
+    message: `Posláno: ${trainers.map((trainer) => trainer.name).join(", ")}. Výsledek mají i v deníku.`,
+  };
 }
