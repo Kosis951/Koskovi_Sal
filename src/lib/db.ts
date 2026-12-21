@@ -17,7 +17,7 @@ export type Database = {
   transaction: <T extends (...args: never[]) => unknown>(fn: T) => T & { immediate: T };
 };
 
-const schemaVersion = 43;
+const schemaVersion = 44;
 
 // Regular trainings that existed before they became editable. `weekday` is
 // ISO (1 = Monday … 7 = Sunday); `alternate_title` is used every other week.
@@ -376,6 +376,11 @@ function migrate(db: Database) {
           created_at TEXT NOT NULL
         );
       `);
+    }
+
+    // A vote under an announcement that no longer takes answers.
+    if (version < 44) {
+      db.exec("ALTER TABLE announcements ADD COLUMN poll_closed_at TEXT;");
     }
 
     db.pragma(`user_version = ${schemaVersion}`);

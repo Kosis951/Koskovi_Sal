@@ -42,8 +42,8 @@ struct AccountScreen: View {
                     }
 
                     notificationsCard
-                    appearanceCard
                         .tourTarget(.notifications)
+                    appearanceCard
                     linksCard
 
                     // Out of the way at the very bottom, so nobody taps it by chance.

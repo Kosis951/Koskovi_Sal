@@ -101,6 +101,8 @@ data class AnnouncementPoll(
     // and all of them together.
     val lessons: Int? = null,
     val totalLessons: Int? = null,
+    // No more answers.
+    val closed: Boolean = false,
 )
 
 // "1 lekce", "3 lekce", "5 lekcí"
@@ -499,21 +501,24 @@ private fun PollSection(id: String, initial: AnnouncementPoll, isSignedIn: Boole
     var error by remember { mutableStateOf<String?>(null) }
     var showVoters by remember { mutableStateOf(false) }
 
-    fun vote(choice: Int?) {
+    fun send(path: String, body: Map<String, Any?>) {
         sending = true
         error = null
         scope.launch {
-            runCatching {
-                Api.send<PollResponse>("POST", "/api/info/${Api.segment(id)}/hlas", mapOf("choice" to choice))
-            }
+            runCatching { Api.send<PollResponse>("POST", path, body) }
                 .onSuccess { response -> response.poll?.let { poll = it } }
                 .onFailure { error = it.message }
             sending = false
         }
     }
 
+    fun vote(choice: Int?) = send("/api/info/${Api.segment(id)}/hlas", mapOf("choice" to choice))
+
+    // Those who write the announcements stop the vote or open it again.
+    fun toggleClosed() = send("/api/info/${Api.segment(id)}", mapOf("action" to if (poll.closed) "openPoll" else "closePoll"))
+
     poll.lessons?.let { max ->
-        LessonsPoll(poll, max, isSignedIn, sending, error, showVoters, { showVoters = !showVoters }, ::vote)
+        LessonsPoll(poll, max, isSignedIn, sending, error, showVoters, { showVoters = !showVoters }, { vote(it) }, { toggleClosed() })
         return
     }
 
@@ -531,21 +536,8 @@ private fun PollSection(id: String, initial: AnnouncementPoll, isSignedIn: Boole
                             Modifier.background(P.subtle).border(1.dp, P.line, RoundedCornerShape(50))
                         },
                     )
-                    .clickable(enabled = isSignedIn && !sending && !Tour.isActive) {
-                        sending = true
-                        error = null
-                        scope.launch {
-                            runCatching {
-                                Api.send<PollResponse>(
-                                    "POST",
-                                    "/api/info/${Api.segment(id)}/hlas",
-                                    mapOf("choice" to if (isMine) null else index),
-                                )
-                            }
-                                .onSuccess { response -> response.poll?.let { poll = it } }
-                                .onFailure { error = it.message }
-                            sending = false
-                        }
+                    .clickable(enabled = isSignedIn && !sending && !poll.closed && !Tour.isActive) {
+                        vote(if (isMine) null else index)
                     }
                     .padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -567,6 +559,7 @@ private fun PollSection(id: String, initial: AnnouncementPoll, isSignedIn: Boole
     }
     Text(
         when {
+            poll.closed -> "Hlasování je ukončené. Hlasovalo ${poll.counts.sum()}."
             !isSignedIn -> "Hlasovat můžeš po přihlášení v Účtu."
             poll.mine != null -> "Tvůj hlas je uložený. Klepnutím na něj ho zrušíš."
             else -> "Hlasovalo ${poll.counts.sum()}."
@@ -593,7 +586,18 @@ private fun PollSection(id: String, initial: AnnouncementPoll, isSignedIn: Boole
                 )
             }
         }
+        ClosePollButton(poll.closed, sending) { toggleClosed() }
     }
+}
+
+@Composable
+private fun ClosePollButton(closed: Boolean, sending: Boolean, onClick: () -> Unit) {
+    Text(
+        if (closed) "Znovu otevřít hlasování" else "Ukončit hlasování (odpovědi zůstanou)",
+        color = P.accent,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.clickable(enabled = !sending, onClick = onClick).padding(vertical = 4.dp),
+    )
 }
 
 private val webAddress = Regex("""https?://[^\s<>"]*[^\s<>".,;:!?)]""")
@@ -650,6 +654,7 @@ private fun LessonsPoll(
     showVoters: Boolean,
     onToggleVoters: () -> Unit,
     onVote: (Int?) -> Unit,
+    onToggleClosed: () -> Unit,
 ) {
     val mine = poll.mine?.plus(1) ?: 0
     val people = poll.counts.sum()
@@ -658,7 +663,14 @@ private fun LessonsPoll(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(P.subtle).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        if (mine == 0) {
+        if (poll.closed) {
+            Text(
+                "Zájem se už nesbírá." + if (mine > 0) " Máš zapsáno: ${lessonsText(mine)}." else "",
+                color = P.ink,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        } else if (mine == 0) {
             PrimaryButton("Mám zájem", enabled = isSignedIn && !sending && !Tour.isActive, icon = Icons.Rounded.Check) { onVote(0) }
         } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -676,15 +688,10 @@ private fun LessonsPoll(
                 )
                 StepButton("+", "O lekci víc", !sending && mine < max) { onVote(mine) }
             }
-            Text(
-                "Zrušit zájem",
-                color = P.inkMuted,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clickable(enabled = !sending) { onVote(null) }.padding(vertical = 2.dp),
-            )
+            SecondaryButton("Zrušit zájem", enabled = !sending, icon = Icons.Rounded.Close) { onVote(null) }
         }
         Text(
-            if (!isSignedIn) {
+            if (!isSignedIn && !poll.closed) {
                 "Zájem můžeš dát po přihlášení v Účtu."
             } else {
                 val who = if (people == 1) "člověk" else if (people in 2..4) "lidi" else "lidí"
@@ -709,6 +716,7 @@ private fun LessonsPoll(
                     }
                 }
             }
+            ClosePollButton(poll.closed, sending, onToggleClosed)
         }
     }
 }

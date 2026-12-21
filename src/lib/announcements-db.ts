@@ -36,6 +36,7 @@ type Row = {
   kind: string;
   pinned: number;
   poll: string | null;
+  poll_closed_at: string | null;
   title: string;
   updated_at: string | null;
 };
@@ -84,7 +85,9 @@ function fromRow(row: Row, viewer?: PollViewer): Announcement {
     id: row.id,
     kind: announcementKinds.find((item) => item.value === row.kind)?.value ?? "info",
     pinned: row.pinned === 1,
-    ...(spec && { poll: pollOf(row.id, spec.options, viewer, spec.lessons) }),
+    ...(spec && {
+      poll: { ...pollOf(row.id, spec.options, viewer, spec.lessons), ...(row.poll_closed_at && { closed: true }) },
+    }),
     title: row.title,
     updatedAt: row.updated_at ?? undefined,
   };
@@ -210,6 +213,12 @@ export function updateAnnouncement(id: string, input: AnnouncementInput) {
 
     if (input.poll !== undefined) {
       db.prepare("UPDATE announcements SET poll = ? WHERE id = ?").run(input.poll ? JSON.stringify(input.poll) : null, id);
+
+      // A vote taken away and later added again starts open.
+      if (!input.poll) {
+        db.prepare("UPDATE announcements SET poll_closed_at = NULL WHERE id = ?").run(id);
+      }
+
       // Answers stay with options that stayed in place (a fixed typo keeps
       // the votes); the rest are gone.
       db.prepare("DELETE FROM announcement_votes WHERE announcement_id = ? AND choice >= ?").run(id, optionCount(input.poll));
@@ -242,6 +251,15 @@ export function voteAnnouncement(id: string, username: string, choice: number | 
   }
 
   return true;
+}
+
+// Stops taking answers (they stay), or takes them again. False: no such vote.
+export function setPollClosed(id: string, closed: boolean) {
+  return (
+    getDb()
+      .prepare("UPDATE announcements SET poll_closed_at = ? WHERE id = ? AND poll IS NOT NULL")
+      .run(closed ? new Date().toISOString() : null, id).changes > 0
+  );
 }
 
 export function deleteAnnouncement(id: string) {

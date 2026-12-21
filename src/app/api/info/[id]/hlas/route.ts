@@ -32,6 +32,10 @@ export async function POST(request: NextRequest, context: RouteContext) {
     return NextResponse.json({ message: "Oznámení už neexistuje." }, { status: 404 });
   }
 
+  if (announcement.poll?.closed) {
+    return NextResponse.json({ message: "Hlasování už je ukončené." }, { status: 409 });
+  }
+
   if (isRateLimited(`news-vote:${username}`, 60, 60 * 60 * 1000)) {
     return NextResponse.json({ message: "Moc změn najednou, zkus to za chvíli." }, { status: 429 });
   }

@@ -33,6 +33,8 @@ export type Announcement = {
 };
 
 export type AnnouncementPoll = {
+  // No more answers (closed by those who write the announcements).
+  closed?: boolean;
   // How many chose each option.
   counts: number[];
   // Interest in lessons (a visiting trainer): one says how many lessons they

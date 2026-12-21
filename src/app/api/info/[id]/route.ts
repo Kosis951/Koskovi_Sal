@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { notifyAnnouncement, pushLimitMessage } from "@/lib/announcement-push";
-import { deleteAnnouncement, parseAnnouncement, readAnnouncement, updateAnnouncement } from "@/lib/announcements-db";
+import { deleteAnnouncement, parseAnnouncement, readAnnouncement, setPollClosed, updateAnnouncement } from "@/lib/announcements-db";
 import { requireNewsEditor } from "@/lib/api-auth";
 import { logAdminAction } from "@/lib/audit-log";
 import { isRateLimited } from "@/lib/simple-rate-limit";
@@ -36,6 +36,8 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
 // { action: "notify" } – sends the announcement to the phones again (to
 // remind of something posted earlier).
+// { action: "closePoll" | "openPoll" } – its vote stops taking answers, or
+// takes them again. Answers the vote as it is now.
 export async function POST(request: NextRequest, context: RouteContext) {
   const auth = await requireNewsEditor();
 
@@ -44,6 +46,25 @@ export async function POST(request: NextRequest, context: RouteContext) {
   }
 
   const payload = (await request.json().catch(() => null)) as { action?: unknown } | null;
+
+  if (payload?.action === "closePoll" || payload?.action === "openPoll") {
+    const { id } = await context.params;
+    const closed = payload.action === "closePoll";
+
+    if (!setPollClosed(id, closed)) {
+      return NextResponse.json({ message: "Hlasování už neexistuje." }, { status: 404 });
+    }
+
+    const changed = readAnnouncement(id, { canSeeVoters: true, username: auth.access.username });
+    logAdminAction(auth.access.username, "info.update", changed?.title ?? "oznámení", {
+      note: closed ? "hlasování ukončeno" : "hlasování znovu otevřeno",
+    });
+
+    return NextResponse.json({
+      message: closed ? "Hlasování je ukončené." : "Hlasování je znovu otevřené.",
+      poll: changed?.poll,
+    });
+  }
 
   if (payload?.action !== "notify") {
     return NextResponse.json({ message: "Neplatná akce." }, { status: 400 });

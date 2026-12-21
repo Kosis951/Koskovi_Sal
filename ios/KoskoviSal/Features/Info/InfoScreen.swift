@@ -448,11 +448,27 @@ private struct PollSection: View {
         self.isSignedIn = isSignedIn
     }
 
+    private var isClosed: Bool { poll.closed == true }
+
     var body: some View {
         if let max = poll.lessons {
             lessonsBody(max: max)
         } else {
             choiceBody
+        }
+    }
+
+    // Those who write the announcements stop the vote or open it again.
+    @ViewBuilder
+    private var closeButton: some View {
+        if poll.voters != nil {
+            Button(isClosed ? "Znovu otevřít hlasování" : "Ukončit hlasování (odpovědi zůstanou)") {
+                Task { await send("/api/info/\(API.segment(id))", ["action": isClosed ? "openPoll" : "closePoll"]) }
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(Theme.accent)
+            .buttonStyle(.plain)
+            .disabled(isSending)
         }
     }
 
@@ -462,7 +478,11 @@ private struct PollSection: View {
         let people = poll.counts.reduce(0, +)
 
         return VStack(alignment: .leading, spacing: 10) {
-            if mine == 0 {
+            if isClosed {
+                Text("Zájem se už nesbírá." + (mine > 0 ? " Máš zapsáno: \(AnnouncementPoll.lessonsText(mine))." : ""))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.ink)
+            } else if mine == 0 {
                 Button {
                     Task { await vote(0) }
                 } label: {
@@ -483,15 +503,15 @@ private struct PollSection: View {
                         .frame(minWidth: 70)
                     stepButton("plus", label: "O lekci víc", disabled: mine >= max) { await vote(mine) }
                 }
-                Button("Zrušit zájem") {
+                Button {
                     Task { await vote(nil) }
+                } label: {
+                    Label("Zrušit zájem", systemImage: "xmark")
                 }
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Theme.inkMuted)
-                .buttonStyle(.plain)
+                .buttonStyle(SecondaryButtonStyle())
                 .disabled(isSending)
             }
-            Text(!isSignedIn
+            Text(!isSignedIn && !isClosed
                 ? "Zájem můžeš dát po přihlášení v Účtu."
                 : "Zájem má \(people) \(people == 1 ? "člověk" : people >= 2 && people <= 4 ? "lidi" : "lidí"), dohromady \(AnnouncementPoll.lessonsText(poll.totalLessons ?? 0)).")
                 .font(.caption)
@@ -517,6 +537,7 @@ private struct PollSection: View {
                     }
                 }
             }
+            closeButton
         }
         .padding(12)
         .background(RoundedRectangle(cornerRadius: 14).fill(Theme.subtle))
@@ -564,12 +585,14 @@ private struct PollSection: View {
                         .overlay(Capsule().stroke(isMine ? Color.clear : Theme.line, lineWidth: 1))
                     }
                     .buttonStyle(.plain)
-                    .disabled(!isSignedIn || isSending)
+                    .disabled(!isSignedIn || isSending || isClosed)
                     .accessibilityLabel("\(option), hlasů \(index < poll.counts.count ? poll.counts[index] : 0)")
                     .accessibilityAddTraits(isMine ? .isSelected : [])
                 }
             }
-            Text(!isSignedIn
+            Text(isClosed
+                ? "Hlasování je ukončené. Hlasovalo \(poll.counts.reduce(0, +))."
+                : !isSignedIn
                 ? "Hlasovat můžeš po přihlášení v Účtu."
                 : poll.mine != nil
                 ? "Tvůj hlas je uložený. Klepnutím na něj ho zrušíš."
@@ -596,25 +619,25 @@ private struct PollSection: View {
                     }
                 }
             }
+            closeButton
         }
     }
 
     private func vote(_ choice: Int?) async {
-        isSending = true
-        error = nil
-        defer { isSending = false }
         var value: Any = NSNull()
         if let choice {
             value = choice
         }
+        await send("/api/info/\(API.segment(id))/hlas", ["choice": value])
+    }
+
+    private func send(_ path: String, _ body: [String: Any]) async {
+        isSending = true
+        error = nil
+        defer { isSending = false }
 
         do {
-            let response = try await API.send(
-                "POST",
-                "/api/info/\(API.segment(id))/hlas",
-                body: ["choice": value],
-                as: PollResponse.self
-            )
+            let response = try await API.send("POST", path, body: body, as: PollResponse.self)
             if let updated = response.poll {
                 poll = updated
             }

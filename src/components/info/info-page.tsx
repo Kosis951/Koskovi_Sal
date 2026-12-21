@@ -571,13 +571,13 @@ function PollBlock({ id, initial, isSignedIn }: { id: string; initial: Announcem
   const [error, setError] = useState("");
   const total = poll.counts.reduce((sum, count) => sum + count, 0);
 
-  async function vote(choice: number | null) {
+  async function send(url: string, body: object) {
     setIsSending(true);
     setError("");
 
     try {
-      const response = await fetch(`/api/info/${id}/hlas`, {
-        body: JSON.stringify({ choice: poll.mine === choice ? null : choice }),
+      const response = await fetch(url, {
+        body: JSON.stringify(body),
         headers: { "Content-Type": "application/json" },
         method: "POST",
       });
@@ -595,9 +595,29 @@ function PollBlock({ id, initial, isSignedIn }: { id: string; initial: Announcem
     }
   }
 
+  const vote = (choice: number | null) => send(`/api/info/${id}/hlas`, { choice: poll.mine === choice ? null : choice });
+  // Those who write the announcements stop the vote or open it again.
+  const closeButton = poll.voters ? (
+    <button
+      className="justify-self-start text-sm font-semibold text-accent hover:underline disabled:opacity-60"
+      disabled={isSending}
+      onClick={() => void send(`/api/info/${id}`, { action: poll.closed ? "openPoll" : "closePoll" })}
+      type="button"
+    >
+      {poll.closed ? "Znovu otevřít hlasování" : "Ukončit hlasování (odpovědi zůstanou)"}
+    </button>
+  ) : null;
+
   if (poll.lessons) {
     return (
-      <LessonsPoll error={error} isSending={isSending} isSignedIn={isSignedIn} onVote={(choice) => void vote(choice)} poll={poll} />
+      <LessonsPoll
+        closeButton={closeButton}
+        error={error}
+        isSending={isSending}
+        isSignedIn={isSignedIn}
+        onVote={(choice) => void vote(choice)}
+        poll={poll}
+      />
     );
   }
 
@@ -615,7 +635,7 @@ function PollBlock({ id, initial, isSignedIn }: { id: string; initial: Announcem
                   ? "border-accent bg-accent text-white"
                   : "border-line-strong bg-surface text-ink hover:border-accent"
               }`}
-              disabled={!isSignedIn || isSending}
+              disabled={!isSignedIn || isSending || poll.closed}
               key={option}
               onClick={() => void vote(index)}
               title={isMine ? "Klepnutím hlas zrušíš" : undefined}
@@ -631,7 +651,9 @@ function PollBlock({ id, initial, isSignedIn }: { id: string; initial: Announcem
         })}
       </div>
       <p className="text-xs text-ink-soft">
-        {!isSignedIn
+        {poll.closed
+          ? `Hlasování je ukončené. Hlasovalo ${total}.`
+          : !isSignedIn
           ? "Hlasovat můžeš po přihlášení."
           : poll.mine !== null
             ? "Tvůj hlas je uložený. Změnit ho můžeš kdykoli."
@@ -655,6 +677,7 @@ function PollBlock({ id, initial, isSignedIn }: { id: string; initial: Announcem
           </div>
         </details>
       ) : null}
+      {closeButton}
     </div>
   );
 }
@@ -662,12 +685,14 @@ function PollBlock({ id, initial, isSignedIn }: { id: string; initial: Announcem
 // Interest in lessons (a visiting trainer): "Mám zájem" and how many lessons;
 // those who write announcements see who wants how many, and the total.
 function LessonsPoll({
+  closeButton,
   error,
   isSending,
   isSignedIn,
   onVote,
   poll,
 }: {
+  closeButton: ReactNode;
   error: string;
   isSending: boolean;
   isSignedIn: boolean;
@@ -682,7 +707,11 @@ function LessonsPoll({
 
   return (
     <div className="mt-4 grid gap-2 rounded-xl border border-line bg-subtle p-3">
-      {mine === 0 ? (
+      {poll.closed ? (
+        <p className="text-sm font-semibold text-ink">
+          Zájem se už nesbírá.{mine > 0 ? ` Máš zapsáno: ${lessonsText(mine)}.` : ""}
+        </p>
+      ) : mine === 0 ? (
         <button
           className="inline-flex min-h-10 items-center justify-center gap-2 justify-self-start rounded-full bg-accent px-5 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-60"
           disabled={!isSignedIn || isSending}
@@ -719,20 +748,21 @@ function LessonsPoll({
             </button>
           </div>
           <button
-            className="text-sm font-semibold text-ink-muted hover:text-ink hover:underline disabled:opacity-60"
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-line-strong bg-surface px-4 text-sm font-semibold text-busy-ink transition hover:border-busy-ink disabled:opacity-60"
             disabled={isSending}
             onClick={() => onVote(null)}
             type="button"
           >
+            <X size={15} />
             Zrušit zájem
           </button>
         </div>
       )}
       <p className="text-xs text-ink-soft">
-        {!isSignedIn
+        {!isSignedIn && !poll.closed
           ? "Zájem můžeš dát po přihlášení."
           : `Zájem má ${people} ${people === 1 ? "člověk" : people >= 2 && people <= 4 ? "lidi" : "lidí"}, dohromady ${lessonsText(poll.totalLessons ?? 0)}.${
-              mine > 0 ? " Počet lekcí můžeš kdykoli změnit." : ""
+              mine > 0 && !poll.closed ? " Počet lekcí můžeš kdykoli změnit." : ""
             }`}
       </p>
       {error ? <p className={`rounded-lg border px-3 py-2 text-sm ${noticeTone.error}`}>{error}</p> : null}
@@ -753,6 +783,7 @@ function LessonsPoll({
           </ul>
         </details>
       ) : null}
+      {closeButton}
     </div>
   );
 }

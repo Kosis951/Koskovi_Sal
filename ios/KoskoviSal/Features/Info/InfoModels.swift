@@ -27,6 +27,8 @@ struct AnnouncementPoll: Decodable, Hashable {
     // and all of them together.
     var lessons: Int? = nil
     var totalLessons: Int? = nil
+    // No more answers.
+    var closed: Bool? = nil
 
     // "1 lekce", "3 lekce", "5 lekcí"
     static func lessonsText(_ count: Int) -> String {
