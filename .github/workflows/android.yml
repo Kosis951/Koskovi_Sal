@@ -23,7 +23,7 @@ jobs:
     name: APK
     runs-on: ubuntu-24.04
     env:
-      VERSION_NAME: "1.2.4"
+      VERSION_NAME: "1.2.5"
     steps:
       - uses: actions/checkout@v5
 

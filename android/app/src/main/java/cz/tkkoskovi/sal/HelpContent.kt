@@ -5,7 +5,7 @@ import androidx.compose.material.icons.rounded.*
 
 // Generated from navod/navod.json by scripts/navod.mjs, do not edit.
 object HelpContent {
-    const val VERSION = "1.2.4"
+    const val VERSION = "1.2.5"
 
     val news = listOf(
         "Soutěže: přihlášené páry z klubu, výsledky, oblíbené páry a propojení s ČSTS.",

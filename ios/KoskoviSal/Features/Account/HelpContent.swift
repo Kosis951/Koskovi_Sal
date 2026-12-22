@@ -1,7 +1,7 @@
 // Generated from navod/navod.json by scripts/navod.mjs, do not edit.
 
 extension HelpTopic {
-    static let version = "1.2.4"
+    static let version = "1.2.5"
 
     static let news: [String] = [
         "Soutěže: přihlášené páry z klubu, výsledky, oblíbené páry a propojení s ČSTS.",
