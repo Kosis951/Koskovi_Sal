@@ -15,3 +15,9 @@
     kotlinx.serialization.KSerializer serializer(...);
 }
 -keep,includedescriptorclasses class cz.tkkoskovi.sal.**$$serializer { *; }
+
+# WorkManager (comes with the widget, Glance) creates these by reflection; from
+# version 9 of the Android plugin "-keep class" alone no longer keeps their
+# constructor and the app would crash right at its start.
+-keep class * extends androidx.room.RoomDatabase { <init>(); }
+-keep class * extends androidx.work.InputMerger { <init>(); }
