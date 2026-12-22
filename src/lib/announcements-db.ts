@@ -18,6 +18,7 @@ import { createNameLookup, isClubMember, normalizeUsername, type AdminAccess } f
 import { sortedDays } from "@/lib/camps";
 import { campViewer, getActiveCamps, getFreePlaces, getMyCamps, getPlannedCamps } from "@/lib/camps-db";
 import { getDb } from "@/lib/db";
+import { getPartnerMap } from "@/lib/partners-db";
 import { can } from "@/lib/permissions";
 import { addDaysToKey } from "@/lib/public-schedule";
 import { getPublishedSchedules, scheduleRange } from "@/lib/public-schedule-db";
@@ -93,12 +94,33 @@ function fromRow(row: Row, viewer?: PollViewer): Announcement {
   };
 }
 
+type Vote = { choice: number; username: string };
+
+// Interest in lessons is the couple's: of two partners' answers (each gave
+// their own before they became partners) the later one counts.
+function coupleVotes(votes: Vote[], partners: Map<string, string>) {
+  const latest = new Map<string, Vote>();
+
+  for (const vote of votes) {
+    const partner = partners.get(vote.username);
+    const key = partner ? [vote.username, normalizeUsername(partner)].sort().join("|") : vote.username;
+    latest.delete(key);
+    latest.set(key, vote);
+  }
+
+  return [...latest.values()];
+}
+
 function pollOf(id: string, options: string[], viewer?: PollViewer, lessons?: number) {
-  const votes = getDb()
+  const stored = getDb()
     .prepare("SELECT username, choice FROM announcement_votes WHERE announcement_id = ? ORDER BY voted_at")
-    .all(id) as Array<{ choice: number; username: string }>;
+    .all(id) as Vote[];
+  const partners = lessons ? getPartnerMap() : new Map<string, string>();
+  const votes = lessons ? coupleVotes(stored, partners) : stored;
   const own = viewer?.username ? normalizeUsername(viewer.username) : null;
-  const names = viewer?.canSeeVoters ? createNameLookup() : null;
+  const partner = own ? partners.get(own) : undefined;
+  const mine = votes.find((vote) => vote.username === own || (partner && vote.username === normalizeUsername(partner)));
+  const names = viewer?.canSeeVoters || partner ? createNameLookup() : null;
 
   const counts = options.map((_, index) => votes.filter((vote) => vote.choice === index).length);
 
@@ -106,15 +128,24 @@ function pollOf(id: string, options: string[], viewer?: PollViewer, lessons?: nu
     counts,
     ...(lessons && {
       lessons,
+      ...(partner && { partner: names?.fullName(partner) }),
+      people: votes.reduce((sum, vote) => sum + (partners.has(vote.username) ? 2 : 1), 0),
       totalLessons: counts.reduce((sum, count, index) => sum + count * (index + 1), 0),
     }),
-    mine: votes.find((vote) => vote.username === own)?.choice ?? null,
+    mine: mine?.choice ?? null,
     options,
-    ...(names && {
-      voters: votes
-        .filter((vote) => vote.choice < options.length)
-        .map((vote) => ({ choice: vote.choice, name: names.name(vote.username) })),
-    }),
+    ...(viewer?.canSeeVoters &&
+      names && {
+        voters: votes
+          .filter((vote) => vote.choice < options.length)
+          .map((vote) => ({
+            choice: vote.choice,
+            name: [vote.username, partners.get(vote.username)]
+              .filter((username) => username !== undefined)
+              .map((username) => names.fullName(username))
+              .join(" a "),
+          })),
+      }),
   };
 }
 
@@ -229,7 +260,8 @@ export function updateAnnouncement(id: string, input: AnnouncementInput) {
 }
 
 // One's answer (index of the option), or null to take it back. False when
-// the announcement has no such option.
+// the announcement has no such option. Interest in lessons is shared by a
+// couple: either of them changes it or takes it back for both.
 export function voteAnnouncement(id: string, username: string, choice: number | null) {
   const announcement = readAnnouncement(id);
 
@@ -238,17 +270,20 @@ export function voteAnnouncement(id: string, username: string, choice: number | 
   }
 
   const key = normalizeUsername(username);
+  const partner = announcement.poll.lessons ? getPartnerMap().get(key) : undefined;
+  const db = getDb();
 
-  if (choice === null) {
-    getDb().prepare("DELETE FROM announcement_votes WHERE announcement_id = ? AND username = ?").run(id, key);
-  } else {
-    getDb()
-      .prepare(
-        `INSERT INTO announcement_votes (announcement_id, username, choice, voted_at) VALUES (?, ?, ?, ?)
-         ON CONFLICT (announcement_id, username) DO UPDATE SET choice = excluded.choice, voted_at = excluded.voted_at`,
-      )
-      .run(id, key, choice, new Date().toISOString());
-  }
+  db.transaction(() => {
+    for (const name of partner ? [key, normalizeUsername(partner)] : [key]) {
+      db.prepare("DELETE FROM announcement_votes WHERE announcement_id = ? AND username = ?").run(id, name);
+    }
+
+    if (choice !== null) {
+      db.prepare(
+        "INSERT INTO announcement_votes (announcement_id, username, choice, voted_at) VALUES (?, ?, ?, ?)",
+      ).run(id, key, choice, new Date().toISOString());
+    }
+  })();
 
   return true;
 }

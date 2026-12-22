@@ -101,6 +101,10 @@ data class AnnouncementPoll(
     // and all of them together.
     val lessons: Int? = null,
     val totalLessons: Int? = null,
+    // Partners share one interest: how many people have it (a couple is two),
+    // and the name of the viewer's partner.
+    val people: Int? = null,
+    val partner: String? = null,
     // No more answers.
     val closed: Boolean = false,
 )
@@ -657,7 +661,7 @@ private fun LessonsPoll(
     onToggleClosed: () -> Unit,
 ) {
     val mine = poll.mine?.plus(1) ?: 0
-    val people = poll.counts.sum()
+    val people = poll.people ?: poll.counts.sum()
 
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(P.subtle).padding(12.dp),
@@ -700,6 +704,9 @@ private fun LessonsPoll(
             color = P.inkSoft,
             fontSize = 12.sp,
         )
+        if (poll.partner != null && !poll.closed) {
+            Text("Zájem platí pro vás oba, jako partnera/ku máš: ${poll.partner}.", color = P.inkSoft, fontSize = 12.sp)
+        }
         error?.let { ErrorBanner(it) }
         poll.voters?.let { voters ->
             Text(

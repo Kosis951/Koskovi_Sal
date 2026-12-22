@@ -475,7 +475,7 @@ private struct PollSection: View {
     // Interest in lessons: "Mám zájem", then how many (− / +).
     private func lessonsBody(max: Int) -> some View {
         let mine = poll.mine.map { $0 + 1 } ?? 0
-        let people = poll.counts.reduce(0, +)
+        let people = poll.people ?? poll.counts.reduce(0, +)
 
         return VStack(alignment: .leading, spacing: 10) {
             if isClosed {
@@ -516,6 +516,11 @@ private struct PollSection: View {
                 : "Zájem má \(people) \(people == 1 ? "člověk" : people >= 2 && people <= 4 ? "lidi" : "lidí"), dohromady \(AnnouncementPoll.lessonsText(poll.totalLessons ?? 0)).")
                 .font(.caption)
                 .foregroundStyle(Theme.inkSoft)
+            if let partner = poll.partner, !isClosed {
+                Text("Zájem platí pro vás oba, jako partnera/ku máš: \(partner).")
+                    .font(.caption)
+                    .foregroundStyle(Theme.inkSoft)
+            }
             if let error {
                 ErrorBanner(text: error)
             }

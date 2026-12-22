@@ -27,6 +27,10 @@ struct AnnouncementPoll: Decodable, Hashable {
     // and all of them together.
     var lessons: Int? = nil
     var totalLessons: Int? = nil
+    // Partners share one interest: how many people have it (a couple is two),
+    // and the name of the viewer's partner.
+    var people: Int? = nil
+    var partner: String? = nil
     // No more answers.
     var closed: Bool? = nil
 

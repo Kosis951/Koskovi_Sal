@@ -701,7 +701,7 @@ function LessonsPoll({
 }) {
   const max = poll.lessons ?? 1;
   const mine = poll.mine === null ? 0 : poll.mine + 1;
-  const people = poll.counts.reduce((sum, count) => sum + count, 0);
+  const people = poll.people ?? poll.counts.reduce((sum, count) => sum + count, 0);
   const stepButton =
     "inline-flex h-10 w-10 items-center justify-center rounded-full border border-line-strong bg-surface text-lg font-bold text-ink transition hover:border-accent disabled:opacity-40";
 
@@ -765,6 +765,9 @@ function LessonsPoll({
               mine > 0 && !poll.closed ? " Počet lekcí můžeš kdykoli změnit." : ""
             }`}
       </p>
+      {poll.partner && !poll.closed ? (
+        <p className="text-xs text-ink-soft">Zájem platí pro vás oba, jako partnera/ku máš: {poll.partner}.</p>
+      ) : null}
       {error ? <p className={`rounded-lg border px-3 py-2 text-sm ${noticeTone.error}`}>{error}</p> : null}
       {poll.voters ? (
         <details className="rounded-lg border border-line bg-surface px-3 py-2 text-sm">

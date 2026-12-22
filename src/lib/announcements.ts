@@ -46,6 +46,11 @@ export type AnnouncementPoll = {
   // The viewer's own answer (index into options), if any.
   mine: number | null;
   options: string[];
+  // With `lessons`, a couple of partners has one answer together: how many
+  // people are interested (a couple is two; `counts` has it once)…
+  people?: number;
+  // …and the name of the viewer's partner, whom the answer counts for too.
+  partner?: string;
   // Who answered what: only for those who write the announcements.
   voters?: Array<{ choice: number; name: string }>;
 };
