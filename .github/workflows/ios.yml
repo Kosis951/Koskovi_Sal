@@ -5,7 +5,7 @@ name: iOS
 on:
   push:
     branches: [main]
-    paths: ["ios/**", ".github/workflows/ios.yml"]
+    paths: ["ios/**", "navod/**", ".github/workflows/ios.yml"]
   workflow_dispatch:
     inputs:
       testflight:
@@ -98,6 +98,11 @@ jobs:
 
       - uses: actions/checkout@v5
         if: steps.setup.outputs.ready == 'true'
+
+      # The guide, news and version of the apps match navod/navod.json.
+      - name: Návod a novinky
+        if: steps.setup.outputs.ready == 'true'
+        run: node scripts/navod.mjs --check
 
       - name: Xcode a projekt
         if: steps.setup.outputs.ready == 'true'

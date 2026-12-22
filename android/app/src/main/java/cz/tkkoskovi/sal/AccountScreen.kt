@@ -11,8 +11,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.border
-import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.PrivacyTip
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.QuestionMark
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Key
@@ -84,6 +84,7 @@ fun AccountScreen(session: SessionModel) {
     var signingOut by remember { mutableStateOf(false) }
     var sendingFeedback by remember { mutableStateOf(false) }
     var showingHelp by remember { mutableStateOf(false) }
+    var showingSettings by remember { mutableStateOf(false) }
     // The diary open over the account: "" the own one, else a student's couple.
     var diary by remember { mutableStateOf<Pair<String, String>?>(null) }
 
@@ -151,13 +152,13 @@ fun AccountScreen(session: SessionModel) {
             }
         }
 
-        item { Box(Modifier.tourTarget(TourTarget.Notifications)) { NotificationsCard(session) } }
-
-        // Light or dark, as on the web (the sun and moon in its header).
         item {
-            Card {
-                CardTitle("Vzhled", Icons.Rounded.Contrast)
-                ChoicePills(Appearance.options, Appearance.mode) { Appearance.set(it) }
+            Box(Modifier.tourTarget(TourTarget.Settings)) {
+                Card(padding = 8) {
+                    Box(Modifier.padding(horizontal = 8.dp)) {
+                        AccountRow(Icons.Rounded.Settings, "Nastavení aplikace", "Upozornění a vzhled") { showingSettings = true }
+                    }
+                }
             }
         }
 
@@ -167,8 +168,6 @@ fun AccountScreen(session: SessionModel) {
                     Box(Modifier.padding(horizontal = 8.dp)) {
                         AccountRow(Icons.Rounded.MenuBook, "Návod a novinky", "Jak fungují funkce aplikace, co je nového") { showingHelp = true }
                     }
-                    RowDivider()
-                    LinkRow(Icons.Rounded.Public, "Web sal.tkkoskovi.cz") { uri.openUri(Api.web("/")) }
                     RowDivider()
                     LinkRow(Icons.Rounded.HelpOutline, "Podpora") { uri.openUri("https://app.tkkoskovi.cz/support") }
                     RowDivider()
@@ -209,6 +208,10 @@ fun AccountScreen(session: SessionModel) {
             confirm = "Odhlásit se",
             onDismiss = { signingOut = false },
         ) { scope.launch { session.signOut() } }
+    }
+
+    if (showingSettings) {
+        AppSettingsSheet(session) { showingSettings = false }
     }
 
     if (showingHelp) {
@@ -278,6 +281,19 @@ private fun DeleteAccountSheet(onDismiss: () -> Unit, onDeleted: () -> Unit) {
     }
 }
 
+// Účet → Nastavení aplikace: the notifications and the look.
+@Composable
+private fun AppSettingsSheet(session: SessionModel, onDismiss: () -> Unit) {
+    BrandSheet(title = "Nastavení aplikace", subtitle = "Upozornění a vzhled", onDismiss = onDismiss, tall = true) {
+        NotificationsCard(session)
+        // Light or dark, as on the web (the sun and moon in its header).
+        Card {
+            CardTitle("Vzhled", Icons.Rounded.Contrast)
+            ChoicePills(Appearance.options, Appearance.mode) { Appearance.set(it) }
+        }
+    }
+}
+
 // Notifications through Google, as in the iPhone app.
 @Composable
 private fun NotificationsCard(session: SessionModel) {
@@ -290,7 +306,7 @@ private fun NotificationsCard(session: SessionModel) {
         if (granted && topic != null) {
             scope.launch { Push.set(topic, true) }
         } else if (!granted) {
-            Push.message = "Upozornění jsou pro aplikaci vypnutá. Zapni je v Nastavení → Aplikace → TK Koškovi → Oznámení."
+            Push.message = "Upozornění jsou pro aplikaci vypnutá. Zapni je v nastavení telefonu: Nastavení → Aplikace → TK Koškovi → Oznámení."
         }
     }
 

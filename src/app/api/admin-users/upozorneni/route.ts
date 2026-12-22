@@ -73,7 +73,7 @@ export async function POST(request: NextRequest) {
       })
     : NextResponse.json(
         {
-          message: `${username} má připojený telefon (${devices}), ale upozornění se nepodařilo doručit. Zkus to za chvíli; když to nepůjde, ať v aplikaci pošle zkušební upozornění (Účet → Upozornění).`,
+          message: `${username} má připojený telefon (${devices}), ale upozornění se nepodařilo doručit. Zkus to za chvíli; když to nepůjde, ať v aplikaci pošle zkušební upozornění (Účet → Nastavení aplikace).`,
         },
         { status: 502 },
       );

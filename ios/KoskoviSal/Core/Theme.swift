@@ -21,7 +21,7 @@ extension UIColor {
     }
 }
 
-// Light or dark, as chosen in Účet → Vzhled ("system": as the phone is).
+// Light or dark, as chosen in Účet → Nastavení aplikace ("system": as the phone is).
 enum Appearance: String, CaseIterable {
     case system, light, dark
 

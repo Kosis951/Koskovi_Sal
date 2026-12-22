@@ -7,6 +7,7 @@ on:
     branches: [main]
     paths:
       - "android/**"
+      - "navod/**"
       - ".github/workflows/android.yml"
   workflow_dispatch:
 
@@ -25,6 +26,10 @@ jobs:
       VERSION_NAME: "1.2.4"
     steps:
       - uses: actions/checkout@v5
+
+      # The guide, news and version of the apps match navod/navod.json.
+      - name: Návod a novinky
+        run: node scripts/navod.mjs --check
 
       - uses: actions/setup-java@v4
         with:

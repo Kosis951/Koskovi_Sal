@@ -166,7 +166,7 @@ final class PushModel {
             if !granted {
                 topics.remove(topic)
                 UserDefaults.standard.set(topics.map(\.rawValue).sorted(), forKey: Self.topicsKey)
-                message = "Upozornění jsou pro aplikaci vypnutá. Zapni je v Nastavení → TK Koškovi → Oznámení."
+                message = "Upozornění jsou pro aplikaci vypnutá. Zapni je v nastavení telefonu: Nastavení → TK Koškovi → Oznámení."
                 return
             }
         }

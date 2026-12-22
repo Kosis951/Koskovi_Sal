@@ -514,7 +514,7 @@ fun CompetitionEventScreen(eventId: Int, onCouple: (Int) -> Unit = {}, onBack: (
         item {
             FieldNote(
                 if (Competitions.weekend?.canFollow == true) {
-                    "Výsledky jsou z webu ČSTS, obvykle pár minut po skončení kategorie. Zvonečkem u páru si zapneš upozornění jen na jeho výsledky z této soutěže, na všechny páry z klubu v Účtu → Upozornění."
+                    "Výsledky jsou z webu ČSTS, obvykle pár minut po skončení kategorie. Zvonečkem u páru si zapneš upozornění jen na jeho výsledky z této soutěže, na všechny páry z klubu v Účtu → Nastavení aplikace."
                 } else {
                     "Výsledky jsou z webu ČSTS, obvykle pár minut po skončení kategorie. Po přihlášení si můžeš zapnout upozornění na vybrané páry."
                 },

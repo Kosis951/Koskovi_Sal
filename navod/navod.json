@@ -1,0 +1,358 @@
+{
+  "version": "1.2.4",
+  "news": {
+    "1.2.4": [
+      "Soutěže: přihlášené páry z klubu, výsledky, oblíbené páry a propojení s ČSTS.",
+      "Výsledek soutěže se sám zapíše do deníku a můžeš ho poslat trenérovi.",
+      "Zájem o lekce: u oznámení řekneš, kolik lekcí chceš, třeba u zahraničního trenéra. Zájem jde kdykoli zrušit.",
+      "Nastavení aplikace v Účtu: upozornění a vzhled (světlý, tmavý, nebo podle telefonu) na jednom místě.",
+      "Tréninkový deník a žáci jsou teď v Účtu, oznámení úplně nahoře v Infu."
+    ]
+  },
+  "topics": [
+    {
+      "id": "hall",
+      "ios": "calendar",
+      "android": "CalendarMonth",
+      "audience": "all",
+      "since": "1.2.0",
+      "title": "Kalendář sálu",
+      "place": "Kalendář",
+      "text": "Nahoře hned vidíš, jestli je sál volný: zelená znamená volno, červená obsazeno, šedá zavřeno. Čeká na úklid neznamená obsazeno, akce už skončila a trénovat můžeš. Kdo sál uklidí, klepne na Uklidil jsem sál. Klepnutím na den uvidíš jeho program, tažením do strany přepneš týden nebo měsíc.",
+      "path": "/"
+    },
+    {
+      "id": "news",
+      "ios": "megaphone",
+      "android": "Campaign",
+      "audience": "all",
+      "since": "1.2.4",
+      "title": "Oznámení a hlasování",
+      "place": "Info",
+      "text": "Oznámení klubu najdeš úplně nahoře v Infu. Pod některými se hlasuje: klepni na odpověď, dalším klepnutím na ni hlas zrušíš. Hlasovat můžeš po přihlášení.",
+      "path": "/info"
+    },
+    {
+      "id": "interest",
+      "ios": "hand.raised",
+      "android": "HowToVote",
+      "audience": "all",
+      "since": "1.2.4",
+      "title": "Zájem o lekce u zahraničního trenéra",
+      "place": "Info → Oznámení",
+      "text": "Když se chystá zahraniční trenér, klepni u oznámení na Mám zájem a tlačítky − a + vyber, kolik lekcí chceš. Počet můžeš měnit, dokud se zájem sbírá. Rozmyslel/a sis to? Klepni na Zrušit zájem. Zájem ještě není objednaná lekce, časy pak najdeš v rozpisu externího trenéra.",
+      "path": "/info"
+    },
+    {
+      "id": "results",
+      "ios": "trophy",
+      "android": "EmojiEvents",
+      "audience": "all",
+      "since": "1.2.4",
+      "title": "Soutěže a výsledky",
+      "place": "Info → Soutěže",
+      "text": "Uvidíš, kde jsou páry z klubu přihlášené na 6 týdnů dopředu, a o víkendu jejich výsledky. Klepnutím na soutěž zjistíš, kdo na ní tančí, a zvonečkem u páru si zapneš upozornění na jeho výsledky.",
+      "path": "/info"
+    },
+    {
+      "id": "couple",
+      "ios": "star",
+      "android": "Star",
+      "audience": "all",
+      "since": "1.2.4",
+      "title": "Stránka páru a oblíbené",
+      "place": "Info → Soutěže → pár",
+      "text": "Klepni u soutěže na pár a uvidíš jeho třídu a body, přihlášky a výsledky za poslední rok. Když si ho přidáš do oblíbených, dostaneš upozornění ze všech jeho soutěží i den před koncem přihlášek. Body a výsledky se načtou pár minut po přidání.",
+      "path": "/info"
+    },
+    {
+      "id": "csts",
+      "ios": "person.text.rectangle",
+      "android": "Badge",
+      "audience": "all",
+      "since": "1.2.4",
+      "title": "Propojení s ČSTS",
+      "place": "Info → Soutěže → Můj ČSTS",
+      "text": "Zadej svoje číslo IDT (jde to i v Účtu → Můj profil). Tvoje soutěže se označí a výsledky svého páru dostaneš bez dalšího nastavování. Soutěž se sama zapíše do deníku: kolik kol jste tančili a jak jste dopadli. Z detailu soutěže můžeš výsledek poslat trenérovi, kterého máte vybraného v deníku. Kdo porotuje, uvidí i svoje porotování a večer předem dostane připomínku. Soutěže si můžeš přidat i do kalendáře v telefonu.",
+      "path": "/info"
+    },
+    {
+      "id": "follow",
+      "ios": "iphone",
+      "audience": "trainer",
+      "since": "1.2.4",
+      "title": "Den soutěže na zamčené obrazovce",
+      "place": "iPhone",
+      "text": "Když sleduješ páry zvonečkem nebo je máš v oblíbených, ukáže se ti v den jejich soutěže průběh na zamčené obrazovce: poslední výsledek a kolik kategorií je hotovo. Zmizí po poslední kategorii."
+    },
+    {
+      "id": "lessons",
+      "ios": "figure.dance",
+      "android": "EventAvailable",
+      "audience": "dancer",
+      "since": "1.2.0",
+      "title": "Objednání lekce",
+      "place": "Lekce → Trenéři",
+      "text": "Vyber trenéra a klepni na volný termín. Lekce platí, až ji trenér potvrdí. Potvrzené i čekající lekce máš v části Moje lekce, kde je můžeš i zrušit.",
+      "path": "/lekce"
+    },
+    {
+      "id": "shift",
+      "ios": "exclamationmark.circle",
+      "android": "ErrorOutline",
+      "audience": "dancer",
+      "since": "1.2.0",
+      "title": "Vykřičník a posun lekce",
+      "place": "Lekce → Trenéři",
+      "text": "Vykřičník u lekce znamená, že je před ní volno. Den předem se lekce posune na začátek volna a ty posun potvrdíš do hodiny. Trenér může při potvrzení posun vypnout, pak lekce zůstane ve svém čase a uvidíš to u ní.",
+      "path": "/lekce"
+    },
+    {
+      "id": "schedule",
+      "ios": "calendar.badge.clock",
+      "android": "EventNote",
+      "audience": "all",
+      "since": "1.2.0",
+      "title": "Rozpis externího trenéra",
+      "place": "Lekce → Externí trenér",
+      "text": "Když přijede externí trenér, najdeš tu jeho rozpis po dnech. Tvoje lekce najdeme podle příjmení, zvýrazní se a připomeneme ti je hodinu předem. Píše tě trenér jinak? Nastav si Jméno v rozpisu. Zrušit lekci jde do týdne před příjezdem trenéra, o přesun nebo prohození můžeš požádat nejpozději 4 hodiny před lekcí. Potom už jen osobně u organizátora.",
+      "path": "/rozpis"
+    },
+    {
+      "id": "swap",
+      "ios": "arrow.left.arrow.right",
+      "android": "SwapHoriz",
+      "audience": "dancer",
+      "since": "1.2.0",
+      "title": "Prohození lekcí v rozpisu",
+      "place": "Lekce → Externí trenér",
+      "text": "Chceš se s jiným párem prohodit? Klepni na svou lekci v rozpisu, zvol Přesunout a vyber lekci, se kterou se chceš prohodit. Ostatní dostanou žádost a potvrdí ji tlačítkem Souhlasím, nebo ji odmítnou. Požádat jde nejpozději 4 hodiny před dřívější z obou lekcí, potvrdit nejpozději 2 hodiny před ní. Prohození platí, až souhlasí všichni, kdo mají účet.",
+      "path": "/rozpis"
+    },
+    {
+      "id": "market",
+      "ios": "arrow.left.arrow.right.square",
+      "android": "SwapHorizontalCircle",
+      "audience": "dancer",
+      "since": "1.2.0",
+      "title": "Burza lekcí",
+      "place": "Lekce → Burza",
+      "text": "Nemůžeš na svou potvrzenou lekci u trenéra? V Burze ji nabídni ostatním: buď k výměně za jinou lekci u stejného trenéra, nebo ji přenech či prodej (cenu napsat nemusíš). Kdo o ni má zájem, pošle žádost a ty ji potvrdíš. Platbu si domluvíte mimo aplikaci. Dole si vyber trenéry, jejichž nabídky chceš sledovat, a zapni si upozornění.",
+      "path": "/burza-lekci"
+    },
+    {
+      "id": "week",
+      "ios": "calendar.day.timeline.left",
+      "android": "CalendarViewWeek",
+      "audience": "trainer",
+      "since": "1.2.0",
+      "title": "Týdenní kalendář lekcí",
+      "place": "Lekce → Trenéři",
+      "text": "Jako trenér vidíš své lekce i jako kalendář na celý týden. Klepnutím do volna zapíšeš lekci, klepnutím na lekci ji potvrdíš, odmítneš nebo zrušíš. Při potvrzení můžeš vypnout posun, aby lekce zůstala v čase. V části Časy výuky nastavíš, kdy učíš a jak dlouhé lekce jsou.",
+      "path": "/lekce"
+    },
+    {
+      "id": "diary",
+      "ios": "book.closed",
+      "android": "MenuBook",
+      "audience": "dancer",
+      "since": "1.2.0",
+      "title": "Tréninkový deník páru",
+      "place": "Účet → Tréninkový deník",
+      "text": "Zapisuj tréninky a lekce a sleduj statistiky a zátěž vašeho páru. Lekce za poslední 3 týdny doplníš jedním klepnutím, soutěže se s propojeným ČSTS zapíšou samy. Poznámky od trenérů najdeš nahoře v části Od trenéra. Deník vidíte vy dva a trenéři, které si vyberete.",
+      "path": "/profil"
+    },
+    {
+      "id": "students",
+      "ios": "person.2",
+      "android": "Groups",
+      "audience": "trainer",
+      "since": "1.2.0",
+      "title": "Žáci a poznámky do deníku",
+      "place": "Účet → Žáci",
+      "text": "Najdeš tu deníky párů, které si tě vybraly jako trenéra. Ke každému záznamu můžeš připsat poznámku, pár ji uvidí v části Od trenéra. Můžeš jim zapsat i tréninkový plán.",
+      "path": "/profil"
+    },
+    {
+      "id": "camps",
+      "ios": "tent",
+      "android": "Hiking",
+      "audience": "all",
+      "since": "1.2.0",
+      "title": "Soustředění",
+      "place": "Info → Plánované akce",
+      "text": "Přihlášku na soustředění otevřeš v Infu v Plánovaných akcích. Odeslané přihlášky najdeš v Infu pod Moje přihlášky, i s platbou přes QR kód a se svými lekcemi z rozpisu soustředění. Přihlášku můžeš zrušit i sám/sama, storno se počítá podle počtu dní předem.",
+      "path": "/info"
+    },
+    {
+      "id": "partner",
+      "ios": "person.2.circle",
+      "android": "People",
+      "audience": "dancer",
+      "since": "1.2.0",
+      "title": "Partner/ka",
+      "place": "Účet",
+      "text": "Tančíte každý na svůj účet? V Účtu si najdi partnera nebo partnerku. Pak uvidíte lekce i deník společně.",
+      "path": "/profil"
+    },
+    {
+      "id": "notifications",
+      "ios": "bell.badge",
+      "android": "NotificationsActive",
+      "audience": "all",
+      "since": "1.2.0",
+      "title": "Upozornění",
+      "place": "Účet → Nastavení aplikace",
+      "text": "Vyber si, co chceš vědět: oznámení klubu, připomínku lekce z rozpisu, obsazený sál a zrušené tréninky, úklid, Burzu lekcí nebo výsledky všech párů z klubu. Upozornění na jednotlivé páry si zapneš zvonečkem u soutěže.",
+      "path": "/profil"
+    },
+    {
+      "id": "look",
+      "ios": "circle.lefthalf.filled",
+      "android": "Contrast",
+      "audience": "all",
+      "since": "1.2.4",
+      "title": "Světlý a tmavý vzhled",
+      "place": "Účet → Nastavení aplikace",
+      "text": "Vyber si světlý nebo tmavý vzhled, nebo nech aplikaci řídit se nastavením telefonu.",
+      "path": "/profil"
+    },
+    {
+      "id": "feedback",
+      "ios": "questionmark.circle",
+      "android": "HelpOutline",
+      "audience": "all",
+      "since": "1.2.0",
+      "title": "Problém nebo nápad",
+      "place": "Účet → otazník nahoře",
+      "text": "Něco nefunguje, nebo ti v aplikaci něco chybí? Klepni na otazník v hlavičce Účtu a napiš nám to. Zprávu dostanou správci.",
+      "path": "/profil"
+    },
+    {
+      "id": "password",
+      "ios": "key",
+      "android": "Key",
+      "audience": "all",
+      "since": "1.2.0",
+      "title": "Zapomenuté heslo",
+      "place": "Přihlášení",
+      "text": "Na přihlášení klepni na Zapomenuté heslo. Pošleme ti e-mailem odkaz na nové heslo (na e-mail z tvého profilu)."
+    },
+    {
+      "id": "polls",
+      "ios": "checklist",
+      "android": "Checklist",
+      "audience": "admin",
+      "since": "1.2.4",
+      "title": "Hlasování a sběr zájmu",
+      "place": "Info → plus nahoře",
+      "text": "V novém oznámení vyber v části Hlasování Zájem o lekce a kolik lekcí může jeden člověk chtít nejvýš. Dny a jméno trenéra napiš do textu. Pod oznámením pak uvidíš, kdo má zájem a o kolik lekcí. Až budeš mít dost, klepni na Ukončit hlasování: odpovědi zůstanou, jen už nejdou měnit. Kdykoli ho můžeš znovu otevřít. Smazáním oznámení zmizí i odpovědi.",
+      "path": "/info"
+    },
+    {
+      "id": "admin",
+      "ios": "gearshape.2",
+      "android": "AdminPanelSettings",
+      "audience": "admin",
+      "since": "1.2.0",
+      "title": "Pro správce",
+      "place": "Správa",
+      "text": "Ve Správě najdeš akce a tréninky v sále, prázdniny, rozpis externího trenéra i žádosti k němu, soustředění, uživatele, Problémy a nápady a Historii změn. U uživatele můžeš upravit jméno a e-mail a poslat mu odkaz na nové heslo. Oznámení v Infu jde poslat znovu jako upozornění."
+    }
+  ],
+  "tour": [
+    {
+      "path": "/",
+      "title": "Vítej v TK Koškovi!",
+      "text": "Za minutku ti ukážu, kde co najdeš – na smyšlených ukázkových datech, tvoje skutečná se vrátí hned po průvodci. Můžeš ho kdykoli přeskočit a pustit si ho znovu v Účtu.",
+      "time": "12:00"
+    },
+    {
+      "path": "/",
+      "target": "hallStatus",
+      "title": "Je sál volný?",
+      "text": "Tady hned vidíš, co je v sále právě teď. Zelená = sál je volný a můžeš přijít trénovat. Červená = obsazeno, šedá = zavřeno.",
+      "time": "12:00"
+    },
+    {
+      "path": "/",
+      "target": "hallStatus",
+      "title": "A co je „Čeká na úklid“?",
+      "text": "Tohle není obsazeno! Akce už skončila a sál je volný, klidně můžeš trénovat. Jen po ní ještě nikdo nepotvrdil úklid – kdo sál uklidí, klepne na „Uklidil jsem sál“."
+    },
+    {
+      "path": "/",
+      "target": "calendarCard",
+      "title": "Kalendář sálu",
+      "text": "Klepni na den a uvidíš jeho program. Přetažením prstem doleva nebo doprava přepneš týden či měsíc."
+    },
+    {
+      "path": "/",
+      "target": "dayCard",
+      "title": "Program dne",
+      "text": "Akce, tréninky i volné časy vybraného dne. Štítek „Čeká na úklid“ u akce neznamená obsazeno – po jejím konci je sál volný."
+    },
+    {
+      "path": "/lekce",
+      "target": "lessons",
+      "title": "Lekce u trenérů",
+      "text": "Volné termíny tvého trenéra. Klepni na termín, objednej si lekci a trenér ji potvrdí."
+    },
+    {
+      "path": "/lekce",
+      "target": "lessons",
+      "title": "Vykřičník u lekce",
+      "text": "Vykřičník u lekce znamená, že je před ní volno. Den předem se lekce posune na začátek volna a ty posun potvrdíš do hodiny. Trenér může posun při potvrzení vypnout."
+    },
+    {
+      "path": "/rozpis",
+      "target": "scheduleMine",
+      "title": "Rozpis externího trenéra",
+      "text": "Když přijede externí trenér, přepni nahoře v Lekcích na jeho rozpis. Tvoje lekce najdeme podle příjmení, zvýrazní se a připomeneme ti je hodinu předem."
+    },
+    {
+      "path": "/rozpis",
+      "target": "scheduleMine",
+      "title": "Prohození s jiným párem",
+      "text": "Klepni na svou lekci v rozpisu, zvol Přesunout a vyber lekci páru, se kterým se chceš prohodit. Ostatní to potvrdí v aplikaci. Požádat jde nejpozději 4 hodiny před lekcí, potvrdit 2 hodiny před."
+    },
+    {
+      "path": "/burza-lekci",
+      "title": "Burza lekcí",
+      "text": "Nemůžeš na lekci? V Burze ji nabídni k výměně, přenechej ji nebo prodej. Vyber si trenéry, jejichž nabídky chceš sledovat, a přijde ti upozornění."
+    },
+    {
+      "path": "/info",
+      "target": "info",
+      "title": "Info z klubu",
+      "text": "Nahoře jsou oznámení od klubu. U některých můžeš hlasovat nebo dát zájem o lekce. Pod nimi najdeš, co se právě děje: externího trenéra, akce v sále, soustředění i své přihlášky."
+    },
+    {
+      "path": "/info",
+      "title": "Soutěže",
+      "text": "V Infu otevři Soutěže a uvidíš, kde páry z klubu tančí a jak dopadly. Zvonečkem u páru si zapneš upozornění na jeho výsledky."
+    },
+    {
+      "path": "/profil",
+      "target": "settings",
+      "title": "Nastavení aplikace",
+      "text": "Tady si zapneš upozornění: oznámení klubu, obsazený sál, úklid nebo připomínku své lekce s odpočtem. Vybereš si tu i světlý nebo tmavý vzhled."
+    },
+    {
+      "path": "/profil",
+      "target": "partner",
+      "title": "Partner/ka",
+      "text": "Tančíte každý na svůj účet? Najdi partnera nebo partnerku a uvidíte lekce společně."
+    },
+    {
+      "path": "/profil",
+      "title": "Problém nebo nápad",
+      "text": "Něco nefunguje nebo ti něco chybí? Klepni na otazník nahoře v Účtu a napiš nám to."
+    },
+    {
+      "path": "/profil",
+      "title": "Hotovo!",
+      "text": "Průvodce i podrobný Návod a novinky najdeš kdykoli v Účtu. Ať se ti dobře tančí!"
+    }
+  ]
+}

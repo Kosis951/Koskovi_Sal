@@ -372,7 +372,7 @@ struct CompetitionEventScreen: View {
                         .buttonStyle(SecondaryButtonStyle())
                     }
                     FieldNote(text: model.canFollow
-                        ? "Výsledky jsou z webu ČSTS, obvykle pár minut po skončení kategorie. Zvonečkem u páru si zapneš upozornění jen na jeho výsledky z této soutěže, na všechny páry z klubu v Účtu → Upozornění."
+                        ? "Výsledky jsou z webu ČSTS, obvykle pár minut po skončení kategorie. Zvonečkem u páru si zapneš upozornění jen na jeho výsledky z této soutěže, na všechny páry z klubu v Účtu → Nastavení aplikace."
                         : "Výsledky jsou z webu ČSTS, obvykle pár minut po skončení kategorie. Po přihlášení si můžeš zapnout upozornění na vybrané páry.")
                 } else {
                     EmptyCard(icon: "trophy", title: "Soutěž už tu není", text: "Výsledky jsou jen pro aktuální víkend.")

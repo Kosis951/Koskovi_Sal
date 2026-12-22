@@ -3,7 +3,7 @@ package cz.tkkoskovi.sal
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 
-// Generated content of the in-app guide (same text as on iOS).
+// Generated from navod/navod.json by scripts/navod.mjs, do not edit.
 object HelpContent {
     const val VERSION = "1.2.4"
 
@@ -11,7 +11,7 @@ object HelpContent {
         "Soutěže: přihlášené páry z klubu, výsledky, oblíbené páry a propojení s ČSTS.",
         "Výsledek soutěže se sám zapíše do deníku a můžeš ho poslat trenérovi.",
         "Zájem o lekce: u oznámení řekneš, kolik lekcí chceš, třeba u zahraničního trenéra. Zájem jde kdykoli zrušit.",
-        "Vzhled: světlý, tmavý, nebo podle telefonu.",
+        "Nastavení aplikace v Účtu: upozornění a vzhled (světlý, tmavý, nebo podle telefonu) na jednom místě.",
         "Tréninkový deník a žáci jsou teď v Účtu, oznámení úplně nahoře v Infu.",
     )
 
@@ -64,10 +64,10 @@ object HelpContent {
         HelpTopic("partner", Icons.Rounded.People, HelpAudience.Dancer, false, "Partner/ka", "Účet",
             "Tančíte každý na svůj účet? V Účtu si najdi partnera nebo partnerku. Pak uvidíte lekce i deník společně.",
             "/profil"),
-        HelpTopic("notifications", Icons.Rounded.NotificationsActive, HelpAudience.All, false, "Upozornění", "Účet → Upozornění",
+        HelpTopic("notifications", Icons.Rounded.NotificationsActive, HelpAudience.All, false, "Upozornění", "Účet → Nastavení aplikace",
             "Vyber si, co chceš vědět: oznámení klubu, připomínku lekce z rozpisu, obsazený sál a zrušené tréninky, úklid, Burzu lekcí nebo výsledky všech párů z klubu. Upozornění na jednotlivé páry si zapneš zvonečkem u soutěže.",
             "/profil"),
-        HelpTopic("look", Icons.Rounded.Contrast, HelpAudience.All, true, "Světlý a tmavý vzhled", "Účet → Vzhled",
+        HelpTopic("look", Icons.Rounded.Contrast, HelpAudience.All, true, "Světlý a tmavý vzhled", "Účet → Nastavení aplikace",
             "Vyber si světlý nebo tmavý vzhled, nebo nech aplikaci řídit se nastavením telefonu.",
             "/profil"),
         HelpTopic("feedback", Icons.Rounded.HelpOutline, HelpAudience.All, false, "Problém nebo nápad", "Účet → otazník nahoře",

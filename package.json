@@ -11,6 +11,7 @@
     "build": "node scripts/clean-next.mjs && next build",
     "hash-password": "node scripts/hash-password.mjs",
     "vapid-keys": "node scripts/generate-vapid-keys.mjs",
+    "navod": "node scripts/navod.mjs",
     "start": "next start",
     "lint": "eslint"
   },

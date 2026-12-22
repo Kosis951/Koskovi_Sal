@@ -1,9 +1,7 @@
 import SwiftUI
 
 struct AccountScreen: View {
-    @AppStorage(Appearance.storageKey) private var appearance = Appearance.system.rawValue
     @Environment(SessionModel.self) private var session
-    @Environment(PushModel.self) private var push
     @Environment(\.refreshApp) private var refreshApp
     @State private var isSigningIn = false
     @State private var isEditingProfile = false
@@ -12,6 +10,7 @@ struct AccountScreen: View {
     @State private var isDeletingAccount = false
     @State private var isSendingFeedback = false
     @State private var isShowingHelp = false
+    @State private var isShowingSettings = false
     @State private var notice: String?
 
     var body: some View {
@@ -41,9 +40,8 @@ struct AccountScreen: View {
                         ) { isSigningIn = true }
                     }
 
-                    notificationsCard
-                        .tourTarget(.notifications)
-                    appearanceCard
+                    settingsCard
+                        .tourTarget(.settings)
                     linksCard
 
                     // Out of the way at the very bottom, so nobody taps it by chance.
@@ -92,6 +90,9 @@ struct AccountScreen: View {
             }
             .sheet(isPresented: $isSendingFeedback) {
                 FeedbackView(isSignedIn: session.isSignedIn) { message in notice = message }
+            }
+            .sheet(isPresented: $isShowingSettings) {
+                AppSettingsView()
             }
             .sheet(isPresented: $isShowingHelp) {
                 HelpView()
@@ -163,60 +164,12 @@ struct AccountScreen: View {
         .card()
     }
 
-    private var notificationsCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Label("Upozornění", systemImage: "bell.badge")
-                .font(.headline)
-                .foregroundStyle(Theme.ink)
-
-            ForEach(PushTopic.allCases) { topic in
-                Toggle(isOn: Binding(
-                    get: { push.topics.contains(topic) },
-                    set: { enabled in Task { await push.set(topic, enabled: enabled) } }
-                )) {
-                    Text(topic.title).font(.subheadline.weight(.medium)).foregroundStyle(Theme.ink)
-                }
-                .tint(Theme.accent)
-            }
-
-            if push.topics.contains(.lessons) && (!session.isSignedIn || session.scheduleName == nil) {
-                FieldNote(text: session.isSignedIn
-                    ? "Pro připomínky lekcí vyplň v profilu, jak tě píše trenér v rozpisu."
-                    : "Připomínky lekcí fungují s přihlášeným účtem a jménem v rozpisu.")
-            } else if push.topics.contains(.lessons) {
-                FieldNote(text: "Hodinu před tvou lekcí (\(session.scheduleName ?? "")) přijde upozornění a na zamčené obrazovce i v Dynamic Islandu se spustí odpočet.")
-            }
-
-            if !push.topics.isEmpty && push.token != nil {
-                Button("Poslat zkušební upozornění") {
-                    Task { await push.sendTest() }
-                }
-                .buttonStyle(SecondaryButtonStyle())
-                .disabled(push.isBusy)
-            }
-
-            if let message = push.message {
-                Text(message).font(.footnote).foregroundStyle(Theme.inkMuted)
-            } else if !push.isAvailable {
-                Text("Server zatím upozornění pro aplikaci nemá zapnutá.").font(.footnote).foregroundStyle(Theme.inkMuted)
-            } else {
-                Text("Dáme vědět o novinkách v klubu, obsazeném sálu, zrušeném tréninku nebo úklidu.")
-                    .font(.footnote)
-                    .foregroundStyle(Theme.inkMuted)
-            }
+    private var settingsCard: some View {
+        AccountRow(icon: "gearshape", title: "Nastavení aplikace", detail: "Upozornění a vzhled") {
+            isShowingSettings = true
         }
-        .card()
-    }
-
-    // Light or dark, as on the web (the sun and moon in its header).
-    private var appearanceCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Label("Vzhled", systemImage: "circle.lefthalf.filled")
-                .font(.headline)
-                .foregroundStyle(Theme.ink)
-            ChoicePills(options: Appearance.allCases.map { ($0.rawValue, $0.title) }, selection: $appearance)
-        }
-        .card()
+        .padding(.horizontal, 8)
+        .card(padding: 8)
     }
 
     private var linksCard: some View {
@@ -225,12 +178,6 @@ struct AccountScreen: View {
                 isShowingHelp = true
             }
             .padding(.horizontal, 8)
-            Divider().padding(.leading, 44)
-            if session.canAdminister {
-                LinkRow(icon: "gearshape", title: "Správa sálu na webu", url: AppConfig.webURL("/admin"))
-                Divider().padding(.leading, 44)
-            }
-            LinkRow(icon: "safari", title: "Web sal.tkkoskovi.cz", url: AppConfig.baseURL)
             Divider().padding(.leading, 44)
             LinkRow(icon: "questionmark.circle", title: "Podpora", url: URL(string: "https://app.tkkoskovi.cz/support")!)
             Divider().padding(.leading, 44)

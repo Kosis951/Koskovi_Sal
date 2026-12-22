@@ -1,4 +1,4 @@
-// Generated content of the in-app guide (same text as on Android).
+// Generated from navod/navod.json by scripts/navod.mjs, do not edit.
 
 extension HelpTopic {
     static let version = "1.2.4"
@@ -7,7 +7,7 @@ extension HelpTopic {
         "Soutěže: přihlášené páry z klubu, výsledky, oblíbené páry a propojení s ČSTS.",
         "Výsledek soutěže se sám zapíše do deníku a můžeš ho poslat trenérovi.",
         "Zájem o lekce: u oznámení řekneš, kolik lekcí chceš, třeba u zahraničního trenéra. Zájem jde kdykoli zrušit.",
-        "Vzhled: světlý, tmavý, nebo podle telefonu.",
+        "Nastavení aplikace v Účtu: upozornění a vzhled (světlý, tmavý, nebo podle telefonu) na jednom místě.",
         "Tréninkový deník a žáci jsou teď v Účtu, oznámení úplně nahoře v Infu.",
     ]
 
@@ -63,10 +63,10 @@ extension HelpTopic {
         HelpTopic(id: "partner", icon: "person.2.circle", audience: .dancer, isNew: false, title: "Partner/ka", place: "Účet",
                   text: "Tančíte každý na svůj účet? V Účtu si najdi partnera nebo partnerku. Pak uvidíte lekce i deník společně.",
                   path: "/profil"),
-        HelpTopic(id: "notifications", icon: "bell.badge", audience: .all, isNew: false, title: "Upozornění", place: "Účet → Upozornění",
+        HelpTopic(id: "notifications", icon: "bell.badge", audience: .all, isNew: false, title: "Upozornění", place: "Účet → Nastavení aplikace",
                   text: "Vyber si, co chceš vědět: oznámení klubu, připomínku lekce z rozpisu, obsazený sál a zrušené tréninky, úklid, Burzu lekcí nebo výsledky všech párů z klubu. Upozornění na jednotlivé páry si zapneš zvonečkem u soutěže.",
                   path: "/profil"),
-        HelpTopic(id: "look", icon: "circle.lefthalf.filled", audience: .all, isNew: true, title: "Světlý a tmavý vzhled", place: "Účet → Vzhled",
+        HelpTopic(id: "look", icon: "circle.lefthalf.filled", audience: .all, isNew: true, title: "Světlý a tmavý vzhled", place: "Účet → Nastavení aplikace",
                   text: "Vyber si světlý nebo tmavý vzhled, nebo nech aplikaci řídit se nastavením telefonu.",
                   path: "/profil"),
         HelpTopic(id: "feedback", icon: "questionmark.circle", audience: .all, isNew: false, title: "Problém nebo nápad", place: "Účet → otazník nahoře",

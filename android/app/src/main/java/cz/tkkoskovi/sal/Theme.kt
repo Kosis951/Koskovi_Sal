@@ -152,7 +152,7 @@ private val Dark = Palette(
 
 val LocalPalette = staticCompositionLocalOf { Light }
 
-// Light or dark, as chosen in Účet → Vzhled ("system": as the phone is).
+// Light or dark, as chosen in Účet → Nastavení aplikace ("system": as the phone is).
 object Appearance {
     val options = listOf("system" to "Podle telefonu", "light" to "Světlý", "dark" to "Tmavý")
     private var prefs: android.content.SharedPreferences? = null

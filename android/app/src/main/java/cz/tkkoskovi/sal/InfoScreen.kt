@@ -624,7 +624,7 @@ private fun NewsPushCard() {
         if (granted) {
             scope.launch { Push.set(PushTopic.news, true) }
         } else {
-            Push.message = "Upozornění jsou pro aplikaci vypnutá. Zapni je v Nastavení → Aplikace → TK Koškovi → Oznámení."
+            Push.message = "Upozornění jsou pro aplikaci vypnutá. Zapni je v nastavení telefonu: Nastavení → Aplikace → TK Koškovi → Oznámení."
         }
     }
 
