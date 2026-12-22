@@ -22,10 +22,10 @@ jobs:
     name: Sestavení (simulátor)
     # Only when nothing goes to TestFlight: the archive below checks the code
     # too, and one Mac is easier to get than two. GitHub sometimes has no Macs
-    # of one kind free (jobs are never picked up): then try macos-15 or
+    # of one kind free (jobs are never picked up): then try macos-26 or
     # macos-15-intel.
     if: github.event_name == 'workflow_dispatch' && !inputs.testflight
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
@@ -72,9 +72,9 @@ jobs:
   testflight:
     name: TestFlight
     if: github.event_name == 'push' || inputs.testflight
-    runs-on: macos-26
+    runs-on: macos-26-intel
 
-    timeout-minutes: 45
+    timeout-minutes: 75
     env:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
