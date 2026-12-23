@@ -18,11 +18,12 @@ struct CampDaySheets: Identifiable {
     let title: String
 }
 
-// Rozpis k tisku: a day or all of them, to print, send or keep.
+// Rozpis k tisku: all the days in one PDF, a page for each, or only one of
+// them, to print, send or keep.
 struct CampPlanSheetView: View {
     let sheets: CampDaySheets
     // Empty: all the days.
-    @State var date: String
+    @State private var date = ""
     @Environment(\.dismiss) private var dismiss
     @State private var pdf: URL?
     @State private var picture: URL?
@@ -33,7 +34,7 @@ struct CampPlanSheetView: View {
                 if sheets.sheets.count > 1 {
                     MenuField(
                         label: "Den",
-                        options: sheets.sheets.map { ($0.date, Dates.shortDay($0.date)) } + [("", "Všechny dny")],
+                        options: [("", "Všechny dny")] + sheets.sheets.map { ($0.date, Dates.shortDay($0.date)) },
                         selection: $date
                     )
                 }
@@ -72,7 +73,7 @@ struct CampPlanSheetView: View {
     private var html: String {
         """
         <!doctype html><html><head><meta charset="utf-8">
-        <meta name="viewport" content="width=\(Int(shown.first?.width ?? 794))">
+        <meta name="viewport" content="width=\(Int(shown.first?.width ?? 1123))">
         <style>@page { margin: 0 } html, body { margin: 0; padding: 0; background: #fff }
         .page { break-after: page } .page:last-child { break-after: auto }
         .page > svg { display: block; width: 100%; height: auto }</style></head>

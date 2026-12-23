@@ -1,6 +1,6 @@
 "use client";
 
-import { Ban, Copy, Download, ExternalLink, ImageDown, Link2, ListPlus, Lock, LockOpen, Plus, Printer, RotateCcw, Sparkles, Trash2, TriangleAlert } from "lucide-react";
+import { Ban, Copy, Download, ExternalLink, FileDown, ImageDown, Link2, ListPlus, Lock, LockOpen, Plus, Printer, RotateCcw, Sparkles, Trash2, TriangleAlert } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { CampLessonSearch } from "@/components/admin/camp-lesson-search";
 import { buttonPrimary, buttonSecondary, chipClass, noticeTone } from "@/components/ui/styles";
@@ -25,7 +25,7 @@ import {
   type PlanHall,
   type PlanSettings,
 } from "@/lib/camp-plan";
-import { downloadSheet, loadSheets, printSheets } from "@/lib/camp-sheet-files";
+import { downloadPdf, downloadSheet, loadSheets, printSheets } from "@/lib/camp-sheet-files";
 import { arrivalText, formatCampDay, plural, sortedDays, type Camp, type CampRegistration } from "@/lib/camps";
 
 type Notice = { ok: boolean; text: string } | null;
@@ -176,7 +176,8 @@ export function CampPlanEditor({
     }, 30);
   }
 
-  // The days in the club's colours, as pictures or on paper (no date: all).
+  // The days in the club's colours: one as a picture, all of them (no date) in
+  // one PDF, or on paper.
   async function sheet(how: "download" | "print", date?: string) {
     setIsWorking(true);
     setNotice(null);
@@ -186,10 +187,10 @@ export function CampPlanEditor({
 
       if (how === "print") {
         await printSheets(sheets);
+      } else if (date) {
+        await downloadSheet(sheets[0], `${camp.title} rozpis`);
       } else {
-        for (const item of sheets) {
-          await downloadSheet(item, `${camp.title} rozpis`);
-        }
+        await downloadPdf(sheets, `${camp.title} rozpis`);
       }
     } catch (error) {
       setNotice({ ok: false, text: error instanceof Error && error.message ? error.message : "Rozpis se nepodařilo vytvořit." });
@@ -907,8 +908,8 @@ export function CampPlanEditor({
               Vytisknout všechny dny
             </button>
             <button className={buttonSecondary} disabled={isWorking} onClick={() => void sheet("download")} type="button">
-              <ImageDown size={15} />
-              Všechny dny jako obrázky
+              <FileDown size={15} />
+              Stáhnout všechny dny (PDF)
             </button>
             <button className={buttonSecondary} onClick={() => onDownload(`${camp.title} rozpis lekcí`, timetableRows())} type="button">
               <Download size={15} />

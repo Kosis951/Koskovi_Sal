@@ -1675,6 +1675,7 @@ function adminCampPlan() {
         <button class="btn secondary" data-ax="plan-sheet" data-id="${date}" data-how="print" ${view.working ? "disabled" : ""}>Vytisknout den</button>
         <button class="btn secondary" data-ax="plan-sheet" data-id="${date}" data-how="download" ${view.working ? "disabled" : ""}>Den jako obrázek</button>
         <button class="btn secondary" data-ax="plan-sheet" data-id="" data-how="print" ${view.working ? "disabled" : ""}>Vytisknout všechny dny</button>
+        <button class="btn secondary" data-ax="plan-sheet" data-id="" data-how="download" ${view.working ? "disabled" : ""}>Stáhnout všechny dny (PDF)</button>
       </div>
       <input class="search" style="width:100%;margin-bottom:10px" data-ax="plan-query" placeholder="Hledat lekce podle trenéra nebo tanečníka" value="${esc(view.query ?? "")}">
       ${planFound(view)}`
@@ -1789,8 +1790,10 @@ async function planSheet(date, how) {
     const { sheets } = await askPlan(view, view.plan, { sheets: true });
     if (!sheets) throw new Error("Rozpis k tisku se nepodařilo vytvořit. Web je možná potřeba nejdřív aktualizovat.");
     const chosen = sheets.filter((sheet) => !date || sheet.date === date);
+    const title = `${admin.camps.find((camp) => camp.id === view.id)?.title ?? "Soustředění"} rozpis`;
     if (how === "print") await printSheets(chosen);
-    else for (const sheet of chosen) await downloadSheet(sheet, admin.camps.find((camp) => camp.id === view.id)?.title ?? "Soustředění");
+    else if (date) await downloadSheet(chosen[0], title);
+    else await downloadPdf(chosen, title);
     admin.error = "";
   } catch (error) {
     admin.error = String(error?.message || error);
@@ -1799,19 +1802,91 @@ async function planSheet(date, how) {
   render();
 }
 
-async function downloadSheet(sheet, title) {
+async function drawnSheet(sheet, scale, type) {
   const image = await sheetPicture(sheet);
   const canvas = document.createElement("canvas");
-  canvas.width = sheet.width * 2.5;
-  canvas.height = sheet.height * 2.5;
+  canvas.width = sheet.width * scale;
+  canvas.height = sheet.height * scale;
   canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
-  const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
-  if (!blob) throw new Error("Obrázek se nepodařilo vytvořit.");
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, type, 0.95));
+  if (!blob) throw new Error("Rozpis se nepodařilo vytvořit.");
+  return { blob, height: canvas.height, width: canvas.width };
+}
+
+function saveSheet(blob, name, ending) {
   const link = document.createElement("a");
   link.href = URL.createObjectURL(blob);
-  link.download = `${`${title} rozpis ${sheet.date}`.replace(/[^\p{L}\p{N} -]+/gu, "").trim()}.png`;
+  link.download = `${name.replace(/[^\p{L}\p{N} -]+/gu, "").trim()}.${ending}`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+}
+
+async function downloadSheet(sheet, title) {
+  saveSheet((await drawnSheet(sheet, 2.5, "image/png")).blob, `${title} ${sheet.date}`, "png");
+}
+
+// The pages (JPEG pictures) as one PDF, each on its own A4 page on its side.
+function pdfOf(pages) {
+  const encoder = new TextEncoder();
+  const parts = [];
+  const offsets = [];
+  let size = 0;
+  const add = (part) => {
+    const bytes = typeof part === "string" ? encoder.encode(part) : part;
+
+    parts.push(bytes);
+    size += bytes.length;
+  };
+  const object = (head, data) => {
+    offsets.push(size);
+    add(`${offsets.length} 0 obj\n${head}\n`);
+
+    if (data) {
+      add("stream\n");
+      add(data);
+      add("\nendstream\n");
+    }
+
+    add("endobj\n");
+  };
+  const paper = [841.89, 595.28];
+
+  add("%PDF-1.4\n");
+  object("<< /Type /Catalog /Pages 2 0 R >>");
+  object(`<< /Type /Pages /Count ${pages.length} /Kids [${pages.map((_, index) => `${3 + index * 3} 0 R`).join(" ")}] >>`);
+
+  pages.forEach((page, index) => {
+    const first = 3 + index * 3;
+    const draw = encoder.encode(`q ${paper[0]} 0 0 ${paper[1]} 0 0 cm /Page Do Q`);
+
+    object(
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${paper.join(" ")}] /Resources << /XObject << /Page ${first + 2} 0 R >> >> /Contents ${first + 1} 0 R >>`,
+    );
+    object(`<< /Length ${draw.length} >>`, draw);
+    object(
+      `<< /Type /XObject /Subtype /Image /Width ${page.width} /Height ${page.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${page.data.length} >>`,
+      page.data,
+    );
+  });
+
+  const table = size;
+
+  add(
+    `xref\n0 ${offsets.length + 1}\n0000000000 65535 f \n${offsets.map((offset) => `${String(offset).padStart(10, "0")} 00000 n \n`).join("")}` +
+      `trailer\n<< /Size ${offsets.length + 1} /Root 1 0 R >>\nstartxref\n${table}\n%%EOF\n`,
+  );
+
+  return new Blob(parts, { type: "application/pdf" });
+}
+
+// All the days in one file, a page for each.
+async function downloadPdf(sheets, title) {
+  const pages = [];
+  for (const sheet of sheets) {
+    const { blob, height, width } = await drawnSheet(sheet, 3, "image/jpeg");
+    pages.push({ data: new Uint8Array(await blob.arrayBuffer()), height, width });
+  }
+  saveSheet(pdfOf(pages), title, "pdf");
 }
 
 async function printSheets(sheets) {
@@ -1821,7 +1896,7 @@ async function printSheets(sheets) {
   const style = document.createElement("style");
   pages.id = "camp-sheets";
   style.textContent = `
-    @page { margin: 0; size: A4 ${sheets[0].width > sheets[0].height ? "landscape" : "portrait"}; }
+    @page { margin: 0; size: A4 landscape; }
     @media screen { #camp-sheets { display: none; } }
     @media print {
       html, body { background: #fff !important; display: block !important; height: auto !important; margin: 0 !important; min-height: 0 !important; overflow: visible !important; padding: 0 !important; }

@@ -1,16 +1,17 @@
 import { dayBreaks, dayRows, daySlots, isInOtherHall, isRest, planName, slotKey, type CampPlan, type PlanBreak } from "@/lib/camp-plan";
 import { sortedDays, type Camp, type CampRegistration } from "@/lib/camps";
 
-// The timetable of one day as a picture in the club's colours, an A4 page to
-// hang up, print or send. An SVG with everything inside, so that the web, the
+// The timetable of one day as a picture in the club's colours, an A4 page on
+// its side to hang up, print or send. An SVG with everything inside, so that the web, the
 // iPhone and the Windows app show the same one.
 export type DaySheet = { date: string; height: number; svg: string; width: number };
 
 type SheetCamp = Pick<Camp, "days" | "place" | "title" | "trainers">;
 type SheetPerson = Pick<CampRegistration, "firstName" | "id" | "isCouple" | "lastName" | "partnerName">;
 
-// More trainers than this do not fit next to each other on an upright page.
-const uprightTrainers = 4;
+// A little less than A4: rounding must not spill onto another page.
+const width = 1123;
+const height = 791;
 const margin = 36;
 const timeWidth = 74;
 const gap = 6;
@@ -64,15 +65,10 @@ export function daySheets(camp: SheetCamp, people: SheetPerson[], plan: CampPlan
       trainers: camp.trainers.filter((trainer) => trainer.days.includes(day.date)),
     }))
     .filter((day) => day.rows.length > 0 && day.trainers.length > 0);
-  // All days the same way up, so that they print together.
-  const isUpright = days.every((day) => day.trainers.length <= uprightTrainers);
-  // A little less than A4: rounding must not spill onto another page.
-  const width = isUpright ? 794 : 1123;
-  const height = isUpright ? 1120 : 791;
 
   return days.map(({ date, rows, trainers }) => {
     const parts: string[] = [];
-    const header = 116;
+    const header = 92;
     const columnWidth = (width - 2 * margin - timeWidth - gap * (trainers.length - 1)) / trainers.length;
     const columnX = (index: number) => margin + timeWidth + index * (columnWidth + gap);
     const title = dayTitle.format(new Date(`${date}T12:00:00Z`));
@@ -81,12 +77,12 @@ export function daySheets(camp: SheetCamp, people: SheetPerson[], plan: CampPlan
       `<rect width="${width}" height="${height}" fill="#ffffff"/>`,
       `<rect width="${width}" height="${header}" fill="url(#club-${date})"/>`,
       `<svg x="0" y="0" width="${width}" height="${header}"><path d="${emblem}" fill="#ffffff" fill-opacity="0.07" transform="translate(${width - 330} -26) scale(3.1)"/></svg>`,
-      `<path d="${logo}" fill="#ffffff" transform="translate(${width - margin - 176} 43) scale(0.4776)"/>`,
-      text(camp.title, { color: "#afdff9", size: 15, width: width - 2 * margin - 200, x: margin, y: 46 }),
-      text(title.charAt(0).toUpperCase() + title.slice(1), { color: "#ffffff", size: 29, weight: 700, width: width - 2 * margin - 200, x: margin, y: 80 }),
+      `<path d="${logo}" fill="#ffffff" transform="translate(${width - margin - 176} 31) scale(0.4776)"/>`,
+      text(camp.title, { color: "#afdff9", size: 15, width: width - 2 * margin - 200, x: margin, y: 35 }),
+      text(title.charAt(0).toUpperCase() + title.slice(1), { color: "#ffffff", size: 29, weight: 700, width: width - 2 * margin - 200, x: margin, y: 68 }),
     );
 
-    const headY = header + 18;
+    const headY = header + 14;
 
     trainers.forEach((trainer, index) => {
       parts.push(
@@ -96,8 +92,8 @@ export function daySheets(camp: SheetCamp, people: SheetPerson[], plan: CampPlan
     });
 
     // Where each row is; a longer gap where nobody teaches for a while.
-    const top = headY + 34 + 10;
-    const bottom = height - 46;
+    const top = headY + 34 + 8;
+    const bottom = height - 40;
     const isAfterGap = rows.map((row, index) => index > 0 && rows[index - 1].end < row.start);
     const gaps = isAfterGap.filter(Boolean).length * 8;
     const rowHeight = Math.min((bottom - top - gaps) / rows.length, 52);

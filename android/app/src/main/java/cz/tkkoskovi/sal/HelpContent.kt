@@ -13,7 +13,7 @@ object HelpContent {
         "Rozpis lekcí na soustředění: lekce jdou od prvního dne soustředění a u trenéra od začátku dne bez mezer. U semináře pro všechny jde vybrat, kdo během něj učí ve druhém sále.",
         "Rozpis lekcí na soustředění: u lekce, která se nevešla, klepni na Nevejde se. Dotyčný ji nedostane a v seznamu Nedostanou ji uvidíš přeškrtnutou, tlačítkem Vrátit ji zase zařadíš.",
         "Rozpis lekcí na soustředění: v Časech lekcí a pravidlech přidáš Sál navíc (den, od–do a kdo v něm učí, i přes oběd a semináře). Tlačítko Doplnit, co se nevešlo pak dá chybějící lekce do volných časů a ostatní nechá na místě.",
-        "Rozpis lekcí na soustředění: tlačítkem Rozpis dne k tisku dostaneš každý den jako stránku v barvách klubu, kterou vytiskneš nebo pošleš jako PDF či obrázek.",
+        "Rozpis lekcí na soustředění: tlačítkem Rozpis dne k tisku dostaneš všechny dny v jednom PDF v barvách klubu, každý den na vlastní stránce A4 na šířku. Jeden den pošleš i jako obrázek.",
         "Rozpis lekcí na soustředění: v poli Hledat lekce najdeš, kdy má lekce trenér nebo tanečník.",
         "Rozpis lekcí na soustředění: v části Odkaz pro trenéra pošleš trenérovi stránku jen s jeho lekcemi, koho a kdy učí. Otevře ji i bez přihlášení.",
         "Přihlášky na soustředění: správce tlačítkem Upravit jméno opraví jméno, příjmení i partnera. Nové jméno se ukáže i v rozpisu lekcí a lekce zůstanou na místě.",

@@ -265,7 +265,7 @@ struct AdminCampPlanView: View {
             }
         }
         .sheet(item: $sheets) { sheets in
-            CampPlanSheetView(sheets: sheets, date: shownDate((view?.days ?? []).filter { !$0.rows.isEmpty }))
+            CampPlanSheetView(sheets: sheets)
         }
         .task { if plan == nil { await load() } }
     }
