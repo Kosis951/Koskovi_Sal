@@ -48,8 +48,16 @@ struct PlanBlock: Codable, Hashable {
     var key: String { "\(trainerId)|\(date)|\(start)" }
 }
 
+// Lessons marked as not fitting in: the person does not get them.
+struct PlanDecline: Codable, Hashable {
+    var count: Int
+    var registrationId: Int
+    var trainerId: String
+}
+
 struct CampPlan: Codable, Hashable {
     var blocked: [PlanBlock]
+    var declined: [PlanDecline]?
     var isPublished: Bool
     var lessons: [PlanLesson]
     var settings: PlanSettings
@@ -108,6 +116,17 @@ struct CampPlanView: Decodable {
         let name: String
         let reason: String
         let trainer: String
+        // Older servers do not send them.
+        let registrationId: Int?
+        let trainerId: String?
+    }
+
+    struct Declined: Decodable {
+        let count: Int
+        let name: String
+        let registrationId: Int
+        let trainer: String
+        let trainerId: String
     }
 
     let days: [Day]
@@ -116,6 +135,7 @@ struct CampPlanView: Decodable {
     let problems: Int
     let trainers: [Trainer]
     let unplaced: [Unplaced]
+    let declined: [Declined]?
     let wanted: Int
 }
 
@@ -224,6 +244,8 @@ struct AdminCampPlanView: View {
 
     private func overview(_ plan: CampPlan, _ view: CampPlanView) -> some View {
         let missing = view.unplaced.reduce(0) { $0 + $1.count }
+        let declined = view.declined ?? []
+        let wanted = view.wanted - declined.reduce(0) { $0 + $1.count }
         let isFine = missing + view.problems == 0
 
         return VStack(alignment: .leading, spacing: 12) {
@@ -232,18 +254,51 @@ struct AdminCampPlanView: View {
                 FieldNote(text: "Nastav časy, kdy se učí, semináře a oběd. Pak se rozpis sestaví podle příjezdů a přání lidí.")
             } else {
                 Label(
-                    "V rozpisu je \(view.wanted - missing) z \(view.wanted) lekcí"
+                    "V rozpisu je \(wanted - missing) z \(wanted) lekcí"
                         + (view.problems > 0 ? ", \(view.problems) má problém (červeně)." : ", nic se nekříží."),
                     systemImage: isFine ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
                 )
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(isFine ? Theme.free.ink : Theme.cleanup.ink)
                 ForEach(Array(view.unplaced.enumerated()), id: \.offset) { _, item in
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("Nevešlo se: \(item.name) · \(item.trainer) · \(item.count)×")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(Theme.ink)
-                        Text(item.reason).font(.caption).foregroundStyle(Theme.inkMuted)
+                    HStack(alignment: .center, spacing: 8) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Nevešlo se: \(item.name) · \(item.trainer) · \(item.count)×")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(Theme.ink)
+                            Text(item.reason).font(.caption).foregroundStyle(Theme.inkMuted)
+                        }
+                        Spacer(minLength: 4)
+                        if let registrationId = item.registrationId, let trainerId = item.trainerId {
+                            Button {
+                                let already = plan.declined?.filter { $0.registrationId == registrationId && $0.trainerId == trainerId }
+                                    .reduce(0) { $0 + $1.count } ?? 0
+                                setDeclined(registrationId, trainerId, already + item.count)
+                            } label: {
+                                Label("Nevejde se", systemImage: "nosign").font(.caption.weight(.semibold))
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
+                    }
+                }
+                if !declined.isEmpty {
+                    Text("Nedostanou, nevešlo se").font(.footnote.weight(.semibold)).foregroundStyle(Theme.inkMuted)
+                    ForEach(Array(declined.enumerated()), id: \.offset) { _, item in
+                        HStack(spacing: 8) {
+                            Text("\(item.name) · \(item.trainer) · \(item.count)×")
+                                .font(.footnote)
+                                .strikethrough()
+                                .foregroundStyle(Theme.inkMuted)
+                            Spacer(minLength: 4)
+                            Button {
+                                setDeclined(item.registrationId, item.trainerId, 0)
+                            } label: {
+                                Label("Vrátit", systemImage: "arrow.uturn.backward").font(.caption.weight(.semibold))
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
                     }
                 }
                 if view.outside > 0 {
@@ -476,6 +531,18 @@ struct AdminCampPlanView: View {
                     trainerId: trainerId
                 ))
             }
+        }
+    }
+
+    // Marks `count` of a person's lessons with the trainer as not fitting in
+    // (0: they fit again).
+    private func setDeclined(_ registrationId: Int, _ trainerId: String, _ count: Int) {
+        change { plan in
+            var declined = (plan.declined ?? []).filter { !($0.registrationId == registrationId && $0.trainerId == trainerId) }
+            if count > 0 {
+                declined.append(PlanDecline(count: count, registrationId: registrationId, trainerId: trainerId))
+            }
+            plan.declined = declined
         }
     }
 

@@ -354,7 +354,10 @@ enum Demo {
             ],
             problems: 1,
             trainers: [CampPlanView.Trainer(id: "t1", name: "Jirka Novák"), CampPlanView.Trainer(id: "t2", name: "Massimo")],
-            unplaced: [CampPlanView.Unplaced(count: 1, name: "Eva Žlutá", reason: "trenér má plno", trainer: "Jirka Novák")],
+            unplaced: [
+                CampPlanView.Unplaced(count: 1, name: "Eva Žlutá", reason: "trenér má plno", trainer: "Jirka Novák", registrationId: 3, trainerId: "t1"),
+            ],
+            declined: [CampPlanView.Declined(count: 1, name: "Malý / Bílá", registrationId: 2, trainer: "Massimo", trainerId: "t2")],
             wanted: 7
         )
     }

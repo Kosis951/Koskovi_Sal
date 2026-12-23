@@ -42,8 +42,13 @@ export type PlanLesson = {
 // The trainer does not teach then.
 export type PlanBlock = { date: string; start: string; trainerId: string };
 
+// Lessons the organiser marked as not fitting in: the person does not get
+// them and the timetable does not try to place them any more.
+export type PlanDecline = { count: number; registrationId: number; trainerId: string };
+
 export type CampPlan = {
   blocked: PlanBlock[];
+  declined?: PlanDecline[];
   // People see their own lessons with their registration.
   isPublished: boolean;
   lessons: PlanLesson[];
@@ -262,6 +267,32 @@ function peopleOf(person: PlanPerson) {
   ];
 }
 
+// How many of a person's lessons with a trainer were marked as not fitting in.
+export function declinedCount(plan: Pick<CampPlan, "declined">, registrationId: number, trainerId: string) {
+  return (plan.declined ?? [])
+    .filter((item) => item.registrationId === registrationId && item.trainerId === trainerId)
+    .reduce((sum, item) => sum + item.count, 0);
+}
+
+// The lessons to place: what the person asked for, without the declined ones.
+function wanted(plan: Pick<CampPlan, "declined">, person: Pick<PlanPerson, "id" | "lessons">, trainerId: string) {
+  const count = person.lessons.find((item) => item.trainerId === trainerId)?.count ?? 0;
+
+  return Math.max(count - declinedCount(plan, person.id, trainerId), 0);
+}
+
+// Marks `count` of the lessons as not fitting in (0: they fit again).
+export function withDeclined(
+  plan: Pick<CampPlan, "declined">,
+  registrationId: number,
+  trainerId: string,
+  count: number,
+): PlanDecline[] {
+  const others = (plan.declined ?? []).filter((item) => !(item.registrationId === registrationId && item.trainerId === trainerId));
+
+  return count > 0 ? [...others, { count, registrationId, trainerId }] : others;
+}
+
 export const slotKey = (slot: { date: string; start: string; trainerId: string }) =>
   `${slot.trainerId}|${slot.date}|${slot.start}`;
 
@@ -290,7 +321,11 @@ function dayShape(lessons: Array<{ end: string; start: string }>) {
 
 // What is wrong with the lessons, by slotKey (after moving them by hand, or
 // when registrations changed).
-export function planProblems(camp: PlanCamp, people: PlanPerson[], plan: Pick<CampPlan, "blocked" | "lessons" | "settings">) {
+export function planProblems(
+  camp: PlanCamp,
+  people: PlanPerson[],
+  plan: Pick<CampPlan, "blocked" | "declined" | "lessons" | "settings">,
+) {
   const problems = new Map<string, string[]>();
   const add = (lesson: PlanLesson, text: string) => {
     const list = problems.get(slotKey(lesson)) ?? [];
@@ -350,7 +385,7 @@ export function planProblems(camp: PlanCamp, people: PlanPerson[], plan: Pick<Ca
     const wish = `${lesson.registrationId}|${lesson.trainerId}`;
     given.set(wish, (given.get(wish) ?? 0) + 1);
 
-    if ((given.get(wish) ?? 0) > (person.lessons.find((item) => item.trainerId === lesson.trainerId)?.count ?? 0)) {
+    if ((given.get(wish) ?? 0) > wanted(plan, person, lesson.trainerId)) {
       add(lesson, "lekce navíc");
     }
 
@@ -394,7 +429,7 @@ export type UnplacedLesson = { count: number; reason: string; registrationId: nu
 export function unplacedLessons(
   camp: PlanCamp,
   people: PlanPerson[],
-  plan: Pick<CampPlan, "blocked" | "lessons" | "settings">,
+  plan: Pick<CampPlan, "blocked" | "declined" | "lessons" | "settings">,
 ): UnplacedLesson[] {
   const blocked = new Set(plan.blocked.map(slotKey));
   const taken = new Set(plan.lessons.map(slotKey));
@@ -406,7 +441,9 @@ export function unplacedLessons(
         (lesson) => lesson.registrationId === person.id && lesson.trainerId === wish.trainerId,
       ).length;
 
-      if (placed >= wish.count) {
+      const count = wanted(plan, person, wish.trainerId);
+
+      if (placed >= count) {
         return [];
       }
 
@@ -419,10 +456,10 @@ export function unplacedLessons(
 
       return [
         {
-          count: wish.count - placed,
+          count: count - placed,
           reason: !trainer
             ? "trenér už na soustředění není"
-            : present.length < wish.count
+            : present.length < count
               ? "s trenérem se tam potkají jen krátce"
               : free.length === 0
                 ? "trenér má plno"
@@ -506,7 +543,7 @@ export function makePlan(camp: PlanCamp, people: PlanPerson[], plan: CampPlan, s
       ).length;
       const possible = (trainerSlots.get(wish.trainerId) ?? []).filter((slot) => isPresent(person, slot, settings));
 
-      for (let count = done; count < wish.count; count++) {
+      for (let count = done; count < wanted(plan, person, wish.trainerId); count++) {
         items.push({
           isClub: person.isClub ?? false,
           people: names,
@@ -817,7 +854,22 @@ export function planView(camp: PlanCamp, people: PlanPerson[], plan: CampPlan) {
     unplaced: unplaced.map((item) => {
       const person = byId.get(item.registrationId);
 
-      return { count: item.count, name: person ? planName(person) : "", reason: item.reason, trainer: trainerName(item.trainerId) };
+      return {
+        count: item.count,
+        name: person ? planName(person) : "",
+        reason: item.reason,
+        registrationId: item.registrationId,
+        trainer: trainerName(item.trainerId),
+        trainerId: item.trainerId,
+      };
+    }),
+    // Marked as not fitting in: those people do not get them.
+    declined: (plan.declined ?? []).flatMap((item) => {
+      const person = byId.get(item.registrationId);
+
+      return person
+        ? [{ count: item.count, name: planName(person), registrationId: item.registrationId, trainer: trainerName(item.trainerId), trainerId: item.trainerId }]
+        : [];
     }),
     wanted: people.reduce((sum, person) => sum + person.lessons.reduce((total, lesson) => total + lesson.count, 0), 0),
   };
@@ -878,6 +930,18 @@ export function parsePlan(camp: PlanCamp, value: unknown): CampPlan | null {
       .filter(isAt)
       .slice(0, maxPlanLessons)
       .map(({ date, start, trainerId }) => ({ date, start, trainerId })),
+    declined: (Array.isArray(data.declined) ? data.declined : [])
+      .filter(
+        (item) =>
+          item &&
+          Number.isInteger(item.registrationId) &&
+          ids.has(item.trainerId ?? "") &&
+          Number.isInteger(item.count) &&
+          item.count > 0 &&
+          item.count <= 100,
+      )
+      .slice(0, maxPlanLessons)
+      .map(({ count, registrationId, trainerId }) => ({ count, registrationId, trainerId })),
     isPublished: data.isPublished === true,
     lessons: data.lessons
       .filter((lesson) => isAt(lesson) && isPlanTime(lesson.end) && Number.isInteger(lesson.registrationId))

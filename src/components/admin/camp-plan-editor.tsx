@@ -1,6 +1,6 @@
 "use client";
 
-import { Copy, Download, Lock, LockOpen, Plus, Sparkles, Trash2, TriangleAlert } from "lucide-react";
+import { Ban, Copy, Download, Lock, LockOpen, Plus, RotateCcw, Sparkles, Trash2, TriangleAlert } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { buttonPrimary, buttonSecondary, chipClass, noticeTone } from "@/components/ui/styles";
 import {
@@ -17,6 +17,7 @@ import {
   slotKey,
   suggestWindows,
   unplacedLessons,
+  withDeclined,
   type CampPlan,
   type PlanBreak,
   type PlanSettings,
@@ -103,6 +104,9 @@ export function CampPlanEditor({
     0,
   );
   const missing = unplaced.reduce((sum, item) => sum + item.count, 0);
+  // Marked as not fitting in (by people still registered).
+  const declined = (plan.declined ?? []).filter((item) => byId.has(item.registrationId));
+  const declinedTotal = declined.reduce((sum, item) => sum + item.count, 0);
   const trainerName = (id: string) => camp.trainers.find((trainer) => trainer.id === id)?.name ?? "";
   // Lessons outside the rows of the table (the times were changed since).
   const shown = new Set(
@@ -441,7 +445,7 @@ export function CampPlanEditor({
       {plan.lessons.length === 0 ? null : (
         <>
           <p className={`rounded-lg border px-3 py-2 text-sm font-semibold ${missing + problems.size === 0 ? noticeTone.success : noticeTone.warning}`}>
-            V rozpisu je {wanted - missing} z {wanted} lekcí
+            V rozpisu je {wanted - declinedTotal - missing} z {wanted - declinedTotal} lekcí
             {problems.size > 0 ? `, ${problems.size} ${plural(problems.size, "má", "mají", "má")} problém (v tabulce červeně)` : ", nic se nekříží"}.
           </p>
           {unplaced.length > 0 ? (
@@ -456,6 +460,53 @@ export function CampPlanEditor({
                       <strong>{person ? planName(person) : ""}</strong> · {trainerName(item.trainerId)} · {item.count}{" "}
                       {plural(item.count, "lekce", "lekce", "lekcí")}
                       <span className="text-ink-muted"> · {item.reason}</span>
+                      <button
+                        className="ml-2 inline-flex items-center gap-1 rounded-full border border-line px-2 py-0.5 text-xs font-semibold text-ink-muted transition hover:bg-subtle hover:text-ink"
+                        onClick={() =>
+                          change({
+                            declined: withDeclined(
+                              plan,
+                              item.registrationId,
+                              item.trainerId,
+                              (plan.declined ?? [])
+                                .filter((other) => other.registrationId === item.registrationId && other.trainerId === item.trainerId)
+                                .reduce((sum, other) => sum + other.count, 0) + item.count,
+                            ),
+                          })
+                        }
+                        title="Lekce se zruší: dotyčný ji nedostane a rozpis ji už nebude zkoušet umístit"
+                        type="button"
+                      >
+                        <Ban size={12} /> Nevejde se
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </details>
+          ) : null}
+          {declined.length > 0 ? (
+            <details className="rounded-lg border border-line p-3">
+              <summary className="cursor-pointer text-sm font-semibold">
+                Nedostanou, nevešlo se ({declinedTotal})
+              </summary>
+              <ul className="mt-2 grid gap-1 text-sm">
+                {declined.map((item) => {
+                  const person = byId.get(item.registrationId);
+
+                  return (
+                    <li className="flex flex-wrap items-center gap-x-2" key={`${item.registrationId}${item.trainerId}`}>
+                      <span className="text-ink-muted line-through">
+                        <strong>{person ? planName(person) : ""}</strong> · {trainerName(item.trainerId)} · {item.count}{" "}
+                        {plural(item.count, "lekce", "lekce", "lekcí")}
+                      </span>
+                      <button
+                        className="inline-flex items-center gap-1 rounded-full border border-line px-2 py-0.5 text-xs font-semibold text-ink-muted transition hover:bg-subtle hover:text-ink"
+                        onClick={() => change({ declined: withDeclined(plan, item.registrationId, item.trainerId, 0) })}
+                        type="button"
+                      >
+                        <RotateCcw size={12} /> Vrátit
+                      </button>
                     </li>
                   );
                 })}

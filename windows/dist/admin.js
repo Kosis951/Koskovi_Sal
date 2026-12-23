@@ -1612,11 +1612,15 @@ function adminCampPlan() {
   }
 
   const missing = shown.unplaced.reduce((sum, item) => sum + item.count, 0);
+  // Marked as not fitting in: those people do not get them.
+  const declined = shown.declined ?? [];
+  const wanted = shown.wanted - declined.reduce((sum, item) => sum + item.count, 0);
   const fine = missing + shown.problems === 0;
   const overview = `<div class="card plan-overview">
     ${plan.lessons.length
-      ? `<div class="${fine ? "" : "warn-text"}" style="font-weight:700">${fine ? "✓" : "⚠"} V rozpisu je ${shown.wanted - missing} z ${shown.wanted} lekcí${shown.problems > 0 ? `, ${shown.problems} má problém (červeně).` : ", nic se nekříží."}</div>
-        ${shown.unplaced.map((item) => `<div class="small warn-text">Nevešlo se: ${esc(item.name)} · ${esc(item.trainer)} · ${item.count}×${item.reason ? ` <span class="muted">(${esc(item.reason)})</span>` : ""}</div>`).join("")}
+      ? `<div class="${fine ? "" : "warn-text"}" style="font-weight:700">${fine ? "✓" : "⚠"} V rozpisu je ${wanted - missing} z ${wanted} lekcí${shown.problems > 0 ? `, ${shown.problems} má problém (červeně).` : ", nic se nekříží."}</div>
+        ${shown.unplaced.map((item) => `<div class="small warn-text">Nevešlo se: ${esc(item.name)} · ${esc(item.trainer)} · ${item.count}×${item.reason ? ` <span class="muted">(${esc(item.reason)})</span>` : ""}${item.trainerId ? ` <button class="btn secondary" style="padding:2px 10px;font-size:12px" data-ax="plan-decline" data-person="${item.registrationId}" data-trainer="${esc(item.trainerId)}" data-count="${item.count}">Nevejde se</button>` : ""}</div>`).join("")}
+        ${declined.length ? `<div class="small muted" style="font-weight:700;margin-top:6px">Nedostanou, nevešlo se</div>${declined.map((item) => `<div class="small muted"><s>${esc(item.name)} · ${esc(item.trainer)} · ${item.count}×</s> <button class="btn secondary" style="padding:2px 10px;font-size:12px" data-ax="plan-decline" data-person="${item.registrationId}" data-trainer="${esc(item.trainerId)}" data-count="0">Vrátit</button></div>`).join("")}` : ""}
         ${shown.outside > 0 ? `<div class="small warn-text">${shown.outside}× lekce mimo nastavené časy. Sestav rozpis znovu, nebo časy vrať.</div>` : ""}`
       : `<b>Rozpis zatím není</b> <span class="muted">· ${shown.wanted} lekcí</span>
         <div class="small muted">Nastav časy, kdy se učí, semináře a oběd. Pak se rozpis sestaví podle příjezdů a přání lidí.</div>`}
@@ -2039,6 +2043,18 @@ document.addEventListener("click", async (event) => {
     planCellDialog(target);
   } else if (action === "plan-put") {
     planPut(target.dataset.person ? Number(target.dataset.person) : null);
+  } else if (action === "plan-decline") {
+    // count 0: the lessons fit again; otherwise they are added to those
+    // already marked as not fitting in.
+    const registrationId = Number(target.dataset.person);
+    const trainerId = target.dataset.trainer;
+    const count = Number(target.dataset.count);
+    changePlan((plan) => {
+      const same = (item) => item.registrationId === registrationId && item.trainerId === trainerId;
+      const already = (plan.declined ?? []).filter(same).reduce((sum, item) => sum + item.count, 0);
+      plan.declined = (plan.declined ?? []).filter((item) => !same(item));
+      if (count > 0) plan.declined.push({ count: already + count, registrationId, trainerId });
+    });
   } else if (action === "plan-lock") {
     const key = admin.planCell.key;
     modal.innerHTML = "";
