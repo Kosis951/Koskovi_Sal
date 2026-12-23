@@ -1,14 +1,17 @@
 {
-  "version": "1.2.5",
+  "version": "1.2.6",
   "news": {
+    "1.2.6": [
+      "Zahraniční soutěže: v Soutěžích uvidíš, kam jsou páry z klubu přihlášené na soutěže WDSF, a potom jejich umístění.",
+      "Stránka páru: stáhni ji dolů a třída a body se znovu načtou z ČSTS.",
+      "Rozpis lekcí na soustředění: lekce u trenéra jdou od začátku dne bez mezer a u semináře pro všechny jde vybrat, kdo během něj učí ve druhém sále."
+    ],
     "1.2.5": [
       "Soutěže: přihlášené páry z klubu, výsledky, oblíbené páry a propojení s ČSTS.",
       "Výsledek soutěže se sám zapíše do deníku a můžeš ho poslat trenérovi.",
       "Zájem o lekce: u oznámení řekneš, kolik lekcí chceš, třeba u zahraničního trenéra. Zájem jde kdykoli zrušit a v páru ho stačí dát jednomu, platí pro oba.",
       "Nastavení aplikace v Účtu: upozornění a vzhled (světlý, tmavý, nebo podle telefonu) na jednom místě.",
-      "Tréninkový deník a žáci jsou teď v Účtu, oznámení úplně nahoře v Infu.",
-      "Rozpis lekcí na soustředění: lekce u trenéra jdou od začátku dne bez mezer a u semináře pro všechny jde vybrat, kdo během něj učí ve druhém sále.",
-      "Stránka páru: stáhni ji dolů a třída a body se znovu načtou z ČSTS."
+      "Tréninkový deník a žáci jsou teď v Účtu, oznámení úplně nahoře v Infu."
     ]
   },
   "topics": [
@@ -54,6 +57,17 @@
       "title": "Soutěže a výsledky",
       "place": "Info → Soutěže",
       "text": "Uvidíš, kde jsou páry z klubu přihlášené na 6 týdnů dopředu, a o víkendu jejich výsledky. Klepnutím na soutěž zjistíš, kdo na ní tančí, a zvonečkem u páru si zapneš upozornění na jeho výsledky.",
+      "path": "/info"
+    },
+    {
+      "id": "international",
+      "ios": "globe",
+      "android": "Public",
+      "audience": "all",
+      "since": "1.2.6",
+      "title": "Zahraniční soutěže",
+      "place": "Info → Soutěže → Zahraniční soutěže (WDSF)",
+      "text": "Páry z klubu na mezinárodních soutěžích WDSF najdeme samy podle jmen ze startovek ČSTS. Uvidíš, kam jsou přihlášené, a po soutěži jejich umístění. Klepnutím na pár nebo kategorii otevřeš stránku na worlddancesport.org. Přihlášky se na WDSF objeví obvykle pár týdnů před soutěží.",
       "path": "/info"
     },
     {

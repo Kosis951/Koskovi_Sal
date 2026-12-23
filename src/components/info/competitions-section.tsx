@@ -1,8 +1,9 @@
-import { Bell, CalendarClock, CalendarPlus, ChevronDown, ExternalLink, Gavel, Medal, Star, Trophy } from "lucide-react";
+import { Bell, CalendarClock, CalendarPlus, ChevronDown, ExternalLink, Gavel, Globe, Medal, Star, Trophy } from "lucide-react";
 import { CstsLink } from "@/components/info/csts-link";
 import { FollowCouples } from "@/components/info/follow-couples";
 import { SendToTrainer } from "@/components/info/send-to-trainer";
 import type { CompetitionTone, WeekendCompetitions, WeekendEvent } from "@/lib/csts";
+import type { InternationalEvent } from "@/lib/wdsf";
 
 const dayFormat = new Intl.DateTimeFormat("cs-CZ", { day: "numeric", month: "numeric", timeZone: "Europe/Prague", weekday: "short" });
 const timeFormat = new Intl.DateTimeFormat("cs-CZ", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Prague" });
@@ -13,7 +14,7 @@ function formatDay(key: string) {
   return dayFormat.format(new Date(`${key}T12:00:00Z`));
 }
 
-function formatDates(event: WeekendEvent) {
+function formatDates(event: Pick<WeekendEvent, "dateFrom" | "dateTo">) {
   return event.dateFrom === event.dateTo ? formatDay(event.dateFrom) : `${formatDay(event.dateFrom)} – ${formatDay(event.dateTo)}`;
 }
 
@@ -37,9 +38,10 @@ const toneClass: Record<CompetitionTone, string> = {
 export function CompetitionsSection({ data }: { data: WeekendCompetitions }) {
   const upcoming = data.upcoming ?? [];
   const judging = data.judging ?? [];
+  const international = data.international ?? [];
   const favouriteIds = (data.favourites ?? []).map((favourite) => favourite.id);
 
-  if (data.events.length === 0 && upcoming.length === 0 && !data.canFollow) {
+  if (data.events.length === 0 && upcoming.length === 0 && international.length === 0 && !data.canFollow) {
     return null;
   }
 
@@ -218,6 +220,15 @@ export function CompetitionsSection({ data }: { data: WeekendCompetitions }) {
         </>
       ) : null}
 
+      {international.length > 0 ? (
+        <>
+          <h2 className="mt-2 text-lg font-black">Zahraniční soutěže (WDSF)</h2>
+          {international.map((event) => (
+            <InternationalCard event={event} key={event.id} />
+          ))}
+        </>
+      ) : null}
+
       {data.calendarUrl ? (
         <a
           className="inline-flex items-center gap-2 justify-self-start text-sm font-semibold text-accent"
@@ -230,7 +241,8 @@ export function CompetitionsSection({ data }: { data: WeekendCompetitions }) {
       <p className="text-xs text-ink-soft">
         Hvězdička u páru ho přidá do oblíbených: upozornění na jeho výsledky a konec přihlášek ze všech soutěží.
         Výsledky z webu ČSTS, obvykle pár minut po skončení kategorie. Upozornění na výsledky vybraných párů zapneš
-        zvonečkem u páru (přijdou do aplikace v telefonu), na všechny páry z klubu v nastavení upozornění.
+        zvonečkem u páru (přijdou do aplikace v telefonu), na všechny páry z klubu v nastavení upozornění. Zahraniční
+        soutěže a výsledky z webu WDSF (worlddancesport.org), páry najdeme podle jmen ze startovek ČSTS.
       </p>
     </section>
   );
@@ -277,4 +289,67 @@ function UpcomingCard({ canFollow, event, favourites }: { canFollow: boolean; ev
       </ul>
     </details>
   );
+}
+
+// An international competition with the club's couples: their categories,
+// the rank once danced (from worlddancesport.org).
+function InternationalCard({ event }: { event: InternationalEvent }) {
+  return (
+    <article className="rounded-xl border border-line bg-surface">
+      <header className="flex items-center gap-3 border-b border-line p-3.5">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-subtle text-accent">
+          <Globe size={19} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold text-ink">{event.title}</span>
+          <span className="block text-sm text-ink-muted">{[event.city, formatDates(event)].filter(Boolean).join(" · ")}</span>
+        </span>
+        <a
+          aria-label={`${event.title} na webu WDSF`}
+          className="inline-flex h-9 w-9 items-center justify-center rounded-full text-ink-muted transition hover:bg-subtle hover:text-ink"
+          href={event.link}
+          rel="noreferrer"
+          target="_blank"
+        >
+          <ExternalLink size={16} />
+        </a>
+      </header>
+      <ul className="divide-y divide-line">
+        {event.couples.map((couple) => (
+          <li className="grid gap-1.5 px-3.5 py-3" key={couple.id}>
+            <a className="text-sm font-semibold text-ink hover:underline" href={couple.link} rel="noreferrer" target="_blank">
+              {couple.names}
+            </a>
+            {couple.categories.map((category) => (
+              <a
+                className="flex items-center justify-between gap-3 text-sm"
+                href={category.link}
+                key={`${category.date}${category.label}${category.link}`}
+                rel="noreferrer"
+                target="_blank"
+              >
+                <span className="text-ink-muted">
+                  {category.label} · {formatDay(category.date)}
+                </span>
+                <span
+                  className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
+                    toneClass[internationalTone(category.rank)]
+                  }`}
+                >
+                  {internationalTone(category.rank) === "medal" ? <Medal size={12} /> : null}
+                  {category.rank === null ? "přihlášení" : category.rank === "–" ? "bez umístění" : `${category.rank} místo`}
+                </span>
+              </a>
+            ))}
+          </li>
+        ))}
+      </ul>
+    </article>
+  );
+}
+
+function internationalTone(rank: string | null): CompetitionTone {
+  const place = Number.parseInt(rank ?? "", 10);
+
+  return rank === null ? "waiting" : Number.isNaN(place) ? "out" : place <= 3 ? "medal" : place <= 6 ? "final" : "advanced";
 }

@@ -1,4 +1,5 @@
-import { runCstsCheck, runCstsLive, runCstsReminders } from "@/lib/csts";
+import { clubDancerKeys, dancerKey, runCstsCheck, runCstsLive, runCstsReminders } from "@/lib/csts";
+import { runWdsfCheck } from "@/lib/wdsf";
 import { runLessonShifts } from "@/lib/lessons-db";
 import { isPushConfigured, sendToUsers } from "@/lib/push";
 import { runPushChecks } from "@/lib/push-notifications";
@@ -21,6 +22,9 @@ setInterval(
 // ČSTS a minute, the job itself decides what to ask for.
 setTimeout(() => void runCstsCheck(), 20_000);
 setInterval(() => void runCstsCheck(), 60_000);
+// The club's couples at international competitions (wdsf.ts): one page of
+// worlddancesport.org at a time, at most one every 20 seconds.
+setInterval(() => void runWdsfCheck(clubDancerKeys, dancerKey).catch((error) => console.error("[wdsf]", error)), 20_000);
 // Entries closing, judging tomorrow (to the accounts' phones).
 setInterval(() => void runCstsReminders().catch((error) => console.error("[csts] připomínky:", error)), 60_000);
 // The competition day on trainers' iPhones (Live Activity).

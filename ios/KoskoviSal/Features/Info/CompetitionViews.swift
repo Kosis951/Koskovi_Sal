@@ -22,6 +22,38 @@ struct CompetitionWeekend: Decodable {
     let favourites: [CompetitionFavourite]?
     // The account's competitions as a calendar to subscribe to.
     let calendarUrl: String?
+    // The club's couples at international (WDSF) competitions.
+    let international: [InternationalEvent]?
+}
+
+// An international competition (worlddancesport.org) with the club's couples:
+// their categories and, once danced, the rank (nil: entered).
+struct InternationalEvent: Decodable, Identifiable, Hashable {
+    struct Category: Decodable, Hashable {
+        let date: String
+        let label: String
+        let link: String
+        let rank: String?
+    }
+
+    struct Couple: Decodable, Identifiable, Hashable {
+        let id: Int
+        let names: String
+        let link: String
+        let categories: [Category]
+    }
+
+    let id: String
+    let title: String
+    let city: String
+    let dateFrom: String
+    let dateTo: String
+    let link: String
+    let couples: [Couple]
+
+    var dates: String {
+        dateFrom == dateTo ? Dates.shortDay(dateFrom) : "\(Dates.shortDay(dateFrom)) – \(Dates.shortDay(dateTo))"
+    }
 }
 
 struct CompetitionFavourite: Decodable, Identifiable, Hashable {
@@ -217,6 +249,13 @@ struct CompetitionsSection: View {
                     link(event) { UpcomingCompetitionCard(event: event) }
                 }
             }
+            if let international = weekend.international, !international.isEmpty {
+                SectionTitle(text: "Zahraniční soutěže (WDSF)", systemImage: "globe")
+                    .padding(.top, 4)
+                ForEach(international) { event in
+                    InternationalEventCard(event: event)
+                }
+            }
         }
     }
 
@@ -297,6 +336,54 @@ private struct CompetitionEventCard: View {
         }
         .card(padding: 14)
         .contentShape(Rectangle())
+    }
+}
+
+// An international competition: the club's couples, their categories and
+// ranks; the names open the pages on worlddancesport.org.
+private struct InternationalEventCard: View {
+    let event: InternationalEvent
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Link(destination: URL(string: event.link) ?? URL(string: "https://www.worlddancesport.org")!) {
+                HStack(spacing: 14) {
+                    Image(systemName: "globe")
+                        .font(.headline)
+                        .foregroundStyle(Theme.accent)
+                        .frame(width: 40, height: 40)
+                        .background(RoundedRectangle(cornerRadius: 12).fill(Theme.subtle))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(event.title).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                        Text([event.city, event.dates].filter { !$0.isEmpty }.joined(separator: " · "))
+                            .font(.footnote)
+                            .foregroundStyle(Theme.inkMuted)
+                    }
+                    .multilineTextAlignment(.leading)
+                    Spacer(minLength: 4)
+                    Image(systemName: "arrow.up.right").font(.caption.weight(.bold)).foregroundStyle(Theme.inkSoft)
+                }
+            }
+            .buttonStyle(.plain)
+            ForEach(event.couples) { couple in
+                VStack(alignment: .leading, spacing: 6) {
+                    Link(destination: URL(string: couple.link) ?? URL(string: "https://www.worlddancesport.org")!) {
+                        Text(couple.names).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                    }
+                    .buttonStyle(.plain)
+                    ForEach(couple.categories, id: \.self) { category in
+                        HStack {
+                            Text("\(category.label) · \(Dates.shortDay(category.date))")
+                                .font(.footnote)
+                                .foregroundStyle(Theme.inkMuted)
+                            Spacer(minLength: 8)
+                            CompetitionChip(text: CompetitionText.internationalRank(category.rank), tone: CompetitionText.internationalTone(category.rank))
+                        }
+                    }
+                }
+            }
+        }
+        .card(padding: 14)
     }
 }
 
@@ -621,7 +708,21 @@ enum CompetitionText {
         if mine > 0 { parts.append("můj pár \(mine)×") }
         let judging = weekend.judging?.count ?? 0
         if judging > 0 { parts.append("porotuješ \(judging)×") }
+        let abroad = weekend.international?.count ?? 0
+        if abroad > 0 { parts.append("v zahraničí \(abroad)") }
         return parts.isEmpty ? "Přihlášky a výsledky párů z klubu" : parts.joined(separator: " · ")
+    }
+
+    // "přihlášení", "4. místo", "bez umístění"
+    static func internationalRank(_ rank: String?) -> String {
+        guard let rank else { return "přihlášení" }
+        return rank == "–" ? "bez umístění" : "\(rank) místo"
+    }
+
+    static func internationalTone(_ rank: String?) -> String {
+        guard let rank else { return "waiting" }
+        guard let place = Int(rank.prefix { $0.isNumber }) else { return "out" }
+        return place <= 3 ? "medal" : place <= 6 ? "final" : "advanced"
     }
 
     static func upcomingSummary(_ event: CompetitionEvent) -> String {
@@ -709,7 +810,7 @@ struct CompetitionsScreen: View {
                         }
                     }
                     CompetitionsSection()
-                    if weekend.events.isEmpty && (weekend.upcoming ?? []).isEmpty {
+                    if weekend.events.isEmpty && (weekend.upcoming ?? []).isEmpty && (weekend.international ?? []).isEmpty {
                         EmptyCard(icon: "trophy", title: "Zatím žádné soutěže", text: "Na příštích 6 týdnů není nikdo z klubu přihlášený.")
                     }
                     if let calendar = weekend.calendarUrl,
@@ -719,7 +820,7 @@ struct CompetitionsScreen: View {
                         }
                         .buttonStyle(SecondaryButtonStyle())
                     }
-                    FieldNote(text: "Data z webu ČSTS: přihlášky na 6 týdnů dopředu, výsledky obvykle pár minut po skončení kategorie. Hvězdičkou na stránce páru si ho přidáš do oblíbených: upozornění na jeho výsledky a konec přihlášek dostaneš ze všech soutěží.")
+                    FieldNote(text: "Data z webu ČSTS: přihlášky na 6 týdnů dopředu, výsledky obvykle pár minut po skončení kategorie. Hvězdičkou na stránce páru si ho přidáš do oblíbených: upozornění na jeho výsledky a konec přihlášek dostaneš ze všech soutěží. Zahraniční soutěže a výsledky jsou z webu WDSF.")
                 } else {
                     ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
                 }

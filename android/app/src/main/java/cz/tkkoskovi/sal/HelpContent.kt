@@ -5,35 +5,34 @@ import androidx.compose.material.icons.rounded.*
 
 // Generated from navod/navod.json by scripts/navod.mjs, do not edit.
 object HelpContent {
-    const val VERSION = "1.2.5"
+    const val VERSION = "1.2.6"
 
     val news = listOf(
-        "Soutěže: přihlášené páry z klubu, výsledky, oblíbené páry a propojení s ČSTS.",
-        "Výsledek soutěže se sám zapíše do deníku a můžeš ho poslat trenérovi.",
-        "Zájem o lekce: u oznámení řekneš, kolik lekcí chceš, třeba u zahraničního trenéra. Zájem jde kdykoli zrušit a v páru ho stačí dát jednomu, platí pro oba.",
-        "Nastavení aplikace v Účtu: upozornění a vzhled (světlý, tmavý, nebo podle telefonu) na jednom místě.",
-        "Tréninkový deník a žáci jsou teď v Účtu, oznámení úplně nahoře v Infu.",
-        "Rozpis lekcí na soustředění: lekce u trenéra jdou od začátku dne bez mezer a u semináře pro všechny jde vybrat, kdo během něj učí ve druhém sále.",
+        "Zahraniční soutěže: v Soutěžích uvidíš, kam jsou páry z klubu přihlášené na soutěže WDSF, a potom jejich umístění.",
         "Stránka páru: stáhni ji dolů a třída a body se znovu načtou z ČSTS.",
+        "Rozpis lekcí na soustředění: lekce u trenéra jdou od začátku dne bez mezer a u semináře pro všechny jde vybrat, kdo během něj učí ve druhém sále.",
     )
 
     val all = listOf(
         HelpTopic("hall", Icons.Rounded.CalendarMonth, HelpAudience.All, false, "Kalendář sálu", "Kalendář",
             "Nahoře hned vidíš, jestli je sál volný: zelená znamená volno, červená obsazeno, šedá zavřeno. Čeká na úklid neznamená obsazeno, akce už skončila a trénovat můžeš. Kdo sál uklidí, klepne na Uklidil jsem sál. Klepnutím na den uvidíš jeho program, tažením do strany přepneš týden nebo měsíc.",
             "/"),
-        HelpTopic("news", Icons.Rounded.Campaign, HelpAudience.All, true, "Oznámení a hlasování", "Info",
+        HelpTopic("news", Icons.Rounded.Campaign, HelpAudience.All, false, "Oznámení a hlasování", "Info",
             "Oznámení klubu najdeš úplně nahoře v Infu. Pod některými se hlasuje: klepni na odpověď, dalším klepnutím na ni hlas zrušíš. Hlasovat můžeš po přihlášení.",
             "/info"),
-        HelpTopic("interest", Icons.Rounded.HowToVote, HelpAudience.All, true, "Zájem o lekce u zahraničního trenéra", "Info → Oznámení",
+        HelpTopic("interest", Icons.Rounded.HowToVote, HelpAudience.All, false, "Zájem o lekce u zahraničního trenéra", "Info → Oznámení",
             "Když se chystá zahraniční trenér, klepni u oznámení na Mám zájem a tlačítky − a + vyber, kolik lekcí chceš. Počet můžeš měnit, dokud se zájem sbírá. Máš v Účtu partnera nebo partnerku? Zájem stačí dát jednomu z vás, uvidíte ho oba a oba ho můžete změnit i zrušit. Rozmyslel/a sis to? Klepni na Zrušit zájem. Zájem ještě není objednaná lekce, časy pak najdeš v rozpisu externího trenéra.",
             "/info"),
-        HelpTopic("results", Icons.Rounded.EmojiEvents, HelpAudience.All, true, "Soutěže a výsledky", "Info → Soutěže",
+        HelpTopic("results", Icons.Rounded.EmojiEvents, HelpAudience.All, false, "Soutěže a výsledky", "Info → Soutěže",
             "Uvidíš, kde jsou páry z klubu přihlášené na 6 týdnů dopředu, a o víkendu jejich výsledky. Klepnutím na soutěž zjistíš, kdo na ní tančí, a zvonečkem u páru si zapneš upozornění na jeho výsledky.",
             "/info"),
-        HelpTopic("couple", Icons.Rounded.Star, HelpAudience.All, true, "Stránka páru a oblíbené", "Info → Soutěže → pár",
+        HelpTopic("international", Icons.Rounded.Public, HelpAudience.All, true, "Zahraniční soutěže", "Info → Soutěže → Zahraniční soutěže (WDSF)",
+            "Páry z klubu na mezinárodních soutěžích WDSF najdeme samy podle jmen ze startovek ČSTS. Uvidíš, kam jsou přihlášené, a po soutěži jejich umístění. Klepnutím na pár nebo kategorii otevřeš stránku na worlddancesport.org. Přihlášky se na WDSF objeví obvykle pár týdnů před soutěží.",
+            "/info"),
+        HelpTopic("couple", Icons.Rounded.Star, HelpAudience.All, false, "Stránka páru a oblíbené", "Info → Soutěže → pár",
             "Klepni u soutěže na pár a uvidíš jeho třídu a body, přihlášky a výsledky za poslední rok. Když si ho přidáš do oblíbených, dostaneš upozornění ze všech jeho soutěží i den před koncem přihlášek. Body a výsledky se načtou pár minut po přidání. Obnovují se jednou denně, stažením stránky páru dolů se třída a body z ČSTS načtou znovu hned, nebo do pár minut.",
             "/info"),
-        HelpTopic("csts", Icons.Rounded.Badge, HelpAudience.All, true, "Propojení s ČSTS", "Info → Soutěže → Můj ČSTS",
+        HelpTopic("csts", Icons.Rounded.Badge, HelpAudience.All, false, "Propojení s ČSTS", "Info → Soutěže → Můj ČSTS",
             "Zadej svoje číslo IDT (jde to i v Účtu → Můj profil). Tvoje soutěže se označí a výsledky svého páru dostaneš bez dalšího nastavování. Soutěž se sama zapíše do deníku: kolik kol jste tančili a jak jste dopadli. Z detailu soutěže můžeš výsledek poslat trenérovi, kterého máte vybraného v deníku. Kdo porotuje, uvidí i svoje porotování a večer předem dostane připomínku. Soutěže si můžeš přidat i do kalendáře v telefonu.",
             "/info"),
         HelpTopic("lessons", Icons.Rounded.EventAvailable, HelpAudience.Dancer, false, "Objednání lekce", "Lekce → Trenéři",
@@ -69,7 +68,7 @@ object HelpContent {
         HelpTopic("notifications", Icons.Rounded.NotificationsActive, HelpAudience.All, false, "Upozornění", "Účet → Nastavení aplikace",
             "Vyber si, co chceš vědět: oznámení klubu, připomínku lekce z rozpisu, obsazený sál a zrušené tréninky, úklid, Burzu lekcí nebo výsledky všech párů z klubu. Upozornění na jednotlivé páry si zapneš zvonečkem u soutěže.",
             "/profil"),
-        HelpTopic("look", Icons.Rounded.Contrast, HelpAudience.All, true, "Světlý a tmavý vzhled", "Účet → Nastavení aplikace",
+        HelpTopic("look", Icons.Rounded.Contrast, HelpAudience.All, false, "Světlý a tmavý vzhled", "Účet → Nastavení aplikace",
             "Vyber si světlý nebo tmavý vzhled, nebo nech aplikaci řídit se nastavením telefonu.",
             "/profil"),
         HelpTopic("feedback", Icons.Rounded.HelpOutline, HelpAudience.All, false, "Problém nebo nápad", "Účet → otazník nahoře",
@@ -78,7 +77,7 @@ object HelpContent {
         HelpTopic("password", Icons.Rounded.Key, HelpAudience.All, false, "Zapomenuté heslo", "Přihlášení",
             "Na přihlášení klepni na Zapomenuté heslo. Pošleme ti e-mailem odkaz na nové heslo (na e-mail z tvého profilu).",
             null),
-        HelpTopic("polls", Icons.Rounded.Checklist, HelpAudience.Admin, true, "Hlasování a sběr zájmu", "Info → plus nahoře",
+        HelpTopic("polls", Icons.Rounded.Checklist, HelpAudience.Admin, false, "Hlasování a sběr zájmu", "Info → plus nahoře",
             "V novém oznámení vyber v části Hlasování Zájem o lekce a kolik lekcí může jeden člověk chtít nejvýš. Dny a jméno trenéra napiš do textu. Pod oznámením pak uvidíš, kdo má zájem (jménem a příjmením, pár na jednom řádku) a o kolik lekcí. Lekce páru se počítají jednou. Až budeš mít dost, klepni na Ukončit hlasování: odpovědi zůstanou, jen už nejdou měnit. Kdykoli ho můžeš znovu otevřít. Smazáním oznámení zmizí i odpovědi.",
             "/info"),
         HelpTopic("admin", Icons.Rounded.AdminPanelSettings, HelpAudience.Admin, false, "Pro správce", "Správa",

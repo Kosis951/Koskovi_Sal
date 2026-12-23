@@ -1,38 +1,37 @@
 // Generated from navod/navod.json by scripts/navod.mjs, do not edit.
 
 extension HelpTopic {
-    static let version = "1.2.5"
+    static let version = "1.2.6"
 
     static let news: [String] = [
-        "Soutěže: přihlášené páry z klubu, výsledky, oblíbené páry a propojení s ČSTS.",
-        "Výsledek soutěže se sám zapíše do deníku a můžeš ho poslat trenérovi.",
-        "Zájem o lekce: u oznámení řekneš, kolik lekcí chceš, třeba u zahraničního trenéra. Zájem jde kdykoli zrušit a v páru ho stačí dát jednomu, platí pro oba.",
-        "Nastavení aplikace v Účtu: upozornění a vzhled (světlý, tmavý, nebo podle telefonu) na jednom místě.",
-        "Tréninkový deník a žáci jsou teď v Účtu, oznámení úplně nahoře v Infu.",
-        "Rozpis lekcí na soustředění: lekce u trenéra jdou od začátku dne bez mezer a u semináře pro všechny jde vybrat, kdo během něj učí ve druhém sále.",
+        "Zahraniční soutěže: v Soutěžích uvidíš, kam jsou páry z klubu přihlášené na soutěže WDSF, a potom jejich umístění.",
         "Stránka páru: stáhni ji dolů a třída a body se znovu načtou z ČSTS.",
+        "Rozpis lekcí na soustředění: lekce u trenéra jdou od začátku dne bez mezer a u semináře pro všechny jde vybrat, kdo během něj učí ve druhém sále.",
     ]
 
     static let all: [HelpTopic] = [
         HelpTopic(id: "hall", icon: "calendar", audience: .all, isNew: false, title: "Kalendář sálu", place: "Kalendář",
                   text: "Nahoře hned vidíš, jestli je sál volný: zelená znamená volno, červená obsazeno, šedá zavřeno. Čeká na úklid neznamená obsazeno, akce už skončila a trénovat můžeš. Kdo sál uklidí, klepne na Uklidil jsem sál. Klepnutím na den uvidíš jeho program, tažením do strany přepneš týden nebo měsíc.",
                   path: "/"),
-        HelpTopic(id: "news", icon: "megaphone", audience: .all, isNew: true, title: "Oznámení a hlasování", place: "Info",
+        HelpTopic(id: "news", icon: "megaphone", audience: .all, isNew: false, title: "Oznámení a hlasování", place: "Info",
                   text: "Oznámení klubu najdeš úplně nahoře v Infu. Pod některými se hlasuje: klepni na odpověď, dalším klepnutím na ni hlas zrušíš. Hlasovat můžeš po přihlášení.",
                   path: "/info"),
-        HelpTopic(id: "interest", icon: "hand.raised", audience: .all, isNew: true, title: "Zájem o lekce u zahraničního trenéra", place: "Info → Oznámení",
+        HelpTopic(id: "interest", icon: "hand.raised", audience: .all, isNew: false, title: "Zájem o lekce u zahraničního trenéra", place: "Info → Oznámení",
                   text: "Když se chystá zahraniční trenér, klepni u oznámení na Mám zájem a tlačítky − a + vyber, kolik lekcí chceš. Počet můžeš měnit, dokud se zájem sbírá. Máš v Účtu partnera nebo partnerku? Zájem stačí dát jednomu z vás, uvidíte ho oba a oba ho můžete změnit i zrušit. Rozmyslel/a sis to? Klepni na Zrušit zájem. Zájem ještě není objednaná lekce, časy pak najdeš v rozpisu externího trenéra.",
                   path: "/info"),
-        HelpTopic(id: "results", icon: "trophy", audience: .all, isNew: true, title: "Soutěže a výsledky", place: "Info → Soutěže",
+        HelpTopic(id: "results", icon: "trophy", audience: .all, isNew: false, title: "Soutěže a výsledky", place: "Info → Soutěže",
                   text: "Uvidíš, kde jsou páry z klubu přihlášené na 6 týdnů dopředu, a o víkendu jejich výsledky. Klepnutím na soutěž zjistíš, kdo na ní tančí, a zvonečkem u páru si zapneš upozornění na jeho výsledky.",
                   path: "/info"),
-        HelpTopic(id: "couple", icon: "star", audience: .all, isNew: true, title: "Stránka páru a oblíbené", place: "Info → Soutěže → pár",
+        HelpTopic(id: "international", icon: "globe", audience: .all, isNew: true, title: "Zahraniční soutěže", place: "Info → Soutěže → Zahraniční soutěže (WDSF)",
+                  text: "Páry z klubu na mezinárodních soutěžích WDSF najdeme samy podle jmen ze startovek ČSTS. Uvidíš, kam jsou přihlášené, a po soutěži jejich umístění. Klepnutím na pár nebo kategorii otevřeš stránku na worlddancesport.org. Přihlášky se na WDSF objeví obvykle pár týdnů před soutěží.",
+                  path: "/info"),
+        HelpTopic(id: "couple", icon: "star", audience: .all, isNew: false, title: "Stránka páru a oblíbené", place: "Info → Soutěže → pár",
                   text: "Klepni u soutěže na pár a uvidíš jeho třídu a body, přihlášky a výsledky za poslední rok. Když si ho přidáš do oblíbených, dostaneš upozornění ze všech jeho soutěží i den před koncem přihlášek. Body a výsledky se načtou pár minut po přidání. Obnovují se jednou denně, stažením stránky páru dolů se třída a body z ČSTS načtou znovu hned, nebo do pár minut.",
                   path: "/info"),
-        HelpTopic(id: "csts", icon: "person.text.rectangle", audience: .all, isNew: true, title: "Propojení s ČSTS", place: "Info → Soutěže → Můj ČSTS",
+        HelpTopic(id: "csts", icon: "person.text.rectangle", audience: .all, isNew: false, title: "Propojení s ČSTS", place: "Info → Soutěže → Můj ČSTS",
                   text: "Zadej svoje číslo IDT (jde to i v Účtu → Můj profil). Tvoje soutěže se označí a výsledky svého páru dostaneš bez dalšího nastavování. Soutěž se sama zapíše do deníku: kolik kol jste tančili a jak jste dopadli. Z detailu soutěže můžeš výsledek poslat trenérovi, kterého máte vybraného v deníku. Kdo porotuje, uvidí i svoje porotování a večer předem dostane připomínku. Soutěže si můžeš přidat i do kalendáře v telefonu.",
                   path: "/info"),
-        HelpTopic(id: "follow", icon: "iphone", audience: .trainer, isNew: true, title: "Den soutěže na zamčené obrazovce", place: "iPhone",
+        HelpTopic(id: "follow", icon: "iphone", audience: .trainer, isNew: false, title: "Den soutěže na zamčené obrazovce", place: "iPhone",
                   text: "Když sleduješ páry zvonečkem nebo je máš v oblíbených, ukáže se ti v den jejich soutěže průběh na zamčené obrazovce: poslední výsledek a kolik kategorií je hotovo. Zmizí po poslední kategorii.",
                   path: nil),
         HelpTopic(id: "lessons", icon: "figure.dance", audience: .dancer, isNew: false, title: "Objednání lekce", place: "Lekce → Trenéři",
@@ -68,7 +67,7 @@ extension HelpTopic {
         HelpTopic(id: "notifications", icon: "bell.badge", audience: .all, isNew: false, title: "Upozornění", place: "Účet → Nastavení aplikace",
                   text: "Vyber si, co chceš vědět: oznámení klubu, připomínku lekce z rozpisu, obsazený sál a zrušené tréninky, úklid, Burzu lekcí nebo výsledky všech párů z klubu. Upozornění na jednotlivé páry si zapneš zvonečkem u soutěže.",
                   path: "/profil"),
-        HelpTopic(id: "look", icon: "circle.lefthalf.filled", audience: .all, isNew: true, title: "Světlý a tmavý vzhled", place: "Účet → Nastavení aplikace",
+        HelpTopic(id: "look", icon: "circle.lefthalf.filled", audience: .all, isNew: false, title: "Světlý a tmavý vzhled", place: "Účet → Nastavení aplikace",
                   text: "Vyber si světlý nebo tmavý vzhled, nebo nech aplikaci řídit se nastavením telefonu.",
                   path: "/profil"),
         HelpTopic(id: "feedback", icon: "questionmark.circle", audience: .all, isNew: false, title: "Problém nebo nápad", place: "Účet → otazník nahoře",
@@ -77,7 +76,7 @@ extension HelpTopic {
         HelpTopic(id: "password", icon: "key", audience: .all, isNew: false, title: "Zapomenuté heslo", place: "Přihlášení",
                   text: "Na přihlášení klepni na Zapomenuté heslo. Pošleme ti e-mailem odkaz na nové heslo (na e-mail z tvého profilu).",
                   path: nil),
-        HelpTopic(id: "polls", icon: "checklist", audience: .admin, isNew: true, title: "Hlasování a sběr zájmu", place: "Info → plus nahoře",
+        HelpTopic(id: "polls", icon: "checklist", audience: .admin, isNew: false, title: "Hlasování a sběr zájmu", place: "Info → plus nahoře",
                   text: "V novém oznámení vyber v části Hlasování Zájem o lekce a kolik lekcí může jeden člověk chtít nejvýš. Dny a jméno trenéra napiš do textu. Pod oznámením pak uvidíš, kdo má zájem (jménem a příjmením, pár na jednom řádku) a o kolik lekcí. Lekce páru se počítají jednou. Až budeš mít dost, klepni na Ukončit hlasování: odpovědi zůstanou, jen už nejdou měnit. Kdykoli ho můžeš znovu otevřít. Smazáním oznámení zmizí i odpovědi.",
                   path: "/info"),
         HelpTopic(id: "admin", icon: "gearshape.2", audience: .admin, isNew: false, title: "Pro správce", place: "Správa",

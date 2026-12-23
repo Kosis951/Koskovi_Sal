@@ -76,7 +76,33 @@ data class CompetitionWeekend(
     val favourites: List<CompetitionFavourite> = emptyList(),
     // The account's competitions as a calendar to subscribe to.
     val calendarUrl: String? = null,
+    // The club's couples at international (WDSF) competitions.
+    val international: List<InternationalEvent> = emptyList(),
 )
+
+// An international competition (worlddancesport.org) with the club's couples:
+// their categories and, once danced, the rank (null: entered).
+@Serializable
+data class InternationalEvent(
+    val id: String,
+    val title: String = "",
+    val city: String = "",
+    val dateFrom: String = "",
+    val dateTo: String = "",
+    val link: String = "",
+    val couples: List<InternationalCouple> = emptyList(),
+)
+
+@Serializable
+data class InternationalCouple(
+    val id: Int,
+    val names: String = "",
+    val link: String = "",
+    val categories: List<InternationalCategory> = emptyList(),
+)
+
+@Serializable
+data class InternationalCategory(val date: String = "", val label: String = "", val link: String = "", val rank: String? = null)
 
 @Serializable
 data class CompetitionFavourite(
@@ -305,7 +331,21 @@ private object CompetitionText {
         val mine = (weekend.events + weekend.upcoming).count { it.mine }
         if (mine > 0) add("můj pár $mine×")
         if (weekend.judging.isNotEmpty()) add("porotuješ ${weekend.judging.size}×")
+        if (weekend.international.isNotEmpty()) add("v zahraničí ${weekend.international.size}")
     }.joinToString(" · ").ifEmpty { "Přihlášky a výsledky párů z klubu" }
+
+    // "přihlášení", "4. místo", "bez umístění"
+    fun internationalRank(rank: String?) = when (rank) {
+        null -> "přihlášení"
+        "–" -> "bez umístění"
+        else -> "$rank místo"
+    }
+
+    fun internationalTone(rank: String?): String {
+        if (rank == null) return "waiting"
+        val place = rank.takeWhile { it.isDigit() }.toIntOrNull() ?: return "out"
+        return if (place <= 3) "medal" else if (place <= 6) "final" else "advanced"
+    }
 
     // 1 pár, 2 páry, 5 párů (soloists count as one)
     fun couples(count: Int) = when (count) {
@@ -340,7 +380,7 @@ private object CompetitionText {
 @Composable
 fun CompetitionsSection(onOpen: (Int) -> Unit) {
     val weekend = Competitions.weekend ?: return
-    if (weekend.events.isEmpty() && weekend.upcoming.isEmpty()) return
+    if (weekend.events.isEmpty() && weekend.upcoming.isEmpty() && weekend.international.isEmpty()) return
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         if (weekend.events.isNotEmpty()) {
@@ -350,6 +390,60 @@ fun CompetitionsSection(onOpen: (Int) -> Unit) {
         if (weekend.upcoming.isNotEmpty()) {
             SectionTitle("Další soutěže", Icons.Rounded.EventAvailable)
             weekend.upcoming.forEach { event -> UpcomingCompetitionCard(event) { onOpen(event.id) } }
+        }
+        if (weekend.international.isNotEmpty()) {
+            SectionTitle("Zahraniční soutěže (WDSF)", Icons.Rounded.Public)
+            weekend.international.forEach { event -> InternationalEventCard(event) }
+        }
+    }
+}
+
+// An international competition: the club's couples, their categories and
+// ranks; the names open the pages on worlddancesport.org.
+@Composable
+private fun InternationalEventCard(event: InternationalEvent) {
+    val uri = LocalUriHandler.current
+    val dates = if (event.dateFrom == event.dateTo) Dates.shortDay(event.dateFrom) else "${Dates.shortDay(event.dateFrom)} – ${Dates.shortDay(event.dateTo)}"
+
+    Card(Modifier.clip(RoundedCornerShape(18.dp)), padding = 14) {
+        Row(
+            Modifier.clip(RoundedCornerShape(12.dp)).clickable { runCatching { uri.openUri(event.link) } },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(P.subtle),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Rounded.Public, contentDescription = null, tint = P.accent, modifier = Modifier.size(21.dp))
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(event.title, color = P.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Muted(listOf(event.city, dates).filter { it.isNotEmpty() }.joinToString(" · "), 13)
+            }
+        }
+        event.couples.forEach { couple ->
+            Spacer(Modifier.padding(top = 10.dp))
+            Text(
+                couple.names,
+                color = P.ink,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clickable { runCatching { uri.openUri(couple.link) } },
+            )
+            couple.categories.forEach { category ->
+                Spacer(Modifier.padding(top = 6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "${category.label} · ${Dates.shortDay(category.date)}",
+                        color = P.inkMuted,
+                        fontSize = 13.sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    CompetitionChip(CompetitionText.internationalRank(category.rank), CompetitionText.internationalTone(category.rank))
+                }
+            }
         }
     }
 }
@@ -786,7 +880,7 @@ fun CompetitionsScreen(onBack: () -> Unit) {
 
         item { CompetitionsSection { open = it } }
 
-        if (weekend.events.isEmpty() && weekend.upcoming.isEmpty()) {
+        if (weekend.events.isEmpty() && weekend.upcoming.isEmpty() && weekend.international.isEmpty()) {
             item { EmptyCard(Icons.Rounded.EmojiEvents, "Zatím žádné soutěže", "Na příštích 6 týdnů není nikdo z klubu přihlášený.") }
         }
 
@@ -801,7 +895,8 @@ fun CompetitionsScreen(onBack: () -> Unit) {
         item {
             FieldNote(
                 "Data z webu ČSTS: přihlášky na 6 týdnů dopředu, výsledky obvykle pár minut po skončení kategorie. " +
-                    "Hvězdičkou na stránce páru si ho přidáš do oblíbených: upozornění na jeho výsledky a konec přihlášek dostaneš ze všech soutěží.",
+                    "Hvězdičkou na stránce páru si ho přidáš do oblíbených: upozornění na jeho výsledky a konec přihlášek dostaneš ze všech soutěží. " +
+                    "Zahraniční soutěže a výsledky jsou z webu WDSF.",
             )
         }
     }

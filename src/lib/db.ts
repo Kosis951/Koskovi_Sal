@@ -17,7 +17,7 @@ export type Database = {
   transaction: <T extends (...args: never[]) => unknown>(fn: T) => T & { immediate: T };
 };
 
-const schemaVersion = 44;
+const schemaVersion = 45;
 
 // Regular trainings that existed before they became editable. `weekday` is
 // ISO (1 = Monday … 7 = Sunday); `alternate_title` is used every other week.
@@ -381,6 +381,17 @@ function migrate(db: Database) {
     // A vote under an announcement that no longer takes answers.
     if (version < 44) {
       db.exec("ALTER TABLE announcements ADD COLUMN poll_closed_at TEXT;");
+    }
+
+    // International (WDSF) competitions of the club's couples (wdsf.ts): the
+    // club's dancers seen at ČSTS competitions (csts.ts), the pages read from
+    // worlddancesport.org and the couples found there.
+    if (version < 45) {
+      db.exec(`
+        CREATE TABLE csts_club_dancers (name_key TEXT PRIMARY KEY, name TEXT NOT NULL, idt INTEGER, seen_at TEXT NOT NULL);
+        CREATE TABLE wdsf_cache (key TEXT PRIMARY KEY, data TEXT NOT NULL, fetched_at TEXT NOT NULL);
+        CREATE TABLE wdsf_couples (couple_id INTEGER PRIMARY KEY, path TEXT NOT NULL, names TEXT NOT NULL, found_at TEXT NOT NULL);
+      `);
     }
 
     db.pragma(`user_version = ${schemaVersion}`);

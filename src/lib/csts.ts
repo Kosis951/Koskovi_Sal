@@ -4,6 +4,7 @@ import { normalizeUsername } from "@/lib/auth";
 import { type CompetitionActivityPush, readPushState, sendToTopic, sendToUsers, writePushState } from "@/lib/push";
 import { getRelayUrl, sendThroughRelay } from "@/lib/push-relay";
 import { addEntry, getChosenTrainers, getOwnCouple } from "@/lib/diary-db";
+import { getInternationalEvents, type InternationalEvent } from "@/lib/wdsf";
 
 // Results of the ČSTS competitions (Czech DanceSport Federation) of the club's
 // couples and soloists, for the current weekend. The data come from the
@@ -232,6 +233,8 @@ export type WeekendCompetitions = {
   canFollow: boolean;
   favourites: FavouriteCouple[];
   events: WeekendEvent[];
+  // The club's couples at international (WDSF) competitions (wdsf.ts).
+  international: InternationalEvent[];
   judging: JudgingEvent[];
   me: CompetitionMe | null;
   from: string;
@@ -677,6 +680,72 @@ function personName(name?: string, surname?: string) {
   return [name, surname].filter(Boolean).join(" ").trim();
 }
 
+// The club's dancers as ČSTS enters them: their international (WDSF)
+// competitions are found by the names (wdsf.ts).
+function rememberClubDancers(entries: RawRegistration[]) {
+  const now = new Date().toISOString();
+  const statement = getDb().prepare(
+    `INSERT INTO csts_club_dancers (name_key, name, idt, seen_at) VALUES (?, ?, ?, ?)
+     ON CONFLICT(name_key) DO UPDATE SET name = excluded.name, idt = COALESCE(excluded.idt, csts_club_dancers.idt), seen_at = excluded.seen_at`,
+  );
+
+  for (const entry of entries) {
+    const couple = entry.couplesOrDuos?.[0];
+    const people = couple
+      ? [
+          { idt: couple.idt1, name: personName(couple.name1, couple.surname1) },
+          { idt: couple.idt2, name: personName(couple.name2, couple.surname2) },
+        ]
+      : (entry.persons ?? []).map((person) => ({ idt: person.idt, name: personName(person.name, person.surname) }));
+
+    for (const person of people.filter((item) => item.name.includes(" "))) {
+      statement.run(dancerKey(person.name), person.name, person.idt && person.idt > 0 ? person.idt : null, now);
+    }
+  }
+}
+
+// "Nováková  Jana" and "Jana NOVAKOVA" are the same person.
+export function dancerKey(name: string) {
+  return name
+    .normalize("NFD")
+    .replace(/\p{M}+/gu, "")
+    .toLowerCase()
+    .split(/[\s-]+/)
+    .filter(Boolean)
+    .sort()
+    .join(" ");
+}
+
+// The club's dancers: seen at ČSTS competitions, and the accounts' linked
+// members with their partners.
+export function clubDancerKeys() {
+  const keys = new Set(
+    (getDb().prepare("SELECT name_key FROM csts_club_dancers").all() as Array<{ name_key: string }>).map((row) => row.name_key),
+  );
+
+  for (const row of getDb().prepare("SELECT data FROM csts_cache WHERE key LIKE 'entries:%'").all() as Array<{ data: string }>) {
+    try {
+      for (const entry of JSON.parse(row.data) as StoredEntry[]) {
+        entry.names.split(" & ").filter((name) => name.includes(" ")).forEach((name) => keys.add(dancerKey(name)));
+      }
+    } catch {
+      // A broken copy is loaded again by the job.
+    }
+  }
+
+  for (const link of allLinks()) {
+    const athlete = readCache<StoredAthlete>(`athlete:${link.idt}`)?.data;
+
+    for (const name of [athlete?.name ?? "", ...(athlete?.ranking ?? []).map((item) => item.partner)]) {
+      if (name.includes(" ")) {
+        keys.add(dancerKey(name));
+      }
+    }
+  }
+
+  return keys;
+}
+
 function registrationIdts(entry: RawRegistration) {
   const couple = entry.couplesOrDuos?.[0];
   const idts = couple ? [couple.idt1, couple.idt2] : (entry.persons ?? []).map((person) => person.idt);
@@ -935,8 +1004,11 @@ async function loadEntries(key: string, eventId: number, eventCompetitionId: num
     return;
   }
 
-  const entries = unwrapList<RawRegistration>(data)
-    .filter((entry) => clubPattern.test(entry.club ?? ""))
+  const club = unwrapList<RawRegistration>(data).filter((entry) => clubPattern.test(entry.club ?? ""));
+
+  rememberClubDancers(club);
+
+  const entries = club
     .map((entry) => ({
       competitionId: entry.competitionId,
       competitorId: entry.competitorId,
@@ -1107,6 +1179,7 @@ export function getWeekendCompetitions(username?: string | null, date = new Date
       return { id: favourite.id, names: favourite.names, next: next ? { date: next.dateFrom, id: next.id, title: next.title } : null };
     }),
     from,
+    international: getInternationalEvents(),
     judging: judgingOf(getLinkedIdt(username), [...(calendar?.data.events ?? []), ...(later?.data.events ?? [])], now.dateKey),
     me: getCompetitionMe(username),
     to,
