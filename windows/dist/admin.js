@@ -1017,6 +1017,7 @@ function registrationCard(camp, item) {
     if ((camp.externalMode ?? "none") !== "none") actions.push(button("registration-external", item.isExternal ? "Dát cenu TK" : "Dát externí cenu"));
     if (camp.places > 0 || item.accommodation === "own") actions.push(button("registration-bed", item.accommodation === "own" ? "Dát s ubytováním" : "Dát bez ubytování"));
   }
+  actions.push(button("registration-name", "Upravit jméno"));
   actions.push(button("registration-cancel", item.cancelledAt ? "Obnovit přihlášku" : "Zrušit přihlášku"));
   if (item.cancelledAt) actions.push(`<button class="btn danger small-btn" data-ax="registration-delete" data-id="${item.id}">Smazat</button>`);
 
@@ -1061,6 +1062,23 @@ async function changeRegistration(id, body, method = "PATCH") {
   await Promise.all([loadRegistrations(), loadCampsAdmin().then((list) => (admin.camps = list))]).catch((error) => (admin.error = String(error?.message ?? error)));
   render();
   return true;
+}
+
+// People fill the names in any way they like; the timetable shows these.
+function namesDialog(item) {
+  const input = (name, label, max) => `<label class="field">${label}<input name="${name}" maxlength="${max}" required value="${esc(item[name])}"></label>`;
+  const form = formDialog({
+    body: `${input("firstName", "Jméno", 60)}${input("lastName", "Příjmení", 60)}${item.isCouple ? input("partnerName", "Partner/ka (jméno a příjmení)", 80) : ""}
+      <p class="small muted" style="margin:0">Změní se v přihlášce, v rozpisu lekcí i na odkazech pro trenéry. Lekce zůstanou na svém místě.</p>`,
+    onSubmit: async () => {
+      const value = (name) => form.querySelector(`[name="${name}"]`)?.value ?? "";
+      const ok = await changeRegistration(item.id, { names: { firstName: value("firstName"), lastName: value("lastName"), partnerName: value("partnerName") } });
+      return ok ? { message: "", ok: true } : { message: admin.error, ok: false };
+    },
+    subtitle: registrationName(item),
+    title: "Upravit jméno",
+    width: 420,
+  });
 }
 
 function amountDialog(item) {
@@ -2169,6 +2187,7 @@ document.addEventListener("click", async (event) => {
     if (!item) return;
     if (action === "registration-paid") await changeRegistration(item.id, { paid: !item.paidAt });
     else if (action === "registration-amount") amountDialog(item);
+    else if (action === "registration-name") namesDialog(item);
     else if (action === "registration-external") await changeRegistration(item.id, { isExternal: !item.isExternal });
     else if (action === "registration-bed") await changeRegistration(item.id, { accommodation: item.accommodation === "own" ? "camp" : "own" });
     else if (action === "registration-cancel") await changeRegistration(item.id, { cancelled: !item.cancelledAt });

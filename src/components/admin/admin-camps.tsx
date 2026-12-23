@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useAdminAccess } from "@/components/admin/admin-layout";
 import { CampEditor, emptyCamp } from "@/components/admin/camp-editor";
 import { CampPlanEditor } from "@/components/admin/camp-plan-editor";
+import { RegistrationNameForm } from "@/components/admin/registration-name-form";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { buttonPrimary, buttonSecondary, chipClass, noticeTone } from "@/components/ui/styles";
 import {
@@ -236,6 +237,8 @@ function FreeSummary({ camp }: { camp: ListedCamp }) {
 function CampRegistrations({ camp, onChange }: { camp: ListedCamp; onChange: () => void }) {
   const [registrations, setRegistrations] = useState<CampRegistration[] | null>(null);
   const [deleting, setDeleting] = useState<CampRegistration | null>(null);
+  // The registration whose names are being changed.
+  const [renaming, setRenaming] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [view, setView] = useState<"lessons" | "list" | "people" | "plan">("list");
   const [filter, setFilter] = useState<RegistrationFilter>("all");
@@ -283,10 +286,14 @@ function CampRegistrations({ camp, onChange }: { camp: ListedCamp; onChange: () 
       method,
     });
 
-    setError(response.ok ? "" : "Změna se neuložila.");
+    const data = (await response.json().catch(() => ({}))) as { message?: string };
+
+    setError(response.ok ? "" : (data.message ?? "Změna se neuložila."));
     setDeleting(null);
     await load();
     onChange();
+
+    return response.ok;
   }
 
   if (!registrations) {
@@ -561,7 +568,23 @@ function CampRegistrations({ camp, onChange }: { camp: ListedCamp; onChange: () 
                   <p className="text-xs text-ink-soft">VS {registration.variableSymbol}</p>
                 </div>
               </div>
+              {renaming === registration.id ? (
+                <RegistrationNameForm
+                  onCancel={() => setRenaming(null)}
+                  onSave={async (names) => {
+                    if (await send(registration, "PATCH", { names })) {
+                      setRenaming(null);
+                    }
+                  }}
+                  registration={registration}
+                />
+              ) : null}
               <div className="flex flex-wrap gap-2">
+                {renaming === registration.id ? null : (
+                  <button className={chipClass(false)} onClick={() => setRenaming(registration.id)} type="button">
+                    Upravit jméno
+                  </button>
+                )}
                 {registration.cancelledAt || registration.paidAt ? null : (
                   <button className={chipClass(false)} onClick={() => askAmount(registration)} type="button">
                     {registration.isAmountOpen ? "Zadat částku" : "Změnit částku"}

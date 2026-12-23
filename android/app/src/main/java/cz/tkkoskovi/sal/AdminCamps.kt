@@ -171,6 +171,7 @@ private fun AdminCampRegistrations(camp: Camp, onBack: () -> Unit, onChange: () 
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var pricing by remember { mutableStateOf<CampRegistration?>(null) }
+    var renaming by remember { mutableStateOf<CampRegistration?>(null) }
     var deleting by remember { mutableStateOf<CampRegistration?>(null) }
     val path = "/api/soustredeni/${Api.segment(camp.id)}/prihlasky"
 
@@ -280,6 +281,7 @@ private fun AdminCampRegistrations(camp: Camp, onBack: () -> Unit, onChange: () 
                         camp,
                         registration,
                         onAmount = { pricing = registration },
+                        onName = { renaming = registration },
                         onDelete = { deleting = registration },
                         onChange = { send("PATCH", registration, it) },
                     )
@@ -288,6 +290,12 @@ private fun AdminCampRegistrations(camp: Camp, onBack: () -> Unit, onChange: () 
         }
     }
 
+    renaming?.let { registration ->
+        NamesDialog(registration, onDismiss = { renaming = null }) { names ->
+            renaming = null
+            send("PATCH", registration, mapOf("names" to names))
+        }
+    }
     pricing?.let { registration ->
         AmountDialog(registration, onDismiss = { pricing = null }) { amount ->
             pricing = null
@@ -309,6 +317,7 @@ private fun RegistrationCard(
     camp: Camp,
     item: CampRegistration,
     onAmount: () -> Unit,
+    onName: () -> Unit,
     onDelete: () -> Unit,
     onChange: (Map<String, Any?>) -> Unit,
 ) {
@@ -385,6 +394,7 @@ private fun RegistrationCard(
                             action()
                         },
                     )
+                    option("Upravit jméno", onName)
                     if (!cancelled && item.paidAt == null) {
                         option(if (item.isAmountOpen) "Zadat částku" else "Změnit částku", onAmount)
                         if (camp.externalMode != "none") {
@@ -407,6 +417,39 @@ private fun RegistrationCard(
             }
         }
     }
+}
+
+// People fill the names in any way they like; the timetable shows these.
+@Composable
+private fun NamesDialog(registration: CampRegistration, onDismiss: () -> Unit, onSave: (Map<String, String>) -> Unit) {
+    var firstName by remember { mutableStateOf(registration.firstName) }
+    var lastName by remember { mutableStateOf(registration.lastName) }
+    var partnerName by remember { mutableStateOf(registration.partnerName) }
+    val filled = firstName.isNotBlank() && lastName.isNotBlank() && (!registration.isCouple || partnerName.isNotBlank())
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Upravit jméno", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Field("Jméno", firstName, { firstName = it.take(60) })
+                Field("Příjmení", lastName, { lastName = it.take(60) })
+                if (registration.isCouple) Field("Partner/ka (jméno a příjmení)", partnerName, { partnerName = it.take(80) })
+                Text("Změní se v přihlášce, v rozpisu lekcí i na odkazech pro trenéry. Lekce zůstanou na svém místě.")
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onSave(mapOf("firstName" to firstName, "lastName" to lastName, "partnerName" to partnerName)) },
+                enabled = filled,
+            ) {
+                Text("Uložit", color = P.accent, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Zpět") } },
+        containerColor = P.surface,
+        titleContentColor = P.ink,
+        textContentColor = P.inkMuted,
+    )
 }
 
 @Composable

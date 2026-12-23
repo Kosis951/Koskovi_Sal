@@ -775,7 +775,21 @@ export function withClub(registrations: CampRegistration[]): CampRegistration[] 
   }));
 }
 
-// { paid }, { cancelled }, { amount } (as agreed), { accommodation } or
+// The names of a registration from the organizer; a text: what is wrong.
+export function parseRegistrationNames(value: unknown, isCouple: boolean) {
+  const input = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  const text = (field: string, max: number) =>
+    typeof input[field] === "string" ? (input[field] as string).replace(/\s+/g, " ").trim().slice(0, max) : "";
+  const names = { firstName: text("firstName", 60), lastName: text("lastName", 60), partnerName: isCouple ? text("partnerName", 80) : "" };
+
+  if (!names.firstName || !names.lastName) {
+    return "Vyplň jméno a příjmení.";
+  }
+
+  return isCouple && !names.partnerName ? "Vyplň jméno partnera nebo partnerky." : names;
+}
+
+// { paid }, { cancelled }, { amount } (as agreed), { names }, { accommodation } or
 // { isExternal } (with the amount that belongs to it, unless it is paid); what
 // is left out stays.
 export function updateRegistration(
@@ -786,6 +800,7 @@ export function updateRegistration(
     amount?: number;
     cancelled?: boolean;
     isExternal?: boolean;
+    names?: { firstName: string; lastName: string; partnerName: string };
     paid?: boolean;
   },
 ) {
@@ -797,6 +812,15 @@ export function updateRegistration(
 
   if (!registration) {
     return null;
+  }
+
+  if (change.names) {
+    set("first_name", change.names.firstName);
+    set("last_name", change.names.lastName);
+
+    if (registration.isCouple) {
+      set("partner_name", change.names.partnerName);
+    }
   }
 
   if (change.paid !== undefined) {

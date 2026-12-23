@@ -184,6 +184,11 @@ struct AdminCampRegistrationsView: View {
     @State private var isLoading = false
     @State private var error: String?
     @State private var pricing: CampRegistration?
+    // The names as they should be in the timetable.
+    @State private var renaming: CampRegistration?
+    @State private var firstName = ""
+    @State private var lastName = ""
+    @State private var partnerName = ""
     @State private var amount = ""
     @State private var deleting: CampRegistration?
     @State private var filter = "all"
@@ -253,6 +258,18 @@ struct AdminCampRegistrationsView: View {
             Button("Zpět", role: .cancel) {}
         } message: { registration in
             Text("\(registration.name) – na stránce přihlášky se podle ní ukáže QR kód.")
+        }
+        .alert("Upravit jméno", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }), presenting: renaming) { registration in
+            TextField("Jméno", text: $firstName)
+            TextField("Příjmení", text: $lastName)
+            if registration.isCouple { TextField("Partner/ka", text: $partnerName) }
+            Button("Uložit") {
+                let names = ["firstName": firstName, "lastName": lastName, "partnerName": partnerName]
+                Task { await send(registration, ["names": names]) }
+            }
+            Button("Zpět", role: .cancel) {}
+        } message: { _ in
+            Text("Změní se v přihlášce, v rozpisu lekcí i na odkazech pro trenéry. Lekce zůstanou na svém místě.")
         }
         .alert("Smazat přihlášku?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { registration in
             Button("Smazat", role: .destructive) { Task { await delete(registration) } }
@@ -401,6 +418,12 @@ struct AdminCampRegistrationsView: View {
                         .buttonStyle(SecondaryButtonStyle())
                 }
                 Menu {
+                    Button("Upravit jméno", systemImage: "person.text.rectangle") {
+                        firstName = registration.firstName
+                        lastName = registration.lastName
+                        partnerName = registration.partnerName
+                        renaming = registration
+                    }
                     if registration.cancelledAt == nil && registration.paidAt == nil {
                         Button(registration.isAmountOpen ? "Zadat částku" : "Změnit částku", systemImage: "pencil") { ask(registration) }
                         if (camp.externalMode ?? "none") != "none" {

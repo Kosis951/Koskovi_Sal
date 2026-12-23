@@ -515,10 +515,14 @@ function randomFrom(seed: number) {
   };
 }
 
+// What a lesson costs for each day later than the trainer's first one.
+const laterDay = 60;
+
 // Makes the timetable: the locked lessons stay, the others are placed so that
-// nobody is in two places, has too many lessons in a row or lessons while away,
-// and everybody's lessons are spread over the days, those with the same trainer
-// rather two together. (Simulated annealing.)
+// nobody is in two places, has too many lessons in a row or lessons while away.
+// The trainers' first days are filled first; within that everybody's lessons
+// are spread over the days, those with the same trainer rather two together.
+// (Simulated annealing.)
 export function makePlan(camp: PlanCamp, people: PlanPerson[], plan: CampPlan, seed = 1): PlanLesson[] {
   const { settings } = plan;
   const random = randomFrom(seed);
@@ -535,14 +539,17 @@ export function makePlan(camp: PlanCamp, people: PlanPerson[], plan: CampPlan, s
     );
   const inPairs = settings.inPairs && settings.maxInRow > 1 && settings.maxPerDay !== 1;
 
-  type Slot = PlanSlot & { index: number; trainerId: string };
+  // isExtra: only in the hall there is for a while.
+  type Slot = PlanSlot & { index: number; isExtra: boolean; trainerId: string };
   const slots: Slot[] = [];
   const trainerSlots = new Map<string, Slot[]>();
 
   for (const trainer of camp.trainers) {
     for (const day of sortedDays(camp).filter((item) => trainer.days.includes(item.date))) {
+      const usual = new Set(daySlots({ ...settings, extraHalls: [] }, day.date, trainer.id).map((slot) => slot.start));
+
       for (const slot of daySlots(settings, day.date, trainer.id)) {
-        const full = { ...slot, index: slots.length, trainerId: trainer.id };
+        const full = { ...slot, index: slots.length, isExtra: !usual.has(slot.start), trainerId: trainer.id };
 
         if (!blocked.has(slotKey(full)) && !isLockedOver(slot, trainer.id)) {
           slots.push(full);
@@ -686,13 +693,26 @@ export function makePlan(camp: PlanCamp, people: PlanPerson[], plan: CampPlan, s
     return weight * (1000 * missing + (600 * missing ** 2) / Math.max(list.length, 1));
   }
 
+  // Which of the trainer's days it is: the first ones are filled first, so
+  // that the trainer does not start with a free day and teach later instead;
+  // another hall comes after all of them. Always less than a missing lesson.
+  const dayOrder = new Map(
+    [...trainerSlots].map(([trainerId, all]) => [
+      trainerId,
+      new Map([...new Set(all.map((slot) => slot.date))].sort().map((date, order) => [date, Math.min(order, 12)])),
+    ]),
+  );
+
   // A trainer's day goes from its first time without holes: every free time
   // before the last lesson costs about as much as a person's worse day.
   function trainerCost(trainerId: string, date: string) {
     const day = (trainerSlots.get(trainerId) ?? []).filter((slot) => slot.date === date);
     const used = day.map((slot, position) => (occupant[slot.index] >= 0 ? position : -1)).filter((position) => position >= 0);
 
-    return used.length === 0 ? 0 : 40 * (used[used.length - 1] + 1 - used.length);
+    const days = dayOrder.get(trainerId);
+    const later = used.reduce((sum, position) => sum + (day[position].isExtra ? Math.min(days?.size ?? 0, 12) : (days?.get(date) ?? 0)), 0);
+
+    return used.length === 0 ? 0 : 40 * (used[used.length - 1] + 1 - used.length) + laterDay * later;
   }
 
   function put(item: Item, at: number) {
