@@ -97,6 +97,8 @@ data class CoupleProfile(
     val mine: Boolean = false,
     val ranking: List<CoupleRanking>? = null,
     val history: List<CoupleHistoryEvent>? = null,
+    // Class and points are being loaded from ČSTS again (after pulling down).
+    val refreshing: Boolean = false,
     val upcoming: List<CoupleUpcoming> = emptyList(),
 )
 
@@ -890,8 +892,9 @@ fun CoupleScreen(competitorId: Int, onBack: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
 
-    suspend fun load() {
-        runCatching { Api.get<CoupleProfile>("/api/souteze/par/$competitorId") }
+    // fromCsts: class and points from ČSTS again (the page pulled down).
+    suspend fun load(fromCsts: Boolean = false) {
+        runCatching { Api.get<CoupleProfile>("/api/souteze/par/$competitorId" + if (fromCsts) "?nacist=1" else "") }
             .onSuccess {
                 profile = it
                 error = null
@@ -904,7 +907,7 @@ fun CoupleScreen(competitorId: Int, onBack: () -> Unit) {
 
     ScreenScaffold(
         header = { SubHeader(profile?.names ?: "Pár", if (profile?.mine == true) "Můj pár" else null, onBack) },
-        onRefresh = { load() },
+        onRefresh = { load(fromCsts = true) },
     ) {
         error?.let { item { ErrorBanner(it) } }
         val current = profile ?: return@ScreenScaffold
@@ -996,8 +999,10 @@ fun CoupleScreen(competitorId: Int, onBack: () -> Unit) {
 
         item {
             FieldNote(
-                if (current.favourite || current.mine) {
-                    "Body a výsledky z webu ČSTS, obnovují se jednou denně."
+                if (current.refreshing) {
+                    "Třídu a body načítám z ČSTS znovu. Za pár minut stáhni stránku dolů a uvidíš nové."
+                } else if (current.favourite || current.mine) {
+                    "Třída, body a výsledky z webu ČSTS. Obnovují se jednou denně, stažením stránky dolů hned."
                 } else {
                     "Body a výsledky se načtou, až si pár přidáš do oblíbených."
                 },

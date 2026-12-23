@@ -9,6 +9,8 @@ extension HelpTopic {
         "Zájem o lekce: u oznámení řekneš, kolik lekcí chceš, třeba u zahraničního trenéra. Zájem jde kdykoli zrušit a v páru ho stačí dát jednomu, platí pro oba.",
         "Nastavení aplikace v Účtu: upozornění a vzhled (světlý, tmavý, nebo podle telefonu) na jednom místě.",
         "Tréninkový deník a žáci jsou teď v Účtu, oznámení úplně nahoře v Infu.",
+        "Rozpis lekcí na soustředění: lekce u trenéra jdou od začátku dne bez mezer a u semináře pro všechny jde vybrat, kdo během něj učí ve druhém sále.",
+        "Stránka páru: stáhni ji dolů a třída a body se znovu načtou z ČSTS.",
     ]
 
     static let all: [HelpTopic] = [
@@ -25,7 +27,7 @@ extension HelpTopic {
                   text: "Uvidíš, kde jsou páry z klubu přihlášené na 6 týdnů dopředu, a o víkendu jejich výsledky. Klepnutím na soutěž zjistíš, kdo na ní tančí, a zvonečkem u páru si zapneš upozornění na jeho výsledky.",
                   path: "/info"),
         HelpTopic(id: "couple", icon: "star", audience: .all, isNew: true, title: "Stránka páru a oblíbené", place: "Info → Soutěže → pár",
-                  text: "Klepni u soutěže na pár a uvidíš jeho třídu a body, přihlášky a výsledky za poslední rok. Když si ho přidáš do oblíbených, dostaneš upozornění ze všech jeho soutěží i den před koncem přihlášek. Body a výsledky se načtou pár minut po přidání.",
+                  text: "Klepni u soutěže na pár a uvidíš jeho třídu a body, přihlášky a výsledky za poslední rok. Když si ho přidáš do oblíbených, dostaneš upozornění ze všech jeho soutěží i den před koncem přihlášek. Body a výsledky se načtou pár minut po přidání. Obnovují se jednou denně, stažením stránky páru dolů se třída a body z ČSTS načtou znovu hned, nebo do pár minut.",
                   path: "/info"),
         HelpTopic(id: "csts", icon: "person.text.rectangle", audience: .all, isNew: true, title: "Propojení s ČSTS", place: "Info → Soutěže → Můj ČSTS",
                   text: "Zadej svoje číslo IDT (jde to i v Účtu → Můj profil). Tvoje soutěže se označí a výsledky svého páru dostaneš bez dalšího nastavování. Soutěž se sama zapíše do deníku: kolik kol jste tančili a jak jste dopadli. Z detailu soutěže můžeš výsledek poslat trenérovi, kterého máte vybraného v deníku. Kdo porotuje, uvidí i svoje porotování a večer předem dostane připomínku. Soutěže si můžeš přidat i do kalendáře v telefonu.",

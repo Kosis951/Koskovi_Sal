@@ -569,8 +569,13 @@ function followersOf(eventId: number) {
 
 type JobState = { failedAt: Map<string, number>; nextAt: number; running: boolean };
 
-const globalJob = globalThis as typeof globalThis & { __cstsJob?: JobState };
+const globalJob = globalThis as typeof globalThis & {
+  __cstsJob?: JobState;
+  __cstsWanted?: Map<string, () => Promise<void>>;
+};
 const job: JobState = (globalJob.__cstsJob ??= { failedAt: new Map(), nextAt: 0, running: false });
+// Loaded again before everything else (a couple's page pulled down).
+const wanted = (globalJob.__cstsWanted ??= new Map());
 
 const notFound = Symbol("notFound");
 
@@ -738,6 +743,19 @@ function recentlyFailed(key: string) {
 }
 
 function nextTask(): Task | null {
+  // Asked for by somebody looking at the couple right now.
+  for (const [key, run] of wanted) {
+    if (!recentlyFailed(key)) {
+      return {
+        key,
+        run: () => {
+          wanted.delete(key);
+          return run();
+        },
+      };
+    }
+  }
+
   const { from, to } = weekendWindow();
   const now = pragueNow();
   const isDaytime = now.minutes >= 7 * 60 && now.minutes < 23 * 60;
@@ -1369,15 +1387,49 @@ export type CoupleProfile = {
   mine: boolean;
   names: string;
   ranking: CoupleRanking[] | null;
+  // Class, points and results are being loaded from ČSTS again.
+  refreshing: boolean;
   upcoming: Array<{ categories: string[]; city: string; date: string; id: number; title: string }>;
 };
 
-export function getCoupleProfile(username: string | null | undefined, competitorId: number): CoupleProfile | null {
+// The ČSTS member whose class and points the couple's page shows.
+function profileIdt(username: string | null | undefined, competitorId: number) {
   const favourite = getFavourites(username).find((item) => item.id === competitorId);
   const mine = ownCompetitorIds(username).has(competitorId);
   const entry = favourite || mine ? null : findEntry(competitorId);
   const linked = mine ? getLinkedIdt(username) : null;
-  const idts = linked ? [linked] : (favourite?.idts ?? entry?.idts ?? []);
+
+  return { favourite, idt: (linked ? [linked] : (favourite?.idts ?? entry?.idts ?? []))[0] ?? null, mine };
+}
+
+// The couple's page pulled down: class, points and results from ČSTS again,
+// before anything else; right away when ČSTS can be asked now (it takes about
+// one request a minute), otherwise within a few minutes.
+export async function refreshCoupleProfile(username: string, competitorId: number) {
+  const { idt } = profileIdt(username, competitorId);
+
+  if (!idt || process.env.CSTS_RESULTS === "off") {
+    return;
+  }
+
+  const athleteKey = `athlete:${idt}`;
+  const historyKey = `history:${idt}`;
+
+  if (!isFresh(readCache(athleteKey), 10 * 60_000)) {
+    wanted.set(athleteKey, () => loadAthlete(athleteKey, idt));
+  }
+
+  if (!isFresh(readCache(historyKey), 10 * 60_000)) {
+    wanted.set(historyKey, () => loadHistory(historyKey, idt));
+  }
+
+  await runCstsCheck();
+}
+
+export function getCoupleProfile(username: string | null | undefined, competitorId: number): CoupleProfile | null {
+  const { favourite, idt, mine } = profileIdt(username, competitorId);
+  const entry = favourite || mine ? null : findEntry(competitorId);
+  const idts = idt ? [idt] : [];
   const athlete = idts[0] ? readCache<StoredAthlete>(`athlete:${idts[0]}`)?.data : undefined;
   const names = favourite?.names ?? entry?.names ?? findEntry(competitorId)?.names ?? athlete?.name ?? "";
 
@@ -1395,6 +1447,7 @@ export function getCoupleProfile(username: string | null | undefined, competitor
     mine,
     names,
     ranking: ranking && ranking.length > 0 ? ranking : (athlete?.ranking ?? null),
+    refreshing: idts[0] ? wanted.has(`athlete:${idts[0]}`) || wanted.has(`history:${idts[0]}`) : false,
     upcoming: [...data.events, ...data.upcoming].flatMap((event) => {
       const couple = event.couples.find((item) => item.id === competitorId);
       return couple ? [{ categories: couple.categories, city: event.city, date: event.dateFrom, id: event.id, title: event.title }] : [];

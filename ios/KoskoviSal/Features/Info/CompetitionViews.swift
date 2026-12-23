@@ -930,6 +930,8 @@ struct CoupleProfile: Decodable {
     let mine: Bool
     let ranking: [Ranking]?
     let history: [HistoryEvent]?
+    // Class and points are being loaded from ČSTS again (after pulling down).
+    let refreshing: Bool?
     let upcoming: [Upcoming]
 }
 
@@ -983,8 +985,10 @@ struct CoupleScreen: View {
                             .card(padding: 14)
                         }
                     }
-                    FieldNote(text: profile.favourite || profile.mine
-                        ? "Body a výsledky z webu ČSTS, obnovují se jednou denně."
+                    FieldNote(text: profile.refreshing == true
+                        ? "Třídu a body načítám z ČSTS znovu. Za pár minut stáhni stránku dolů a uvidíš nové."
+                        : profile.favourite || profile.mine
+                        ? "Třída, body a výsledky z webu ČSTS. Obnovují se jednou denně, stažením stránky dolů hned."
                         : "Body a výsledky se načtou, až si pár přidáš do oblíbených.")
                 } else if error == nil {
                     ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
@@ -996,7 +1000,7 @@ struct CoupleScreen: View {
         .pageBackground()
         .navigationTitle(profile?.names ?? "Pár")
         .navigationBarTitleDisplayMode(.inline)
-        .refreshable { await load() }
+        .refreshable { await load(fromCsts: true) }
         .task { await load() }
     }
 
@@ -1053,9 +1057,10 @@ struct CoupleScreen: View {
         }
     }
 
-    private func load() async {
+    // fromCsts: class and points from ČSTS again (the page pulled down).
+    private func load(fromCsts: Bool = false) async {
         do {
-            profile = try await API.get("/api/souteze/par/\(competitorId)", as: CoupleProfile.self)
+            profile = try await API.get("/api/souteze/par/\(competitorId)\(fromCsts ? "?nacist=1" : "")", as: CoupleProfile.self)
             error = nil
         } catch {
             self.error = error.localizedDescription

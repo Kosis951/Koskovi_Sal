@@ -3,8 +3,9 @@
 import { sortedDays, type Camp, type CampRegistration } from "@/lib/camps";
 
 // Nobody teaches then (lunch, a seminar for everybody), or just the trainer
-// whose seminar it is. Without a date it is every day.
-export type PlanBreak = { date: string; from: string; title: string; to: string; trainerId: string };
+// whose seminar it is. Without a date it is every day. `teaching`: trainers
+// who give lessons during one for everybody anyway (in the other hall).
+export type PlanBreak = { date: string; from: string; teaching?: string[]; title: string; to: string; trainerId: string };
 
 export type PlanSettings = {
   // Coming in the afternoon or in the evening: lessons from this time.
@@ -99,7 +100,8 @@ export function dayBreaks(settings: Pick<PlanSettings, "breaks">, date: string, 
       (pause) =>
         pause.from < pause.to &&
         (pause.date === "" || pause.date === date) &&
-        (pause.trainerId === "" || pause.trainerId === trainerId),
+        (pause.trainerId === "" || pause.trainerId === trainerId) &&
+        !(trainerId !== "" && pause.trainerId === "" && pause.teaching?.includes(trainerId)),
     )
     .sort((left, right) => left.from.localeCompare(right.from));
 }
@@ -617,12 +619,13 @@ export function makePlan(camp: PlanCamp, people: PlanPerson[], plan: CampPlan, s
     return weight * (1000 * missing + (600 * missing ** 2) / Math.max(list.length, 1));
   }
 
-  // Holes in a trainer's day.
+  // A trainer's day goes from its first time without holes: every free time
+  // before the last lesson costs about as much as a person's worse day.
   function trainerCost(trainerId: string, date: string) {
     const day = (trainerSlots.get(trainerId) ?? []).filter((slot) => slot.date === date);
     const used = day.map((slot, position) => (occupant[slot.index] >= 0 ? position : -1)).filter((position) => position >= 0);
 
-    return used.length === 0 ? 0 : 2 * (used[used.length - 1] - used[0] + 1 - used.length) + 0.1 * used[0];
+    return used.length === 0 ? 0 : 40 * (used[used.length - 1] + 1 - used.length);
   }
 
   function put(item: Item, at: number) {
@@ -901,9 +904,12 @@ export function parsePlan(camp: PlanCamp, value: unknown): CampPlan | null {
             pause.from < pause.to,
         )
         .slice(0, maxPlanBreaks)
-        .map(({ date, from, title, to, trainerId }) => ({
+        .map(({ date, from, teaching, title, to, trainerId }) => ({
           date,
           from,
+          ...(trainerId === "" && Array.isArray(teaching) && teaching.some((id) => ids.has(id))
+            ? { teaching: [...new Set(teaching.filter((id) => ids.has(id)))] }
+            : {}),
           title: typeof title === "string" ? title.trim().slice(0, 40) : "",
           to,
           trainerId,

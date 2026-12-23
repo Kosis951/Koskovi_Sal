@@ -6,6 +6,8 @@ struct PlanBreak: Codable, Hashable {
     // Empty: every day, everybody.
     var date: String
     var from: String
+    // Trainers who teach during one for everybody anyway (in the other hall).
+    var teaching: [String]?
     var title: String
     var to: String
     var trainerId: String
@@ -708,6 +710,14 @@ private struct CampPlanSettingsView: View {
                 TimeField(label: "Od", selection: pause(index, \.from), options: times(pause(index, \.from).wrappedValue))
                 TimeField(label: "Do", selection: pause(index, \.to), options: times(pause(index, \.to).wrappedValue))
             }
+            if settings.breaks.indices.contains(index), settings.breaks[index].trainerId.isEmpty, trainers.count > 1 {
+                Text("Během něj ve druhém sále učí").font(.caption).foregroundStyle(Theme.inkMuted)
+                ForEach(trainers, id: \.id) { trainer in
+                    Toggle(trainer.name, isOn: teaching(index, trainer.id))
+                        .font(.subheadline)
+                        .tint(Theme.accent)
+                }
+            }
         }
         .padding(12)
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Theme.line, lineWidth: 1))
@@ -727,6 +737,18 @@ private struct CampPlanSettingsView: View {
                 } else {
                     settings.breaks[index].to = Dates.time(min(Dates.minutes(item.from) + 60, 24 * 60 - 1))
                 }
+            }
+        )
+    }
+
+    private func teaching(_ index: Int, _ trainerId: String) -> Binding<Bool> {
+        Binding(
+            get: { settings.breaks.indices.contains(index) && (settings.breaks[index].teaching ?? []).contains(trainerId) },
+            set: { isOn in
+                guard settings.breaks.indices.contains(index) else { return }
+                let others = (settings.breaks[index].teaching ?? []).filter { $0 != trainerId }
+                let next = isOn ? others + [trainerId] : others
+                settings.breaks[index].teaching = next.isEmpty ? nil : next
             }
         )
     }

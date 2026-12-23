@@ -246,7 +246,8 @@ export function CampPlanEditor({
           <div className="grid gap-2">
             <p className="text-sm font-semibold">Semináře a pauzy</p>
             <p className="text-xs text-ink-muted">
-              Když má seminář jeden trenér, ostatní dál učí. Když na něm mají být všichni, zvol „všichni“.
+              Když má seminář jeden trenér, ostatní dál učí. Když na něm mají být všichni, zvol „všichni“. Kdo má
+              mezitím učit ve druhém sále, toho vyber pod seminářem.
             </p>
             {plan.settings.breaks.map((pause, index) => (
               <div className="grid grid-cols-2 items-end gap-2 rounded-lg border border-line p-3 sm:grid-cols-[minmax(0,1fr)_7.5rem_9rem_7rem_7rem_2.75rem] sm:border-0 sm:p-0" key={index}>
@@ -311,6 +312,32 @@ export function CampPlanEditor({
                 >
                   <Trash2 size={16} />
                 </button>
+                {pause.trainerId === "" && camp.trainers.length > 1 ? (
+                  <div className="order-3 col-span-full flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+                    <span>Během něj ve druhém sále učí:</span>
+                    {camp.trainers.map((trainer) => {
+                      const isOn = pause.teaching?.includes(trainer.id) ?? false;
+
+                      return (
+                        <button
+                          aria-pressed={isOn}
+                          className={chipClass(isOn)}
+                          key={trainer.id}
+                          onClick={() =>
+                            setBreak(index, {
+                              teaching: isOn
+                                ? (pause.teaching ?? []).filter((id) => id !== trainer.id)
+                                : [...(pause.teaching ?? []), trainer.id],
+                            })
+                          }
+                          type="button"
+                        >
+                          {trainer.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : null}
                 {pause.from >= pause.to ? <p className="order-3 col-span-full text-xs text-busy-ink">Konec musí být později než začátek, jinak se neuloží.</p> : null}
               </div>
             ))}

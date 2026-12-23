@@ -1748,7 +1748,9 @@ function planSettingsDialog(message = "") {
       <label class="field">Kdo<select data-ps="breaks.${index}.trainerId"><option value="">všichni</option>${trainers.map((trainer) => `<option value="${esc(trainer.id)}" ${item.trainerId === trainer.id ? "selected" : ""}>${esc(trainer.name)}</option>`).join("")}</select></label>
       <label class="field">Od${timeSelect(`breaks.${index}.from`, item.from)}</label>
       <label class="field">Do${timeSelect(`breaks.${index}.to`, item.to)}</label>
-    </div></div>`;
+    </div>
+    ${item.trainerId === "" && trainers.length > 1 ? `<div class="small muted" style="font-weight:700;margin-top:6px">Během něj ve druhém sále učí</div>
+    ${trainers.map((trainer) => `<label class="check"><input type="checkbox" data-ps="breaks.${index}.teaching.${esc(trainer.id)}" ${(item.teaching ?? []).includes(trainer.id) ? "checked" : ""}><span>${esc(trainer.name)}</span></label>`).join("")}` : ""}</div>`;
 
   modal.innerHTML = `<div class="overlay"><div class="dialog" style="width:720px">
     <div class="header"><div class="grow"><h1 style="font-size:20px">Časy lekcí a pravidla</h1></div></div>
@@ -1787,12 +1789,19 @@ function planSettingChanged(input) {
   const settings = admin.planSettings;
   const path = input.dataset.ps;
   const value = input.type === "checkbox" ? input.checked : input.dataset.n ? Number(input.value) || 0 : input.value;
-  const [first, second, third] = path.split(".");
+  const [first, second, third, ...rest] = path.split(".");
   if (first === "windows") {
     settings.windows[second] = value;
+  } else if (first === "breaks" && third === "teaching") {
+    // Trainers who teach during it anyway (in the other hall).
+    const item = settings.breaks[Number(second)];
+    const trainerId = rest.join(".");
+    const others = (item.teaching ?? []).filter((id) => id !== trainerId);
+    item.teaching = value ? [...others, trainerId] : others;
   } else if (first === "breaks") {
     const item = settings.breaks[Number(second)];
     item[third] = value;
+    if (third === "trainerId") planSettingsDialog();
     // The end always after the start.
     if (item.from >= item.to) {
       if (third === "to") item.from = minutesToTime(Math.max(minutes(item.to) - 60, 0));
