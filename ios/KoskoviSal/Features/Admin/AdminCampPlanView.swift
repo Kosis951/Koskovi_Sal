@@ -13,10 +13,19 @@ struct PlanBreak: Codable, Hashable {
     var trainerId: String
 }
 
+// Another hall for a while on one day: the trainers teach there then too.
+struct PlanHall: Codable, Hashable {
+    var date: String
+    var from: String
+    var to: String
+    var trainerIds: [String]
+}
+
 struct PlanSettings: Codable, Hashable {
     var arrivalAfternoon: String
     var arrivalEvening: String
     var breaks: [PlanBreak]
+    var extraHalls: [PlanHall]?
     var clubFirst: Bool
     var departureAfternoon: String
     var departureEvening: String
@@ -318,6 +327,16 @@ struct AdminCampPlanView: View {
             }
             .buttonStyle(PrimaryButtonStyle())
             .disabled(isWorking)
+            if !plan.lessons.isEmpty && missing > 0 {
+                Button {
+                    Task { await make(fill: true) }
+                } label: {
+                    Label("Doplnit, co se nevešlo", systemImage: "text.badge.plus")
+                }
+                .buttonStyle(SecondaryButtonStyle())
+                .disabled(isWorking)
+                FieldNote(text: "Dá chybějící lekce do volných časů (i do sálu navíc), ostatní nechá, kde jsou.")
+            }
             if !plan.lessons.isEmpty {
                 HStack(spacing: 10) {
                     Button("Uložit") { Task { await save() } }
@@ -571,7 +590,8 @@ struct AdminCampPlanView: View {
         }
     }
 
-    private func make() async {
+    // fill: only the missing lessons, the others stay where they are.
+    private func make(fill: Bool = false) async {
         guard let current = plan else { return }
         isWorking = true
         defer { isWorking = false }
@@ -579,12 +599,15 @@ struct AdminCampPlanView: View {
         asked += 1
 
         do {
-            let answer = try await ask(current, ["seed": seed])
+            let answer = try await ask(current, ["seed": seed, "fill": fill])
             withAnimation { plan = answer.plan }
             view = answer.view
             isDirty = true
             error = nil
-            notice = nil
+            let added = answer.plan.lessons.count - current.lessons.count
+            notice = !fill ? nil : added > 0
+                ? "Doplněno \(added)× lekce, ostatní zůstaly na místě. Nezapomeň uložit."
+                : "Do volných časů se nic dalšího nevešlo. Přidej sál navíc, nebo časy lekcí."
         } catch {
             self.error = error.localizedDescription
         }
@@ -716,6 +739,19 @@ private struct CampPlanSettingsView: View {
             .card()
 
             VStack(alignment: .leading, spacing: 12) {
+                CardHead(title: "Sál navíc")
+                FieldNote(text: "Když je jiný sál volný jen v nějaký den a čas, vyber trenéry, kteří v něm budou učit. Platí i přes oběd a semináře. Lekce, které se nevešly, tam dáš tlačítkem Doplnit, co se nevešlo.")
+                ForEach((settings.extraHalls ?? []).indices, id: \.self) { index in hallCard(index) }
+                Button {
+                    settings.extraHalls = (settings.extraHalls ?? []) + [PlanHall(date: days.first?.date ?? "", from: "18:00", to: "20:00", trainerIds: [])]
+                } label: {
+                    Label("Sál navíc", systemImage: "plus")
+                }
+                .buttonStyle(SecondaryButtonStyle())
+            }
+            .card()
+
+            VStack(alignment: .leading, spacing: 12) {
                 CardHead(title: "Pravidla")
                 Group {
                     Stepper("Délka lekce: \(settings.lessonMinutes) min", value: $settings.lessonMinutes, in: 15...180, step: 5)
@@ -804,6 +840,63 @@ private struct CampPlanSettingsView: View {
                 } else {
                     settings.breaks[index].to = Dates.time(min(Dates.minutes(item.from) + 60, 24 * 60 - 1))
                 }
+            }
+        )
+    }
+
+    private func hallCard(_ index: Int) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .bottom, spacing: 8) {
+                MenuField(label: "Den", options: days.map { ($0.date, Dates.shortDay($0.date)) }, selection: hall(index, \.date))
+                Button { settings.extraHalls?.remove(at: index) } label: {
+                    Image(systemName: "trash").foregroundStyle(Theme.inkMuted).frame(width: 36, height: 48)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Odebrat sál navíc")
+            }
+            HStack(spacing: 10) {
+                TimeField(label: "Od", selection: hall(index, \.from), options: times(hall(index, \.from).wrappedValue))
+                TimeField(label: "Do", selection: hall(index, \.to), options: times(hall(index, \.to).wrappedValue))
+            }
+            Text("Učí").font(.caption).foregroundStyle(Theme.inkMuted)
+            ForEach(trainers, id: \.id) { trainer in
+                Toggle(trainer.name, isOn: hallTrainer(index, trainer.id))
+                    .font(.subheadline)
+                    .tint(Theme.accent)
+            }
+        }
+        .padding(12)
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Theme.line, lineWidth: 1))
+    }
+
+    // The end always after the start.
+    private func hall(_ index: Int, _ key: WritableKeyPath<PlanHall, String>) -> Binding<String> {
+        Binding(
+            get: { (settings.extraHalls ?? []).indices.contains(index) ? settings.extraHalls![index][keyPath: key] : "" },
+            set: { value in
+                guard var halls = settings.extraHalls, halls.indices.contains(index) else { return }
+                halls[index][keyPath: key] = value
+                let item = halls[index]
+                if item.from >= item.to {
+                    if key == \PlanHall.to {
+                        halls[index].from = Dates.time(max(Dates.minutes(item.to) - 60, 0))
+                    } else if key == \PlanHall.from {
+                        halls[index].to = Dates.time(min(Dates.minutes(item.from) + 60, 24 * 60 - 1))
+                    }
+                }
+                settings.extraHalls = halls
+            }
+        )
+    }
+
+    private func hallTrainer(_ index: Int, _ trainerId: String) -> Binding<Bool> {
+        Binding(
+            get: { (settings.extraHalls ?? []).indices.contains(index) && settings.extraHalls![index].trainerIds.contains(trainerId) },
+            set: { isOn in
+                guard var halls = settings.extraHalls, halls.indices.contains(index) else { return }
+                let others = halls[index].trainerIds.filter { $0 != trainerId }
+                halls[index].trainerIds = isOn ? others + [trainerId] : others
+                settings.extraHalls = halls
             }
         )
     }

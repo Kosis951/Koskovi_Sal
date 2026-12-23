@@ -1,6 +1,6 @@
 "use client";
 
-import { Ban, Copy, Download, Lock, LockOpen, Plus, RotateCcw, Sparkles, Trash2, TriangleAlert } from "lucide-react";
+import { Ban, Copy, Download, ListPlus, Lock, LockOpen, Plus, RotateCcw, Sparkles, Trash2, TriangleAlert } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { buttonPrimary, buttonSecondary, chipClass, noticeTone } from "@/components/ui/styles";
 import {
@@ -8,6 +8,7 @@ import {
   dayRows,
   daySlots,
   emptyPlan,
+  fillPlan,
   lunchBreak,
   makePlan,
   maxPlanBreaks,
@@ -20,6 +21,7 @@ import {
   withDeclined,
   type CampPlan,
   type PlanBreak,
+  type PlanHall,
   type PlanSettings,
 } from "@/lib/camp-plan";
 import { arrivalText, formatCampDay, plural, sortedDays, type Camp, type CampRegistration } from "@/lib/camps";
@@ -139,7 +141,8 @@ export function CampPlanEditor({
     setting({ breaks: [...(plan as CampPlan).settings.breaks, pause] });
   }
 
-  function make(nextSeed: number) {
+  // isFill: only the missing lessons, the others stay where they are.
+  function make(nextSeed: number, isFill = false) {
     const current = plan as CampPlan;
 
     setIsWorking(true);
@@ -147,9 +150,27 @@ export function CampPlanEditor({
     setSeed(nextSeed);
     // First the page says it is working; it takes a second or two.
     window.setTimeout(() => {
-      change({ lessons: makePlan(camp, registrations, current, nextSeed) });
+      const lessons = (isFill ? fillPlan : makePlan)(camp, registrations, current, nextSeed);
+
+      change({ lessons });
+
+      if (isFill) {
+        const added = lessons.length - current.lessons.length;
+
+        setNotice({
+          ok: added > 0,
+          text: added > 0 ? `Doplněno ${added} ${plural(added, "lekce", "lekce", "lekcí")}, ostatní zůstaly na místě. Nezapomeň uložit.` : "Do volných časů se nic dalšího nevešlo. Přidej sál navíc, nebo časy lekcí.",
+        });
+      }
+
       setIsWorking(false);
     }, 30);
+  }
+
+  function setHall(index: number, next: Partial<PlanHall>) {
+    const halls = (plan as CampPlan).settings.extraHalls ?? [];
+
+    setting({ extraHalls: halls.map((hall, position) => (position === index ? { ...hall, ...next } : hall)) });
   }
 
   async function save(next: Partial<CampPlan> = {}) {
@@ -370,6 +391,101 @@ export function CampPlanEditor({
               </div>
             ) : null}
           </div>
+          <div className="grid gap-2">
+            <p className="text-sm font-semibold">Sál navíc</p>
+            <p className="text-xs text-ink-muted">
+              Když je jiný sál volný jen v nějaký den a čas, vyber trenéry, kteří v něm budou učit. Platí i přes oběd a semináře.
+              Lekce, které se nevešly, tam dáš tlačítkem „Doplnit, co se nevešlo“.
+            </p>
+            {(plan.settings.extraHalls ?? []).map((hall, index) => (
+              <div className="grid gap-2 rounded-lg border border-line p-3" key={index}>
+                <div className="grid grid-cols-2 items-end gap-2 sm:grid-cols-[9rem_7rem_7rem_minmax(0,1fr)_2.75rem]">
+                  <label className="field-label col-span-2 sm:col-span-1">
+                    Den
+                    <select className="field-input mt-1" onChange={(event) => setHall(index, { date: event.target.value })} value={hall.date}>
+                      {days.map((day) => (
+                        <option key={day.date} value={day.date}>
+                          {formatCampDay(day.date)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="field-label">
+                    Od
+                    <input
+                      className="field-input mt-1"
+                      onChange={(event) => event.target.value && setHall(index, { from: event.target.value })}
+                      type="time"
+                      value={hall.from}
+                    />
+                  </label>
+                  <label className="field-label">
+                    Do
+                    <input
+                      className="field-input mt-1"
+                      onChange={(event) => event.target.value && setHall(index, { to: event.target.value })}
+                      type="time"
+                      value={hall.to}
+                    />
+                  </label>
+                  <span className="max-sm:hidden" />
+                  <button
+                    aria-label="Odebrat sál navíc"
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-full text-ink-muted transition hover:bg-busy hover:text-busy-ink max-sm:col-span-2 max-sm:justify-self-end"
+                    onClick={() => setting({ extraHalls: (plan.settings.extraHalls ?? []).filter((_, position) => position !== index) })}
+                    type="button"
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+                  <span>Učí:</span>
+                  {camp.trainers
+                    .filter((trainer) => trainer.days.includes(hall.date))
+                    .map((trainer) => {
+                      const isOn = hall.trainerIds.includes(trainer.id);
+
+                      return (
+                        <button
+                          aria-pressed={isOn}
+                          className={chipClass(isOn)}
+                          key={trainer.id}
+                          onClick={() =>
+                            setHall(index, {
+                              trainerIds: isOn ? hall.trainerIds.filter((id) => id !== trainer.id) : [...hall.trainerIds, trainer.id],
+                            })
+                          }
+                          type="button"
+                        >
+                          {trainer.name}
+                        </button>
+                      );
+                    })}
+                </div>
+                {hall.from >= hall.to ? <p className="text-xs text-busy-ink">Konec musí být později než začátek, jinak se neuloží.</p> : null}
+                {hall.trainerIds.length === 0 ? <p className="text-xs text-cleanup-ink">Vyber, kdo v sále bude učit.</p> : null}
+              </div>
+            ))}
+            {(plan.settings.extraHalls ?? []).length < maxPlanBreaks ? (
+              <div className="flex flex-wrap gap-2">
+                <button
+                  className={chipClass(false)}
+                  onClick={() =>
+                    setting({
+                      extraHalls: [
+                        ...(plan.settings.extraHalls ?? []),
+                        { date: days[0]?.date ?? "", from: "18:00", to: "20:00", trainerIds: [] },
+                      ],
+                    })
+                  }
+                  type="button"
+                >
+                  <Plus className="mr-1" size={14} />
+                  Sál navíc
+                </button>
+              </div>
+            ) : null}
+          </div>
           <div className="grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap">
             <Whole label="Délka lekce (min)" max={180} min={15} onChange={(lessonMinutes) => setting({ lessonMinutes })} value={plan.settings.lessonMinutes} />
             <Whole label="Nejvýš za sebou" max={10} min={1} onChange={(maxInRow) => setting({ maxInRow })} value={plan.settings.maxInRow} />
@@ -422,6 +538,18 @@ export function CampPlanEditor({
           <Sparkles size={15} />
           {isWorking ? "Pracuju…" : plan.lessons.length > 0 ? "Sestavit znovu" : "Sestavit rozpis"}
         </button>
+        {plan.lessons.length > 0 && missing > 0 ? (
+          <button
+            className={buttonSecondary}
+            disabled={isWorking}
+            onClick={() => make(seed + 1, true)}
+            title="Dá chybějící lekce do volných časů (i do sálu navíc), ostatní lekce nechá, kde jsou"
+            type="button"
+          >
+            <ListPlus size={15} />
+            Doplnit, co se nevešlo
+          </button>
+        ) : null}
         <button className={isDirty ? buttonPrimary : buttonSecondary} disabled={isWorking || !isDirty} onClick={() => void save()} type="button">
           Uložit
         </button>

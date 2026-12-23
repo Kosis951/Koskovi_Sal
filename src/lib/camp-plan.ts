@@ -7,11 +7,16 @@ import { sortedDays, type Camp, type CampRegistration } from "@/lib/camps";
 // who give lessons during one for everybody anyway (in the other hall).
 export type PlanBreak = { date: string; from: string; teaching?: string[]; title: string; to: string; trainerId: string };
 
+// Another hall for a while on one day: the trainers teach there then too,
+// over lunch or a seminar as well (for the lessons that did not fit in).
+export type PlanHall = { date: string; from: string; to: string; trainerIds: string[] };
+
 export type PlanSettings = {
   // Coming in the afternoon or in the evening: lessons from this time.
   arrivalAfternoon: string;
   arrivalEvening: string;
   breaks: PlanBreak[];
+  extraHalls?: PlanHall[];
   // The club's members get their lessons first when there are not enough.
   clubFirst: boolean;
   // Leaving in the morning…: lessons until this time.
@@ -114,7 +119,7 @@ export function dayBreaks(settings: Pick<PlanSettings, "breaks">, date: string, 
 // The times of the lessons of a day; a trainer's go on right after their
 // seminar.
 export function daySlots(
-  settings: Pick<PlanSettings, "breaks" | "lessonMinutes" | "windows">,
+  settings: Pick<PlanSettings, "breaks" | "extraHalls" | "lessonMinutes" | "windows">,
   date: string,
   trainerId = "",
 ): PlanSlot[] {
@@ -133,6 +138,25 @@ export function daySlots(
       ].filter((part) => part.from < part.to),
     );
   }
+
+  // The trainer's time in another hall, whatever the breaks.
+  const halls = (settings.extraHalls ?? [])
+    .filter((hall) => trainerId !== "" && hall.date === date && hall.trainerIds.includes(trainerId) && hall.from < hall.to)
+    .map((hall) => ({ from: toMinutes(hall.from), to: toMinutes(hall.to) }));
+
+  windows = [...windows, ...halls]
+    .sort((left, right) => left.from - right.from)
+    .reduce<Array<{ from: number; to: number }>>((merged, window) => {
+      const last = merged.at(-1);
+
+      if (last && window.from <= last.to) {
+        last.to = Math.max(last.to, window.to);
+      } else {
+        merged.push({ ...window });
+      }
+
+      return merged;
+    }, []);
 
   for (const window of windows) {
     let start = Math.max(window.from, free);
@@ -362,9 +386,14 @@ export function planProblems(
       add(lesson, "trenér v tu dobu neučí");
     }
 
-    const pause = dayBreaks(plan.settings, lesson.date, lesson.trainerId).find(
-      (item) => item.from < lesson.end && item.to > lesson.start,
+    // In another hall the trainer teaches whatever the breaks.
+    const isInHall = (plan.settings.extraHalls ?? []).some(
+      (hall) =>
+        hall.date === lesson.date && hall.trainerIds.includes(lesson.trainerId) && hall.from <= lesson.start && hall.to >= lesson.end,
     );
+    const pause = isInHall
+      ? undefined
+      : dayBreaks(plan.settings, lesson.date, lesson.trainerId).find((item) => item.from < lesson.end && item.to > lesson.start);
 
     if (pause) {
       add(lesson, `kryje se: ${pause.title || "pauza"}`);
@@ -773,6 +802,16 @@ export function makePlan(camp: PlanCamp, people: PlanPerson[], plan: CampPlan, s
   ].sort((left, right) => inOrder(left, right) || left.trainerId.localeCompare(right.trainerId));
 }
 
+// Adds the lessons that are missing (into the free times, another hall
+// included); the others stay where they are.
+export function fillPlan(camp: PlanCamp, people: PlanPerson[], plan: CampPlan, seed = 1): PlanLesson[] {
+  const locked = new Map(plan.lessons.map((lesson) => [slotKey(lesson), lesson.isLocked]));
+
+  return makePlan(camp, people, { ...plan, lessons: plan.lessons.map((lesson) => ({ ...lesson, isLocked: true })) }, seed).map(
+    (lesson) => (locked.has(slotKey(lesson)) ? { ...lesson, isLocked: locked.get(slotKey(lesson)) === true } : lesson),
+  );
+}
+
 // The lessons of one registration, for the person.
 export function ownPlanLessons(camp: PlanCamp, plan: CampPlan | null, registrationId: number): OwnPlanLesson[] {
   if (!plan?.isPublished) {
@@ -979,6 +1018,23 @@ export function parsePlan(camp: PlanCamp, value: unknown): CampPlan | null {
           trainerId,
         })),
       clubFirst: input.clubFirst !== false,
+      extraHalls: (Array.isArray(input.extraHalls) ? input.extraHalls : [])
+        .filter(
+          (hall) =>
+            hall &&
+            dates.has(hall.date) &&
+            isPlanTime(hall.from) &&
+            isPlanTime(hall.to) &&
+            hall.from < hall.to &&
+            Array.isArray(hall.trainerIds),
+        )
+        .slice(0, maxPlanBreaks)
+        .map(({ date, from, to, trainerIds }) => ({
+          date,
+          from,
+          to,
+          trainerIds: [...new Set(trainerIds.filter((id) => ids.has(id)))],
+        })),
       departureAfternoon: time("departureAfternoon"),
       departureEvening: time("departureEvening"),
       departureMorning: time("departureMorning"),

@@ -12,6 +12,7 @@ object HelpContent {
         "Stránka páru: stáhni ji dolů a třída a body se znovu načtou z ČSTS.",
         "Rozpis lekcí na soustředění: lekce u trenéra jdou od začátku dne bez mezer a u semináře pro všechny jde vybrat, kdo během něj učí ve druhém sále.",
         "Rozpis lekcí na soustředění: u lekce, která se nevešla, klepni na Nevejde se. Dotyčný ji nedostane a v seznamu Nedostanou ji uvidíš přeškrtnutou, tlačítkem Vrátit ji zase zařadíš.",
+        "Rozpis lekcí na soustředění: v Časech lekcí a pravidlech přidáš Sál navíc (den, od–do a kdo v něm učí, i přes oběd a semináře). Tlačítko Doplnit, co se nevešlo pak dá chybějící lekce do volných časů a ostatní nechá na místě.",
     )
 
     val all = listOf(

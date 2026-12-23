@@ -1558,17 +1558,23 @@ function changePlan(edit) {
     });
 }
 
-async function makePlan() {
+async function makePlan(fill = false) {
   const view = admin.campView;
   view.seed += 1;
   view.asked = (view.asked ?? 0) + 1;
   view.working = true;
   render();
   try {
-    const answer = await askPlan(view, view.plan, { seed: view.seed });
+    const before = view.plan.lessons.length;
+    const answer = await askPlan(view, view.plan, { seed: view.seed, fill });
     Object.assign(view, { dirty: true, plan: answer.plan, view: answer.view });
     admin.error = "";
-    admin.notice = "";
+    const added = answer.plan.lessons.length - before;
+    admin.notice = !fill
+      ? ""
+      : added > 0
+        ? `Doplněno ${added}× lekce, ostatní zůstaly na místě. Nezapomeň uložit.`
+        : "Do volných časů se nic dalšího nevešlo. Přidej sál navíc, nebo časy lekcí.";
   } catch (error) {
     admin.error = String(error?.message ?? error);
   }
@@ -1626,6 +1632,7 @@ function adminCampPlan() {
         <div class="small muted">Nastav časy, kdy se učí, semináře a oběd. Pak se rozpis sestaví podle příjezdů a přání lidí.</div>`}
     <div class="actions" style="justify-content:flex-start;flex-wrap:wrap;margin-top:10px">
       <button class="btn" data-ax="plan-make" ${view.working ? "disabled" : ""}>${plan.lessons.length ? "Sestavit znovu" : "Sestavit rozpis"}</button>
+      ${plan.lessons.length && missing > 0 ? `<button class="btn secondary" data-ax="plan-fill" ${view.working ? "disabled" : ""} title="Dá chybějící lekce do volných časů (i do sálu navíc), ostatní nechá, kde jsou">Doplnit, co se nevešlo</button>` : ""}
       <button class="btn secondary" data-ax="plan-settings">Časy lekcí a pravidla</button>
       ${plan.lessons.length
         ? `<button class="btn secondary" data-ax="plan-save" ${view.working || !view.dirty ? "disabled" : ""}>Uložit</button>
@@ -1755,6 +1762,15 @@ function planSettingsDialog(message = "") {
     </div>
     ${item.trainerId === "" && trainers.length > 1 ? `<div class="small muted" style="font-weight:700;margin-top:6px">Během něj ve druhém sále učí</div>
     ${trainers.map((trainer) => `<label class="check"><input type="checkbox" data-ps="breaks.${index}.teaching.${esc(trainer.id)}" ${(item.teaching ?? []).includes(trainer.id) ? "checked" : ""}><span>${esc(trainer.name)}</span></label>`).join("")}` : ""}</div>`;
+  const hallCard = (item, index) => `<div class="inner-card">
+    <div class="meal-row" style="grid-template-columns:1fr auto"><label class="field">Den<select data-ps="extraHalls.${index}.date">${days.map((day) => `<option value="${day.date}" ${item.date === day.date ? "selected" : ""}>${esc(shortDay(day.date))}</option>`).join("")}</select></label>${removeButton("ps-hall-remove", index, "Odebrat")}</div>
+    <div class="two">
+      <label class="field">Od${timeSelect(`extraHalls.${index}.from`, item.from)}</label>
+      <label class="field">Do${timeSelect(`extraHalls.${index}.to`, item.to)}</label>
+    </div>
+    <div class="small muted" style="font-weight:700;margin-top:6px">Učí</div>
+    ${trainers.map((trainer) => `<label class="check"><input type="checkbox" data-ps="extraHalls.${index}.trainerIds.${esc(trainer.id)}" ${item.trainerIds.includes(trainer.id) ? "checked" : ""}><span>${esc(trainer.name)}</span></label>`).join("")}
+    ${item.trainerIds.length ? "" : `<div class="small warn-text">Vyber, kdo v sále bude učit.</div>`}</div>`;
 
   modal.innerHTML = `<div class="overlay"><div class="dialog" style="width:720px">
     <div class="header"><div class="grow"><h1 style="font-size:20px">Časy lekcí a pravidla</h1></div></div>
@@ -1768,6 +1784,10 @@ function planSettingsDialog(message = "") {
         <p class="small muted" style="margin-top:-6px">Když má seminář jeden trenér, ostatní dál učí. Když na něm mají být všichni, zvol „všichni“.</p>
         <div class="user-grid" style="grid-template-columns:repeat(auto-fill,minmax(300px,1fr))">${settings.breaks.map(breakCard).join("")}</div>
         <div class="actions" style="justify-content:flex-start;margin:0"><button type="button" class="btn secondary" data-ax="ps-break-add" data-id="seminar">+ Seminář</button><button type="button" class="btn secondary" data-ax="ps-break-add" data-id="pause">+ Pauza</button></div></div>
+      <div class="section"><div class="card-title">Sál navíc</div>
+        <p class="small muted" style="margin-top:-6px">Když je jiný sál volný jen v nějaký den a čas, vyber trenéry, kteří v něm budou učit. Platí i přes oběd a semináře. Lekce, které se nevešly, tam dáš tlačítkem „Doplnit, co se nevešlo“.</p>
+        <div class="user-grid" style="grid-template-columns:repeat(auto-fill,minmax(300px,1fr))">${(settings.extraHalls ?? []).map(hallCard).join("")}</div>
+        <div class="actions" style="justify-content:flex-start;margin:0"><button type="button" class="btn secondary" data-ax="ps-hall-add">+ Sál navíc</button></div></div>
       <div class="section"><div class="card-title">Pravidla</div>
         <div class="three">
           <label class="field">Délka lekce (min)<input type="number" data-ps="lessonMinutes" data-n="1" min="15" max="180" step="5" value="${settings.lessonMinutes}"></label>
@@ -1802,6 +1822,21 @@ function planSettingChanged(input) {
     const trainerId = rest.join(".");
     const others = (item.teaching ?? []).filter((id) => id !== trainerId);
     item.teaching = value ? [...others, trainerId] : others;
+  } else if (first === "extraHalls" && third === "trainerIds") {
+    const item = settings.extraHalls[Number(second)];
+    const trainerId = rest.join(".");
+    const others = item.trainerIds.filter((id) => id !== trainerId);
+    item.trainerIds = value ? [...others, trainerId] : others;
+    planSettingsDialog();
+  } else if (first === "extraHalls") {
+    const item = settings.extraHalls[Number(second)];
+    item[third] = value;
+    // The end always after the start.
+    if (item.from >= item.to) {
+      if (third === "to") item.from = minutesToTime(Math.max(minutes(item.to) - 60, 0));
+      else if (third === "from") item.to = minutesToTime(Math.min(minutes(item.from) + 60, 24 * 60 - 1));
+      planSettingsDialog();
+    }
   } else if (first === "breaks") {
     const item = settings.breaks[Number(second)];
     item[third] = value;
@@ -1829,6 +1864,12 @@ async function planSettingsClick(action, target) {
     planSettingsDialog();
   } else if (action === "ps-break-remove") {
     settings.breaks.splice(Number(target.dataset.id), 1);
+    planSettingsDialog();
+  } else if (action === "ps-hall-add") {
+    settings.extraHalls = [...(settings.extraHalls ?? []), { date: admin.campView.view.days[0]?.date ?? "", from: "18:00", to: "20:00", trainerIds: [] }];
+    planSettingsDialog();
+  } else if (action === "ps-hall-remove") {
+    settings.extraHalls.splice(Number(target.dataset.id), 1);
     planSettingsDialog();
   } else if (action === "ps-suggest") {
     target.disabled = true;
@@ -2029,6 +2070,8 @@ document.addEventListener("click", async (event) => {
     campEditClick(action, target);
   } else if (action === "plan-make") {
     await makePlan();
+  } else if (action === "plan-fill") {
+    await makePlan(true);
   } else if (action === "plan-save") {
     await savePlan();
   } else if (action === "plan-publish") {

@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireCampManager } from "@/lib/api-auth";
-import { emptyPlan, lunchBreak, makePlan, parsePlan, planPeople, planView, suggestWindows, type CampPlan } from "@/lib/camp-plan";
+import { emptyPlan, fillPlan, lunchBreak, makePlan, parsePlan, planPeople, planView, suggestWindows, type CampPlan } from "@/lib/camp-plan";
 import { getCampPlan } from "@/lib/camp-plan-db";
 import { getCamp, getRegistrations, withClub } from "@/lib/camps-db";
 
 export const dynamic = "force-dynamic";
 
 // Works a timetable out for the apps, without saving it: { plan? (none: the
-// saved one), seed? (makes it), suggest? (the times again) }. Answers with the
+// saved one), seed? (makes it), fill? (with seed: only the missing lessons,
+// the others stay), suggest? (the times again) }. Answers with the
 // plan and what to show of it.
 export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   const auth = await requireCampManager();
@@ -46,7 +47,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
   }
 
   if (typeof payload?.seed === "number") {
-    plan = { ...plan, lessons: makePlan(camp, people, plan, Math.trunc(payload.seed)) };
+    const seed = Math.trunc(payload.seed);
+
+    plan = { ...plan, lessons: payload.fill === true ? fillPlan(camp, people, plan, seed) : makePlan(camp, people, plan, seed) };
   }
 
   return NextResponse.json(
