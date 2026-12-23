@@ -113,6 +113,8 @@ struct CampPlanView: Decodable {
         let id: Int
         let name: String
         let wishes: [Wish]
+        // Both of a couple with the first names; older servers do not send it.
+        var fullName: String?
     }
 
     struct Trainer: Decodable, Identifiable {
@@ -150,6 +152,7 @@ struct CampPlanView: Decodable {
 
 private struct PlanAnswer: Decodable {
     let plan: CampPlan
+    let sheets: [CampDaySheet]?
     let updatedAt: String?
     let view: CampPlanView
 }
@@ -177,6 +180,8 @@ struct AdminCampPlanView: View {
     @State private var date = ""
     @State private var showsSettings = false
     @State private var showsPeople = false
+    @State private var sheets: CampDaySheets?
+    @State private var query = ""
     @State private var isLeaving = false
     // The last question asked; older answers are dropped.
     @State private var asked = 0
@@ -197,6 +202,12 @@ struct AdminCampPlanView: View {
                         overview(plan, view)
                         Button("Časy lekcí a pravidla") { showsSettings = true }
                             .buttonStyle(SecondaryButtonStyle())
+                        if !plan.lessons.isEmpty {
+                            Button { Task { await makeSheets() } } label: { Label("Rozpis dne k tisku", systemImage: "printer") }
+                                .buttonStyle(SecondaryButtonStyle())
+                                .disabled(isWorking)
+                            search(plan, view)
+                        }
                         timetable(plan, view)
                         if !plan.lessons.isEmpty { peopleCard(plan, view) }
                     }
@@ -246,7 +257,79 @@ struct AdminCampPlanView: View {
                 )
             }
         }
+        .sheet(item: $sheets) { sheets in
+            CampPlanSheetView(sheets: sheets, date: shownDate((view?.days ?? []).filter { !$0.rows.isEmpty }))
+        }
         .task { if plan == nil { await load() } }
+    }
+
+    // --- Search ---
+
+    // Whose lessons are when: by the trainer or by the dancer.
+    private func search(_ plan: CampPlan, _ view: CampPlanView) -> some View {
+        let words = Self.fold(query).split(separator: " ")
+        let trainers = words.isEmpty ? [] : view.trainers.filter { Self.isMatch(words, $0.name) }
+        let people = words.isEmpty ? [] : view.people.filter { Self.isMatch(words, "\($0.name) \($0.fullName ?? "")") }
+
+        return VStack(alignment: .leading, spacing: 10) {
+            FieldBox(label: "Hledat lekce") {
+                HStack(spacing: 10) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(Theme.inkSoft)
+                    TextField("Trenér nebo tanečník", text: $query)
+                        .autocorrectionDisabled()
+                        .submitLabel(.search)
+                    if !query.isEmpty {
+                        Button { query = "" } label: {
+                            Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.inkSoft)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Smazat hledání")
+                    }
+                }
+            }
+            if !words.isEmpty && trainers.isEmpty && people.isEmpty {
+                FieldNote(text: "Nikoho takového v rozpisu není.")
+            }
+            ForEach(trainers) { trainer in
+                let lessons = plan.lessons.filter { $0.trainerId == trainer.id }
+                found(trainer.name, "trenér · lekcí: \(lessons.count)", lessons) { lesson in
+                    view.people.first { $0.id == lesson.registrationId }?.name ?? "zrušená přihláška"
+                }
+            }
+            ForEach(people) { person in
+                let lessons = plan.lessons.filter { $0.registrationId == person.id }
+                found(person.name, "\(lessons.count) z \(person.wishes.reduce(0) { $0 + $1.count }) lekcí", lessons) { lesson in
+                    trainerName(lesson.trainerId)
+                }
+            }
+        }
+        .card()
+    }
+
+    private func found(
+        _ name: String, _ note: String, _ lessons: [PlanLesson], who: @escaping (PlanLesson) -> String
+    ) -> some View {
+        let sorted = lessons.sorted { ($0.date, $0.start) < ($1.date, $1.start) }
+
+        return VStack(alignment: .leading, spacing: 3) {
+            Divider()
+            Text(name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+            Text(note).font(.caption).foregroundStyle(Theme.inkMuted)
+            ForEach(sorted, id: \.self) { lesson in
+                Text("\(Dates.shortDay(lesson.date)) \(lesson.start)–\(lesson.end) · \(who(lesson))")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.ink)
+            }
+        }
+    }
+
+    private static func fold(_ text: String) -> String {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Dates.czech)
+    }
+
+    private static func isMatch(_ words: [Substring], _ name: String) -> Bool {
+        let all = fold(name)
+        return words.allSatisfy { all.contains($0) }
     }
 
     // --- Cards ---
@@ -608,6 +691,24 @@ struct AdminCampPlanView: View {
             notice = !fill ? nil : added > 0
                 ? "Doplněno \(added)× lekce, ostatní zůstaly na místě. Nezapomeň uložit."
                 : "Do volných časů se nic dalšího nevešlo. Přidej sál navíc, nebo časy lekcí."
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    // The days as pages to print, also of changes not saved yet.
+    private func makeSheets() async {
+        guard let current = plan else { return }
+        isWorking = true
+        defer { isWorking = false }
+
+        do {
+            guard let made = try await ask(current, ["sheets": true]).sheets, !made.isEmpty else {
+                error = "Rozpis k tisku se nepodařilo vytvořit. Web je možná potřeba nejdřív aktualizovat."
+                return
+            }
+            sheets = CampDaySheets(sheets: made, title: camp.title)
+            error = nil
         } catch {
             self.error = error.localizedDescription
         }

@@ -884,6 +884,8 @@ export function planView(camp: PlanCamp, people: PlanPerson[], plan: CampPlan) {
     people: people
       .filter((person) => person.lessons.length > 0)
       .map((person) => ({
+        // Both of a couple with the first names, to search in.
+        fullName: [person.firstName, person.lastName, person.partnerName].filter(Boolean).join(" "),
         id: person.id,
         name: planName(person),
         wishes: person.lessons.map(({ count, trainerId }) => ({ count, trainerId })),

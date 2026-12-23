@@ -1,7 +1,8 @@
 "use client";
 
-import { Ban, Copy, Download, ListPlus, Lock, LockOpen, Plus, RotateCcw, Sparkles, Trash2, TriangleAlert } from "lucide-react";
+import { Ban, Copy, Download, ImageDown, ListPlus, Lock, LockOpen, Plus, Printer, RotateCcw, Sparkles, Trash2, TriangleAlert } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { CampLessonSearch } from "@/components/admin/camp-lesson-search";
 import { buttonPrimary, buttonSecondary, chipClass, noticeTone } from "@/components/ui/styles";
 import {
   dayBreaks,
@@ -24,6 +25,7 @@ import {
   type PlanHall,
   type PlanSettings,
 } from "@/lib/camp-plan";
+import { downloadSheet, loadSheets, printSheets } from "@/lib/camp-sheet-files";
 import { arrivalText, formatCampDay, plural, sortedDays, type Camp, type CampRegistration } from "@/lib/camps";
 
 type Notice = { ok: boolean; text: string } | null;
@@ -165,6 +167,28 @@ export function CampPlanEditor({
 
       setIsWorking(false);
     }, 30);
+  }
+
+  // The days in the club's colours, as pictures or on paper (no date: all).
+  async function sheet(how: "download" | "print", date?: string) {
+    setIsWorking(true);
+    setNotice(null);
+
+    try {
+      const sheets = (await loadSheets(camp.id, plan as CampPlan)).filter((item) => !date || item.date === date);
+
+      if (how === "print") {
+        await printSheets(sheets);
+      } else {
+        for (const item of sheets) {
+          await downloadSheet(item, `${camp.title} rozpis`);
+        }
+      }
+    } catch (error) {
+      setNotice({ ok: false, text: error instanceof Error && error.message ? error.message : "Rozpis se nepodařilo vytvořit." });
+    }
+
+    setIsWorking(false);
   }
 
   function setHall(index: number, next: Partial<PlanHall>) {
@@ -656,13 +680,29 @@ export function CampPlanEditor({
         </>
       )}
 
+      {plan.lessons.length > 0 ? <CampLessonSearch camp={camp} plan={plan} registrations={registrations} /> : null}
+
       {days.map((day) => {
         const trainers = camp.trainers.filter((trainer) => trainer.days.includes(day.date));
         const rows = dayRows(camp, plan.settings, day.date);
 
         return trainers.length === 0 || rows.length === 0 ? null : (
           <section key={day.date}>
-            <h3 className="mb-1 text-sm font-bold capitalize">{formatCampDay(day.date)}</h3>
+            <div className="mb-1 flex flex-wrap items-center gap-2">
+              <h3 className="mr-auto text-sm font-bold capitalize">{formatCampDay(day.date)}</h3>
+              {plan.lessons.length > 0 ? (
+                <>
+                  <button className={chipClass(false)} disabled={isWorking} onClick={() => void sheet("download", day.date)} type="button">
+                    <ImageDown className="mr-1.5" size={14} />
+                    Obrázek
+                  </button>
+                  <button className={chipClass(false)} disabled={isWorking} onClick={() => void sheet("print", day.date)} type="button">
+                    <Printer className="mr-1.5" size={14} />
+                    Tisk
+                  </button>
+                </>
+              ) : null}
+            </div>
             <div className="overflow-x-auto rounded-lg border border-line">
               <table className="w-full text-sm">
                 <thead className="bg-subtle text-left text-xs text-ink-muted">
@@ -814,9 +854,17 @@ export function CampPlanEditor({
             </div>
           </section>
           <div className="flex flex-wrap gap-2">
+            <button className={buttonSecondary} disabled={isWorking} onClick={() => void sheet("print")} type="button">
+              <Printer size={15} />
+              Vytisknout všechny dny
+            </button>
+            <button className={buttonSecondary} disabled={isWorking} onClick={() => void sheet("download")} type="button">
+              <ImageDown size={15} />
+              Všechny dny jako obrázky
+            </button>
             <button className={buttonSecondary} onClick={() => onDownload(`${camp.title} rozpis lekcí`, timetableRows())} type="button">
               <Download size={15} />
-              Stáhnout rozpis
+              Stáhnout rozpis (Excel)
             </button>
             <button
               className={buttonSecondary}

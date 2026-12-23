@@ -1649,6 +1649,17 @@ function adminCampPlan() {
     .map((item) => `<button class="chip ${item.date === date ? "on" : ""}" data-ax="plan-day" data-id="${item.date}">${esc(shortDay(item.date))} <small>${item.lessons}</small></button>`)
     .join("")}</div>`;
 
+  // The day as a page in the club's colours, and whose lessons are when.
+  const tools = plan.lessons.length
+    ? `<div class="actions" style="justify-content:flex-start;flex-wrap:wrap;margin:0 0 10px">
+        <button class="btn secondary" data-ax="plan-sheet" data-id="${date}" data-how="print" ${view.working ? "disabled" : ""}>Vytisknout den</button>
+        <button class="btn secondary" data-ax="plan-sheet" data-id="${date}" data-how="download" ${view.working ? "disabled" : ""}>Den jako obrázek</button>
+        <button class="btn secondary" data-ax="plan-sheet" data-id="" data-how="print" ${view.working ? "disabled" : ""}>Vytisknout všechny dny</button>
+      </div>
+      <input class="search" style="width:100%;margin-bottom:10px" data-ax="plan-query" placeholder="Hledat lekce podle trenéra nebo tanečníka" value="${esc(view.query ?? "")}">
+      ${planFound(view)}`
+    : "";
+
   const table = day
     ? `<div class="card plan-table" style="--trainers:${shown.trainers.length}">
         <div class="plan-row plan-header"><span></span>${shown.trainers.map((trainer) => `<b>${esc(trainer.name)}</b>`).join("")}</div>
@@ -1692,7 +1703,101 @@ function adminCampPlan() {
           .join("")}</div></details>`
     : "";
 
-  return `${head}${overview}${plan.lessons.length || days.length ? `${chips}${table}` : ""}${peopleList}`;
+  return `${head}${overview}${plan.lessons.length || days.length ? `${tools}${chips}${table}` : ""}${peopleList}`;
+}
+
+function planFound(view) {
+  const { plan, view: shown } = view;
+  const fold = (value) => value.normalize("NFD").replace(/\p{M}+/gu, "").toLowerCase().trim();
+  const words = fold(view.query ?? "").split(/\s+/).filter(Boolean);
+  if (!words.length) return "";
+  const matches = (name) => words.every((word) => fold(name).includes(word));
+  const card = (name, note, lessons, who) => `<div class="inner-card"><b>${esc(name)}</b><div class="small muted">${esc(note)}</div>
+    ${lessons
+      .sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start))
+      .map((lesson) => `<div class="small">${esc(shortDay(lesson.date))} <b>${esc(lesson.start)}–${esc(lesson.end)}</b> · ${esc(who(lesson))}</div>`)
+      .join("")}</div>`;
+  const cards = [
+    ...shown.trainers
+      .filter((trainer) => matches(trainer.name))
+      .map((trainer) => {
+        const lessons = plan.lessons.filter((lesson) => lesson.trainerId === trainer.id);
+        return card(trainer.name, `trenér · lekcí: ${lessons.length}`, lessons, (lesson) => shown.people.find((person) => person.id === lesson.registrationId)?.name ?? "zrušená přihláška");
+      }),
+    ...shown.people
+      .filter((person) => matches(`${person.name} ${person.fullName ?? ""}`))
+      .map((person) => {
+        const lessons = plan.lessons.filter((lesson) => lesson.registrationId === person.id);
+        return card(person.name, `${lessons.length} z ${person.wishes.reduce((sum, wish) => sum + wish.count, 0)} lekcí`, lessons, (lesson) => planTrainer(view, lesson.trainerId));
+      }),
+  ];
+  return cards.length
+    ? `<div class="card"><div class="user-grid">${cards.join("")}</div></div>`
+    : `<div class="small muted" style="margin-bottom:10px">Nikoho takového v rozpisu není.</div>`;
+}
+
+// --- The days as pages (src/lib/camp-sheet-files.ts does the same on the web) ---
+
+async function sheetPicture(sheet) {
+  const image = new Image(sheet.width, sheet.height);
+  image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(sheet.svg)}`;
+  await image.decode();
+  return image;
+}
+
+async function planSheet(date, how) {
+  const view = admin.campView;
+  view.working = true;
+  admin.notice = "";
+  render();
+  try {
+    const { sheets } = await askPlan(view, view.plan, { sheets: true });
+    if (!sheets) throw new Error("Rozpis k tisku se nepodařilo vytvořit. Web je možná potřeba nejdřív aktualizovat.");
+    const chosen = sheets.filter((sheet) => !date || sheet.date === date);
+    if (how === "print") await printSheets(chosen);
+    else for (const sheet of chosen) await downloadSheet(sheet, admin.camps.find((camp) => camp.id === view.id)?.title ?? "Soustředění");
+    admin.error = "";
+  } catch (error) {
+    admin.error = String(error?.message || error);
+  }
+  view.working = false;
+  render();
+}
+
+async function downloadSheet(sheet, title) {
+  const image = await sheetPicture(sheet);
+  const canvas = document.createElement("canvas");
+  canvas.width = sheet.width * 2.5;
+  canvas.height = sheet.height * 2.5;
+  canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+  if (!blob) throw new Error("Obrázek se nepodařilo vytvořit.");
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = `${`${title} rozpis ${sheet.date}`.replace(/[^\p{L}\p{N} -]+/gu, "").trim()}.png`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+}
+
+async function printSheets(sheets) {
+  if (!sheets.length) return;
+  document.getElementById("camp-sheets")?.remove();
+  const pages = document.createElement("div");
+  const style = document.createElement("style");
+  pages.id = "camp-sheets";
+  style.textContent = `
+    @page { margin: 0; size: A4 ${sheets[0].width > sheets[0].height ? "landscape" : "portrait"}; }
+    @media screen { #camp-sheets { display: none; } }
+    @media print {
+      html, body { background: #fff !important; display: block !important; height: auto !important; margin: 0 !important; min-height: 0 !important; overflow: visible !important; padding: 0 !important; }
+      body > *:not(#camp-sheets) { display: none !important; }
+      #camp-sheets img { break-after: page; display: block; height: auto; max-width: none; width: 100%; }
+      #camp-sheets img:last-child { break-after: auto; }
+    }`;
+  pages.append(style, ...(await Promise.all(sheets.map(sheetPicture))));
+  document.body.append(pages);
+  window.addEventListener("afterprint", () => pages.remove(), { once: true });
+  window.print();
 }
 
 // What to put in one slot.
@@ -2070,6 +2175,8 @@ document.addEventListener("click", async (event) => {
     campEditClick(action, target);
   } else if (action === "plan-make") {
     await makePlan();
+  } else if (action === "plan-sheet") {
+    await planSheet(id, target.dataset.how);
   } else if (action === "plan-fill") {
     await makePlan(true);
   } else if (action === "plan-save") {
@@ -2131,8 +2238,9 @@ document.addEventListener("input", (event) => {
     return campFieldChanged(event.target, false);
   }
   if (event.target.dataset?.ps && event.target.type !== "checkbox" && event.target.tagName !== "SELECT") return planSettingChanged(event.target);
-  if (which !== "query" && which !== "user-query") return;
-  admin[which === "query" ? "query" : "userQuery"] = event.target.value;
+  if (which !== "query" && which !== "user-query" && which !== "plan-query") return;
+  if (which === "plan-query") admin.campView.query = event.target.value;
+  else admin[which === "query" ? "query" : "userQuery"] = event.target.value;
   const position = event.target.selectionStart;
   render();
   const field = main.querySelector(`[data-ax="${which}"]`);

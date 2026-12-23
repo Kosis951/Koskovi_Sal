@@ -1,15 +1,42 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
 import { requireCampManager } from "@/lib/api-auth";
 import { emptyPlan, fillPlan, lunchBreak, makePlan, parsePlan, planPeople, planView, suggestWindows, type CampPlan } from "@/lib/camp-plan";
 import { getCampPlan } from "@/lib/camp-plan-db";
+import { daySheets } from "@/lib/camp-sheet";
 import { getCamp, getRegistrations, withClub } from "@/lib/camps-db";
 
 export const dynamic = "force-dynamic";
 
+let fontCss: string | undefined;
+
+// The club's font inside the picture, so that it looks the same everywhere.
+function clubFont() {
+  if (fontCss === undefined) {
+    try {
+      fontCss = [
+        { file: "br-firma-semibold.woff2", weight: 600 },
+        { file: "br-firma-bold.woff2", weight: 700 },
+      ]
+        .map(({ file, weight }) => {
+          const data = readFileSync(path.join(process.cwd(), "public/brand/fonts", file)).toString("base64");
+
+          return `@font-face{font-family:'BR Firma';font-weight:${weight};src:url(data:font/woff2;base64,${data}) format('woff2')}`;
+        })
+        .join("");
+    } catch {
+      fontCss = "";
+    }
+  }
+
+  return fontCss;
+}
+
 // Works a timetable out for the apps, without saving it: { plan? (none: the
 // saved one), seed? (makes it), fill? (with seed: only the missing lessons,
-// the others stay), suggest? (the times again) }. Answers with the
-// plan and what to show of it.
+// the others stay), suggest? (the times again), sheets? (also the days as
+// pictures to print) }. Answers with the plan and what to show of it.
 export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   const auth = await requireCampManager();
 
@@ -53,7 +80,12 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
   }
 
   return NextResponse.json(
-    { plan: { ...plan, updatedAt: undefined }, updatedAt: saved?.updatedAt ?? null, view: planView(camp, people, plan) },
+    {
+      plan: { ...plan, updatedAt: undefined },
+      ...(payload?.sheets === true ? { sheets: daySheets(camp, people, plan, clubFont()) } : {}),
+      updatedAt: saved?.updatedAt ?? null,
+      view: planView(camp, people, plan),
+    },
     { headers: { "Cache-Control": "no-store" } },
   );
 }
