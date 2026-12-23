@@ -197,13 +197,51 @@ export function parseCouple(html: string): StoredResult[] {
   });
 }
 
+// The couples on a couple's own page, or the active ones on a dancer's page.
+export function parseLinked(html: string, link: WdsfLink): StoredParticipant[] {
+  const field = (label: string) =>
+    decode(new RegExp(`>${label}</dt>\\s*<dd[^>]*>([\\s\\S]*?)</dd>`).exec(html)?.[1] ?? "").trim();
+  const toCouple = (coupleId: number, names: string[], nation: string) => ({
+    coupleId,
+    names,
+    nation,
+    path: `/Couples/${names.join("-and-").replace(/[\s/?#%]+/g, "-")}-${coupleId}`,
+  });
+  const dancers = (part: string) => [...part.matchAll(/href="\/Athletes\/[^"]+">([^<]+)<\/a>/g)].map((match) => decode(match[1]).trim());
+
+  if (link.kind === "Couples") {
+    const names = dancers(/<dl class="profile__info">([\s\S]*?)<\/dl>/.exec(html)?.[1] ?? "");
+
+    return names.length > 0 ? [toCouple(Number(link.id), names, field("Dancing for"))] : [];
+  }
+
+  const own = [field("Name"), field("Surname")].filter(Boolean).join(" ");
+  const table = /id="partner"[\s\S]*?<tbody>([\s\S]*?)<\/tbody>/.exec(html)?.[1] ?? "";
+
+  return [...table.matchAll(/<tr[\s\S]*?<\/tr>/g)].flatMap(([row]) => {
+    const couple = /href="\/Couples\/([^"]+)-(\d+)"/.exec(row);
+    const [partner] = dancers(row);
+    const cells = [...row.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((match) => decode(match[1]).trim());
+
+    if (!own || !couple || !partner || cells[4] !== "Active") {
+      return [];
+    }
+
+    // In the same order as on the couple's page.
+    const isPartnerFirst = decode(couple[1]).startsWith(partner.replace(/\s+/g, "-"));
+
+    return [toCouple(Number(couple[2]), isPartnerFirst ? [partner, own] : [own, partner], cells[3] ?? "")];
+  });
+}
+
 // --- The job (every 20 seconds from instrumentation-node.ts) ---
 
-type JobState = { failedAt: Map<string, number>; nextAt: number; running: boolean };
+// `wanted`: pages somebody is waiting for, they go first.
+type JobState = { failedAt: Map<string, number>; nextAt: number; running: boolean; wanted: Map<string, Task> };
 type Task = { key: string; run: () => Promise<void> };
 
 const globalJob = globalThis as typeof globalThis & { __wdsfJob?: JobState };
-const job: JobState = (globalJob.__wdsfJob ??= { failedAt: new Map(), nextAt: 0, running: false });
+const job: JobState = (globalJob.__wdsfJob ??= { failedAt: new Map(), nextAt: 0, running: false, wanted: new Map() });
 
 async function fetchPage(path: string) {
   job.nextAt = Date.now() + requestGapMs;
@@ -220,7 +258,7 @@ async function fetchPage(path: string) {
   }
 
   // Entries not published yet, or the page is gone.
-  if (response.status === 404) {
+  if (response.status === 404 || response.status === 410) {
     return "";
   }
 
@@ -250,19 +288,26 @@ export async function runWdsfCheck(
 
     findCouples(clubDancers(), dancerKey, watchersOf);
 
-    const task = nextTask(watchersOf);
+    const [wanted] = job.wanted.values();
+    const task = wanted ?? nextTask(watchersOf);
 
     if (task) {
-      try {
-        await task.run();
-        job.failedAt.delete(task.key);
-      } catch (error) {
-        job.failedAt.set(task.key, Date.now());
-        console.error("[wdsf]", error instanceof Error ? error.message : error);
-      }
+      await runTask(task);
     }
   } finally {
     job.running = false;
+  }
+}
+
+async function runTask(task: Task) {
+  job.wanted.delete(task.key);
+
+  try {
+    await task.run();
+    job.failedAt.delete(task.key);
+  } catch (error) {
+    job.failedAt.set(task.key, Date.now());
+    console.error("[wdsf]", error instanceof Error ? error.message : error);
   }
 }
 
@@ -440,15 +485,21 @@ function categoryLabel(item: Pick<StoredResult, "category" | "discipline">) {
 
 // --- Couples of any country, for those who watch them ---
 
-// Entered in the next weeks (or lately) and matching the name.
+// Entered in the next weeks (or lately), or opened by a link.
+function* knownCouples() {
+  const rows = getDb().prepare("SELECT data FROM wdsf_cache WHERE key LIKE 'link:%' OR key LIKE 'starts:%' ORDER BY key").all();
+
+  for (const row of rows as Array<{ data: string }>) {
+    yield* JSON.parse(row.data) as StoredParticipant[];
+  }
+}
+
 export function findParticipants(matches: (names: string[]) => boolean) {
   const found = new Map<number, StoredParticipant>();
 
-  for (const row of getDb().prepare("SELECT data FROM wdsf_cache WHERE key LIKE 'starts:%'").all() as Array<{ data: string }>) {
-    for (const couple of JSON.parse(row.data) as StoredParticipant[]) {
-      if (!found.has(couple.coupleId) && matches(couple.names)) {
-        found.set(couple.coupleId, couple);
-      }
+  for (const couple of knownCouples()) {
+    if (!found.has(couple.coupleId) && matches(couple.names)) {
+      found.set(couple.coupleId, couple);
     }
   }
 
@@ -456,15 +507,60 @@ export function findParticipants(matches: (names: string[]) => boolean) {
 }
 
 export function findParticipant(coupleId: number) {
-  for (const row of getDb().prepare("SELECT data FROM wdsf_cache WHERE key LIKE 'starts:%'").all() as Array<{ data: string }>) {
-    const couple = (JSON.parse(row.data) as StoredParticipant[]).find((item) => item.coupleId === coupleId);
-
-    if (couple) {
+  for (const couple of knownCouples()) {
+    if (couple.coupleId === coupleId) {
       return couple;
     }
   }
 
   return null;
+}
+
+// WDSF does not let programs search by a name, so a couple entered nowhere is
+// found by the address of its page, or of the page of one of the two.
+export type WdsfLink = { id: string; kind: "Athletes" | "Couples" };
+
+export function parseWdsfLink(text: string): WdsfLink | null {
+  const couple = /worlddancesport\.org\/Couples\/[^\s?#/]*?(\d{1,9})(?=$|[\s?#/])/i.exec(text);
+  const dancer = /worlddancesport\.org\/Athletes\/[^\s?#/]*?([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?=$|[\s?#/])/i.exec(text);
+
+  return couple ? { id: String(Number(couple[1])), kind: "Couples" } : dancer ? { id: dancer[1].toLowerCase(), kind: "Athletes" } : null;
+}
+
+// The couples of such a page; "pending": it is being read, ask again.
+export function findLinked(link: WdsfLink): { couples: StoredParticipant[]; state: "done" | "failed" | "pending" } {
+  const key = `link:${link.id}`;
+  const stored = readCache<StoredParticipant[]>(key);
+
+  if (stored && isFresh(stored, 24 * 60 * 60_000)) {
+    return { couples: stored.data, state: "done" };
+  }
+
+  if (
+    process.env.WDSF_RESULTS === "off" ||
+    Date.now() - (job.failedAt.get(key) ?? 0) < 2 * 60_000 ||
+    // WDSF had too many requests.
+    job.nextAt - Date.now() > 60_000 ||
+    (!job.wanted.has(key) && job.wanted.size >= 10)
+  ) {
+    return { couples: stored?.data ?? [], state: "failed" };
+  }
+
+  const task = {
+    key,
+    run: async () => writeCache(key, parseLinked(await fetchPage(`/${link.kind}/x-${link.id}`), link)),
+  };
+
+  if (job.running || Date.now() < job.nextAt) {
+    job.wanted.set(key, task);
+  } else {
+    job.running = true;
+    void runTask(task).finally(() => {
+      job.running = false;
+    });
+  }
+
+  return { couples: stored?.data ?? [], state: "pending" };
 }
 
 // Its page is then read by the job like those of the club's couples.

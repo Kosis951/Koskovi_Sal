@@ -7,7 +7,9 @@ import type { CoupleSearch } from "@/lib/csts";
 
 // A trainer looks up a couple of any club by the name of one of the two and
 // adds it to the favourites. ČSTS confirms that the dancer exists; it takes
-// about one question a minute, so the answer may have to be waited for.
+// about one question a minute, so the answer may have to be waited for. A
+// couple dancing for another country can be found by the address of its page
+// (or of one of the two) at WDSF.
 export function WatchCouple() {
   const router = useRouter();
   const [query, setQuery] = useState("");
@@ -96,6 +98,7 @@ export function WatchCouple() {
   }
 
   const isPerson = asked !== null && "idt" in asked;
+  const isLink = asked !== null && !isPerson && /worlddancesport\.org/i.test(asked.name);
   const isEmpty = found?.state === "done" && found.couples.length === 0 && found.people.length === 0;
 
   return (
@@ -106,6 +109,12 @@ export function WatchCouple() {
       <p className="text-xs text-ink-muted">
         Napiš jméno jednoho z páru. Ověříme v ČSTS, že existuje, a výsledky páru z ČSTS i WDSF pak uvidíš jen ty.
       </p>
+      <p className="text-xs text-ink-muted">
+        Tančí za jinou zemi a pár tu není? Najdi tanečníka na webu WDSF a místo jména vlož odkaz na jeho stránku.{" "}
+        <a className="font-semibold text-accent" href="https://www.worlddancesport.org/Athletes" rel="noreferrer" target="_blank">
+          Najít na webu WDSF
+        </a>
+      </p>
       <form
         className="flex gap-2"
         onSubmit={(event) => {
@@ -114,12 +123,12 @@ export function WatchCouple() {
         }}
       >
         <input
-          aria-label="Jméno a příjmení tanečníka"
+          aria-label="Jméno a příjmení tanečníka, nebo odkaz z WDSF"
           autoComplete="off"
           className="min-w-0 flex-1 rounded-lg border border-line bg-subtle px-3 py-2 text-sm text-ink"
-          maxLength={60}
+          maxLength={400}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Jméno a příjmení"
+          placeholder="Jméno a příjmení, nebo odkaz z WDSF"
           value={query}
         />
         <button
@@ -181,17 +190,25 @@ export function WatchCouple() {
       {asked && !error && (!found || found.state === "pending") ? (
         <p className="flex items-center gap-2 text-sm text-ink-muted" role="status">
           <Loader2 className="shrink-0 animate-spin" size={15} />
-          {isPerson ? "Načítám páry z ČSTS, může to trvat minutu až dvě…" : "Hledám v ČSTS, může to trvat minutu až dvě…"}
+          {isLink
+            ? "Načítám páry z WDSF, může to trvat půl minuty…"
+            : isPerson
+              ? "Načítám páry z ČSTS, může to trvat minutu až dvě…"
+              : "Hledám v ČSTS, může to trvat minutu až dvě…"}
         </p>
       ) : null}
       {isEmpty ? (
         <p className="text-sm text-ink-muted">
-          {isPerson
-            ? "V ČSTS zatím nemá žádný pár ani sólové body."
-            : "Takového tanečníka v ČSTS nenacházím. Zkontroluj, jak se jméno píše."}
+          {isLink
+            ? "Na téhle stránce WDSF není žádný pár, který spolu teď tančí."
+            : isPerson
+              ? "V ČSTS zatím nemá žádný pár ani sólové body."
+              : "Takového tanečníka v ČSTS nenacházím. Zkontroluj, jak se jméno píše."}
         </p>
       ) : null}
-      {found?.state === "failed" ? <p className="text-sm text-busy-ink">ČSTS teď neodpovídá. Zkus to za pár minut.</p> : null}
+      {found?.state === "failed" ? (
+        <p className="text-sm text-busy-ink">{isLink ? "WDSF teď neodpovídá. Zkus to za pár minut." : "ČSTS teď neodpovídá. Zkus to za pár minut."}</p>
+      ) : null}
       {error ? <p className="text-xs font-semibold text-busy-ink">{error}</p> : null}
     </div>
   );

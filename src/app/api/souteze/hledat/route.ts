@@ -1,14 +1,16 @@
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminAccess } from "@/lib/auth";
-import { searchCouples, searchCouplesOf } from "@/lib/csts";
+import { searchCouples, searchCouplesByLink, searchCouplesOf } from "@/lib/csts";
 import { can } from "@/lib/permissions";
 import { isRateLimited } from "@/lib/simple-rate-limit";
+import { parseWdsfLink } from "@/lib/wdsf";
 
 export const dynamic = "force-dynamic";
 
 // A trainer looks up a couple of any club to watch: { name } finds couples
-// and dancers, { idt } the couples of one of those dancers. ČSTS answers
+// and dancers, { idt } the couples of one of those dancers. The name can also
+// be the address of a couple's or dancer's page at WDSF. ČSTS answers
 // about once a minute, so until then the state is "pending" and the app asks
 // again. (A POST, so that the names are not in the address.)
 export async function POST(request: NextRequest) {
@@ -34,7 +36,17 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(searchCouplesOf(access.username, payload.idt), { headers });
   }
 
-  const name = typeof payload?.name === "string" ? payload.name.trim().slice(0, 60) : "";
+  const text = typeof payload?.name === "string" ? payload.name.trim().slice(0, 400) : "";
+
+  if (/worlddancesport\.org/i.test(text)) {
+    const link = parseWdsfLink(text);
+
+    return link
+      ? NextResponse.json(searchCouplesByLink(access.username, link), { headers })
+      : NextResponse.json({ message: "Tohle není stránka tanečníka ani páru. Na webu WDSF ho otevři a zkopíruj odkaz." }, { status: 400 });
+  }
+
+  const name = text.slice(0, 60);
 
   if (name.length < 3) {
     return NextResponse.json({ message: "Napiš aspoň 3 písmena jména." }, { status: 400 });

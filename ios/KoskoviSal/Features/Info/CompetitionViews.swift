@@ -997,6 +997,8 @@ struct CoupleSearch: Decodable {
 private struct WatchCoupleCard: View {
     @State private var query = ""
     @State private var person: CoupleSearch.Person?
+    // The address of a page at WDSF was written instead of a name.
+    @State private var isLink = false
     @State private var found: CoupleSearch?
     @State private var error: String?
     @State private var saving = false
@@ -1011,7 +1013,12 @@ private struct WatchCoupleCard: View {
                 .font(.headline).foregroundStyle(Theme.ink)
             Text("Napiš jméno jednoho z páru. Ověříme v ČSTS, že existuje, a výsledky páru z ČSTS i WDSF pak uvidíš jen ty.")
                 .font(.footnote).foregroundStyle(Theme.inkMuted)
-            FieldBox(label: "Jméno a příjmení") {
+            Text("Tančí za jinou zemi a pár tu není? Najdi tanečníka na webu WDSF a místo jména vlož odkaz na jeho stránku.")
+                .font(.footnote).foregroundStyle(Theme.inkMuted)
+            if let url = URL(string: "https://www.worlddancesport.org/Athletes") {
+                Link("Najít na webu WDSF", destination: url).font(.footnote.weight(.semibold))
+            }
+            FieldBox(label: "Jméno a příjmení, nebo odkaz z WDSF") {
                 TextField("tanečníka nebo tanečnice", text: $query)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.words)
@@ -1045,15 +1052,20 @@ private struct WatchCoupleCard: View {
             if searching {
                 HStack(spacing: 8) {
                     ProgressView()
-                    Text(person == nil ? "Hledám v ČSTS, může to trvat minutu až dvě…" : "Načítám páry z ČSTS, může to trvat minutu až dvě…")
+                    Text(isLink
+                        ? "Načítám páry z WDSF, může to trvat půl minuty…"
+                        : person == nil ? "Hledám v ČSTS, může to trvat minutu až dvě…" : "Načítám páry z ČSTS, může to trvat minutu až dvě…")
                         .font(.footnote).foregroundStyle(Theme.inkMuted)
                 }
             } else if let found, found.state == "failed" {
-                Text("ČSTS teď neodpovídá. Zkus to za pár minut.").font(.footnote).foregroundStyle(Theme.busy.ink)
+                Text(isLink ? "WDSF teď neodpovídá. Zkus to za pár minut." : "ČSTS teď neodpovídá. Zkus to za pár minut.")
+                    .font(.footnote).foregroundStyle(Theme.busy.ink)
             } else if let found, found.couples.isEmpty, found.people.isEmpty {
-                FieldNote(text: person == nil
-                    ? "Takového tanečníka v ČSTS nenacházím. Zkontroluj, jak se jméno píše."
-                    : "V ČSTS zatím nemá žádný pár ani sólové body.")
+                FieldNote(text: isLink
+                    ? "Na téhle stránce WDSF není žádný pár, který spolu teď tančí."
+                    : person == nil
+                        ? "Takového tanečníka v ČSTS nenacházím. Zkontroluj, jak se jméno píše."
+                        : "V ČSTS zatím nemá žádný pár ani sólové body.")
             }
             if let error {
                 Text(error).font(.caption.weight(.semibold)).foregroundStyle(Theme.busy.ink)
@@ -1095,6 +1107,7 @@ private struct WatchCoupleCard: View {
         error = nil
         searching = true
         let wanted = name
+        isLink = chosen == nil && wanted.lowercased().contains("worlddancesport.org")
         search = Task {
             do {
                 while !Task.isCancelled {

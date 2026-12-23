@@ -5,12 +5,14 @@ import { type CompetitionActivityPush, readPushState, sendToTopic, sendToUsers, 
 import { getRelayUrl, sendThroughRelay } from "@/lib/push-relay";
 import { addEntry, getChosenTrainers, getOwnCouple } from "@/lib/diary-db";
 import {
+  findLinked,
   findParticipant,
   findParticipants,
   getCoupleCompetitions,
   getInternationalEvents,
   type InternationalEvent,
   watchCouple,
+  type WdsfLink,
 } from "@/lib/wdsf";
 
 // Results of the ČSTS competitions (Czech DanceSport Federation) of the club's
@@ -1565,7 +1567,37 @@ export type CoupleSearch = {
   state: "done" | "failed" | "pending";
 };
 
-const wdsfClub = (nation?: string) => ["WDSF", nation].filter(Boolean).join(" · ");
+// WDSF writes a country as "GER" in the entries, "Germany" on a couple's page.
+let countries: Map<string, string> | null = null;
+
+function countryName(nation = "") {
+  if (!countries) {
+    const english = new Intl.DisplayNames(["en"], { fallback: "none", type: "region" });
+    const czech = new Intl.DisplayNames(["cs"], { fallback: "none", type: "region" });
+    const letters = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
+
+    countries = new Map(
+      letters
+        .flatMap((first) => letters.map((second) => first + second))
+        .flatMap((code) => (english.of(code) && czech.of(code) ? [[english.of(code) as string, czech.of(code) as string] as const] : [])),
+    );
+  }
+
+  return countries.get(nation) ?? nation;
+}
+
+const wdsfClub = (nation?: string) => ["WDSF", countryName(nation)].filter(Boolean).join(" · ");
+const isCzech = (nation?: string) => nation === "CZE" || /^Czech/.test(nation ?? "");
+
+function toFoundCouple(couple: { coupleId: number; names: string[]; nation?: string }, favourites: Set<number>): FoundCouple {
+  return {
+    club: wdsfClub(couple.nation),
+    detail: "",
+    favourite: favourites.has(-couple.coupleId),
+    id: -couple.coupleId,
+    names: couple.names.join(" & "),
+  };
+}
 
 const nameWords = (name: string) =>
   name
@@ -1720,19 +1752,17 @@ export function searchCouples(username: string, name: string): CoupleSearch {
     ...(people?.data ?? []).map((person) => person.name),
   ].map(dancerKey));
 
+  const pairKey = (names: string[]) => names.map(dancerKey).sort().join("|");
+  const pairs = new Set([...couples.values()].map((couple) => pairKey(couple.names.split(" & "))));
+
   for (const couple of findParticipants(matches)) {
-    // A Czech couple first has the chance to be found in ČSTS.
-    if (couple.names.some((dancer) => known.has(dancerKey(dancer))) || (couple.nation === "CZE" && state === "pending")) {
+    // A Czech couple is (or first has the chance to be) found in ČSTS. One
+    // dancing for another country is not there, even if one of the two is.
+    if (isCzech(couple.nation) ? state === "pending" || couple.names.some((dancer) => known.has(dancerKey(dancer))) : pairs.has(pairKey(couple.names))) {
       continue;
     }
 
-    couples.set(-couple.coupleId, {
-      club: wdsfClub(couple.nation),
-      detail: "",
-      favourite: favourites.has(-couple.coupleId),
-      id: -couple.coupleId,
-      names: couple.names.join(" & "),
-    });
+    couples.set(-couple.coupleId, toFoundCouple(couple, favourites));
   }
 
   return {
@@ -1742,18 +1772,34 @@ export function searchCouples(username: string, name: string): CoupleSearch {
   };
 }
 
-// The couples (then the soloist) of a ČSTS member found.
+// By the address of a page at WDSF.
+export function searchCouplesByLink(username: string, link: WdsfLink): CoupleSearch {
+  const favourites = new Set(getFavourites(username).map((favourite) => favourite.id));
+  const { couples, state } = findLinked(link);
+
+  return { couples: couples.map((couple) => toFoundCouple(couple, favourites)), people: [], state };
+}
+
+// The couples (then the soloist) of a ČSTS member found, first the one with
+// which the dancer dances for another country (only WDSF has it).
 export function searchCouplesOf(username: string, idt: number): CoupleSearch {
   const key = `athlete:${idt}`;
   const athlete = readCache<StoredAthlete>(key);
+  const person = readCache<StoredPerson>(`person:${idt}`)?.data;
+  const favourites = new Set(getFavourites(username).map((favourite) => favourite.id));
+  const own = dancerKey(athlete?.data.name ?? person?.name ?? "");
+  const abroad = own
+    ? findParticipants((names) => names.some((name) => dancerKey(name) === own))
+        .filter((couple) => !isCzech(couple.nation))
+        .map((couple) => toFoundCouple(couple, favourites))
+    : [];
 
   if (!athlete) {
-    return { couples: [], people: [], state: askCsts(key, () => loadAthlete(key, idt)) };
+    return { couples: abroad, people: [], state: askCsts(key, () => loadAthlete(key, idt)) };
   }
 
-  const favourites = new Set(getFavourites(username).map((favourite) => favourite.id));
-  const club = readCache<StoredPerson>(`person:${idt}`)?.data.club ?? "";
-  const couples = new Map<number, FoundCouple>();
+  const club = person?.club ?? "";
+  const couples = new Map<number, FoundCouple>(abroad.map((couple) => [couple.id, couple]));
   const short: Record<string, string> = { Latin: "LAT", Standard: "STT", TenDances: "10T" };
 
   for (const item of sortedRanking(athlete.data)) {

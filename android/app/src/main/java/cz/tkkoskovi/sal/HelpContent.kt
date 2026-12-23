@@ -18,7 +18,7 @@ object HelpContent {
         "Rozpis lekcí na soustředění: v části Odkaz pro trenéra pošleš trenérovi stránku jen s jeho lekcemi, koho a kdy učí. Otevře ji i bez přihlášení.",
         "Přihlášky na soustředění: správce tlačítkem Upravit jméno opraví jméno, příjmení i partnera. Nové jméno se ukáže i v rozpisu lekcí a lekce zůstanou na místě.",
         "Uživatelé: správce spáruje dva účty sám. Ve Správě v Uživatelích otevře účet, v části Partner / partnerka najde druhého a klepne na Spárovat. Nikdo nic nepotvrzuje a tlačítkem Rozpojit pár zase zruší.",
-        "Soutěže: trenér si může hlídat i páry z jiných klubů a ze zahraničí. V Soutěžích v části Hlídat pár z jiného klubu napíše jméno, ověříme ho v ČSTS (a když tam není, ve startovkách WDSF) a klepnutím na Hlídat dostává jeho výsledky.",
+        "Soutěže: trenér si může hlídat i páry z jiných klubů a ze zahraničí. V Soutěžích v části Hlídat pár z jiného klubu napíše jméno, ověříme ho v ČSTS (a když tam není, ve startovkách WDSF) a klepnutím na Hlídat dostává jeho výsledky. Pár, který tančí za jinou zemi, přidá i vložením odkazu z webu WDSF.",
         "Stránka páru: třída a body jsou teď vždycky toho páru, sólové body jsou zvlášť a označené.",
     )
 
@@ -42,7 +42,7 @@ object HelpContent {
             "Klepni u soutěže na pár a uvidíš jeho třídu a body, přihlášky a výsledky za poslední rok. Když si ho přidáš do oblíbených, dostaneš upozornění ze všech jeho soutěží i den před koncem přihlášek. Body a výsledky se načtou pár minut po přidání. Obnovují se jednou denně, stažením stránky páru dolů se třída a body z ČSTS načtou znovu hned, nebo do pár minut.",
             "/info"),
         HelpTopic("watch", Icons.Rounded.PersonAdd, HelpAudience.Trainer, true, "Hlídat pár z jiného klubu", "Info → Soutěže → Hlídat pár z jiného klubu",
-            "Napiš jméno jednoho z páru a klepni na Hledat. Jméno ověříme v ČSTS, trvá to minutu až dvě. U nalezeného člověka klepni na Ukázat páry a u páru na Hlídat. Pár se přidá do oblíbených a výsledky z ČSTS i WDSF dostáváš a vidíš jen ty. Zahraniční pár najdeš, když je přihlášený na některou soutěž WDSF v příštích 5 týdnech. Hlídání zrušíš na stránce páru klepnutím na Oblíbený (Android: Odebrat z oblíbených).",
+            "Napiš jméno jednoho z páru a klepni na Hledat. Jméno ověříme v ČSTS, trvá to minutu až dvě. U nalezeného člověka klepni na Ukázat páry a u páru na Hlídat. Pár se přidá do oblíbených a výsledky z ČSTS i WDSF dostáváš a vidíš jen ty. Zahraniční pár najdeš podle jména, když je přihlášený na některou soutěž WDSF v příštích 5 týdnech. Jinak klepni na Najít na webu WDSF, otevři tam stránku tanečníka, zkopíruj odkaz a vlož ho místo jména. Tak přidáš i pár, kde Čech nebo Češka tančí za jinou zemi. Hlídání zrušíš na stránce páru klepnutím na Oblíbený (Android: Odebrat z oblíbených).",
             "/info"),
         HelpTopic("csts", Icons.Rounded.Badge, HelpAudience.All, false, "Propojení s ČSTS", "Info → Soutěže → Můj ČSTS",
             "Zadej svoje číslo IDT (jde to i v Účtu → Můj profil). Tvoje soutěže se označí a výsledky svého páru dostaneš bez dalšího nastavování. Soutěž se sama zapíše do deníku: kolik kol jste tančili a jak jste dopadli. Z detailu soutěže můžeš výsledek poslat trenérovi, kterého máte vybraného v deníku. Kdo porotuje, uvidí i svoje porotování a večer předem dostane připomínku. Soutěže si můžeš přidat i do kalendáře v telefonu.",

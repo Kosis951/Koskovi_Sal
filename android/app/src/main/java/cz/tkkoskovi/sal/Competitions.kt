@@ -936,6 +936,7 @@ fun CompetitionsScreen(onBack: () -> Unit) {
 @Composable
 private fun WatchCoupleCard() {
     val scope = rememberCoroutineScope()
+    val uri = LocalUriHandler.current
     var query by remember { mutableStateOf("") }
     // What is being looked up: a name, then one of the people found.
     var name by remember { mutableStateOf<String?>(null) }
@@ -944,6 +945,9 @@ private fun WatchCoupleCard() {
     var found by remember { mutableStateOf<CoupleSearch?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
+
+    // The address of a page at WDSF was written instead of a name.
+    val isLink = person == null && name.orEmpty().contains("worlddancesport.org", ignoreCase = true)
 
     fun look(chosen: FoundPerson?) {
         if (chosen == null) name = query.trim()
@@ -979,7 +983,18 @@ private fun WatchCoupleCard() {
         }
         Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Muted("Napiš jméno jednoho z páru. Ověříme v ČSTS, že existuje, a výsledky páru z ČSTS i WDSF pak uvidíš jen ty.", 13)
-            Field("Jméno a příjmení", query, { query = it }, placeholder = "tanečníka nebo tanečnice")
+            Muted("Tančí za jinou zemi a pár tu není? Najdi tanečníka na webu WDSF a místo jména vlož odkaz na jeho stránku.", 13)
+            Text(
+                "Najít na webu WDSF",
+                color = P.accent,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { runCatching { uri.openUri("https://www.worlddancesport.org/Athletes") } }
+                    .padding(vertical = 4.dp),
+            )
+            Field("Jméno a příjmení, nebo odkaz z WDSF", query, { query = it }, placeholder = "tanečníka nebo tanečnice")
             PrimaryButton("Hledat", Modifier.fillMaxWidth(), enabled = query.trim().length >= 3) { look(null) }
             person?.let { Text(it.name, color = P.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
             found?.couples.orEmpty().forEach { couple ->
@@ -1015,16 +1030,24 @@ private fun WatchCoupleCard() {
                     CircularProgressIndicator(color = P.accent, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(10.dp))
                     Muted(
-                        if (person == null) "Hledám v ČSTS, může to trvat minutu až dvě…" else "Načítám páry z ČSTS, může to trvat minutu až dvě…",
+                        when {
+                            isLink -> "Načítám páry z WDSF, může to trvat půl minuty…"
+                            person == null -> "Hledám v ČSTS, může to trvat minutu až dvě…"
+                            else -> "Načítám páry z ČSTS, může to trvat minutu až dvě…"
+                        },
                         13,
                     )
                 }
-                current.state == "failed" -> Text("ČSTS teď neodpovídá. Zkus to za pár minut.", color = P.busy.ink, fontSize = 13.sp)
+                current.state == "failed" -> Text(
+                    if (isLink) "WDSF teď neodpovídá. Zkus to za pár minut." else "ČSTS teď neodpovídá. Zkus to za pár minut.",
+                    color = P.busy.ink,
+                    fontSize = 13.sp,
+                )
                 current.couples.isEmpty() && current.people.isEmpty() -> Muted(
-                    if (person == null) {
-                        "Takového tanečníka v ČSTS nenacházím. Zkontroluj, jak se jméno píše."
-                    } else {
-                        "V ČSTS zatím nemá žádný pár ani sólové body."
+                    when {
+                        isLink -> "Na téhle stránce WDSF není žádný pár, který spolu teď tančí."
+                        person == null -> "Takového tanečníka v ČSTS nenacházím. Zkontroluj, jak se jméno píše."
+                        else -> "V ČSTS zatím nemá žádný pár ani sólové body."
                     },
                     13,
                 )
