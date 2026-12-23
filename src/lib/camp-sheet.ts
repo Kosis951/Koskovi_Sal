@@ -1,4 +1,4 @@
-import { dayBreaks, dayRows, daySlots, planName, slotKey, type CampPlan, type PlanBreak } from "@/lib/camp-plan";
+import { dayBreaks, dayRows, daySlots, isInOtherHall, isRest, planName, slotKey, type CampPlan, type PlanBreak } from "@/lib/camp-plan";
 import { sortedDays, type Camp, type CampRegistration } from "@/lib/camps";
 
 // The timetable of one day as a picture in the club's colours, an A4 page to
@@ -49,8 +49,6 @@ function text(
 
 const box = (x: number, y: number, width: number, height: number, fill: string, more = "") =>
   `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${width.toFixed(1)}" height="${height.toFixed(1)}" rx="8" fill="${fill}" ${more}/>`;
-
-const isMeal = (pause: PlanBreak) => /oběd|večeř|snídan|pauz|přestáv/i.test(pause.title || "pauza");
 
 // fontCss: the club's font as @font-face with the data inside; without it the
 // system one is used.
@@ -164,7 +162,7 @@ export function daySheets(camp: SheetCamp, people: SheetPerson[], plan: CampPlan
         const tall = rowY[item.to] + cellHeight - y;
         const wide = isWide ? width - margin - x : columnWidth;
         const { from, title: name, to } = item.pause;
-        const [fill, ink] = isMeal(item.pause) ? ["#eef4f8", "#4f6b7e"] : ["#e1ddf9", "#3c3489"];
+        const [fill, ink] = isRest(item.pause) ? ["#eef4f8", "#4f6b7e"] : ["#e1ddf9", "#3c3489"];
 
         parts.push(
           box(x, y, wide, tall, fill),
@@ -197,20 +195,7 @@ export function daySheets(camp: SheetCamp, people: SheetPerson[], plan: CampPlan
           return;
         }
 
-        // In the other hall: over a break the trainer teaches through, or in
-        // the hall there is for a while.
-        const isElsewhere =
-          (settings.extraHalls ?? []).some(
-            (hall) => hall.date === date && hall.trainerIds.includes(trainer.id) && hall.from <= row.start && hall.to > row.start,
-          ) ||
-          settings.breaks.some(
-            (pause) =>
-              pause.trainerId === "" &&
-              (pause.date === "" || pause.date === date) &&
-              pause.teaching?.includes(trainer.id) &&
-              pause.from <= row.start &&
-              pause.to > row.start,
-          );
+        const isElsewhere = isInOtherHall(settings, { date, start: row.start, trainerId: trainer.id });
         const isTwoLines = isElsewhere && cellHeight >= 32;
         const note = isElsewhere && !isTwoLines ? 62 : 0;
         // A couple with long names: one below the other.

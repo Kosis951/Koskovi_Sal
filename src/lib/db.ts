@@ -17,7 +17,7 @@ export type Database = {
   transaction: <T extends (...args: never[]) => unknown>(fn: T) => T & { immediate: T };
 };
 
-const schemaVersion = 45;
+const schemaVersion = 46;
 
 // Regular trainings that existed before they became editable. `weekday` is
 // ISO (1 = Monday … 7 = Sunday); `alternate_title` is used every other week.
@@ -391,6 +391,19 @@ function migrate(db: Database) {
         CREATE TABLE csts_club_dancers (name_key TEXT PRIMARY KEY, name TEXT NOT NULL, idt INTEGER, seen_at TEXT NOT NULL);
         CREATE TABLE wdsf_cache (key TEXT PRIMARY KEY, data TEXT NOT NULL, fetched_at TEXT NOT NULL);
         CREATE TABLE wdsf_couples (couple_id INTEGER PRIMARY KEY, path TEXT NOT NULL, names TEXT NOT NULL, found_at TEXT NOT NULL);
+      `);
+    }
+
+    // The secret links to one trainer's lessons at a camp.
+    if (version < 46) {
+      db.exec(`
+        CREATE TABLE camp_trainer_links (
+          token TEXT PRIMARY KEY,
+          camp_id TEXT NOT NULL,
+          trainer_id TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          UNIQUE (camp_id, trainer_id)
+        );
       `);
     }
 

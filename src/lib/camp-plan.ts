@@ -1,6 +1,7 @@
 // The timetable of a camp's lessons, made from what people asked for. Shared
 // by the editor (which makes it) and the server (which keeps it).
 import { sortedDays, type Camp, type CampRegistration } from "@/lib/camps";
+import type { ScheduleDay } from "@/lib/public-schedule";
 
 // Nobody teaches then (lunch, a seminar for everybody), or just the trainer
 // whose seminar it is. Without a date it is every day. `teaching`: trainers
@@ -827,6 +828,59 @@ export function ownPlanLessons(camp: PlanCamp, plan: CampPlan | null, registrati
       start: lesson.start,
       trainer: camp.trainers.find((trainer) => trainer.id === lesson.trainerId)?.name ?? "",
     }));
+}
+
+// The lunch or a break, not a seminar.
+export const isRest = (pause: Pick<PlanBreak, "title">) => /oběd|večeř|snídan|pauz|přestáv/i.test(pause.title || "pauza");
+
+// Whether the trainer teaches in the other hall then: over a break of the
+// others, or in the hall there is for a while.
+export function isInOtherHall(settings: Pick<PlanSettings, "breaks" | "extraHalls">, slot: Pick<PlanLesson, "date" | "start" | "trainerId">) {
+  return (
+    (settings.extraHalls ?? []).some(
+      (hall) => hall.date === slot.date && hall.trainerIds.includes(slot.trainerId) && hall.from <= slot.start && hall.to > slot.start,
+    ) ||
+    settings.breaks.some(
+      (pause) =>
+        pause.trainerId === "" &&
+        (pause.date === "" || pause.date === slot.date) &&
+        pause.teaching?.includes(slot.trainerId) &&
+        pause.from <= slot.start &&
+        pause.to > slot.start,
+    )
+  );
+}
+
+// One trainer's lessons and breaks by the days, as a visiting trainer's
+// schedule is shown.
+export function trainerDays(camp: PlanCamp, people: PlanPerson[], plan: CampPlan, trainerId: string): ScheduleDay[] {
+  const names = new Map(people.map((person) => [person.id, planName(person)]));
+  const trainers = camp.trainers.filter((trainer) => trainer.id === trainerId);
+
+  return sortedDays(camp).flatMap(({ date }) => {
+    const lessons = plan.lessons
+      .filter((lesson) => lesson.trainerId === trainerId && lesson.date === date && names.has(lesson.registrationId))
+      .map((lesson) => ({
+        end: lesson.end,
+        kind: "lesson" as const,
+        start: lesson.start,
+        text: `${names.get(lesson.registrationId)}${isInOtherHall(plan.settings, lesson) ? " (druhý sál)" : ""}`,
+      }));
+    // Only the breaks while the trainer is there.
+    const starts = new Set(dayRows({ ...camp, trainers }, plan.settings, date).map((row) => row.start));
+    const breaks = dayBreaks(plan.settings, date, trainerId)
+      .filter((pause) => starts.has(pause.from) && !lessons.some((lesson) => lesson.start === pause.from))
+      .map((pause) => ({
+        end: pause.to,
+        kind: isRest(pause) ? ("break" as const) : ("group" as const),
+        start: pause.from,
+        text: pause.title || "Pauza",
+      }));
+
+    return lessons.length + breaks.length > 0
+      ? [{ dateKey: date, rows: [...lessons, ...breaks].sort((left, right) => left.start.localeCompare(right.start)) }]
+      : [];
+  });
 }
 
 // What the apps show of a plan: the server works it out for them, so the rules

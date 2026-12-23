@@ -1519,6 +1519,7 @@ async function askPlan(view, plan, more = {}) {
   if (plan) body.plan = plan;
   const answer = await api("POST", `${planPath(view)}/nahled`, body);
   if (answer.status !== 200 || !answer.body?.plan) throw new Error(answer.body?.message ?? "Rozpis se nepodařilo spočítat.");
+  if (answer.body.links) view.links = answer.body.links;
   return answer.body;
 }
 
@@ -1597,6 +1598,7 @@ async function savePlan(publish) {
   }
   view.plan = plan;
   view.updatedAt = answer.body?.plan?.updatedAt ?? null;
+  view.links = answer.body?.links ?? view.links;
   view.dirty = false;
   admin.error = "";
   admin.notice = answer.body?.message ?? "Rozpis je uložený.";
@@ -1689,6 +1691,21 @@ function adminCampPlan() {
       </div>`
     : "";
 
+  // One trainer's lessons on the web, to send them.
+  const links = view.links ?? {};
+  const linksCard = plan.lessons.length
+    ? `<div class="card" style="margin:12px 0"><div class="card-title" style="margin-bottom:4px">Odkaz pro trenéra</div>
+        <div class="small muted">${Object.keys(links).length
+          ? "Stránka jen s jeho lekcemi: koho a kdy učí. Otevře ji každý, kdo má odkaz, i bez přihlášení. Ukazuje vždy naposled uložený rozpis."
+          : "Nejdřív rozpis ulož, pak tu bude odkaz pro každého trenéra."}</div>
+        ${shown.trainers
+          .filter((trainer) => links[trainer.id])
+          .map((trainer) => `<div style="display:flex;align-items:center;gap:8px;margin-top:8px"><b class="grow">${esc(trainer.name)}</b>
+            <button class="btn secondary" data-ax="plan-link-open" data-id="${esc(trainer.id)}">Otevřít</button>
+            <button class="btn secondary" data-ax="plan-link-copy" data-id="${esc(trainer.id)}">Kopírovat odkaz</button></div>`)
+          .join("")}</div>`
+    : "";
+
   const peopleList = plan.lessons.length
     ? `<details class="card" ${view.showsPeople ? "open" : ""} data-ax="plan-people"><summary><b>Kdo má jaké lekce</b></summary>
         <div class="user-grid" style="margin-top:10px">${shown.people
@@ -1703,7 +1720,7 @@ function adminCampPlan() {
           .join("")}</div></details>`
     : "";
 
-  return `${head}${overview}${plan.lessons.length || days.length ? `${tools}${chips}${table}` : ""}${peopleList}`;
+  return `${head}${overview}${plan.lessons.length || days.length ? `${tools}${chips}${table}` : ""}${linksCard}${peopleList}`;
 }
 
 function planFound(view) {
@@ -2175,6 +2192,15 @@ document.addEventListener("click", async (event) => {
     campEditClick(action, target);
   } else if (action === "plan-make") {
     await makePlan();
+  } else if (action === "plan-link-open") {
+    openWeb(admin.campView.links[id]);
+  } else if (action === "plan-link-copy") {
+    try {
+      await navigator.clipboard.writeText(admin.campView.links[id]);
+      target.textContent = "Zkopírováno";
+    } catch {
+      target.textContent = "Nejde zkopírovat";
+    }
   } else if (action === "plan-sheet") {
     await planSheet(id, target.dataset.how);
   } else if (action === "plan-fill") {

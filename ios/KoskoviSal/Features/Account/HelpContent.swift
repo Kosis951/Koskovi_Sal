@@ -11,6 +11,7 @@ extension HelpTopic {
         "Rozpis lekcí na soustředění: v Časech lekcí a pravidlech přidáš Sál navíc (den, od–do a kdo v něm učí, i přes oběd a semináře). Tlačítko Doplnit, co se nevešlo pak dá chybějící lekce do volných časů a ostatní nechá na místě.",
         "Rozpis lekcí na soustředění: tlačítkem Rozpis dne k tisku dostaneš každý den jako stránku v barvách klubu, kterou vytiskneš nebo pošleš jako PDF či obrázek.",
         "Rozpis lekcí na soustředění: v poli Hledat lekce najdeš, kdy má lekce trenér nebo tanečník.",
+        "Rozpis lekcí na soustředění: v části Odkaz pro trenéra pošleš trenérovi stránku jen s jeho lekcemi, koho a kdy učí. Otevře ji i bez přihlášení.",
     ]
 
     static let all: [HelpTopic] = [
@@ -85,6 +86,9 @@ extension HelpTopic {
                   path: "/info"),
         HelpTopic(id: "admin", icon: "gearshape.2", audience: .admin, isNew: false, title: "Pro správce", place: "Správa",
                   text: "Ve Správě najdeš akce a tréninky v sále, prázdniny, rozpis externího trenéra i žádosti k němu, soustředění, uživatele, Problémy a nápady a Historii změn. U uživatele můžeš upravit jméno a e-mail a poslat mu odkaz na nové heslo. Oznámení v Infu jde poslat znovu jako upozornění.",
+                  path: nil),
+        HelpTopic(id: "camp-plan", icon: "calendar.badge.clock", audience: .admin, isNew: true, title: "Rozpis lekcí na soustředění", place: "Správa → Soustředění → Rozpis lekcí",
+                  text: "Tlačítkem Sestavit rozpis rozdělíš lekce podle přání lidí. Co se nevešlo, odklikneš tlačítkem Nevejde se, nebo v Časech lekcí a pravidlech přidáš Sál navíc a klepneš na Doplnit, co se nevešlo. Rozpis dne k tisku ti dá každý den jako stránku v barvách klubu, v poli Hledat lekce najdeš lekce trenéra nebo tanečníka. Po uložení pošleš v části Odkaz pro trenéra každému trenérovi stránku jen s jeho lekcemi. Otevře ji každý, kdo má odkaz, a ukazuje vždy naposled uložený rozpis.",
                   path: nil),
     ]
 }

@@ -15,6 +15,7 @@ object HelpContent {
         "Rozpis lekcí na soustředění: v Časech lekcí a pravidlech přidáš Sál navíc (den, od–do a kdo v něm učí, i přes oběd a semináře). Tlačítko Doplnit, co se nevešlo pak dá chybějící lekce do volných časů a ostatní nechá na místě.",
         "Rozpis lekcí na soustředění: tlačítkem Rozpis dne k tisku dostaneš každý den jako stránku v barvách klubu, kterou vytiskneš nebo pošleš jako PDF či obrázek.",
         "Rozpis lekcí na soustředění: v poli Hledat lekce najdeš, kdy má lekce trenér nebo tanečník.",
+        "Rozpis lekcí na soustředění: v části Odkaz pro trenéra pošleš trenérovi stránku jen s jeho lekcemi, koho a kdy učí. Otevře ji i bez přihlášení.",
     )
 
     val all = listOf(

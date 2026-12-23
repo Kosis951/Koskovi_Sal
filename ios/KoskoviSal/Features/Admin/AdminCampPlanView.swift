@@ -153,6 +153,8 @@ struct CampPlanView: Decodable {
 private struct PlanAnswer: Decodable {
     let plan: CampPlan
     let sheets: [CampDaySheet]?
+    // Each trainer's page with their lessons, once the timetable is saved.
+    let links: [String: String]?
     let updatedAt: String?
     let view: CampPlanView
 }
@@ -160,6 +162,7 @@ private struct PlanAnswer: Decodable {
 private struct PlanSaved: Decodable {
     struct Saved: Decodable { let updatedAt: String? }
 
+    let links: [String: String]?
     let message: String?
     let plan: Saved?
 }
@@ -181,6 +184,7 @@ struct AdminCampPlanView: View {
     @State private var showsSettings = false
     @State private var showsPeople = false
     @State private var sheets: CampDaySheets?
+    @State private var links: [String: String] = [:]
     @State private var query = ""
     @State private var isLeaving = false
     // The last question asked; older answers are dropped.
@@ -209,7 +213,10 @@ struct AdminCampPlanView: View {
                             search(plan, view)
                         }
                         timetable(plan, view)
-                        if !plan.lessons.isEmpty { peopleCard(plan, view) }
+                        if !plan.lessons.isEmpty {
+                            linksCard(view)
+                            peopleCard(plan, view)
+                        }
                     }
                 } else if error == nil {
                     ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
@@ -577,6 +584,31 @@ struct AdminCampPlanView: View {
         return "\(person.name) (\(placed) z \(wish))"
     }
 
+    // One trainer's lessons on the web, to send them.
+    private func linksCard(_ view: CampPlanView) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            CardHead(title: "Odkaz pro trenéra")
+            FieldNote(text: links.isEmpty
+                ? "Nejdřív rozpis ulož, pak tu bude odkaz pro každého trenéra."
+                : "Stránka jen s jeho lekcemi: koho a kdy učí. Otevře ji každý, kdo má odkaz, i bez přihlášení. Ukazuje vždy naposled uložený rozpis.")
+            ForEach(view.trainers) { trainer in
+                if let url = links[trainer.id].flatMap(URL.init(string:)) {
+                    Divider()
+                    HStack(spacing: 14) {
+                        Text(trainer.name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                        Spacer(minLength: 4)
+                        Link("Otevřít", destination: url)
+                        ShareLink(item: url) { Label("Poslat", systemImage: "square.and.arrow.up") }
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .tint(Theme.accent)
+                    .frame(minHeight: 36)
+                }
+            }
+        }
+        .card()
+    }
+
     private func peopleCard(_ plan: CampPlan, _ view: CampPlanView) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Button { withAnimation(.snappy) { showsPeople.toggle() } } label: {
@@ -666,6 +698,7 @@ struct AdminCampPlanView: View {
             let answer = try await ask(changed)
             guard number == asked else { return }
             view = answer.view
+            links = answer.links ?? links
             error = nil
         } catch {
             guard number == asked else { return }
@@ -727,6 +760,7 @@ struct AdminCampPlanView: View {
             plan = answer.plan
             view = answer.view
             updatedAt = answer.updatedAt
+            links = answer.links ?? [:]
             error = nil
         } catch {
             self.error = error.localizedDescription
@@ -758,6 +792,7 @@ struct AdminCampPlanView: View {
             plan = saved
             updatedAt = answer.plan?.updatedAt
             isDirty = false
+            links = answer.links ?? links
             notice = answer.message
             error = nil
             return true

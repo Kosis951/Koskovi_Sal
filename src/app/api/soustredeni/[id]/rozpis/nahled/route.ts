@@ -3,7 +3,7 @@ import path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
 import { requireCampManager } from "@/lib/api-auth";
 import { emptyPlan, fillPlan, lunchBreak, makePlan, parsePlan, planPeople, planView, suggestWindows, type CampPlan } from "@/lib/camp-plan";
-import { getCampPlan } from "@/lib/camp-plan-db";
+import { getCampPlan, getTrainerLinks } from "@/lib/camp-plan-db";
 import { daySheets } from "@/lib/camp-sheet";
 import { getCamp, getRegistrations, withClub } from "@/lib/camps-db";
 
@@ -81,6 +81,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
 
   return NextResponse.json(
     {
+      // Each trainer's own page, once there is something saved.
+      links: saved?.lessons.length ? getTrainerLinks(camp) : {},
       plan: { ...plan, updatedAt: undefined },
       ...(payload?.sheets === true ? { sheets: daySheets(camp, people, plan, clubFont()) } : {}),
       updatedAt: saved?.updatedAt ?? null,

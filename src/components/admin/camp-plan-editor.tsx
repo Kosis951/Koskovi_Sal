@@ -1,6 +1,6 @@
 "use client";
 
-import { Ban, Copy, Download, ImageDown, ListPlus, Lock, LockOpen, Plus, Printer, RotateCcw, Sparkles, Trash2, TriangleAlert } from "lucide-react";
+import { Ban, Copy, Download, ExternalLink, ImageDown, Link2, ListPlus, Lock, LockOpen, Plus, Printer, RotateCcw, Sparkles, Trash2, TriangleAlert } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { CampLessonSearch } from "@/components/admin/camp-lesson-search";
 import { buttonPrimary, buttonSecondary, chipClass, noticeTone } from "@/components/ui/styles";
@@ -45,6 +45,8 @@ export function CampPlanEditor({
 }) {
   const [plan, setPlan] = useState<CampPlan | null>(null);
   const [savedAt, setSavedAt] = useState<string | undefined>();
+  // Each trainer's page with their lessons.
+  const [links, setLinks] = useState<Record<string, string>>({});
   const [isDirty, setIsDirty] = useState(false);
   const [isWorking, setIsWorking] = useState(false);
   const [seed, setSeed] = useState(1);
@@ -55,7 +57,11 @@ export function CampPlanEditor({
 
     void fetch(`/api/soustredeni/${camp.id}/rozpis`, { cache: "no-store" })
       .then(async (response) => {
-        const data = (await response.json().catch(() => ({}))) as { message?: string; plan?: CampPlan | null };
+        const data = (await response.json().catch(() => ({}))) as {
+          links?: Record<string, string>;
+          message?: string;
+          plan?: CampPlan | null;
+        };
 
         if (!isCurrent) {
           return;
@@ -64,6 +70,7 @@ export function CampPlanEditor({
         if (response.ok) {
           setPlan(data.plan ?? emptyPlan(camp));
           setSavedAt(data.plan?.updatedAt);
+          setLinks(data.links ?? {});
         } else {
           setNotice({ ok: false, text: data.message ?? "Rozpis se nepodařilo načíst." });
         }
@@ -206,11 +213,16 @@ export function CampPlanEditor({
         headers: { "Content-Type": "application/json" },
         method: "PUT",
       });
-      const data = (await response.json().catch(() => ({}))) as { message?: string; plan?: CampPlan };
+      const data = (await response.json().catch(() => ({}))) as {
+        links?: Record<string, string>;
+        message?: string;
+        plan?: CampPlan;
+      };
 
       if (response.ok && data.plan) {
         setPlan(data.plan);
         setSavedAt(data.plan.updatedAt);
+        setLinks(data.links ?? {});
         setIsDirty(false);
       }
 
@@ -853,6 +865,42 @@ export function CampPlanEditor({
               </table>
             </div>
           </section>
+          <section>
+            <h3 className="text-sm font-bold">Odkaz pro trenéra</h3>
+            <p className="mb-2 text-xs text-ink-muted">
+              {!savedAt
+                ? "Nejdřív rozpis ulož, pak tu bude odkaz pro každého trenéra."
+                : `Stránka jen s jeho lekcemi: koho a kdy učí. Otevře ji každý, kdo má odkaz, i bez přihlášení. Ukazuje vždy naposled uložený rozpis${isDirty ? ", změny teď uložené nejsou" : ""}.`}
+            </p>
+            {savedAt ? (
+              <ul className="divide-y divide-line rounded-lg border border-line">
+                {camp.trainers
+                  .filter((trainer) => links[trainer.id])
+                  .map((trainer) => (
+                    <li className="flex flex-wrap items-center gap-2 px-3 py-2" key={trainer.id}>
+                      <span className="mr-auto text-sm font-semibold">{trainer.name}</span>
+                      <a className={chipClass(false)} href={links[trainer.id]} rel="noreferrer" target="_blank">
+                        <ExternalLink className="mr-1.5" size={14} />
+                        Otevřít
+                      </a>
+                      <button
+                        className={chipClass(false)}
+                        onClick={() =>
+                          void navigator.clipboard
+                            ?.writeText(links[trainer.id])
+                            .then(() => setNotice({ ok: true, text: `Odkaz pro ${trainer.name} je zkopírovaný, můžeš ho poslat.` }))
+                            .catch(() => setNotice({ ok: false, text: "Kopírování se nepovedlo." }))
+                        }
+                        type="button"
+                      >
+                        <Link2 className="mr-1.5" size={14} />
+                        Kopírovat odkaz
+                      </button>
+                    </li>
+                  ))}
+              </ul>
+            ) : null}
+          </section>
           <div className="flex flex-wrap gap-2">
             <button className={buttonSecondary} disabled={isWorking} onClick={() => void sheet("print")} type="button">
               <Printer size={15} />
@@ -892,7 +940,7 @@ export function CampPlanEditor({
                 type="button"
               >
                 <Copy size={15} />
-                Kopírovat: {trainer.name}
+                Kopírovat text: {trainer.name}
               </button>
             ))}
           </div>

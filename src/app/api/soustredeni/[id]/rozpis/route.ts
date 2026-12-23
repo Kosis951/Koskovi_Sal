@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireCampManager } from "@/lib/api-auth";
 import { parsePlan } from "@/lib/camp-plan";
-import { getCampPlan, saveCampPlan } from "@/lib/camp-plan-db";
+import { getCampPlan, getTrainerLinks, saveCampPlan } from "@/lib/camp-plan-db";
 import { getCamp } from "@/lib/camps-db";
 
 export const dynamic = "force-dynamic";
@@ -19,7 +19,7 @@ export async function GET(_request: NextRequest, context: RouteContext) {
   const camp = getCamp((await context.params).id);
 
   return camp
-    ? NextResponse.json({ plan: getCampPlan(camp) }, { headers: { "Cache-Control": "no-store" } })
+    ? NextResponse.json({ links: getTrainerLinks(camp), plan: getCampPlan(camp) }, { headers: { "Cache-Control": "no-store" } })
     : NextResponse.json({ message: "Soustředění nenalezeno." }, { status: 404 });
 }
 
@@ -53,6 +53,7 @@ export async function PUT(request: NextRequest, context: RouteContext) {
   }
 
   return NextResponse.json({
+    links: getTrainerLinks(camp),
     message: plan.isPublished
       ? "Rozpis je uložený a lidé vidí svoje lekce u přihlášky."
       : "Rozpis je uložený, lidé ho zatím nevidí.",
