@@ -91,6 +91,88 @@ export function searchPartners(username: string, query: string) {
     .map(({ user }) => ({ name: names.name(user.username), username: user.username }));
 }
 
+// For the administrator: each account's partner, and who has asked whom and
+// still waits (either way).
+export function getPairing() {
+  const names = createNameLookup();
+  const person = (username: string) => ({ name: names.fullName(username), username });
+  const pairing = new Map<string, { asked: Array<{ name: string; username: string }>; partner?: { name: string; username: string } }>();
+  const of = (username: string) => {
+    const key = normalizeUsername(username);
+    const found = pairing.get(key) ?? { asked: [] };
+
+    pairing.set(key, found);
+
+    return found;
+  };
+
+  for (const row of rows()) {
+    for (const [one, other] of [[row.from_user, row.to_user], [row.to_user, row.from_user]]) {
+      if (row.status === "accepted") {
+        of(one).partner = person(other);
+      } else if (!of(one).asked.some((item) => same(item.username, other))) {
+        of(one).asked.push(person(other));
+      }
+    }
+  }
+
+  return pairing;
+}
+
+// The administrator puts two accounts together (nobody has to confirm it), or
+// apart when `other` is empty. Both have to be existing accounts.
+export function setPartnership(username: string, other: string) {
+  const names = createNameLookup();
+  const all = rows();
+  const pairOf = (name: string) => all.find((row) => row.status === "accepted" && (same(row.from_user, name) || same(row.to_user, name)));
+  const partnerIn = (row: PartnershipRow, name: string) => (same(row.from_user, name) ? row.to_user : row.from_user);
+  const current = pairOf(username);
+  const db = getDb();
+
+  if (!other) {
+    if (!current) {
+      return { error: `${names.fullName(username)} v páru není.` };
+    }
+
+    db.prepare("DELETE FROM partnerships WHERE id = ?").run(current.id);
+
+    return { message: `${names.fullName(username)} a ${names.fullName(partnerIn(current, username))} už nejsou v páru.` };
+  }
+
+  if (same(username, other)) {
+    return { error: "Účet nejde spárovat sám se sebou." };
+  }
+
+  for (const name of [username, other]) {
+    const pair = pairOf(name);
+
+    if (pair) {
+      return { error: `${names.fullName(name)} už je v páru s: ${names.fullName(partnerIn(pair, name))}. Nejdřív je rozpoj.` };
+    }
+  }
+
+  const now = new Date().toISOString();
+
+  db.transaction(() => {
+    // Their open requests are no longer needed.
+    for (const row of all) {
+      if ([row.from_user, row.to_user].some((name) => same(name, username) || same(name, other))) {
+        db.prepare("DELETE FROM partnerships WHERE id = ?").run(row.id);
+      }
+    }
+
+    db.prepare("INSERT INTO partnerships (id, from_user, to_user, status, created_at, decided_at) VALUES (?, ?, ?, 'accepted', ?, ?)").run(
+      randomUUID(),
+      username,
+      other,
+      now,
+      now,
+    );
+  })();
+
+  return { message: `${names.fullName(username)} a ${names.fullName(other)} jsou teď v páru.` };
+}
+
 export function requestPartnership(from: string, to: string) {
   const target = readStoredAdminUsersSync().find((user) => !user.deleted && same(user.username, to));
 

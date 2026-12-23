@@ -1116,6 +1116,7 @@ private fun AdminUsers(onBack: () -> Unit) {
                             fontSize = 12.sp,
                             maxLines = 1,
                         )
+                        user.partner?.let { Text("v páru: ${it.name}", color = P.inkMuted, fontSize = 12.sp, maxLines = 1) }
                         if (user.lacksSurname) {
                             Text("bez příjmení", color = P.cleanup.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
@@ -1141,8 +1142,8 @@ private fun AdminUsers(onBack: () -> Unit) {
         scope.launch { load() }
     }
 
-    editing?.let { user -> UserSheet(user, mailOn, onDismiss = { editing = null }, onDone = done) }
-    if (adding) UserSheet(null, mailOn, onDismiss = { adding = false }, onDone = done)
+    editing?.let { user -> UserSheet(user, users, mailOn, onDismiss = { editing = null }, onDone = done) }
+    if (adding) UserSheet(null, users, mailOn, onDismiss = { adding = false }, onDone = done)
 }
 
 @Composable
@@ -1155,7 +1156,7 @@ private fun roleStyle(role: Role?): KindStyle = when (role) {
 
 // Edit an account (role, new password, delete) or add one (user == null).
 @Composable
-private fun UserSheet(user: AdminUser?, mailOn: Boolean, onDismiss: () -> Unit, onDone: (String) -> Unit) {
+private fun UserSheet(user: AdminUser?, users: List<AdminUser>, mailOn: Boolean, onDismiss: () -> Unit, onDone: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     var username by remember { mutableStateOf("") }
     var role by remember { mutableStateOf(user?.role ?: "viewer") }
@@ -1169,6 +1170,9 @@ private fun UserSheet(user: AdminUser?, mailOn: Boolean, onDismiss: () -> Unit, 
     var email by remember { mutableStateOf(user?.email.orEmpty()) }
     var firstName by remember { mutableStateOf(user?.firstName.orEmpty()) }
     var lastName by remember { mutableStateOf(user?.lastName.orEmpty()) }
+    // The account's partner once saved (empty: none).
+    val currentPartner = user?.partner?.username.orEmpty()
+    var partner by remember { mutableStateOf(currentPartner) }
     var linkMessage by remember { mutableStateOf<String?>(null) }
     val isMainAdmin = user?.roleValue == Role.admin
 
@@ -1190,13 +1194,14 @@ private fun UserSheet(user: AdminUser?, mailOn: Boolean, onDismiss: () -> Unit, 
             val wantedFirst = firstName.trim().replace(Regex("\\s+"), " ")
             val wantedLast = lastName.trim().replace(Regex("\\s+"), " ")
             val changesName = user != null && (wantedFirst != user.firstName.orEmpty() || wantedLast != user.lastName.orEmpty())
+            val changesPartner = user?.partnerAsked != null && partner != currentPartner
             val post = mutableMapOf<String, Any?>("username" to name)
             if (user == null) post["role"] = role
             if (password.isNotEmpty()) post["password"] = password
 
             if (password.isNotEmpty() && password.length < 8) {
                 error = "Heslo musí mít aspoň 8 znaků."
-            } else if (!changesRights && !changesMember && !changesEmail && !changesName && post.size == 1) {
+            } else if (!changesRights && !changesMember && !changesEmail && !changesName && !changesPartner && post.size == 1) {
                 onDismiss()
             } else {
                 working = true
@@ -1231,6 +1236,16 @@ private fun UserSheet(user: AdminUser?, mailOn: Boolean, onDismiss: () -> Unit, 
                                 mapOf("email" to wantedEmail, "username" to name),
                             ).message ?: "E-mail je uložený."
                         }
+                        if (changesPartner) {
+                            // Apart first, then together with the other one.
+                            listOfNotNull("".takeIf { currentPartner.isNotEmpty() }, partner.takeIf { it.isNotEmpty() }).forEach { wanted ->
+                                messages += Api.send<MessageResponse>(
+                                    "PATCH",
+                                    "/api/admin-users",
+                                    mapOf("partner" to wanted, "username" to name),
+                                ).message ?: "Pár je uložený."
+                            }
+                        }
                         if (post.size > 1) {
                             messages += Api.send<MessageResponse>("POST", "/api/admin-users", post).message ?: "Uloženo."
                         }
@@ -1258,6 +1273,7 @@ private fun UserSheet(user: AdminUser?, mailOn: Boolean, onDismiss: () -> Unit, 
         } else {
             Card { Field("Přihlašovací jméno", username, { username = it }, placeholder = "jméno") }
         }
+        if (user?.partnerAsked != null) PartnerPicker(user, users, partner) { partner = it }
         if (user != null && !isMainAdmin) {
             Card {
                 Field("E-mail", email, { email = it }, placeholder = "jana@seznam.cz", keyboard = KeyboardType.Email)
@@ -1332,6 +1348,63 @@ private fun UserSheet(user: AdminUser?, mailOn: Boolean, onDismiss: () -> Unit, 
                     .onSuccess { onDone(it.message ?: "Účet je smazaný.") }
                     .onFailure { error = it.message }
             }
+        }
+    }
+}
+
+private fun folded(text: String) =
+    java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase().trim()
+
+// Whose partner the account is: found by name and put together on saving,
+// without their request and confirmation.
+@Composable
+private fun PartnerPicker(user: AdminUser, users: List<AdminUser>, partner: String, onChange: (String) -> Unit) {
+    var query by remember { mutableStateOf("") }
+    val asked = user.partnerAsked.orEmpty().map { it.username }
+    val words = folded(query).split(" ").filter { it.isNotEmpty() }
+    // Before anything is typed: those with a request that nobody confirmed.
+    val found = users
+        .filter { other ->
+            other.username != user.username &&
+                if (words.isEmpty()) other.username in asked else words.all { it in folded("${other.fullName} ${other.username}") }
+        }
+        .sortedBy { folded(it.lastName.orEmpty()) }
+        .take(8)
+
+    Card {
+        CardHead("Partner / partnerka")
+        if (partner.isNotEmpty()) {
+            val known = user.partner?.takeIf { it.username == partner }?.name
+            InfoLine("V páru", known ?: users.firstOrNull { it.username == partner }?.fullName ?: partner)
+            SecondaryButton("Rozpojit") { onChange("") }
+            if (known == null) FieldNote("Spojí se po uložení.")
+        } else {
+            user.partner?.let { FieldNote("Po uložení se rozpojí: ${it.name}. Přestanou vidět lekce toho druhého a společný deník.") }
+            Field("Najít partnera", query, { query = it }, placeholder = "Jméno nebo příjmení", icon = Icons.Rounded.Search)
+            found.forEach { other ->
+                val theirs = other.partner?.takeIf { it.username != user.username }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(other.fullName, color = P.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Muted(
+                            when {
+                                theirs != null -> "už je v páru: ${theirs.name}"
+                                other.username in asked -> "žádost čeká na potvrzení"
+                                else -> other.username
+                            },
+                            12,
+                        )
+                    }
+                    if (theirs == null) {
+                        TextButton(onClick = {
+                            onChange(other.username)
+                            query = ""
+                        }) { Text("Spárovat", color = P.accent, fontWeight = FontWeight.Bold) }
+                    }
+                }
+            }
+            if (found.isEmpty() && words.isNotEmpty()) FieldNote("Takový účet tu není.")
+            FieldNote("Nikdo nic nepotvrzuje. Oba pak vidí lekce toho druhého a mají společný tréninkový deník.")
         }
     }
 }

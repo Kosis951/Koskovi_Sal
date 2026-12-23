@@ -17,6 +17,7 @@ object HelpContent {
         "Rozpis lekcí na soustředění: v poli Hledat lekce najdeš, kdy má lekce trenér nebo tanečník.",
         "Rozpis lekcí na soustředění: v části Odkaz pro trenéra pošleš trenérovi stránku jen s jeho lekcemi, koho a kdy učí. Otevře ji i bez přihlášení.",
         "Přihlášky na soustředění: správce tlačítkem Upravit jméno opraví jméno, příjmení i partnera. Nové jméno se ukáže i v rozpisu lekcí a lekce zůstanou na místě.",
+        "Uživatelé: správce spáruje dva účty sám. Ve Správě v Uživatelích otevře účet, v části Partner / partnerka najde druhého a klepne na Spárovat. Nikdo nic nepotvrzuje a tlačítkem Rozpojit pár zase zruší.",
     )
 
     val all = listOf(
@@ -87,7 +88,7 @@ object HelpContent {
             "V novém oznámení vyber v části Hlasování Zájem o lekce a kolik lekcí může jeden člověk chtít nejvýš. Dny a jméno trenéra napiš do textu. Pod oznámením pak uvidíš, kdo má zájem (jménem a příjmením, pár na jednom řádku) a o kolik lekcí. Lekce páru se počítají jednou. Až budeš mít dost, klepni na Ukončit hlasování: odpovědi zůstanou, jen už nejdou měnit. Kdykoli ho můžeš znovu otevřít. Smazáním oznámení zmizí i odpovědi.",
             "/info"),
         HelpTopic("admin", Icons.Rounded.AdminPanelSettings, HelpAudience.Admin, false, "Pro správce", "Správa",
-            "Ve Správě najdeš akce a tréninky v sále, prázdniny, rozpis externího trenéra i žádosti k němu, soustředění, uživatele, Problémy a nápady a Historii změn. U uživatele můžeš upravit jméno a e-mail a poslat mu odkaz na nové heslo. Oznámení v Infu jde poslat znovu jako upozornění.",
+            "Ve Správě najdeš akce a tréninky v sále, prázdniny, rozpis externího trenéra i žádosti k němu, soustředění, uživatele, Problémy a nápady a Historii změn. U uživatele můžeš upravit jméno a e-mail, poslat mu odkaz na nové heslo a v části Partner / partnerka ho spárovat s účtem partnera, i když si žádost neposlali. Oznámení v Infu jde poslat znovu jako upozornění.",
             null),
     )
 }

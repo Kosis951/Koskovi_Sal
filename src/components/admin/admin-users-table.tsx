@@ -3,6 +3,7 @@
 import { BellRing, Check, ChevronDown, GraduationCap, KeyRound, Mail, Pencil, Plus, ShieldCheck, Trash2, UserPlus, X } from "lucide-react";
 import { useState } from "react";
 import { sendJson, useAdminResource } from "@/components/admin/admin-data";
+import { UserPartner } from "@/components/admin/user-partner";
 import { Sheet } from "@/components/ui/sheet";
 import {
   buttonDanger,
@@ -20,7 +21,7 @@ import {
 } from "@/lib/permissions";
 
 type AssignableRole = Exclude<AdminRole, "admin">;
-type AdminUser = {
+export type AdminUser = {
   // Labelled "TK Koškovi": a member of the club.
   clubMember: boolean;
   displayName?: string;
@@ -28,6 +29,9 @@ type AdminUser = {
   firstName?: string;
   isStored: boolean;
   lastName?: string;
+  // The other account of the couple, and requests that still wait.
+  partner?: { name: string; username: string };
+  partnerAsked?: Array<{ name: string; username: string }>;
   permissions: Permissions;
   // The role whose preset the sections match; null: custom sections.
   preset: PermissionRole | null;
@@ -42,7 +46,7 @@ type TrainerRequest = {
   requestedAt?: string;
   username: string;
 };
-type SaveUser = (
+export type SaveUser = (
   body: Record<string, unknown>,
   successMessage: string,
   method?: "POST" | "PATCH" | "DELETE",
@@ -237,6 +241,7 @@ export function AdminUsersTable({
                 setExpanded((current) => (current === user.username ? "" : user.username))
               }
               user={user}
+              users={users}
             />
           ))}
         </ul>
@@ -300,6 +305,7 @@ function UserRow({
   onSave,
   onToggle,
   user,
+  users,
 }: {
   canManage: boolean;
   canNotify: boolean;
@@ -309,6 +315,7 @@ function UserRow({
   onSave: SaveUser;
   onToggle: () => void;
   user: AdminUser;
+  users: AdminUser[];
 }) {
   const badge = user.role === "admin" ? roleBadge.admin : user.preset ? roleBadge[user.preset] : customBadge;
   const fullName = [user.firstName, user.lastName].filter(Boolean).join(" ") || user.displayName;
@@ -333,6 +340,7 @@ function UserRow({
                 <span className="md:hidden">{badge.label}</span>
                 {user.trainerRequest === "pending" ? " · žádá o trenéra" : ""}
               </span>
+              {user.partner ? <span className="block truncate text-xs text-ink-muted">v páru: {user.partner.name}</span> : null}
               {user.role !== "admin" && canManage && !user.lastName ? (
                 <span className="block text-xs font-semibold text-cleanup-ink">bez příjmení</span>
               ) : null}
@@ -380,7 +388,7 @@ function UserRow({
           TK<span className="hidden sm:inline">Koškovi</span>
         </button>
       </div>
-      {isExpanded && canManage ? <UserEditor canNotify={canNotify} devices={devices} mailOn={mailOn} onSave={onSave} user={user} /> : null}
+      {isExpanded && canManage ? <UserEditor canNotify={canNotify} devices={devices} mailOn={mailOn} onSave={onSave} user={user} users={users} /> : null}
     </li>
   );
 }
@@ -391,12 +399,14 @@ function UserEditor({
   mailOn,
   onSave,
   user,
+  users,
 }: {
   canNotify: boolean;
   devices: number;
   mailOn: boolean;
   onSave: SaveUser;
   user: AdminUser;
+  users: AdminUser[];
 }) {
   const isAdmin = user.role === "admin";
   const [email, setEmail] = useState(user.email ?? "");
@@ -530,6 +540,7 @@ function UserEditor({
           <p className="text-xs text-ink-soft md:col-span-3">Zobrazované jméno v profilu: {user.displayName}</p>
         ) : null}
       </form>
+      <UserPartner onSave={onSave} user={user} users={users} />
       {isAdmin ? null : (
         <form
           className="grid content-start gap-3 md:col-span-2 md:grid-cols-[minmax(0,1fr)_auto_auto] md:items-end"

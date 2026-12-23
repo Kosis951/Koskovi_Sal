@@ -131,12 +131,21 @@ struct AdminUser: Decodable, Identifiable, Hashable {
     var clubMember: Bool?
     var firstName: String?
     var lastName: String?
+    // The other account of the couple, and requests nobody confirmed yet
+    // (nil: a server that cannot put accounts together yet).
+    var partner: AdminPartner?
+    var partnerAsked: [AdminPartner]?
 
     var id: String { username }
     var roleValue: Role? { Role(rawValue: role) }
     // First name and surname, or the name from the profile.
     var fullName: String { [firstName, lastName].compactMap { $0 }.joined(separator: " ").ifEmpty(displayName ?? username) }
     var lacksSurname: Bool { (lastName ?? "").isEmpty && roleValue != .admin }
+}
+
+struct AdminPartner: Decodable, Hashable {
+    let name: String
+    let username: String
 }
 
 struct TrainerRequest: Decodable, Identifiable, Hashable {

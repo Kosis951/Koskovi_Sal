@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireUserManager, requireUserViewer } from "@/lib/api-auth";
 import { logAdminAction } from "@/lib/audit-log";
 import { can } from "@/lib/permissions";
-import { getAdminRole, getPermissions, isMainAdmin, listAdminUsernames, normalizeUsername, sanitizeRole } from "@/lib/auth";
+import { createNameLookup, getAdminRole, getPermissions, isMainAdmin, listAdminUsernames, normalizeUsername, sanitizeRole } from "@/lib/auth";
 import {
   decideTrainerRequest,
   deleteAdminUser,
@@ -17,6 +17,7 @@ import {
   upsertAdminUserRole,
 } from "@/lib/admin-users-db";
 import { isMailOn } from "@/lib/mail";
+import { getPairing, setPartnership } from "@/lib/partners-db";
 import { rolePermissions, sanitizePermissions } from "@/lib/permissions";
 import { emailMessage, isEmail } from "@/lib/registration";
 import { countUserDevices, sendToUsers } from "@/lib/push";
@@ -37,6 +38,7 @@ export async function GET() {
 
   const canManage = can.manageUsers(auth.access);
   const users = await getAdminUsers();
+  const pairing = canManage ? getPairing() : undefined;
 
   return NextResponse.json(
     {
@@ -47,7 +49,14 @@ export async function GET() {
       ...(isMainAdmin(auth.access) && { devices: Object.fromEntries(countUserDevices()) }),
       mailOn: canManage && isMailOn(),
       trainerRequests: canManage ? getTrainerRequests() : [],
-      users: canManage ? users : users.map((user) => ({ ...user, email: undefined })),
+      users: pairing
+        ? users.map((user) => {
+            const pair = pairing.get(normalizeUsername(user.username));
+
+            // Whose request still waits for the other one.
+            return { ...user, partner: pair?.partner, partnerAsked: pair?.asked ?? [] };
+          })
+        : users.map((user) => ({ ...user, email: undefined })),
     },
     { headers: { "Cache-Control": "no-store" } },
   );
@@ -55,7 +64,8 @@ export async function GET() {
 
 // { username, role, permissions } – the account's sections (role: the preset
 // it is based on); or { username, trainerRequest: "approve" | "decline" }; or
-// { username, clubMember: boolean } – the "TK Koškovi" label, on any account.
+// { username, clubMember: boolean } – the "TK Koškovi" label, on any account;
+// or { username, partner } – the other account of the couple ("": apart).
 // The main administrator's account and one's own stay as they are.
 export async function PATCH(request: NextRequest) {
   const auth = await requireUserManager();
@@ -113,6 +123,44 @@ export async function PATCH(request: NextRequest) {
     logAdminAction(actor, "account.update", username, { note: `jméno ${previous || "nevyplněné"} → ${current || "nevyplněné"}` });
 
     return NextResponse.json({ message: current ? `${username}: jméno ${current} je uložené.` : `${username} už nemá vyplněné jméno.` });
+  }
+
+  if (typeof payload?.partner === "string") {
+    const accounts = await getAdminUsers();
+    const find = (name: string) => accounts.find((user) => normalizeUsername(user.username) === normalizeUsername(name))?.username;
+    const wanted = payload.partner.trim();
+    const one = find(username);
+    const other = wanted ? find(wanted) : "";
+
+    if (!one || other === undefined) {
+      return NextResponse.json({ message: "Uživatel nenalezen." }, { status: 404 });
+    }
+
+    const result = setPartnership(one, other);
+
+    if (result.error) {
+      return NextResponse.json({ message: result.error }, { status: 409 });
+    }
+
+    logAdminAction(actor, "account.update", one, { note: result.message });
+
+    // Both learn about it on their phones (when they have the app).
+    if (other) {
+      const names = createNameLookup();
+
+      for (const [to, partner] of [[one, other], [other, one]]) {
+        if (normalizeUsername(to) !== normalizeUsername(actor)) {
+          void sendToUsers([to], {
+            body: `Správce spojil tvůj účet s účtem ${names.fullName(partner)}. Lekce a tréninkový deník teď vidíte společně.`,
+            tag: "partner",
+            title: "Jste v páru",
+            url: "/profil",
+          }).catch(() => undefined);
+        }
+      }
+    }
+
+    return NextResponse.json({ message: result.message });
   }
 
   if (typeof payload?.clubMember === "boolean") {

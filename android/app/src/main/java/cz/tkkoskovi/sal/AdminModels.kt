@@ -23,6 +23,10 @@ data class AdminUser(
     val trainerRequest: String? = null,
     // Labelled "TK Koškovi"; null: a server that does not know it yet.
     val clubMember: Boolean? = null,
+    // The other account of the couple, and requests nobody confirmed yet
+    // (null: a server that cannot put accounts together yet).
+    val partner: AdminPartner? = null,
+    val partnerAsked: List<AdminPartner>? = null,
 ) {
     val roleValue get() = Role.of(role)
 
@@ -31,6 +35,9 @@ data class AdminUser(
 
     val lacksSurname get() = lastName.isNullOrBlank() && roleValue != Role.admin
 }
+
+@Serializable
+data class AdminPartner(val name: String, val username: String)
 
 @Serializable
 data class TrainerRequest(

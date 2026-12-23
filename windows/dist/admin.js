@@ -509,6 +509,7 @@ function adminUsers() {
       return `<button class="card user-row" data-ax="user" data-id="${esc(user.username)}" ${canManage ? "" : "disabled"}>
         <span class="avatar">${esc(name.charAt(0).toUpperCase())}</span>
         <span class="grow"><b>${esc(name)}</b><span class="small muted">${esc(detail)}</span>
+          ${user.partner ? `<span class="small muted">v páru: ${esc(user.partner.name)}</span>` : ""}
           ${canManage && !user.email && user.role !== "admin" ? `<span class="small warn-text">bez e-mailu</span>` : ""}</span>
         ${user.clubMember ? `<span class="pill" style="${kindStyle("training")}" title="TK Koškovi">TK</span>` : ""}
         <span class="pill" style="${kindStyle(style)}">${esc(badge)}</span>
@@ -550,6 +551,23 @@ function userDialog(user) {
     ? `<label class="check"><input type="checkbox" name="clubMember" ${user.clubMember ? "checked" : ""}><span><b>TK Koškovi</b><br><span class="small muted">Člen klubu, vidí i soustředění jen pro TK Koškovi.</span></span></label>`
     : "";
 
+  // The other account of the couple: put together at once, nobody confirms it.
+  const accountName = (item) => [item.firstName, item.lastName].filter(Boolean).join(" ") || item.displayName || item.username;
+  const asked = new Set((user?.partnerAsked ?? []).map((item) => item.username));
+  const free = user ? admin.users.users.filter((item) => item.username !== user.username && !item.partner) : [];
+  free.sort((left, right) => (left.lastName ?? "").localeCompare(right.lastName ?? "", "cs") || accountName(left).localeCompare(accountName(right), "cs"));
+  const partnerOption = (item) => `<option value="${esc(item.username)}">${esc(item.lastName ? [item.lastName, item.firstName].filter(Boolean).join(" ") : accountName(item))} (${esc(item.username)})</option>`;
+  const waiting = free.filter((item) => asked.has(item.username));
+  const partner = user?.partnerAsked
+    ? `<div class="section"><label class="field">Partner / partnerka<select name="partner"><option value="">– bez partnera –</option>${
+        user.partner ? `<option value="${esc(user.partner.username)}" selected>${esc(user.partner.name)}</option>` : ""
+      }${waiting.length ? `<optgroup label="Žádost čeká na potvrzení">${waiting.map(partnerOption).join("")}</optgroup>` : ""}<optgroup label="Účty bez partnera">${free
+        .filter((item) => !asked.has(item.username))
+        .map(partnerOption)
+        .join("")}</optgroup></select></label>
+        <p class="small muted" style="margin:4px 0 0">Spojí se hned, nikdo nic nepotvrzuje. Oba pak vidí lekce toho druhého a mají společný tréninkový deník.</p></div>`
+    : "";
+
   const rights = isMain
     ? `<p class="small muted">Hlavní správce smí všechno, jeho práva měnit nejde.</p>`
     : `<div class="section"><div class="small muted" style="font-weight:700;margin-bottom:6px">Předvolba</div>
@@ -568,7 +586,7 @@ function userDialog(user) {
     ${user ? `<p class="small muted" style="margin:4px 0 0">Nové heslo předej uživateli osobně, dosavadní přestane platit.</p>` : ""}</div>`;
 
   const form = formDialog({
-    body: `${facts}${email}${club}${rights}${password}
+    body: `${facts}${partner}${email}${club}${rights}${password}
       ${user && !isMain ? `<button type="button" class="btn danger" data-ax="user-delete" data-id="${esc(user.username)}" style="justify-self:start">Smazat účet</button>` : ""}`,
     onSubmit: async () => {
       const value = (name) => form.querySelector(`[name="${name}"]`)?.value.trim() ?? "";
@@ -597,6 +615,12 @@ function userDialog(user) {
         const wantedEmail = value("email").toLowerCase();
         if (user && !isMain && wantedEmail !== (user.email ?? "")) {
           await send("PATCH", { email: wantedEmail, username: name });
+        }
+        const wantedPartner = value("partner");
+        const currentPartner = user?.partner?.username ?? "";
+        if (user?.partnerAsked && wantedPartner !== currentPartner) {
+          if (currentPartner) await send("PATCH", { partner: "", username: name });
+          if (wantedPartner) await send("PATCH", { partner: wantedPartner, username: name });
         }
         if (!user || newPassword) {
           const body = { username: name };
