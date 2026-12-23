@@ -17,7 +17,7 @@ export type Database = {
   transaction: <T extends (...args: never[]) => unknown>(fn: T) => T & { immediate: T };
 };
 
-const schemaVersion = 46;
+const schemaVersion = 47;
 
 // Regular trainings that existed before they became editable. `weekday` is
 // ISO (1 = Monday … 7 = Sunday); `alternate_title` is used every other week.
@@ -404,6 +404,16 @@ function migrate(db: Database) {
           created_at TEXT NOT NULL,
           UNIQUE (camp_id, trainer_id)
         );
+      `);
+    }
+
+    // Couples of other clubs a trainer keeps an eye on (csts.ts, wdsf.ts):
+    // shown and announced only to those who added them.
+    if (version < 47) {
+      db.exec(`
+        ALTER TABLE csts_favourites ADD COLUMN guest INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE csts_favourites ADD COLUMN club TEXT NOT NULL DEFAULT '';
+        ALTER TABLE wdsf_couples ADD COLUMN guest INTEGER NOT NULL DEFAULT 0;
       `);
     }
 

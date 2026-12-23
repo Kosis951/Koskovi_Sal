@@ -11,7 +11,9 @@
       "Rozpis lekcí na soustředění: v poli Hledat lekce najdeš, kdy má lekce trenér nebo tanečník.",
       "Rozpis lekcí na soustředění: v části Odkaz pro trenéra pošleš trenérovi stránku jen s jeho lekcemi, koho a kdy učí. Otevře ji i bez přihlášení.",
       "Přihlášky na soustředění: správce tlačítkem Upravit jméno opraví jméno, příjmení i partnera. Nové jméno se ukáže i v rozpisu lekcí a lekce zůstanou na místě.",
-      "Uživatelé: správce spáruje dva účty sám. Ve Správě v Uživatelích otevře účet, v části Partner / partnerka najde druhého a klepne na Spárovat. Nikdo nic nepotvrzuje a tlačítkem Rozpojit pár zase zruší."
+      "Uživatelé: správce spáruje dva účty sám. Ve Správě v Uživatelích otevře účet, v části Partner / partnerka najde druhého a klepne na Spárovat. Nikdo nic nepotvrzuje a tlačítkem Rozpojit pár zase zruší.",
+      "Soutěže: trenér si může hlídat i páry z jiných klubů a ze zahraničí. V Soutěžích v části Hlídat pár z jiného klubu napíše jméno, ověříme ho v ČSTS (a když tam není, ve startovkách WDSF) a klepnutím na Hlídat dostává jeho výsledky.",
+      "Stránka páru: třída a body jsou teď vždycky toho páru, sólové body jsou zvlášť a označené."
     ],
     "1.2.5": [
       "Soutěže: přihlášené páry z klubu, výsledky, oblíbené páry a propojení s ČSTS.",
@@ -86,6 +88,17 @@
       "title": "Stránka páru a oblíbené",
       "place": "Info → Soutěže → pár",
       "text": "Klepni u soutěže na pár a uvidíš jeho třídu a body, přihlášky a výsledky za poslední rok. Když si ho přidáš do oblíbených, dostaneš upozornění ze všech jeho soutěží i den před koncem přihlášek. Body a výsledky se načtou pár minut po přidání. Obnovují se jednou denně, stažením stránky páru dolů se třída a body z ČSTS načtou znovu hned, nebo do pár minut.",
+      "path": "/info"
+    },
+    {
+      "id": "watch",
+      "ios": "person.crop.circle.badge.plus",
+      "android": "PersonAdd",
+      "audience": "trainer",
+      "since": "1.2.6",
+      "title": "Hlídat pár z jiného klubu",
+      "place": "Info → Soutěže → Hlídat pár z jiného klubu",
+      "text": "Napiš jméno jednoho z páru a klepni na Hledat. Jméno ověříme v ČSTS, trvá to minutu až dvě. U nalezeného člověka klepni na Ukázat páry a u páru na Hlídat. Pár se přidá do oblíbených a výsledky z ČSTS i WDSF dostáváš a vidíš jen ty. Zahraniční pár najdeš, když je přihlášený na některou soutěž WDSF v příštích 5 týdnech. Hlídání zrušíš na stránce páru klepnutím na Oblíbený (Android: Odebrat z oblíbených).",
       "path": "/info"
     },
     {

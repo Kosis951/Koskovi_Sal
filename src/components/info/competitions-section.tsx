@@ -2,6 +2,8 @@ import { Bell, CalendarClock, CalendarPlus, ChevronDown, ExternalLink, Gavel, Gl
 import { CstsLink } from "@/components/info/csts-link";
 import { FollowCouples } from "@/components/info/follow-couples";
 import { SendToTrainer } from "@/components/info/send-to-trainer";
+import { UnwatchCouple } from "@/components/info/unwatch-couple";
+import { WatchCouple } from "@/components/info/watch-couple";
 import type { CompetitionTone, WeekendCompetitions, WeekendEvent } from "@/lib/csts";
 import type { InternationalEvent } from "@/lib/wdsf";
 
@@ -54,15 +56,20 @@ export function CompetitionsSection({ data }: { data: WeekendCompetitions }) {
             <Star className="text-accent" fill="currentColor" size={16} /> Oblíbené páry
           </p>
           {(data.favourites ?? []).map((favourite) => (
-            <p className="text-sm" key={favourite.id}>
-              <span className="font-semibold text-ink">{favourite.names}</span>
-              <span className="text-ink-muted">
-                {favourite.next ? ` · ${favourite.next.title}, ${formatDay(favourite.next.date)}` : " · teď nikam přihlášení"}
-              </span>
-            </p>
+            <div className="flex items-center justify-between gap-2" key={favourite.id}>
+              <p className="min-w-0 text-sm">
+                <span className="font-semibold text-ink">{favourite.names}</span>
+                <span className="text-ink-muted">
+                  {favourite.club ? ` · ${favourite.club}` : ""}
+                  {favourite.next ? ` · ${favourite.next.title}, ${formatDay(favourite.next.date)}` : " · teď nikam přihlášení"}
+                </span>
+              </p>
+              <UnwatchCouple id={favourite.id} names={favourite.names} />
+            </div>
           ))}
         </div>
       ) : null}
+      {data.canWatch ? <WatchCouple /> : null}
       {judging.length > 0 ? (
         <>
           <h2 className="mt-1 text-lg font-black">Porotuješ</h2>

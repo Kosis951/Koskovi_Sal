@@ -4,7 +4,14 @@ import { normalizeUsername } from "@/lib/auth";
 import { type CompetitionActivityPush, readPushState, sendToTopic, sendToUsers, writePushState } from "@/lib/push";
 import { getRelayUrl, sendThroughRelay } from "@/lib/push-relay";
 import { addEntry, getChosenTrainers, getOwnCouple } from "@/lib/diary-db";
-import { getInternationalEvents, type InternationalEvent } from "@/lib/wdsf";
+import {
+  findParticipant,
+  findParticipants,
+  getCoupleCompetitions,
+  getInternationalEvents,
+  type InternationalEvent,
+  watchCouple,
+} from "@/lib/wdsf";
 
 // Results of the ČSTS competitions (Czech DanceSport Federation) of the club's
 // couples and soloists, for the current weekend. The data come from the
@@ -133,6 +140,10 @@ type StoredEvent = {
 // `idts`: the dancers' ČSTS numbers (newer copies only).
 type StoredEntry = { competitionId: number; competitorId: number; excused: boolean; idts?: number[]; names: string };
 
+// Everybody entered, for the couples of other clubs the trainers watch
+// (kept apart: only those who added a couple see it).
+type StoredStart = StoredEntry & { club: string };
+
 export type CompetitionResultRow = {
   club: string;
   final: boolean;
@@ -220,6 +231,10 @@ export type CompetitionMe = {
 
 // A couple (or soloist) the account keeps an eye on.
 export type FavouriteCouple = {
+  // Of another club (its name, "" when not known; "WDSF · GER" for one known
+  // only from there); null: the club's couple.
+  club: string | null;
+  // Negative: a WDSF couple.
   id: number;
   names: string;
   // Their next competition with the club's couples (the next 6 weeks).
@@ -231,6 +246,8 @@ export type WeekendCompetitions = {
   calendarUrl: string | null;
   // Signed in, so it may follow couples.
   canFollow: boolean;
+  // A trainer: may also look up and watch couples of other clubs.
+  canWatch: boolean;
   favourites: FavouriteCouple[];
   events: WeekendEvent[];
   // The club's couples at international (WDSF) competitions (wdsf.ts).
@@ -350,11 +367,15 @@ export function getFollowing(username: string | null | undefined) {
 
 // Class and points of one couple (or soloist) in one discipline.
 export type CoupleRanking = {
+  // When it last changed (ISO, newer copies only).
+  at?: string;
   class: string;
   competitorId: number;
   discipline: string;
   finals: number;
+  // "" for a soloist.
   partner: string;
+  partnerIdt?: number;
   points: number;
   series: string;
 };
@@ -405,6 +426,30 @@ function allLinks() {
   return getDb().prepare("SELECT username, idt FROM csts_links").all() as Array<{ idt: number; username: string }>;
 }
 
+// A member's points, the newest couple first, those as a soloist last.
+function sortedRanking(athlete: StoredAthlete | undefined) {
+  return [...(athlete?.ranking ?? [])].sort(
+    (a, b) => Number(!a.partner) - Number(!b.partner) || (b.at ?? "").localeCompare(a.at ?? ""),
+  );
+}
+
+// The points shown for a couple are the couple's own. A soloist who also
+// dances in a couple gets the couple's first, the solo ones are marked.
+function rankingOf(athlete: StoredAthlete | undefined, competitorId: number) {
+  const all = sortedRanking(athlete);
+  const own = all.filter((item) => item.competitorId === competitorId);
+
+  if (own.some((item) => item.partner)) {
+    return own;
+  }
+
+  const coupleId = all.find((item) => item.partner)?.competitorId;
+
+  return all
+    .filter((item) => !item.partner || item.competitorId === coupleId)
+    .map((item) => (item.partner ? item : { ...item, series: [item.series, "sólo"].filter(Boolean).join(" · ") }));
+}
+
 // The couples (and the soloist) of the account's ČSTS member.
 export function ownCompetitorIds(username: string | null | undefined) {
   const idt = getLinkedIdt(username);
@@ -424,7 +469,8 @@ export function getCompetitionMe(username: string | null | undefined): Competiti
   const couple = username ? getOwnCouple(username) : null;
 
   return {
-    competitorIds: athlete?.competitorIds ?? [],
+    // The couple first: its page is opened as "my couple".
+    competitorIds: [...new Set([...sortedRanking(athlete).map((item) => item.competitorId), ...(athlete?.competitorIds ?? [])])],
     trainers: couple ? getChosenTrainers(couple.key).map((trainer) => trainer.name) : null,
     idt,
     name: athlete?.found ? athlete.name : null,
@@ -446,8 +492,10 @@ async function loadAthlete(key: string, idt: number) {
     domesticFinaleCount?: number;
     foreignFinaleCount?: number;
     partner?: string;
+    partnerIdt?: number;
     points?: number;
     series?: string;
+    time?: string;
   };
   type RawAthlete = { name?: string; rankingPoints?: RawPoints[] };
   const athlete = data === notFound ? undefined : unwrapList<RawAthlete>(data)[0];
@@ -459,11 +507,13 @@ async function loadAthlete(key: string, idt: number) {
     idt,
     name: athlete?.name ?? "",
     ranking: points.map((item) => ({
+      at: item.time ?? "",
       class: classNames[item.class ?? ""] ?? item.class ?? "",
       competitorId: item.competitorId ?? 0,
       discipline: disciplineNames[item.discipline ?? ""] ?? item.discipline ?? "",
       finals: (item.domesticFinaleCount ?? 0) + (item.foreignFinaleCount ?? 0),
       partner: item.partner ?? "",
+      partnerIdt: item.partnerIdt,
       points: item.points ?? 0,
       series: item.series === "DanceForAll" ? "Dance For All" : item.series === "DanceSport" ? "" : (item.series ?? ""),
     })),
@@ -570,15 +620,18 @@ function followersOf(eventId: number) {
 
 // --- Requests to ČSTS (one at a time, shared by every copy of this module) ---
 
-type JobState = { failedAt: Map<string, number>; nextAt: number; running: boolean };
+type JobState = { current?: string; failedAt: Map<string, number>; nextAt: number; running: boolean };
 
 const globalJob = globalThis as typeof globalThis & {
   __cstsJob?: JobState;
+  __cstsAsked?: Map<string, number>;
   __cstsWanted?: Map<string, () => Promise<void>>;
 };
 const job: JobState = (globalJob.__cstsJob ??= { failedAt: new Map(), nextAt: 0, running: false });
 // Loaded again before everything else (a couple's page pulled down).
 const wanted = (globalJob.__cstsWanted ??= new Map());
+// When a search was last asked about: one nobody waits for is dropped.
+const askedAt = (globalJob.__cstsAsked ??= new Map());
 
 const notFound = Symbol("notFound");
 
@@ -587,7 +640,7 @@ async function fetchCsts<T>(path: string, options: { allowNotFound: true }): Pro
 async function fetchCsts<T>(path: string, { allowNotFound = false } = {}): Promise<T | typeof notFound | null> {
   job.nextAt = Date.now() + requestGapMs;
 
-  const response = await fetch(`${apiBase}${path}`, {
+  const response = await fetch(path.startsWith("https://") ? path : `${apiBase}${path}`, {
     cache: "no-store",
     headers: { Accept: "application/json", "User-Agent": userAgent },
     signal: AbortSignal.timeout(20_000),
@@ -605,7 +658,7 @@ async function fetchCsts<T>(path: string, { allowNotFound = false } = {}): Promi
   }
 
   if (!response.ok) {
-    throw new Error(`ČSTS ${path}: HTTP ${response.status}`);
+    throw new Error(`ČSTS ${path.split("?")[0]}: HTTP ${response.status}`);
   }
 
   return (await response.json()) as T;
@@ -790,6 +843,7 @@ export async function runCstsCheck() {
   }
 
   job.running = true;
+  job.current = task.key;
 
   try {
     await task.run();
@@ -798,6 +852,7 @@ export async function runCstsCheck() {
     job.failedAt.set(task.key, Date.now());
     console.error("[csts]", error instanceof Error ? error.message : error);
   } finally {
+    job.current = undefined;
     job.running = false;
   }
 }
@@ -813,13 +868,30 @@ function recentlyFailed(key: string) {
 
 function nextTask(): Task | null {
   // Asked for by somebody looking at the couple right now.
-  for (const [key, run] of wanted) {
+  for (const [key, run] of [...wanted]) {
+    const asked = askedAt.get(key);
+
+    if (asked !== undefined && Date.now() - asked > 30_000) {
+      wanted.delete(key);
+      askedAt.delete(key);
+      continue;
+    }
+
     if (!recentlyFailed(key)) {
       return {
         key,
-        run: () => {
+        run: async () => {
+          const startedAt = Date.now();
+
           wanted.delete(key);
-          return run();
+          await run();
+
+          // ČSTS had too many requests: once more.
+          if ((readCache(key)?.fetchedAt ?? 0) < startedAt) {
+            wanted.set(key, run);
+          } else {
+            askedAt.delete(key);
+          }
         },
       };
     }
@@ -831,6 +903,10 @@ function nextTask(): Task | null {
   const calendarKey = `cal:${from}`;
   const calendar = readCache<StoredCalendar>(calendarKey);
   const candidates: Array<Task & { priority: number }> = [];
+  const guests = guestIds();
+  // Entries read before anybody watched a couple of another club.
+  const lacksStarts = (eventId: number, competitionId: number) =>
+    guests.size > 0 && !readCache(`starts:${eventId}:${competitionId}`);
 
   if (!isFresh(calendar, 3 * 60 * 60_000)) {
     candidates.push({ key: calendarKey, priority: calendar ? 6 : 0, run: () => loadCalendar(calendarKey, from, to) });
@@ -846,14 +922,14 @@ function nextTask(): Task | null {
 
       entries.push(...(stored?.data ?? []));
 
-      if (!stored || (!isOver && !isFresh(stored, 3 * 60 * 60_000))) {
+      if (!stored || (!isOver && (!isFresh(stored, 3 * 60 * 60_000) || lacksStarts(event.id, competitionId)))) {
         candidates.push({ key, priority: stored ? 5 : 2, run: () => loadEntries(key, event.id, competitionId) });
       }
     }
 
-    const ours = entries.filter((entry) => !entry.excused);
+    const ours = [...entries, ...guestEntries(event, guests)].filter((entry) => !entry.excused);
 
-    // Nobody from the club (or not known yet): nothing more to ask about.
+    // Nobody from the club or watched (or not known yet): nothing more to ask about.
     if (ours.length === 0) {
       continue;
     }
@@ -909,14 +985,14 @@ function nextTask(): Task | null {
       continue;
     }
 
-    let hasOurs = false;
+    let hasOurs = guestEntries(event, guests).some((entry) => !entry.excused);
 
     for (const competitionId of event.competitionIds) {
       const key = `entries:${event.id}:${competitionId}`;
       const stored = readCache<StoredEntry[]>(key);
       hasOurs ||= (stored?.data ?? []).some((entry) => !entry.excused);
 
-      if (!isFresh(stored, 12 * 60 * 60_000)) {
+      if (!isFresh(stored, 12 * 60 * 60_000) || lacksStarts(event.id, competitionId)) {
         candidates.push({ key, priority: stored ? 10 : 8, run: () => loadEntries(key, event.id, competitionId) });
       }
     }
@@ -996,7 +1072,7 @@ async function loadCalendar(key: string, from: string, to: string) {
   pruneCache();
 }
 
-// Only the club's own entries are kept.
+// The club's own entries, and everybody's apart.
 async function loadEntries(key: string, eventId: number, eventCompetitionId: number) {
   const data = await fetchCsts<unknown>(`/events/${eventId}/competitors?eventCompetitionId=${eventCompetitionId}`);
 
@@ -1004,20 +1080,19 @@ async function loadEntries(key: string, eventId: number, eventCompetitionId: num
     return;
   }
 
-  const club = unwrapList<RawRegistration>(data).filter((entry) => clubPattern.test(entry.club ?? ""));
+  const all = unwrapList<RawRegistration>(data);
+  const club = all.filter((entry) => clubPattern.test(entry.club ?? ""));
+  const stored = (entry: RawRegistration): StoredEntry => ({
+    competitionId: entry.competitionId,
+    competitorId: entry.competitorId,
+    excused: entry.registrationState === 0,
+    idts: registrationIdts(entry),
+    names: registrationNames(entry),
+  });
 
   rememberClubDancers(club);
-
-  const entries = club
-    .map((entry) => ({
-      competitionId: entry.competitionId,
-      competitorId: entry.competitorId,
-      excused: entry.registrationState === 0,
-      idts: registrationIdts(entry),
-      names: registrationNames(entry),
-    }));
-
-  writeCache(key, entries satisfies StoredEntry[]);
+  writeCache(`starts:${eventId}:${eventCompetitionId}`, all.map((entry) => ({ ...stored(entry), club: entry.club ?? "" })) satisfies StoredStart[]);
+  writeCache(key, club.map(stored));
 }
 
 async function loadEvent(key: string, eventId: number) {
@@ -1089,11 +1164,12 @@ async function loadResult(key: string, event: StoredEvent, category: StoredCateg
 // One notification per category, for all of the club's people in it.
 async function notifyResult(event: StoredEvent, category: StoredCategory, rows: CompetitionResultRow[]) {
   const ours = rows.filter((row) => row.ours);
+  const followers = [...followersOf(event.id)].filter(([, ids]) => rows.some((row) => ids.has(row.id)));
   const stateKey = `csts:${category.id}`;
   const completedAt = Date.parse(category.completedAt ?? "");
 
   if (
-    ours.length === 0 ||
+    (ours.length === 0 && followers.length === 0) ||
     readPushState(stateKey) ||
     !Number.isFinite(completedAt) ||
     Date.now() - completedAt > notifyWithinMs
@@ -1111,18 +1187,26 @@ async function notifyResult(event: StoredEvent, category: StoredCategory, rows: 
   });
   const notified: string[] = [];
 
-  // Those following some of the couples: just about them, to their phones.
-  for (const [username, ids] of followersOf(event.id)) {
-    const followed = ours.filter((row) => ids.has(row.id));
+  // Those following some of the couples: just about them, to their phones
+  // (couples of other clubs included).
+  for (const [username, ids] of followers) {
+    const followed = rows.filter((row) => ids.has(row.id));
 
-    if (followed.length > 0) {
+    const hasOurs = followed.some((row) => row.ours);
+
+    if (hasOurs) {
       notified.push(username);
-      await sendToUsers([username], message(followed));
     }
+
+    // Only of another club: the club's couples still come with the rest (a
+    // notification of its own, not replaced by them).
+    await sendToUsers([username], { ...message(followed), ...(hasOurs ? {} : { tag: `csts-${category.id}-watched` }) });
   }
 
   // Everybody else who wants all of the club's couples ("results").
-  await sendToTopic("results", message(ours), { exceptUsers: notified });
+  if (ours.length > 0) {
+    await sendToTopic("results", message(ours), { exceptUsers: notified });
+  }
 }
 
 // "2. místo ve finále", "postup do semifinále, 7. místo", "1. kolo, 13.–15. místo"
@@ -1148,7 +1232,7 @@ function roundAccusative(round: string) {
 
 // --- For the apps ---
 
-export function getWeekendCompetitions(username?: string | null, date = new Date()): WeekendCompetitions {
+export function getWeekendCompetitions(username?: string | null, date = new Date(), canWatch = false): WeekendCompetitions {
   const { from, to } = weekendWindow(date);
   const following = getFollowing(username);
   const own = defaultFollowed(username);
@@ -1169,17 +1253,25 @@ export function getWeekendCompetitions(username?: string | null, date = new Date
     .sort(byDate);
 
   const all = [...events, ...upcoming];
+  const favourites = getFavourites(username);
+  const international = getInternationalEvents((names) => watches(favourites, names));
 
   return {
     calendarUrl: username ? calendarUrl(username) : null,
     canFollow: Boolean(username),
+    canWatch,
     events,
-    favourites: getFavourites(username).map((favourite) => {
-      const next = all.find((event) => event.couples.some((couple) => couple.id === favourite.id));
-      return { id: favourite.id, names: favourite.names, next: next ? { date: next.dateFrom, id: next.id, title: next.title } : null };
+    favourites: favourites.map((favourite) => {
+      const next =
+        all.find((event) => event.couples.some((couple) => couple.id === favourite.id)) ??
+        international
+          .filter((event) => event.dateTo >= now.dateKey)
+          .map((event) => ({ dateFrom: event.dateFrom, id: 0, names: event.couples.map((couple) => couple.names), title: event.title }))
+          .find((event) => event.names.some((names) => watches([favourite], names.split(" & "))));
+      return { club: favourite.guest ? favourite.club : null, id: favourite.id, names: favourite.names, next: next ? { date: next.dateFrom, id: next.id, title: next.title } : null };
     }),
     from,
-    international: getInternationalEvents(),
+    international,
     judging: judgingOf(getLinkedIdt(username), [...(calendar?.data.events ?? []), ...(later?.data.events ?? [])], now.dateKey),
     me: getCompetitionMe(username),
     to,
@@ -1196,11 +1288,13 @@ function buildEvent(
   own: Set<number>,
   username?: string | null,
 ): WeekendEvent | null {
-  const entries = item.competitionIds.flatMap(
-    (competitionId) => readCache<StoredEntry[]>(`entries:${item.id}:${competitionId}`)?.data ?? [],
-  );
+  const guests = new Set(getFavourites(username).filter((favourite) => favourite.guest).map((favourite) => favourite.id));
+  const entries = [
+    ...item.competitionIds.flatMap((competitionId) => readCache<StoredEntry[]>(`entries:${item.id}:${competitionId}`)?.data ?? []),
+    ...guestEntries(item, guests),
+  ];
 
-  // Nobody from the club, or everybody excused.
+  // Nobody from the club or watched by the account, or everybody excused.
   if (entries.every((entry) => entry.excused)) {
     return null;
   }
@@ -1221,7 +1315,7 @@ function buildEvent(
     .map(([id, categoryEntries]): WeekendCategory => {
       const category = stored?.data.categories.find((candidate) => candidate.id === id);
       const result = readCache<StoredResult>(`result:${id}`);
-      const rows = result?.data.rows.map((row) => ({ ...row, final: isFinal(row) })) ?? null;
+      const rows = result?.data.rows.map((row) => ({ ...row, final: isFinal(row), ours: row.ours || guests.has(row.id) })) ?? null;
       stamp.updatedAt = Math.max(stamp.updatedAt, result?.fetchedAt ?? 0);
       const date = category?.date ?? item.dateFrom;
       const started =
@@ -1336,7 +1430,48 @@ const disciplineNames: Record<string, string> = {
   TenDances: "10 tanců",
 };
 
-type StoredFavourite = { id: number; idts: number[]; names: string };
+type StoredFavourite = { club: string; guest: boolean; id: number; idts: number[]; names: string };
+
+// Couples of other clubs watched by somebody.
+function guestIds() {
+  const rows = getDb().prepare("SELECT DISTINCT competitor_id FROM csts_favourites WHERE guest = 1").all() as Array<{ competitor_id: number }>;
+
+  return new Set(rows.map((row) => row.competitor_id));
+}
+
+// Their entries at an event (without those already among the club's).
+function guestEntries(event: Pick<StoredCalendarEvent, "competitionIds" | "id">, guests: Set<number>): StoredEntry[] {
+  if (guests.size === 0) {
+    return [];
+  }
+
+  return event.competitionIds.flatMap((competitionId) =>
+    (readCache<StoredStart[]>(`starts:${event.id}:${competitionId}`)?.data ?? []).filter(
+      (entry) => guests.has(entry.competitorId) && !clubPattern.test(entry.club),
+    ),
+  );
+}
+
+// Is it one of these couples? By the names, for WDSF: both dancers, or the
+// soloist.
+function watches(favourites: StoredFavourite[], names: string[]) {
+  const keys = new Set(names.map(dancerKey));
+
+  return favourites.some((favourite) => {
+    const dancers = favourite.names.split(" & ").map(dancerKey);
+
+    return favourite.guest && dancers.length > 0 && dancers.every((key) => key !== "" && keys.has(key));
+  });
+}
+
+// Finds the accounts watching a couple of another club.
+export function createWatcherLookup() {
+  const accounts = favouriteUsers()
+    .map((username) => ({ favourites: getFavourites(username).filter((favourite) => favourite.guest), username }))
+    .filter((account) => account.favourites.length > 0);
+
+  return (names: string[]) => accounts.filter((account) => watches(account.favourites, names)).map((account) => account.username);
+}
 
 function favouriteUsers() {
   return (getDb().prepare("SELECT DISTINCT username FROM csts_favourites").all() as Array<{ username: string }>).map(
@@ -1356,10 +1491,10 @@ export function getFavourites(username: string | null | undefined): StoredFavour
   }
 
   const rows = getDb()
-    .prepare("SELECT competitor_id, names, idts FROM csts_favourites WHERE username = ? ORDER BY names")
-    .all(normalizeUsername(username)) as Array<{ competitor_id: number; idts: string; names: string }>;
+    .prepare("SELECT competitor_id, names, idts, guest, club FROM csts_favourites WHERE username = ? ORDER BY names")
+    .all(normalizeUsername(username)) as Array<{ club: string; competitor_id: number; guest: number; idts: string; names: string }>;
 
-  return rows.map((row) => ({ id: row.competitor_id, idts: JSON.parse(row.idts) as number[], names: row.names }));
+  return rows.map((row) => ({ club: row.club, guest: row.guest === 1, id: row.competitor_id, idts: JSON.parse(row.idts) as number[], names: row.names }));
 }
 
 // The club's couple (or soloist) as last seen in the entries.
@@ -1379,8 +1514,272 @@ function findEntry(competitorId: number): StoredEntry | null {
   return found;
 }
 
-// Returns false when the couple is not among the club's entries.
-export function setFavourite(username: string, competitorId: number, favourite: boolean) {
+// Any couple: entered somewhere in the next weeks, or found in ČSTS by the
+// name (searchCouples, coupleOptions).
+function findAnybody(competitorId: number): StoredStart | null {
+  for (const row of getDb().prepare("SELECT data FROM csts_cache WHERE key LIKE 'starts:%'").all() as Array<{ data: string }>) {
+    const start = (JSON.parse(row.data) as StoredStart[]).find((candidate) => candidate.competitorId === competitorId);
+
+    if (start?.names) {
+      return start;
+    }
+  }
+
+  for (const row of getDb().prepare("SELECT data FROM csts_cache WHERE key LIKE 'athlete:%'").all() as Array<{ data: string }>) {
+    const athlete = JSON.parse(row.data) as StoredAthlete;
+    const item = athlete.ranking?.find((candidate) => candidate.competitorId === competitorId);
+
+    if (item) {
+      return {
+        club: readCache<StoredPerson>(`person:${athlete.idt}`)?.data.club ?? "",
+        competitionId: 0,
+        competitorId,
+        excused: false,
+        idts: [athlete.idt, item.partnerIdt ?? 0].filter(Boolean),
+        names: [athlete.name, item.partner].filter(Boolean).join(" & "),
+      };
+    }
+  }
+
+  return null;
+}
+
+// --- Looking up a couple of any club (trainers) ---
+
+type StoredPerson = { club: string; idt: number; name: string };
+
+export type FoundCouple = {
+  club: string;
+  // "STT B · LAT A", "sólo · STT B"
+  detail: string;
+  favourite: boolean;
+  id: number;
+  names: string;
+};
+
+export type CoupleSearch = {
+  couples: FoundCouple[];
+  // Dancers found in ČSTS: their couples are then looked up by the IDT.
+  people: StoredPerson[];
+  // pending: ČSTS has not answered yet (ask again in a few seconds)
+  state: "done" | "failed" | "pending";
+};
+
+const wdsfClub = (nation?: string) => ["WDSF", nation].filter(Boolean).join(" · ");
+
+const nameWords = (name: string) =>
+  name
+    .replace(/[^\p{L}\p{M}\s'-]/gu, " ")
+    .split(/[\s-]+/)
+    .filter((word) => word.length > 1)
+    .slice(0, 4);
+
+const fold = (text: string) => text.normalize("NFD").replace(/\p{M}+/gu, "").toLowerCase();
+
+// Every word written starts some of the names; or a longer question has the
+// whole of this name (both dancers written, one person found).
+function nameMatcher(words: string[]) {
+  const wantedWords = words.map(fold);
+
+  return (names: string[]) => {
+    const parts = names.flatMap((name) => fold(name).split(/[\s-]+/)).filter(Boolean);
+
+    return (
+      parts.length > 0 &&
+      (wantedWords.every((word) => parts.some((part) => part.startsWith(word))) ||
+        (wantedWords.length > 2 && parts.every((part) => wantedWords.some((word) => part.startsWith(word)))))
+    );
+  };
+}
+
+// ČSTS tells "Tumová" from "Tůmová": the ways the surname may be written (its
+// beginning is enough).
+const accents: Record<string, string[]> = {
+  a: ["a", "á"],
+  c: ["c", "č"],
+  e: ["e", "ě", "é"],
+  i: ["i", "í"],
+  r: ["r", "ř"],
+  s: ["s", "š"],
+  u: ["u", "ů", "ú"],
+  y: ["y", "ý"],
+  z: ["z", "ž"],
+};
+
+function spellings(word: string, limit: number) {
+  // As it was written first.
+  let found = [""];
+
+  for (const letter of word.normalize("NFC").toLowerCase()) {
+    const plain = fold(letter);
+    const options = [...new Set([letter, ...(accents[plain] ?? [plain])])];
+
+    if (found.length * options.length > limit) {
+      break;
+    }
+
+    found = found.flatMap((start) => options.map((option) => start + option));
+  }
+
+  return found.filter((text) => text.length > 1).map((text) => text.charAt(0).toUpperCase() + text.slice(1));
+}
+
+// The question for ČSTS; it refuses an address over 2,000 characters, so with
+// more words fewer spellings (of a shorter beginning) are asked for.
+function surnameFilter(words: string[]) {
+  let filter = "";
+
+  for (const limit of [48, 32, 24, 16, 12, 8, 6, 4]) {
+    const surnames = [...new Set(words.flatMap((word) => spellings(word, limit)))];
+
+    filter = encodeURIComponent(surnames.map((surname) => `surname like '${surname.replace(/'/g, "")}'`).join(" or "));
+
+    if (filter.length < 1_700) {
+      break;
+    }
+  }
+
+  return filter;
+}
+
+async function loadPeople(key: string, words: string[]) {
+  const data = await fetchCsts<unknown>(
+    `${new URL(apiBase).origin}/api/members?page=1&pageSize=1000&filter=${surnameFilter(words)}`,
+  );
+
+  if (data === null) {
+    return;
+  }
+
+  type RawMember = { clubName?: string; idt?: number; name?: string; surname?: string };
+  const matches = nameMatcher(words);
+  const people = unwrapList<RawMember>(data)
+    .map((item): StoredPerson => ({ club: item.clubName ?? "", idt: item.idt ?? 0, name: personName(item.name, item.surname) }))
+    .filter((person) => person.idt > 0 && matches([person.name]))
+    .slice(0, 30);
+
+  for (const person of people) {
+    writeCache(`person:${person.idt}`, person);
+  }
+
+  writeCache(key, people);
+}
+
+// Asks ČSTS as soon as it can be asked; the caller asks us again.
+function askCsts(key: string, run: () => Promise<void>): "failed" | "pending" {
+  if (process.env.CSTS_RESULTS === "off" || recentlyFailed(key) || (!wanted.has(key) && wanted.size >= 10)) {
+    return "failed";
+  }
+
+  askedAt.set(key, Date.now());
+
+  // Being asked right now it is no longer in the queue.
+  if (!wanted.has(key) && job.current !== key) {
+    wanted.set(key, run);
+  }
+
+  void runCstsCheck();
+  return "pending";
+}
+
+// Couples and dancers by a name: the ČSTS entries of the next weeks at once,
+// then the ČSTS members; WDSF couples (any country) not found there from the
+// entries of its competitions.
+export function searchCouples(username: string, name: string): CoupleSearch {
+  const words = nameWords(name);
+
+  if (words.length === 0) {
+    return { couples: [], people: [], state: "done" };
+  }
+
+  const matches = nameMatcher(words);
+  const favourites = new Set(getFavourites(username).map((favourite) => favourite.id));
+  const couples = new Map<number, FoundCouple>();
+
+  for (const row of getDb().prepare("SELECT data FROM csts_cache WHERE key LIKE 'starts:%'").all() as Array<{ data: string }>) {
+    for (const start of JSON.parse(row.data) as StoredStart[]) {
+      const dancers = start.names.split(" & ");
+
+      if (!couples.has(start.competitorId) && matches(dancers)) {
+        couples.set(start.competitorId, {
+          club: start.club,
+          detail: dancers.length > 1 ? "" : "sólo",
+          favourite: favourites.has(start.competitorId),
+          id: start.competitorId,
+          names: start.names,
+        });
+      }
+    }
+  }
+
+  const key = `people:${words.map(fold).sort().join(" ")}`;
+  const people = readCache<StoredPerson[]>(key);
+  const state = isFresh(people, 7 * 24 * 60 * 60_000) ? "done" : askCsts(key, () => loadPeople(key, words));
+  const known = new Set([
+    ...[...couples.values()].flatMap((couple) => couple.names.split(" & ")),
+    ...(people?.data ?? []).map((person) => person.name),
+  ].map(dancerKey));
+
+  for (const couple of findParticipants(matches)) {
+    // A Czech couple first has the chance to be found in ČSTS.
+    if (couple.names.some((dancer) => known.has(dancerKey(dancer))) || (couple.nation === "CZE" && state === "pending")) {
+      continue;
+    }
+
+    couples.set(-couple.coupleId, {
+      club: wdsfClub(couple.nation),
+      detail: "",
+      favourite: favourites.has(-couple.coupleId),
+      id: -couple.coupleId,
+      names: couple.names.join(" & "),
+    });
+  }
+
+  return {
+    couples: [...couples.values()].sort((a, b) => a.names.localeCompare(b.names, "cs")).slice(0, 12),
+    people: (people?.data ?? []).slice(0, 12),
+    state,
+  };
+}
+
+// The couples (then the soloist) of a ČSTS member found.
+export function searchCouplesOf(username: string, idt: number): CoupleSearch {
+  const key = `athlete:${idt}`;
+  const athlete = readCache<StoredAthlete>(key);
+
+  if (!athlete) {
+    return { couples: [], people: [], state: askCsts(key, () => loadAthlete(key, idt)) };
+  }
+
+  const favourites = new Set(getFavourites(username).map((favourite) => favourite.id));
+  const club = readCache<StoredPerson>(`person:${idt}`)?.data.club ?? "";
+  const couples = new Map<number, FoundCouple>();
+  const short: Record<string, string> = { Latin: "LAT", Standard: "STT", TenDances: "10T" };
+
+  for (const item of sortedRanking(athlete.data)) {
+    const couple = couples.get(item.competitorId) ?? {
+      club,
+      detail: item.partner ? "" : "sólo",
+      favourite: favourites.has(item.competitorId),
+      id: item.competitorId,
+      names: [athlete.data.name, item.partner].filter(Boolean).join(" & "),
+    };
+    const discipline = Object.keys(disciplineNames).find((name) => disciplineNames[name] === item.discipline) ?? "";
+
+    // The Dance For All classes would only repeat the disciplines.
+    if (!item.series && item.class) {
+      couple.detail = [couple.detail, `${short[discipline] ?? item.discipline} ${item.class}`].filter(Boolean).join(" · ");
+    }
+
+    couples.set(item.competitorId, couple);
+  }
+
+  return { couples: [...couples.values()], people: [], state: "done" };
+}
+
+// Returns false when there is no such couple; couples of other clubs only
+// for those who may watch them (`canWatch`).
+export function setFavourite(username: string, competitorId: number, favourite: boolean, canWatch = false) {
   const key = normalizeUsername(username);
 
   if (!favourite) {
@@ -1388,7 +1787,26 @@ export function setFavourite(username: string, competitorId: number, favourite: 
     return true;
   }
 
-  const entry = findEntry(competitorId);
+  if (competitorId < 0) {
+    const couple = canWatch ? findParticipant(-competitorId) : null;
+
+    if (!couple) {
+      return false;
+    }
+
+    getDb()
+      .prepare(
+        `INSERT OR IGNORE INTO csts_favourites (username, competitor_id, names, idts, guest, club, created_at)
+         VALUES (?, ?, ?, '[]', 1, ?, ?)`,
+      )
+      .run(key, competitorId, couple.names.join(" & "), wdsfClub(couple.nation), new Date().toISOString());
+    watchCouple(couple);
+    return true;
+  }
+
+  const ours = findEntry(competitorId);
+  const anybody = ours || !canWatch ? null : findAnybody(competitorId);
+  const entry = ours ?? anybody;
 
   if (!entry) {
     return false;
@@ -1396,10 +1814,18 @@ export function setFavourite(username: string, competitorId: number, favourite: 
 
   getDb()
     .prepare(
-      `INSERT INTO csts_favourites (username, competitor_id, names, idts, created_at) VALUES (?, ?, ?, ?, ?)
-       ON CONFLICT(username, competitor_id) DO UPDATE SET names = excluded.names, idts = excluded.idts`,
+      `INSERT INTO csts_favourites (username, competitor_id, names, idts, guest, club, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(username, competitor_id) DO UPDATE SET names = excluded.names, idts = excluded.idts, guest = excluded.guest, club = excluded.club`,
     )
-    .run(key, competitorId, entry.names, JSON.stringify(entry.idts ?? []), new Date().toISOString());
+    .run(
+      key,
+      competitorId,
+      entry.names,
+      JSON.stringify(entry.idts ?? []),
+      anybody && !clubPattern.test(anybody.club) ? 1 : 0,
+      anybody?.club ?? "",
+      new Date().toISOString(),
+    );
   return true;
 }
 
@@ -1489,6 +1915,7 @@ export async function refreshCoupleProfile(username: string, competitorId: numbe
   const historyKey = `history:${idt}`;
 
   if (!isFresh(readCache(athleteKey), 10 * 60_000)) {
+    askedAt.delete(athleteKey);
     wanted.set(athleteKey, () => loadAthlete(athleteKey, idt));
   }
 
@@ -1499,27 +1926,75 @@ export async function refreshCoupleProfile(username: string, competitorId: numbe
   await runCstsCheck();
 }
 
+// A couple known only from WDSF: no class and points there.
+function getWdsfProfile(username: string | null | undefined, id: number): CoupleProfile | null {
+  const favourite = getFavourites(username).find((item) => item.id === id);
+  const names = favourite?.names ?? findParticipant(-id)?.names.join(" & ");
+
+  if (!names) {
+    return null;
+  }
+
+  const items = getCoupleCompetitions(-id);
+
+  return {
+    favourite: Boolean(favourite),
+    history:
+      items
+        ?.filter((item) => item.rank !== null)
+        .sort((a, b) => b.date.localeCompare(a.date))
+        .map((item) => ({
+          city: item.city,
+          date: item.date,
+          id: item.id,
+          items: [{ count: 0, final: (Number.parseInt(item.rank ?? "", 10) || 99) <= 6, label: item.label, points: 0, rank: item.rank === "–" ? "" : (item.rank ?? "") }],
+          title: item.title,
+        })) ?? null,
+    id,
+    mine: false,
+    names,
+    ranking: null,
+    refreshing: false,
+    upcoming: (items ?? [])
+      .filter((item) => item.rank === null && item.date >= pragueNow().dateKey)
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .map((item) => ({ categories: [item.label], city: item.city, date: item.date, id: item.id, title: item.title })),
+  };
+}
+
 export function getCoupleProfile(username: string | null | undefined, competitorId: number): CoupleProfile | null {
+  if (competitorId < 0) {
+    return getWdsfProfile(username, competitorId);
+  }
+
   const { favourite, idt, mine } = profileIdt(username, competitorId);
   const entry = favourite || mine ? null : findEntry(competitorId);
   const idts = idt ? [idt] : [];
   const athlete = idts[0] ? readCache<StoredAthlete>(`athlete:${idts[0]}`)?.data : undefined;
-  const names = favourite?.names ?? entry?.names ?? findEntry(competitorId)?.names ?? athlete?.name ?? "";
+  const partner = athlete?.ranking?.find((item) => item.competitorId === competitorId)?.partner;
+  const names =
+    favourite?.names ?? entry?.names ?? findEntry(competitorId)?.names ?? [athlete?.name, partner].filter(Boolean).join(" & ");
 
   if (!names) {
     return null;
   }
 
   const data = getWeekendCompetitions(username);
-  const ranking = athlete?.ranking?.filter((item) => item.competitorId === competitorId) ?? null;
+  const history = idts[0] ? (readCache<StoredHistory>(`history:${idts[0]}`)?.data ?? null) : null;
 
   return {
     favourite: Boolean(favourite),
-    history: idts[0] ? (readCache<StoredHistory>(`history:${idts[0]}`)?.data ?? null) : null,
+    // ČSTS has the dancer's results; what was danced solo is not the couple's.
+    history:
+      names.includes(" & ") && history
+        ? history
+            .map((event) => ({ ...event, items: event.items.filter((item) => !/(^| )Sólo( |$)/.test(item.label)) }))
+            .filter((event) => event.items.length > 0)
+        : history,
     id: competitorId,
     mine,
     names,
-    ranking: ranking && ranking.length > 0 ? ranking : (athlete?.ranking ?? null),
+    ranking: athlete?.ranking ? rankingOf(athlete, competitorId) : null,
     refreshing: idts[0] ? wanted.has(`athlete:${idts[0]}`) || wanted.has(`history:${idts[0]}`) : false,
     upcoming: [...data.events, ...data.upcoming].flatMap((event) => {
       const couple = event.couples.find((item) => item.id === competitorId);
@@ -1568,7 +2043,7 @@ export async function runCstsReminders() {
       }
 
       const entered = event.couples.filter((couple) => watched.has(couple.id));
-      const missing = watchedNames.filter((favourite) => !event.couples.some((couple) => couple.id === favourite.id));
+      const missing = watchedNames.filter((favourite) => favourite.id > 0 && !event.couples.some((couple) => couple.id === favourite.id));
 
       // Only competitions where some of them go.
       if (entered.length === 0) {

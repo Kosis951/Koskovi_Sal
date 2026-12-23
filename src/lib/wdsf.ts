@@ -1,9 +1,9 @@
 import { getDb } from "@/lib/db";
-import { readPushState, sendToTopic, writePushState } from "@/lib/push";
+import { readPushState, sendToTopic, sendToUsers, writePushState } from "@/lib/push";
 
-// The club's couples at international competitions of the World DanceSport
-// Federation, from its public pages (worlddancesport.org; its API needs a
-// federation's login). The pages are read slowly by a background job and
+// The club's couples (and those of other clubs the trainers watch, for them
+// only) at international competitions of the World DanceSport Federation, from
+// its public pages (worlddancesport.org; its API needs a federation's login). The pages are read slowly by a background job and
 // kept in the database; the apps only read that copy.
 //
 // Order of work: the calendar of the next weeks → each event's competitions →
@@ -24,7 +24,8 @@ const country = "CZE";
 // --- What is kept (table wdsf_cache) ---
 
 type StoredCalendarEvent = { dateFrom: string; dateTo: string; id: number; path: string };
-type StoredParticipant = { coupleId: number; names: string[]; path: string };
+// `entries:` has the Czech couples, `starts:` everybody (to look a couple up).
+type StoredParticipant = { coupleId: number; names: string[]; nation?: string; path: string };
 // rank null: entered, not danced yet.
 type StoredResult = { competitionId: number; date: string; discipline: string; event: string; category: string; location: string; path: string; rank: string | null };
 
@@ -70,6 +71,10 @@ function writeCache(key: string, data: unknown) {
        ON CONFLICT(key) DO UPDATE SET data = excluded.data, fetched_at = excluded.fetched_at`,
     )
     .run(key, JSON.stringify(data), new Date().toISOString());
+}
+
+function hasCache(key: string) {
+  return getDb().prepare("SELECT 1 FROM wdsf_cache WHERE key = ?").get(key) !== undefined;
 }
 
 function isFresh(entry: { fetchedAt: number } | null, maxAgeMs: number) {
@@ -147,7 +152,7 @@ export function parseEvent(html: string) {
   return [...new Set([...html.matchAll(/href="\/Competitions\/Detail\/([^"]+-\d+)"/g)].map((match) => decode(match[1])))];
 }
 
-// Who has entered: only the Czech couples are kept.
+// Who has entered.
 export function parseParticipants(html: string): StoredParticipant[] {
   const body = /<tbody>([\s\S]*?)<\/tbody>/.exec(html)?.[1] ?? "";
 
@@ -156,7 +161,7 @@ export function parseParticipants(html: string): StoredParticipant[] {
     const nation = /ranking__country">\s*([A-Z]{3})/.exec(row)?.[1];
     const names = [...row.matchAll(/href="\/Athletes\/[^"]+">([^<]+)<\/a>/g)].map((match) => decode(match[1]));
 
-    return couple && nation === country && names.length > 0 ? [{ coupleId: Number(couple[2]), names, path: decode(couple[1]) }] : [];
+    return couple && names.length > 0 ? [{ coupleId: Number(couple[2]), names, nation: nation ?? "", path: decode(couple[1]) }] : [];
   });
 }
 
@@ -227,8 +232,13 @@ async function fetchPage(path: string) {
 }
 
 // `clubDancers`: the club's dancers (csts.ts, dancerKey); `dancerKey` makes
-// the same key of a name.
-export async function runWdsfCheck(clubDancers: () => Set<string>, dancerKey: (name: string) => string) {
+// the same key of a name; `createWatcherLookup`: finds the accounts watching a
+// couple of another club.
+export async function runWdsfCheck(
+  clubDancers: () => Set<string>,
+  dancerKey: (name: string) => string,
+  createWatcherLookup: () => (names: string[]) => string[],
+) {
   if (process.env.WDSF_RESULTS === "off" || job.running || Date.now() < job.nextAt) {
     return;
   }
@@ -236,9 +246,11 @@ export async function runWdsfCheck(clubDancers: () => Set<string>, dancerKey: (n
   job.running = true;
 
   try {
-    findCouples(clubDancers(), dancerKey);
+    const watchersOf = createWatcherLookup();
 
-    const task = nextTask();
+    findCouples(clubDancers(), dancerKey, watchersOf);
+
+    const task = nextTask(watchersOf);
 
     if (task) {
       try {
@@ -254,17 +266,23 @@ export async function runWdsfCheck(clubDancers: () => Set<string>, dancerKey: (n
   }
 }
 
-// The Czech couples entered somewhere with a dancer of the club.
-function findCouples(dancers: Set<string>, dancerKey: (name: string) => string) {
-  if (dancers.size === 0) {
-    return;
+// The Czech couples entered somewhere with a dancer of the club, or watched
+// (`guest`).
+function findCouples(dancers: Set<string>, dancerKey: (name: string) => string, watchersOf: (names: string[]) => string[]) {
+  // Nobody watches them any more.
+  for (const couple of clubCouples().filter((item) => item.guest === 1 && watchersOf(item.names.split(" & ")).length === 0)) {
+    getDb().prepare("DELETE FROM wdsf_couples WHERE couple_id = ?").run(couple.couple_id);
+    getDb().prepare("DELETE FROM wdsf_cache WHERE key = ?").run(`couple:${couple.couple_id}`);
   }
 
   const rows = getDb().prepare("SELECT data FROM wdsf_cache WHERE key LIKE 'entries:%'").all() as Array<{ data: string }>;
   const known = new Set(
-    (getDb().prepare("SELECT couple_id FROM wdsf_couples").all() as Array<{ couple_id: number }>).map((row) => row.couple_id),
+    (getDb().prepare("SELECT couple_id FROM wdsf_couples WHERE guest = 0").all() as Array<{ couple_id: number }>).map((row) => row.couple_id),
   );
-  const insert = getDb().prepare("INSERT OR IGNORE INTO wdsf_couples (couple_id, path, names, found_at) VALUES (?, ?, ?, ?)");
+  const insert = getDb().prepare(
+    `INSERT INTO wdsf_couples (couple_id, path, names, found_at, guest) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(couple_id) DO UPDATE SET guest = MIN(guest, excluded.guest)`,
+  );
 
   for (const row of rows) {
     let participants: StoredParticipant[] = [];
@@ -276,23 +294,31 @@ function findCouples(dancers: Set<string>, dancerKey: (name: string) => string) 
     }
 
     for (const couple of participants) {
-      if (!known.has(couple.coupleId) && couple.names.some((name) => dancers.has(dancerKey(name)))) {
-        known.add(couple.coupleId);
-        insert.run(couple.coupleId, couple.path, couple.names.join(" & "), new Date().toISOString());
+      if (known.has(couple.coupleId)) {
+        continue;
       }
+
+      const isOurs = couple.names.some((name) => dancers.has(dancerKey(name)));
+
+      if (isOurs || watchersOf(couple.names).length > 0) {
+        insert.run(couple.coupleId, couple.path, couple.names.join(" & "), new Date().toISOString(), isOurs ? 0 : 1);
+      }
+
+      known.add(couple.coupleId);
     }
   }
 }
 
 function clubCouples() {
-  return getDb().prepare("SELECT couple_id, path, names FROM wdsf_couples").all() as Array<{
+  return getDb().prepare("SELECT couple_id, path, names, guest FROM wdsf_couples").all() as Array<{
     couple_id: number;
+    guest: number;
     names: string;
     path: string;
   }>;
 }
 
-function nextTask(): Task | null {
+function nextTask(watchersOf: (names: string[]) => string[]): Task | null {
   const now = today();
   const until = addDays(now, lookAheadDays);
   const candidates: Array<Task & { priority: number }> = [];
@@ -306,7 +332,7 @@ function nextTask(): Task | null {
     const isCompeting = (stored?.data ?? []).some((item) => item.rank === null && item.date >= addDays(now, -2) && item.date <= now);
 
     if (!isFresh(stored, isCompeting ? 30 * 60_000 : 12 * 60 * 60_000)) {
-      candidates.push({ key, priority: stored ? (isCompeting ? 1 : 5) : 2, run: () => loadCouple(key, couple) });
+      candidates.push({ key, priority: stored ? (isCompeting ? 1 : 5) : 2, run: () => loadCouple(key, couple, watchersOf) });
     }
   }
 
@@ -340,7 +366,7 @@ function nextTask(): Task | null {
       const entriesKey = `entries:${slug.split("-").at(-1)}`;
       const entries = readCache<StoredParticipant[]>(entriesKey);
 
-      if (!isFresh(entries, (isSoon ? 12 : 24) * 60 * 60_000)) {
+      if (!isFresh(entries, (isSoon ? 12 : 24) * 60 * 60_000) || !hasCache(entriesKey.replace("entries:", "starts:"))) {
         candidates.push({ key: entriesKey, priority: entries ? 8 : 4, run: () => loadEntries(entriesKey, slug) });
       }
     }
@@ -361,15 +387,20 @@ async function loadEvent(key: string, path: string) {
 }
 
 async function loadEntries(key: string, slug: string) {
-  writeCache(key, parseParticipants(await fetchPage(`/Competitions/Participants/${slug}`)));
+  const all = parseParticipants(await fetchPage(`/Competitions/Participants/${slug}`));
+
+  writeCache(key.replace("entries:", "starts:"), all);
+  writeCache(key, all.filter((couple) => couple.nation === country));
 }
 
-async function loadCouple(key: string, couple: { couple_id: number; names: string; path: string }) {
+type StoredCouple = ReturnType<typeof clubCouples>[number];
+
+async function loadCouple(key: string, couple: StoredCouple, watchersOf: (names: string[]) => string[]) {
   const html = await fetchPage(couple.path);
   const results = parseCouple(html);
 
   writeCache(key, results);
-  await notifyResults(couple, results);
+  await notifyResults(couple, results, watchersOf);
 }
 
 // What is older than any competition still shown.
@@ -379,7 +410,7 @@ function pruneCache() {
 }
 
 // One notification for each result of a couple, in the first days after it.
-async function notifyResults(couple: { couple_id: number; names: string }, results: StoredResult[]) {
+async function notifyResults(couple: StoredCouple, results: StoredResult[], watchersOf: (names: string[]) => string[]) {
   for (const item of results.filter((result) => result.rank !== null && result.date >= addDays(today(), -3))) {
     const stateKey = `wdsf:${couple.couple_id}:${item.competitionId}`;
 
@@ -388,12 +419,18 @@ async function notifyResults(couple: { couple_id: number; names: string }, resul
     }
 
     writePushState(stateKey, new Date().toISOString());
-    await sendToTopic("results", {
+    const message = {
       body: `${couple.names}: ${item.rank === "–" ? "bez umístění" : `${item.rank} místo`}`,
       tag: `wdsf-${item.competitionId}`,
       title: `${categoryLabel(item)} · WDSF ${item.event} ${item.location.split(",")[0]}`,
       url: "/info#souteze",
-    });
+    };
+
+    if (couple.guest) {
+      await sendToUsers(watchersOf(couple.names.split(" & ")), message);
+    } else {
+      await sendToTopic("results", message);
+    }
   }
 }
 
@@ -401,14 +438,71 @@ function categoryLabel(item: Pick<StoredResult, "category" | "discipline">) {
   return [item.category, item.discipline].filter(Boolean).join(" ");
 }
 
+// --- Couples of any country, for those who watch them ---
+
+// Entered in the next weeks (or lately) and matching the name.
+export function findParticipants(matches: (names: string[]) => boolean) {
+  const found = new Map<number, StoredParticipant>();
+
+  for (const row of getDb().prepare("SELECT data FROM wdsf_cache WHERE key LIKE 'starts:%'").all() as Array<{ data: string }>) {
+    for (const couple of JSON.parse(row.data) as StoredParticipant[]) {
+      if (!found.has(couple.coupleId) && matches(couple.names)) {
+        found.set(couple.coupleId, couple);
+      }
+    }
+  }
+
+  return [...found.values()];
+}
+
+export function findParticipant(coupleId: number) {
+  for (const row of getDb().prepare("SELECT data FROM wdsf_cache WHERE key LIKE 'starts:%'").all() as Array<{ data: string }>) {
+    const couple = (JSON.parse(row.data) as StoredParticipant[]).find((item) => item.coupleId === coupleId);
+
+    if (couple) {
+      return couple;
+    }
+  }
+
+  return null;
+}
+
+// Its page is then read by the job like those of the club's couples.
+export function watchCouple(couple: StoredParticipant) {
+  getDb()
+    .prepare("INSERT OR IGNORE INTO wdsf_couples (couple_id, path, names, found_at, guest) VALUES (?, ?, ?, ?, 1)")
+    .run(couple.coupleId, couple.path, couple.names.join(" & "), new Date().toISOString());
+}
+
+// Where the couple goes and how it did (the last year); null: not read yet.
+export function getCoupleCompetitions(coupleId: number) {
+  const since = addDays(today(), -365);
+  const items = readCache<StoredResult[]>(`couple:${coupleId}`)?.data;
+
+  return (
+    items
+      ?.filter((item) => item.date >= since)
+      .map((item) => ({
+        city: item.location,
+        date: item.date,
+        id: item.competitionId,
+        label: categoryLabel(item),
+        rank: item.rank,
+        title: `WDSF ${item.event}`.trim(),
+      })) ?? null
+  );
+}
+
 // --- For the apps ---
 
 // The club's couples at international competitions: the next weeks and the
-// last two weeks (results).
-export function getInternationalEvents(): InternationalEvent[] {
+// last two weeks (results); those of other clubs only when the account
+// watches them.
+export function getInternationalEvents(watched: (names: string[]) => boolean): InternationalEvent[] {
   const now = today();
   const from = addDays(now, -14);
-  const items = clubCouples().flatMap((couple) =>
+  const couples = clubCouples().filter((couple) => !couple.guest || watched(couple.names.split(" & ")));
+  const items = couples.flatMap((couple) =>
     (readCache<StoredResult[]>(`couple:${couple.couple_id}`)?.data ?? [])
       .filter((item) => item.date >= from)
       .map((item) => ({ couple, item })),

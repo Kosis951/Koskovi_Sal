@@ -20,7 +20,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ n
 
   return (
     <InfoPage
-      competitions={getWeekendCompetitions(access?.username)}
+      competitions={getWeekendCompetitions(access?.username, new Date(), can.watchCouples(access))}
       initialSession={access ? { permissions: access.permissions, role: access.role, username: access.username } : null}
       newKind={canEdit ? announcementKinds.find((kind) => kind.value === nove)?.value : undefined}
       overview={await getInfoOverview(access)}

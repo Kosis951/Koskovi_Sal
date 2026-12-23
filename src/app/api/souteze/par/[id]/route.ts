@@ -15,7 +15,7 @@ type Context = {
 export async function GET(request: Request, context: Context) {
   const { id } = await context.params;
   const access = getAdminAccess(await cookies());
-  const isValid = /^\d{1,9}$/.test(id);
+  const isValid = /^-?\d{1,9}$/.test(id);
 
   if (isValid && access && new URL(request.url).searchParams.get("nacist") === "1") {
     await refreshCoupleProfile(access.username, Number(id));

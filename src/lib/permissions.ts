@@ -144,6 +144,8 @@ export const can = {
   manageHall: (holder: Holder) => Boolean(holder) && of(holder).hall === "all",
   seeLessons: (holder: Holder) => Boolean(holder) && of(holder).lessons !== "none",
   haveLessonCalendar: (holder: Holder) => Boolean(holder) && of(holder).lessons === "trainer",
+  // Trainers may also watch competing couples of other clubs.
+  watchCouples: (holder: Holder) => Boolean(holder) && (of(holder).lessons === "trainer" || of(holder).lessons === "all"),
   manageAllLessons: (holder: Holder) => Boolean(holder) && of(holder).lessons === "all",
   editSchedule: (holder: Holder) => Boolean(holder) && of(holder).schedule === "edit",
   manageCamps: (holder: Holder) => Boolean(holder) && of(holder).camps === "manage",
