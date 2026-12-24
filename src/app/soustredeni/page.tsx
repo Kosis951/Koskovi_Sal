@@ -16,6 +16,7 @@ export default async function Page() {
   const camps = getActiveCamps(campViewer(access));
 
   const mine = access ? getMyCamps(access.username) : [];
+  const hiddenMine = access ? getMyCamps(access.username, true) : [];
   const teaching = access ? getTeaching(access.username) : [];
   const timetables = getTimetables();
 
@@ -28,6 +29,7 @@ export default async function Page() {
       camps={camps}
       mine={mine}
       teaching={teaching}
+      hiddenMine={hiddenMine}
       timetables={timetables}
       initialSession={access ? { permissions: access.permissions, role: access.role, username: access.username } : null}
     />

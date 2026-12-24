@@ -21,7 +21,7 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent, type ReactNode } from "react";
-import { MyCampLink } from "@/components/camps/my-camp-link";
+import { MyCampsSection } from "@/components/camps/my-camps-section";
 import { TeachingLink } from "@/components/camps/teaching-link";
 import { TimetableLink } from "@/components/camps/timetable-link";
 import { CompetitionsSection } from "@/components/info/competitions-section";
@@ -255,14 +255,7 @@ export function InfoPage({
 
           <CompetitionsSection data={competitions} />
 
-          {overview.mine.length > 0 ? (
-            <section className="grid gap-2.5">
-              <h2 className="text-lg font-black">Moje přihlášky</h2>
-              {overview.mine.map((item) => (
-                <MyCampLink item={item} key={item.token} />
-              ))}
-            </section>
-          ) : null}
+          <MyCampsSection hidden={overview.hiddenMine} mine={overview.mine} />
 
           {overview.planned.length > 0 ? (
             <section className="grid gap-2.5">
@@ -270,7 +263,7 @@ export function InfoPage({
               {overview.planned.map((item, index) => (
                 <NowCard
                   // People without an account register on the camps' own site.
-                  href={!item.link ? undefined : session || !item.campId ? item.link : `${campsSiteUrl}/#/akce/${item.campId}`}
+                  href={!item.link ? undefined : session || item.link !== `/soustredeni/${item.campId}` ? item.link : `${campsSiteUrl}/#/akce/${item.campId}`}
                   icon={Tent}
                   isWarning={item.isWarning}
                   key={index}

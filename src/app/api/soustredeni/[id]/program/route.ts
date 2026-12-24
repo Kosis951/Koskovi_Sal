@@ -1,14 +1,31 @@
-import { NextRequest, NextResponse } from "next/server";
-import { getTimetable } from "@/lib/camp-plan-db";
+import { NextResponse } from "next/server";
+import { getTimetable, getTimetableSheets } from "@/lib/camp-plan-db";
+import { clubFont } from "@/lib/camp-sheet-font";
+import { sheetPage } from "@/lib/camp-sheet-page";
+import { campsSitePreflight, withCampsSite } from "@/lib/camps-site";
 
 export const dynamic = "force-dynamic";
 
-// The whole published timetable of a camp, for everybody (the apps; the web
-// shows it at /soustredeni/<id>/rozpis).
-export async function GET(_request: NextRequest, context: { params: Promise<{ id: string }> }) {
-  const timetable = getTimetable((await context.params).id);
+export const OPTIONS = campsSitePreflight;
+
+// The whole published timetable of a camp, for everybody (the apps and the
+// camps' site; the web shows it at /soustredeni/<id>/rozpis). With ?list= also
+// its days as they are in the PDF: "sheets" to show on a page, "print" with
+// the font inside, "html" as a page for the apps.
+export const GET = withCampsSite(async (request, context: { params: Promise<{ id: string }> }) => {
+  const { id } = await context.params;
+  const list = request.nextUrl.searchParams.get("list");
+  const timetable = getTimetable(id);
 
   return timetable
-    ? NextResponse.json(timetable, { headers: { "Cache-Control": "no-store" } })
+    ? NextResponse.json(
+        {
+          ...timetable,
+          ...(list === "sheets" ? { sheets: getTimetableSheets(id) } : {}),
+          ...(list === "print" ? { sheets: getTimetableSheets(id, clubFont()) } : {}),
+          ...(list === "html" ? { list: sheetPage(getTimetableSheets(id), clubFont()) } : {}),
+        },
+        { headers: { "Cache-Control": "no-store" } },
+      )
     : NextResponse.json({ message: "Rozpis soustředění zatím není zveřejněný." }, { status: 404 });
-}
+});

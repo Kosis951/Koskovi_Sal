@@ -65,34 +65,33 @@ export function campTimetable(camp: Camp, people: CampRegistration[], plan: Camp
   };
 }
 
-const fold = (value: string) => value.normalize("NFD").replace(/\p{M}+/gu, "").toLowerCase().trim();
+// Also in the pictures of the days (camp-sheet.ts).
+export const fold = (value: string) => value.normalize("NFD").replace(/\p{M}+/gu, "").toLowerCase().trim();
 
-// The lessons of a dancer or a trainer. A couple is there by the surnames, so
-// "Jan Novák" looks for the surname when there is no such full name. (The same
-// in the apps: CampTimetable.swift, CampTimetable.kt, camps.js.)
-export function searchTimetable({ days }: Pick<CampTimetable, "days">, query: string) {
+// The words of the query to look for in the lessons (folded texts); null:
+// nobody like that. A couple is there by the surnames, so "Jan Novák" looks
+// for the surname when there is no such full name. (The same in the apps:
+// camp-sheet-page.ts, CampTimetable.swift, CampTimetable.kt, camps.js.)
+export function findWords(lessons: string[], query: string) {
   const words = fold(query).split(/\s+/).filter(Boolean);
 
-  if (words.length === 0) {
-    return days;
-  }
+  return (
+    (words.length > 0 ? [words, words.slice(-1), words.slice(0, 1)] : []).find((wanted) =>
+      lessons.some((text) => wanted.every((word) => text.includes(word))),
+    ) ?? null
+  );
+}
 
-  for (const wanted of [words, words.slice(-1), words.slice(0, 1)]) {
-    const found = days
-      .map((day) => ({
-        ...day,
-        rows: day.rows.filter((row) => {
-          const text = fold(`${row.text} ${row.trainer}`);
+const rowText = (row: TimetableRow) => fold(`${row.text} ${row.trainer}`);
 
-          return row.kind === "lesson" && wanted.every((word) => text.includes(word));
-        }),
-      }))
-      .filter((day) => day.rows.length > 0);
+// The lessons of a dancer or a trainer.
+export function searchTimetable({ days }: Pick<CampTimetable, "days">, query: string) {
+  const lessons = days.map((day) => ({ ...day, rows: day.rows.filter((row) => row.kind === "lesson") }));
+  const words = findWords(lessons.flatMap((day) => day.rows.map(rowText)), query);
 
-    if (found.length > 0) {
-      return found;
-    }
-  }
-
-  return [];
+  return words
+    ? lessons
+        .map((day) => ({ ...day, rows: day.rows.filter((row) => words.every((word) => rowText(row).includes(word))) }))
+        .filter((day) => day.rows.length > 0)
+    : [];
 }

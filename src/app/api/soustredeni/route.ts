@@ -18,6 +18,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(
       {
         camps: getActiveCamps(campViewer(access)).map((camp) => ({ ...camp, freePlaces: getFreePlaces(camp) })),
+        hiddenMine: access ? getMyCamps(access.username, true) : [],
         mine: access ? getMyCamps(access.username) : [],
         teaching: access ? getTeaching(access.username) : [],
         timetables: getTimetables(),

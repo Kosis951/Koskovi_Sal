@@ -216,7 +216,7 @@ fun App() {
     LaunchedEffect(AppNavigation.pending) {
         val path = AppNavigation.pending ?: return@LaunchedEffect
         if (!path.startsWith("/soustredeni/trener/")) TrainerAccess.opened = null
-        Camps.openedTimetable = null
+        if (!path.startsWith("/soustredeni/") || !path.endsWith("/rozpis")) Camps.openedTimetable = null
         tab = when {
             path.startsWith("/rozpis") || path.startsWith("/lekce") || path.startsWith("/burza-lekci") -> Tab.Lessons
             path.startsWith("/info") || path.startsWith("/soustredeni") -> Tab.Info

@@ -368,6 +368,8 @@ struct MyCamp: Decodable, Identifiable, Hashable {
     let isAmountOpen: Bool
     let paidAt: String?
     let cancelledAt: String?
+    // Whose it is: one account may have sent it for more people.
+    var name: String?
 
     var id: String { token }
 
@@ -382,6 +384,8 @@ struct MyCamp: Decodable, Identifiable, Hashable {
 struct CampsResponse: Decodable {
     let camps: [Camp]
     var mine: [MyCamp]?
+    // Those the person does not want in Moje přihlášky.
+    var hiddenMine: [MyCamp]?
     // Where the account teaches.
     var teaching: [CampTeaching]?
     // The timetables that are out, for everybody.
@@ -415,6 +419,9 @@ final class CampModel {
 
     private(set) var camps: [Camp] = []
     private(set) var mine: [MyCamp] = []
+    private(set) var hiddenMine: [MyCamp] = []
+    // The registrations of the account; only those can be hidden.
+    private(set) var ownTokens: Set<String> = []
     private(set) var teaching: [CampTeaching] = []
     private(set) var timetables: [CampTimetableLink] = []
     private(set) var isLoaded = false
@@ -432,7 +439,12 @@ final class CampModel {
             let response = try await API.get("/api/soustredeni", as: CampsResponse.self)
             camps = response.camps
             timetables = response.timetables ?? []
-            mine = await withSaved(response.mine ?? [])
+            let hidden = response.hiddenMine ?? []
+            let own = response.mine ?? []
+            // An older web cannot hide them.
+            ownTokens = response.hiddenMine == nil ? [] : Set((own + hidden).map(\.token))
+            hiddenMine = hidden
+            mine = await withSaved(own, except: hidden)
             teaching = await withLinks(response.teaching ?? [])
             error = nil
             isLoaded = true
@@ -441,6 +453,15 @@ final class CampModel {
             if !isLoaded { camps = [] }
             self.error = error.localizedDescription
         }
+    }
+
+    // Hides one's own registration (nil: all of them), or shows it again; the
+    // registration stays.
+    func hide(_ isHidden: Bool, token: String? = nil) async throws {
+        var body: [String: Any] = ["hidden": isHidden]
+        if let token { body["token"] = token }
+        _ = try await API.send("PATCH", "/api/soustredeni/moje", body: body, as: MessageResponse.self)
+        await load()
     }
 
     func remember(_ token: String) {
@@ -474,11 +495,11 @@ final class CampModel {
         return result
     }
 
-    private func withSaved(_ own: [MyCamp]) async -> [MyCamp] {
+    private func withSaved(_ own: [MyCamp], except hidden: [MyCamp]) async -> [MyCamp] {
         var result = own
         let today = Dates.todayKey()
 
-        for token in UserDefaults.standard.stringArray(forKey: Self.tokensKey) ?? [] where !own.contains(where: { $0.token == token }) {
+        for token in UserDefaults.standard.stringArray(forKey: Self.tokensKey) ?? [] where !(own + hidden).contains(where: { $0.token == token }) {
             guard let found = try? await API.get("/api/soustredeni/platba/\(API.segment(token))", as: CampPaymentResponse.self),
                   let first = found.camp.sortedDays.first, let last = found.camp.sortedDays.last, last.date >= today
             else { continue }

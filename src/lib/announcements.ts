@@ -129,7 +129,8 @@ export type PlannedItem = {
   isWarning: boolean;
   // "Přihlášky jsou spuštěné", "Seminář"…
   label: string;
-  // Where it leads ("/soustredeni/<id>"), if anywhere.
+  // Where it leads ("/soustredeni/<id>" to register, "/soustredeni/<id>/rozpis"
+  // to the published timetable), if anywhere.
   link: string | null;
   title: string;
   to: string;
@@ -141,7 +142,8 @@ export type InfoOverview = {
   // Full: the accommodation is taken (every day).
   camps: Array<{ from: string; id: string; isFull: boolean; title: string; to: string }>;
   canEdit: boolean;
-  // The person's own registrations for camps.
+  // The person's own registrations for camps, and those they have hidden.
+  hiddenMine: MyCamp[];
   mine: MyCamp[];
   // Everything that is coming, by date (`camps` and `upcoming` together; those
   // two are for the apps that do not know this).

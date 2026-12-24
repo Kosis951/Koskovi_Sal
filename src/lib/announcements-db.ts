@@ -15,6 +15,7 @@ import {
 } from "@/lib/announcements";
 import { getBookings, isScheduleBookingId } from "@/lib/bookings-db";
 import { createNameLookup, isClubMember, normalizeUsername, type AdminAccess } from "@/lib/auth";
+import { getTimetables } from "@/lib/camp-plan-db";
 import { sortedDays } from "@/lib/camps";
 import { campViewer, getActiveCamps, getFreePlaces, getMyCamps, getPlannedCamps } from "@/lib/camps-db";
 import { getDb } from "@/lib/db";
@@ -329,6 +330,7 @@ export async function getInfoOverview(access: AdminAccess | null): Promise<InfoO
     canEdit: can.editNews(access),
     schedule: scheduleNow(todayKey),
     today: await getTodayItems(todayKey),
+    hiddenMine: access ? getMyCamps(access.username, true) : [],
     mine: access ? getMyCamps(access.username) : [],
     planned: plannedItems(access, upcoming),
     upcoming,
@@ -344,28 +346,33 @@ function plannedItems(access: AdminAccess | null, upcoming: InfoOverview["upcomi
   const mine = new Set(
     (access ? getMyCamps(access.username) : []).filter((item) => !item.cancelledAt).map((item) => item.campId),
   );
+  const timetables = new Set(getTimetables().map((item) => item.id));
   const camps = getPlannedCamps(campViewer(access)).map((camp): PlannedItem => {
     const days = sortedDays(camp);
     const free = Object.values(getFreePlaces(camp));
     const isFull = free.length > 0 && free.every((left) => left <= 0);
     const isMine = mine.has(camp.id);
+    // Who can still register gets there first; the timetable is in Info too.
+    const isTimetable = timetables.has(camp.id) && (isMine || !camp.isActive);
 
     return {
       campId: camp.id,
       from: days[0].date,
       isWarning: camp.isActive && isFull && !isMine,
-      label: isMine
-        ? "Máš odeslanou přihlášku"
-        : camp.isActive
-          ? isFull
-            ? camp.ownAccommodation === "never"
-              ? "Obsazeno"
-              : "Ubytování je obsazené, možnost vlastního ubytování"
-            : "Přihlášky jsou spuštěné"
-          : camp.isOpen
-            ? "Přihlášky skončily"
-            : "Přihlášky teď nejsou spuštěné",
-      link: camp.isActive ? `/soustredeni/${camp.id}` : null,
+      label: isTimetable
+        ? "Rozpis lekcí je zveřejněný"
+        : isMine
+          ? "Máš odeslanou přihlášku"
+          : camp.isActive
+            ? isFull
+              ? camp.ownAccommodation === "never"
+                ? "Obsazeno"
+                : "Ubytování je obsazené, možnost vlastního ubytování"
+              : "Přihlášky jsou spuštěné"
+            : camp.isOpen
+              ? "Přihlášky skončily"
+              : "Přihlášky teď nejsou spuštěné",
+      link: isTimetable ? `/soustredeni/${camp.id}/rozpis` : camp.isActive ? `/soustredeni/${camp.id}` : null,
       title: camp.title,
       to: days[days.length - 1].date,
     };

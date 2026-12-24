@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { CampTimetablePage } from "@/components/camps/camp-timetable-page";
 import { getAdminAccess } from "@/lib/auth";
-import { getTimetable } from "@/lib/camp-plan-db";
+import { getTimetable, getTimetableSheets } from "@/lib/camp-plan-db";
 import { campTodayKey } from "@/lib/camps-db";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +13,8 @@ export const metadata: Metadata = { robots: { follow: false, index: false }, tit
 
 // The whole timetable of a camp, for everybody once it is published.
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
-  const timetable = getTimetable((await params).id);
+  const { id } = await params;
+  const timetable = getTimetable(id);
 
   if (!timetable) {
     notFound();
@@ -24,6 +25,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   return (
     <CampTimetablePage
       initialSession={access ? { permissions: access.permissions, role: access.role, username: access.username } : null}
+      sheets={getTimetableSheets(id)}
       timetable={timetable}
       today={campTodayKey()}
     />

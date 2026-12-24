@@ -220,6 +220,8 @@ export type MyCamp = {
   cancelledAt?: string;
   from: string;
   isAmountOpen: boolean;
+  // Whose it is: one account may have sent it for more people.
+  name: string;
   paidAt?: string;
   title: string;
   to: string;

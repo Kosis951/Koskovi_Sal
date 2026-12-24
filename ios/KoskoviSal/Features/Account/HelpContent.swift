@@ -24,7 +24,8 @@ extension HelpTopic {
         "Trenéři na soustředění: svůj rozpis (koho a kdy učíš) najdeš přímo v aplikaci v Infu pod Učím na soustředění. Externí trenér účet nepotřebuje: na stránce z odkazu klepne na Otevřít v aplikaci a uvidí jen svůj rozpis.",
         "Rozpis lekcí na soustředění: v části Odkaz pro trenéra správce vybere účet trenéra a rozpis se mu ukáže v jeho aplikaci. Komu účet nevybere, tomu pošle odkaz.",
         "Trenéři na soustředění: u svého rozpisu vidíš odpočet, za jak dlouho končí lekce a kdo jde potom. Na konci lekce přijde upozornění s dalším párem. Na iPhonu běží odpočet i na zamčené obrazovce, na Androidu v oznámeních.",
-        "Rozpis soustředění: jakmile ho správce zveřejní, najdeš v Infu celý rozpis a v poli Najdi svoje jméno si vyhledáš svoje lekce. Přihlašovat se nemusíš.",
+        "Rozpis soustředění: jakmile ho správce zveřejní, otevřeš ho v Infu pod Rozpis soustředění nebo v Plánovaných akcích. Vypadá stejně jako PDF od správce a v poli Najdi svoje jméno si vyhledáš svoje lekce. Přihlašovat se nemusíš, je i na soustredeni.tkkoskovi.cz.",
+        "Moje přihlášky: když jsi přihlásil/a na soustředění i ostatní, skryješ si jejich přihlášky ikonou oka nebo tlačítkem Skrýt všechny. Přihlášky platí dál a pod Skryté přihlášky je zase vrátíš.",
     ]
 
     static let all: [HelpTopic] = [
@@ -80,7 +81,7 @@ extension HelpTopic {
                   text: "Najdeš tu deníky párů, které si tě vybraly jako trenéra. Ke každému záznamu můžeš připsat poznámku, pár ji uvidí v části Od trenéra. Můžeš jim zapsat i tréninkový plán.",
                   path: "/profil"),
         HelpTopic(id: "camps", icon: "tent", audience: .all, isNew: false, title: "Soustředění", place: "Info → Plánované akce",
-                  text: "Přihlášku na soustředění otevřeš v Infu v Plánovaných akcích. Odeslané přihlášky najdeš v Infu pod Moje přihlášky, i s platbou přes QR kód a se svými lekcemi z rozpisu soustředění. Přihlášku můžeš zrušit i sám/sama, storno se počítá podle počtu dní předem.",
+                  text: "Přihlášku na soustředění otevřeš v Infu v Plánovaných akcích. Odeslané přihlášky najdeš v Infu pod Moje přihlášky, i s platbou přes QR kód a se svými lekcemi z rozpisu soustředění. Přihlášku můžeš zrušit i sám/sama, storno se počítá podle počtu dní předem. Přihlášky, které tam vidět nechceš, skryješ ikonou oka nebo tlačítkem Skrýt všechny; platí dál a najdeš je pod Skryté přihlášky.",
                   path: "/info"),
         HelpTopic(id: "partner", icon: "person.2.circle", audience: .dancer, isNew: false, title: "Partner/ka", place: "Účet",
                   text: "Tančíte každý na svůj účet? V Účtu si najdi partnera nebo partnerku. Pak uvidíte lekce i deník společně a zájem o lekce dáváte za oba.",
@@ -110,7 +111,7 @@ extension HelpTopic {
                   text: "Trenér tu vidí, koho a kdy na soustředění učí. Ukáže se to, když organizátor vybere v rozpisu tvůj účet, nebo když otevřeš odkaz, který ti poslal, a klepneš na Otevřít v aplikaci. Bez účtu pak aplikace ukazuje jen tvůj rozpis, tlačítkem Celá aplikace TK Koškovi se dostaneš i k ostatnímu. Odkaz jde vložit i ručně: v přihlášení klepni na Jsem externí trenér a mám odkaz. V den lekcí nahoře běží odpočet do konce lekce a na jejím konci přijde upozornění, kdo jde další. Vypneš to přepínačem Odpočet a upozornění na konec lekce. Když se rozpis během dne změní, otevři aplikaci, ať se načte nový.",
                   path: "/info"),
         HelpTopic(id: "camp-timetable", icon: "text.magnifyingglass", audience: .all, isNew: true, title: "Rozpis soustředění", place: "Info → Rozpis soustředění",
-                  text: "Když správce rozpis lekcí na soustředění zveřejní, uvidíš ho v Infu celý, i bez přihlášení. Do pole Najdi svoje jméno napiš jméno tanečníka nebo trenéra a zůstanou jen jeho lekce ze všech dnů. Páry jsou v rozpisu podle příjmení.",
+                  text: "Když správce rozpis lekcí na soustředění zveřejní, uvidíš ho v Infu celý, i bez přihlášení. Otevřeš ho i klepnutím na soustředění v Plánovaných akcích. Vypadá jako PDF od správce, posuneš ho do stran a dvěma prsty přiblížíš. Do pole Najdi svoje jméno napiš jméno tanečníka nebo trenéra: uvidíš seznam jeho lekcí ze všech dnů a v rozpisu budou zvýrazněné. Páry jsou v rozpisu podle příjmení.",
                   path: "/info"),
     ]
 }

@@ -33,6 +33,9 @@ struct CampTimetable: Decodable {
 
     let camp: CampInfo
     let days: [Day]
+    // The days as they are in the PDF, a page for TimetableSheetView; an older
+    // web does not have it.
+    var list: String?
 
     // The lessons of a dancer or a trainer. A couple is there by the surnames,
     // so "Jan Novák" looks for the surname when there is no such full name (as
@@ -145,8 +148,18 @@ struct CampTimetableView: View {
         } else if timetable.days.count > 1 {
             dayPicker(timetable, shown)
         }
-        ForEach(isSearching ? found : found.filter { shown == "all" || $0.dateKey == shown }, id: \.dateKey) { day in
-            dayCard(day)
+        // The sheet shows the chosen day; the found lessons are listed too.
+        if isSearching || timetable.list == nil {
+            ForEach(isSearching ? found : found.filter { shown == "all" || $0.dateKey == shown }, id: \.dateKey) { day in
+                dayCard(day)
+            }
+        }
+        if let list = timetable.list {
+            TimetableSheetView(html: list, day: shown, query: isSearching ? query : "")
+                .frame(height: 560)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.line, lineWidth: 1))
+            FieldNote(text: "Rozpis posuneš do stran a dvěma prsty přiblížíš.")
         }
     }
 
@@ -204,7 +217,7 @@ struct CampTimetableView: View {
 
     private func load() async {
         do {
-            timetable = try await API.get("/api/soustredeni/\(API.segment(item.id))/program", as: CampTimetable.self)
+            timetable = try await API.get("/api/soustredeni/\(API.segment(item.id))/program?list=html", as: CampTimetable.self)
             error = nil
         } catch is CancellationError {
             return

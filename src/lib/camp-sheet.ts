@@ -1,4 +1,5 @@
 import { blockAt, dayRows, daySlots, isInOtherHall, isRest, planName, slotKey, type CampPlan, type PlanBreak } from "@/lib/camp-plan";
+import { fold } from "@/lib/camp-timetable";
 import { sortedDays, type Camp, type CampRegistration } from "@/lib/camps";
 
 // The timetable of one day as a picture in the club's colours, an A4 page on
@@ -199,6 +200,8 @@ export function daySheets(camp: SheetCamp, people: SheetPerson[], plan: CampPlan
         const isPair = pair.length === 2 && !isElsewhere && cellHeight >= 28 && name.length * 0.58 * 12 > columnWidth - 28;
 
         parts.push(
+          // Who it is for the search in the published timetable.
+          `<g data-lesson="${escape(fold(`${name} ${trainer.name}`))}">`,
           box(x, y, columnWidth, cellHeight, "#cfeafb"),
           `<path d="M${(x + 8).toFixed(1)} ${y.toFixed(1)}a8 8 0 0 0-8 8v${(cellHeight - 16).toFixed(1)}a8 8 0 0 0 8 8z" fill="#008fcc"/>`,
           ...(isPair
@@ -216,6 +219,8 @@ export function daySheets(camp: SheetCamp, people: SheetPerson[], plan: CampPlan
               : text("druhý sál", { anchor: "end", color: "#0079ad", size: 10.5, width: 60, x: x + columnWidth - 9, y: middle(y, cellHeight, 10.5) }),
           );
         }
+
+        parts.push("</g>");
       });
     });
 

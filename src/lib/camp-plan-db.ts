@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { getAdminUsers } from "@/lib/admin-users-db";
 import { createNameLookup, normalizeUsername } from "@/lib/auth";
 import { isPresent, ownPlanLessons, parsePlan, trainerDays, type CampPlan } from "@/lib/camp-plan";
+import { daySheets } from "@/lib/camp-sheet";
 import { campTimetable } from "@/lib/camp-timetable";
 import { sortedDays, type Camp, type CampRegistration, type CampTeaching, type CampTimetableLink } from "@/lib/camps";
 import { campTodayKey, getCamp, getCamps, getRegistrations } from "@/lib/camps-db";
@@ -149,6 +150,21 @@ export function getTimetable(campId: string) {
     getRegistrations(camp.id).filter((registration) => !registration.cancelledAt),
     plan,
   );
+}
+
+// Its days as they are in the PDF; fontCss: see daySheets.
+export function getTimetableSheets(campId: string, fontCss = "") {
+  const camp = getCamp(campId);
+  const plan = camp ? getCampPlan(camp) : null;
+
+  return camp && plan?.isPublished
+    ? daySheets(
+        camp,
+        getRegistrations(camp.id).filter((registration) => !registration.cancelledAt),
+        plan,
+        fontCss,
+      )
+    : [];
 }
 
 // The camps with such a timetable, until they are over.

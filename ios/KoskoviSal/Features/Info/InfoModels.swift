@@ -80,7 +80,8 @@ struct PlannedItem: Decodable, Hashable {
     // "Přihlášky jsou spuštěné", "Seminář"…
     let label: String
     var isWarning = false
-    // Where it leads ("/soustredeni/<id>"), if anywhere.
+    // Where it leads ("/soustredeni/<id>", "/soustredeni/<id>/rozpis"), if
+    // anywhere.
     var link: String?
 }
 

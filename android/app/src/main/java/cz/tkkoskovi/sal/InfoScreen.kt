@@ -40,7 +40,6 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.EventNote
-import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material.icons.rounded.EmojiPeople
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -135,7 +134,8 @@ data class InfoToday(val title: String = "", val kind: String = "", val start: S
 data class InfoEvent(val title: String = "", val eventType: String = "", val from: String = "", val to: String = "")
 
 // A camp, a seminar… that is coming; label: "Přihlášky jsou spuštěné",
-// "Seminář"…; link: where it leads ("/soustredeni/<id>"), if anywhere.
+// "Seminář"…; link: where it leads ("/soustredeni/<id>",
+// "/soustredeni/<id>/rozpis"), if anywhere.
 @Serializable
 data class PlannedItem(
     val title: String = "",
@@ -339,10 +339,7 @@ fun InfoScreen(model: InfoModel, session: SessionModel) {
                     EmptyCard(Icons.Rounded.CheckCircleOutline, "Dnes nic mimořádného", "Žádný externí trenér se teď nechystá.")
                 }
                 CompetitionsEntryCard { competitions = true }
-                if (!Tour.isActive && Camps.mine.isNotEmpty()) {
-                    SectionTitle("Moje přihlášky", Icons.Rounded.TaskAlt)
-                    Camps.mine.forEach { mine -> MyCampRow(mine) { Camps.pendingRegistration = mine.token } }
-                }
+                if (!Tour.isActive) MyCampsSection()
                 if (overview.plannedItems.isNotEmpty()) SectionTitle("Plánované akce", Icons.Rounded.EventNote)
                 overview.plannedItems.forEach { event ->
                     NowCard(

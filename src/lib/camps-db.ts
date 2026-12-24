@@ -411,6 +411,7 @@ type RegistrationRow = {
   accommodation: string;
   amount: number;
   amount_open: number;
+  is_hidden: number;
   arrival: string;
   camp_id: string;
   cancel_fee: number;
@@ -711,8 +712,26 @@ export function getRegistrationByToken(token: string) {
     : null;
 }
 
-// The account's own registrations for camps that are not over yet.
-export function getMyCamps(username: string): MyCamp[] {
+// Hides the account's own registration (without a token all of them) from its
+// Moje přihlášky, or shows it again; how many there are.
+export function hideMyCamps(username: string, isHidden: boolean, token?: string) {
+  const key = normalizeUsername(username);
+  const db = getDb();
+  const rows = (
+    db.prepare("SELECT id, token, username FROM camp_registrations WHERE username IS NOT NULL").all() as Array<
+      Pick<RegistrationRow, "id" | "token" | "username">
+    >
+  ).filter((row) => normalizeUsername(row.username ?? "") === key && (token === undefined || row.token === token));
+  const update = db.prepare("UPDATE camp_registrations SET is_hidden = ? WHERE id = ?");
+
+  db.transaction(() => rows.forEach((row) => update.run(isHidden ? 1 : 0, row.id)))();
+
+  return rows.length;
+}
+
+// The account's own registrations for camps that are not over yet, without
+// those it has hidden (or only those).
+export function getMyCamps(username: string, isHidden = false): MyCamp[] {
   const key = normalizeUsername(username);
   const today = campTodayKey();
   const rows = getDb()
@@ -720,7 +739,7 @@ export function getMyCamps(username: string): MyCamp[] {
     .all() as RegistrationRow[];
 
   return rows
-    .filter((row) => normalizeUsername(row.username ?? "") === key)
+    .filter((row) => normalizeUsername(row.username ?? "") === key && (row.is_hidden === 1) === isHidden)
     .flatMap((row) => {
       const camp = getCamp(row.camp_id);
       const days = camp ? sortedDays(camp) : [];
@@ -733,6 +752,7 @@ export function getMyCamps(username: string): MyCamp[] {
             cancelledAt: row.cancelled_at ?? undefined,
             from: days[0].date,
             isAmountOpen: row.amount_open === 1,
+            name: [`${row.first_name} ${row.last_name}`, row.partner_name].filter(Boolean).join(" a "),
             paidAt: row.paid_at ?? undefined,
             title: camp.title,
             to,

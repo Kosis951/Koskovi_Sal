@@ -124,13 +124,8 @@ struct InfoScreen: View {
                         VStack(spacing: 14) {
                             nowCards(overview)
                             CompetitionsEntryCard()
-                            if !TourModel.shared.isActive && !CampModel.shared.mine.isEmpty {
-                                SectionTitle(text: "Moje přihlášky", systemImage: "checkmark.seal")
-                                    .padding(.top, 4)
-                                ForEach(CampModel.shared.mine) { item in
-                                    Button { AppNavigation.shared.pendingRegistration = item.token } label: { MyCampRow(item: item) }
-                                        .buttonStyle(.plain)
-                                }
+                            if !TourModel.shared.isActive {
+                                MyCampsSection()
                             }
                             if !overview.plannedItems.isEmpty {
                                 SectionTitle(text: "Plánované akce", systemImage: "calendar.badge.clock")
@@ -195,6 +190,8 @@ struct InfoScreen: View {
             .onDisappear { model.markSeen() }
             .campSheets()
             .sheet(item: $timetable) { CampTimetableView(item: $0) }
+            .task { openTimetable() }
+            .onChange(of: AppNavigation.shared.pendingTimetable) { openTimetable() }
             .sheet(item: $editing) { draft in
                 AnnouncementEditView(draft: draft) { message in
                     notice = message
@@ -212,6 +209,16 @@ struct InfoScreen: View {
             } message: { item in
                 Text("„\(item.title)“ přijde znovu jako upozornění do telefonů.")
             }
+        }
+    }
+
+    // From Plánované akce or a link.
+    private func openTimetable() {
+        guard let id = AppNavigation.shared.pendingTimetable else { return }
+        AppNavigation.shared.pendingTimetable = nil
+        Task {
+            if !CampModel.shared.timetables.contains(where: { $0.id == id }) { await CampModel.shared.load() }
+            timetable = CampModel.shared.timetables.first { $0.id == id }
         }
     }
 

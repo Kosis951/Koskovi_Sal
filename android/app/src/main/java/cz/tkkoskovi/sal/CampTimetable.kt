@@ -1,6 +1,9 @@
 package cz.tkkoskovi.sal
 
+import android.annotation.SuppressLint
 import android.content.Context
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -9,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,11 +34,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
+import org.json.JSONObject
 import java.text.Normalizer
 
 // A camp whose timetable is out, for everybody.
@@ -43,7 +49,16 @@ data class CampTimetableLink(val id: String, val title: String = "", val from: S
 
 // The whole timetable (/api/soustredeni/<id>/program).
 @Serializable
-data class CampTimetable(val days: List<Day> = emptyList()) {
+data class CampTimetable(
+    val camp: Info = Info(),
+    val days: List<Day> = emptyList(),
+    // The days as they are in the PDF, a page for TimetableSheet; an older web
+    // does not have it.
+    val list: String? = null,
+) {
+    @Serializable
+    data class Info(val title: String = "", val from: String = "", val to: String = "")
+
     @Serializable
     data class Day(val dateKey: String, val rows: List<Row> = emptyList())
 
@@ -100,7 +115,7 @@ fun CampTimetableScreen(item: CampTimetableLink, onBack: () -> Unit) {
 
     suspend fun load() {
         try {
-            timetable = Api.get<CampTimetable>("/api/soustredeni/${Api.segment(item.id)}/program")
+            timetable = Api.get<CampTimetable>("/api/soustredeni/${Api.segment(item.id)}/program?list=html")
             error = null
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -121,7 +136,13 @@ fun CampTimetableScreen(item: CampTimetableLink, onBack: () -> Unit) {
     val shown = choice?.takeIf { it == "all" || it in keys } ?: keys.firstOrNull { it >= today } ?: "all"
 
     ScreenScaffold(
-        header = { SubHeader("Rozpis soustředění", "${item.title} · ${campRange(item.from, item.to)}", onBack) },
+        header = {
+            // Opened from a link before the camps are loaded: only the id is known.
+            val title = item.title.ifEmpty { timetable?.camp?.title.orEmpty() }
+            val from = item.from.ifEmpty { timetable?.camp?.from.orEmpty() }
+            val to = item.to.ifEmpty { timetable?.camp?.to.orEmpty() }
+            SubHeader("Rozpis soustředění", if (from.isEmpty()) title else "$title · ${campRange(from, to)}", onBack)
+        },
         onRefresh = { load() },
     ) {
         error?.let { item { ErrorBanner(it) } }
@@ -147,7 +168,9 @@ fun CampTimetableScreen(item: CampTimetableLink, onBack: () -> Unit) {
                 }
             }
         }
-        found.filter { searching || shown == "all" || it.dateKey == shown }.forEach { day ->
+        val list = timetable?.list
+        // The sheet shows the chosen day; the found lessons are listed too.
+        found.filter { searching || (list == null && (shown == "all" || it.dateKey == shown)) }.forEach { day ->
             item(key = "day-${day.dateKey}") {
                 Card {
                     Text(dayTitleCapital(day.dateKey), color = P.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
@@ -169,5 +192,68 @@ fun CampTimetableScreen(item: CampTimetableLink, onBack: () -> Unit) {
                 }
             }
         }
+        if (list != null) {
+            item(key = "sheet") { TimetableSheet(list, shown, if (searching) query else "") }
+            item(key = "sheet-note") { FieldNote("Rozpis posuneš do stran a dvěma prsty přiblížíš.") }
+        }
     }
+}
+
+// The timetable as it is in the PDF (camp-sheet-page.ts on the web): shows the
+// chosen day ("all": every one) and makes the lessons found stand out.
+@SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
+@Composable
+private fun TimetableSheet(html: String, day: String, query: String) {
+    val state = remember { SheetState() }
+
+    AndroidView(
+        modifier = Modifier.fillMaxWidth().height(560.dp).clip(RoundedCornerShape(12.dp)),
+        factory = { context ->
+            WebView(context).apply {
+                settings.javaScriptEnabled = true
+                settings.useWideViewPort = true
+                settings.builtInZoomControls = true
+                settings.displayZoomControls = false
+                setBackgroundColor(android.graphics.Color.WHITE)
+                webViewClient = object : WebViewClient() {
+                    override fun onPageFinished(view: WebView, url: String?) {
+                        state.isReady = true
+                        view.evaluateJavascript(state.script, null)
+                    }
+
+                    override fun onScaleChanged(view: WebView, oldScale: Float, newScale: Float) {
+                        if (state.firstScale == 0f) state.firstScale = oldScale
+                        state.isZoomed = newScale > state.firstScale * 1.05f
+                    }
+                }
+                // Two fingers, and moving around the enlarged sheet, belong to
+                // it and not to the scrolling screen.
+                setOnTouchListener { view, event ->
+                    if (event.pointerCount > 1 || state.isZoomed) view.parent?.requestDisallowInterceptTouchEvent(true)
+                    false
+                }
+            }
+        },
+        update = { view ->
+            val script = "showTimetable(${JSONObject.quote(day)}, ${JSONObject.quote(query)})"
+            val isSame = state.script == script
+            state.script = script
+            if (state.html != html) {
+                state.html = html
+                state.isReady = false
+                view.loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
+            } else if (state.isReady && !isSame) {
+                view.evaluateJavascript(script, null)
+            }
+        },
+        onRelease = { it.destroy() },
+    )
+}
+
+private class SheetState {
+    var html = ""
+    var script = ""
+    var isReady = false
+    var firstScale = 0f
+    var isZoomed = false
 }
