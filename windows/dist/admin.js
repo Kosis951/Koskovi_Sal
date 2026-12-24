@@ -1603,6 +1603,7 @@ function changePlan(edit) {
 
 async function makePlan(fill = false) {
   const view = admin.campView;
+  view.moving = null;
   view.seed += 1;
   view.asked = (view.asked ?? 0) + 1;
   view.working = true;
@@ -1706,6 +1707,15 @@ function adminCampPlan() {
       ${planFound(view)}`
     : "";
 
+  // A lesson chosen to be moved; the next click says where.
+  const moving = plan.lessons.find((item) => planKey(item.trainerId, item.date, item.start) === view.moving);
+  const movingBar = moving
+    ? `<div class="notice plan-moving"><span class="grow"><b>${esc(shown.people.find((person) => person.id === moving.registrationId)?.name ?? "zrušená přihláška")}</b> · ${esc(planTrainer(view, moving.trainerId))}<br>
+        <span class="small">Klikni, kam lekci přesunout, nebo s kým ji prohodit. Jde to i na jiný den.</span></span><button class="btn secondary" data-ax="plan-move-cancel">Zrušit</button></div>`
+    : plan.lessons.length
+      ? `<div class="small muted" style="margin-bottom:8px">Lekci přetáhni na jiný čas u stejného trenéra. Na jiný den ji přetáhneš přes tlačítko toho dne. Když tam už nějaká je, prohodí se.</div>`
+      : "";
+
   const table = day
     ? `<div class="card plan-table" style="--trainers:${shown.trainers.length}">
         <div class="plan-row plan-header"><span></span>${shown.trainers.map((trainer) => `<b>${esc(trainer.name)}</b>`).join("")}</div>
@@ -1725,8 +1735,9 @@ function adminCampPlan() {
                     const blocked = plan.blocked.some((item) => planKey(item.trainerId, item.date, item.start) === key);
                     const title = lesson ? shown.people.find((person) => person.id === lesson.registrationId)?.name ?? "zrušená přihláška" : blocked ? "neučí" : "volno";
                     const style = cell.issues.length ? kindStyle("busy") : lesson ? kindStyle("training") : "";
-                    return `<button class="plan-slot ${lesson ? "taken" : blocked ? "blocked" : ""}" style="${column};${style}" data-ax="plan-cell" data-id="${esc(key)}" data-start="${row.start}" data-trainer="${esc(cell.trainerId)}" data-date="${day.date}" title="${esc(cell.issues.join(", "))}">
-                      ${lesson?.isLocked ? "🔒 " : ""}${esc(title)}${cell.issues.length ? `<small>⚠ ${esc(cell.issues.join(", "))}</small>` : ""}</button>`;
+                    const target = moving && canMovePlan(plan, moving, key);
+                    return `<button class="plan-slot ${lesson ? "taken" : blocked ? "blocked" : ""} ${target ? "target" : ""} ${view.moving === key ? "source" : ""}" style="${column};${style}" data-ax="plan-cell" data-id="${esc(key)}" data-start="${row.start}" data-trainer="${esc(cell.trainerId)}" data-date="${day.date}" title="${esc(cell.issues.join(", "))}">
+                      ${target ? `<small>${lesson ? "prohodit" : "sem"}</small>` : ""}${lesson?.isLocked ? "🔒 " : ""}${esc(title)}${cell.issues.length ? `<small>⚠ ${esc(cell.issues.join(", "))}</small>` : ""}</button>`;
                   })
                   .join("");
             return `<div class="plan-row"><time>${esc(row.start)}<small>${esc(row.end)}</small></time>${cells}</div>`;
@@ -1764,7 +1775,7 @@ function adminCampPlan() {
           .join("")}</div></details>`
     : "";
 
-  return `${head}${overview}${plan.lessons.length || days.length ? `${tools}${chips}${table}` : ""}${linksCard}${peopleList}`;
+  return `${head}${overview}${plan.lessons.length || days.length ? `${tools}${chips}${movingBar}${table}` : ""}${linksCard}${peopleList}`;
 }
 
 function planFound(view) {
@@ -1936,6 +1947,92 @@ async function printSheets(sheets) {
 }
 
 // What to put in one slot.
+// Another time of the same trainer, when the trainer teaches then.
+const canMovePlan = (plan, lesson, key) =>
+  key !== planKey(lesson.trainerId, lesson.date, lesson.start) &&
+  key.startsWith(`${lesson.trainerId}|`) &&
+  !plan.blocked.some((item) => planKey(item.trainerId, item.date, item.start) === key);
+
+// The lesson goes to that time; one that is there already goes where the
+// first one was. Both stay there when the timetable is made again.
+function movePlanLesson(from, to) {
+  admin.campView.moving = null;
+  changePlan((plan) => {
+    const at = (key) => plan.lessons.find((item) => planKey(item.trainerId, item.date, item.start) === key);
+    const lesson = at(from);
+    const other = at(to.key);
+    if (!lesson) return;
+    if (other) Object.assign(other, { date: lesson.date, end: lesson.end, isLocked: true, start: lesson.start });
+    Object.assign(lesson, { date: to.date, end: minutesToTime(minutes(to.start) + plan.settings.lessonMinutes), isLocked: true, start: to.start });
+  });
+}
+
+// Dragging a lesson with the mouse. By hand: the app's window takes the
+// system's drag and drop for files.
+document.addEventListener("pointerdown", (event) => {
+  const source = event.target.closest?.(".plan-slot.taken");
+  const view = admin.campView;
+  if (!source || event.button !== 0 || event.pointerType === "touch" || !view?.plan || view.moving) return;
+  const from = source.dataset.id;
+  const lesson = view.plan.lessons.find((item) => planKey(item.trainerId, item.date, item.start) === from);
+  if (!lesson) return;
+  let ghost = null;
+  let target = null;
+
+  const find = (x, y) => {
+    const element = document.elementFromPoint(x, y);
+    // Over another day's button that day opens.
+    const day = element?.closest('[data-ax="plan-day"]');
+    if (day && day.dataset.id !== view.date) {
+      view.date = day.dataset.id;
+      render();
+      return null;
+    }
+    const slot = element?.closest(".plan-slot");
+    return slot && canMovePlan(view.plan, lesson, slot.dataset.id) ? slot : null;
+  };
+  const move = (next) => {
+    if (!ghost) {
+      if (Math.hypot(next.clientX - event.clientX, next.clientY - event.clientY) < 6) return;
+      ghost = document.createElement("div");
+      ghost.className = "plan-ghost";
+      ghost.textContent = view.view.people.find((person) => person.id === lesson.registrationId)?.name ?? "zrušená přihláška";
+      document.body.append(ghost);
+      document.body.classList.add("plan-dragging");
+    }
+    ghost.style.left = `${next.clientX + 12}px`;
+    ghost.style.top = `${next.clientY + 8}px`;
+    target = find(next.clientX, next.clientY);
+    for (const slot of document.querySelectorAll(".plan-slot.over")) if (slot !== target) slot.classList.remove("over");
+    target?.classList.add("over");
+  };
+  const end = (last) => {
+    document.removeEventListener("pointermove", move);
+    document.removeEventListener("pointerup", end);
+    document.removeEventListener("pointercancel", end);
+    document.removeEventListener("keydown", cancel);
+    if (!ghost) return;
+    ghost.remove();
+    document.body.classList.remove("plan-dragging");
+    for (const slot of document.querySelectorAll(".plan-slot.over")) slot.classList.remove("over");
+    // The click that comes after dragging is not one.
+    const stop = (click) => click.stopPropagation();
+    document.addEventListener("click", stop, { capture: true, once: true });
+    setTimeout(() => document.removeEventListener("click", stop, { capture: true }), 0);
+    if (last.type === "pointerup" && admin.campView === view) {
+      const place = find(last.clientX, last.clientY);
+      if (place) movePlanLesson(from, { date: place.dataset.date, key: place.dataset.id, start: place.dataset.start });
+    }
+  };
+  const cancel = (key) => {
+    if (key.key === "Escape") end(key);
+  };
+  document.addEventListener("pointermove", move);
+  document.addEventListener("pointerup", end);
+  document.addEventListener("pointercancel", end);
+  document.addEventListener("keydown", cancel);
+});
+
 function planCellDialog(target) {
   const view = admin.campView;
   const { plan, view: shown } = view;
@@ -1955,6 +2052,7 @@ function planCellDialog(target) {
     <div class="header"><div class="grow"><h1 style="font-size:20px">${esc(planTrainer(view, trainerId))}</h1><p>${esc(capital(dayLong(target.dataset.date)))} · ${esc(target.dataset.start)}</p></div></div>
     <div class="camp-form">
       <div class="actions" style="justify-content:flex-start;flex-wrap:wrap;margin:0">
+        ${lesson ? `<button class="btn" data-ax="plan-move">Přesunout nebo prohodit</button>` : ""}
         ${lesson ? `<button class="btn secondary" data-ax="plan-lock">${lesson.isLocked ? "Odemknout" : "Zamknout na místě"}</button>` : ""}
         ${lesson || blocked ? `<button class="btn secondary" data-ax="plan-put" data-person="">Volno</button>` : ""}
         ${blocked ? "" : `<button class="btn secondary" data-ax="plan-block">Trenér v tu dobu neučí</button>`}
@@ -2376,7 +2474,20 @@ document.addEventListener("click", async (event) => {
     admin.campView.date = id;
     render();
   } else if (action === "plan-cell") {
-    planCellDialog(target);
+    const { moving, plan } = admin.campView;
+    const lesson = moving && plan.lessons.find((item) => planKey(item.trainerId, item.date, item.start) === moving);
+    if (lesson && canMovePlan(plan, lesson, id)) {
+      movePlanLesson(moving, { date: target.dataset.date, key: id, start: target.dataset.start });
+    } else {
+      planCellDialog(target);
+    }
+  } else if (action === "plan-move") {
+    admin.campView.moving = admin.planCell.key;
+    modal.innerHTML = "";
+    render();
+  } else if (action === "plan-move-cancel") {
+    admin.campView.moving = null;
+    render();
   } else if (action === "plan-put") {
     planPut(target.dataset.person ? Number(target.dataset.person) : null);
   } else if (action === "plan-decline") {

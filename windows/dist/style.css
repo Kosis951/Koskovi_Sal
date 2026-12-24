@@ -350,6 +350,14 @@ input:focus, select:focus, textarea:focus { outline: 2px solid color-mix(in srgb
 .plan-slot.blocked { background: var(--subtle); font-style: italic; }
 .plan-slot small { font-weight: 600; font-size: 11px; }
 .plan-slot:hover { outline: 2px solid var(--line); }
+.plan-slot.taken { cursor: grab; }
+.plan-slot.target { border: 2px dashed var(--accent); }
+.plan-slot.target small { color: var(--accent); }
+.plan-slot.source { opacity: .5; }
+.plan-slot.over { outline: 3px solid var(--accent); }
+.plan-dragging, .plan-dragging * { cursor: grabbing !important; user-select: none; }
+.plan-ghost { position: fixed; z-index: 100; pointer-events: none; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 7px 12px; border-radius: 8px; border: 1px solid var(--training-line); background: var(--training-bg); color: var(--training-ink); font-weight: 700; font-size: 13px; box-shadow: 0 6px 20px rgb(0 0 0 / .2); }
+.plan-moving { display: flex; align-items: center; gap: 12px; position: sticky; top: 0; z-index: 5; }
 .plan-pause { display: grid; place-items: center; font-size: 12px; font-weight: 600; color: var(--muted); background: var(--subtle); border-radius: 8px; padding: 4px; }
 .list-row.on { outline: 2px solid var(--accent); }
 .plan-settings .section:first-of-type { border-top: 0; margin-top: 0; }

@@ -199,6 +199,8 @@ struct AdminCampPlanView: View {
     @State private var showsSettings = false
     @State private var showsBlocks = false
     @State private var showsPeople = false
+    // The lesson being moved; the next tap says where.
+    @State private var moving: PlanLesson?
     @State private var sheets: CampDaySheets?
     @State private var links: [String: String] = [:]
     @State private var query = ""
@@ -243,6 +245,9 @@ struct AdminCampPlanView: View {
                 }
             }
             .padding(16)
+        }
+        .safeAreaInset(edge: .bottom) {
+            if let moving { movingBar(moving) }
         }
         .pageBackground()
         .navigationTitle("Rozpis lekcí")
@@ -526,7 +531,9 @@ struct AdminCampPlanView: View {
                     Text(pauses[0].pause).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.inkMuted)
                 } else {
                     ForEach(row.cells, id: \.trainerId) { cell in
-                        if cell.isSlot {
+                        if cell.isSlot, let moving, isTarget(moving, plan, day.date, row, cell) {
+                            targetSlot(moving, plan, view, day.date, row, cell)
+                        } else if cell.isSlot {
                             slot(plan, view, day.date, row, cell)
                         } else if !cell.pause.isEmpty {
                             HStack {
@@ -556,6 +563,9 @@ struct AdminCampPlanView: View {
         return VStack(alignment: .leading, spacing: 3) {
             Menu {
                 if let lesson {
+                    Button("Přesunout nebo prohodit", systemImage: "arrow.left.arrow.right") {
+                        withAnimation(.snappy) { moving = lesson }
+                    }
                     Button(lesson.isLocked ? "Odemknout" : "Zamknout na místě", systemImage: lesson.isLocked ? "lock.open" : "lock") {
                         change { plan in
                             if let index = plan.lessons.firstIndex(where: { $0.key == key }) { plan.lessons[index].isLocked.toggle() }
@@ -607,6 +617,97 @@ struct AdminCampPlanView: View {
                     .font(.caption)
                     .foregroundStyle(Theme.busy.ink)
             }
+        }
+    }
+
+    // --- Moving a lesson, or swapping two ---
+
+    // Another time of the same trainer, when the trainer teaches then.
+    private func isTarget(
+        _ moving: PlanLesson, _ plan: CampPlan, _ date: String, _ row: CampPlanView.Row, _ cell: CampPlanView.Cell
+    ) -> Bool {
+        let key = "\(cell.trainerId)|\(date)|\(row.start)"
+        return cell.trainerId == moving.trainerId && key != moving.key && !plan.blocked.contains { $0.key == key }
+    }
+
+    private func targetSlot(
+        _ moving: PlanLesson, _ plan: CampPlan, _ view: CampPlanView, _ date: String, _ row: CampPlanView.Row, _ cell: CampPlanView.Cell
+    ) -> some View {
+        let key = "\(cell.trainerId)|\(date)|\(row.start)"
+        let lesson = plan.lessons.first { $0.key == key }
+        let name = lesson.map(personName) ?? "volno"
+
+        return Button { move(moving, to: key, date, row) } label: {
+            HStack(spacing: 8) {
+                Text(trainerName(cell.trainerId))
+                    .font(.caption)
+                    .foregroundStyle(Theme.inkMuted)
+                    .lineLimit(1)
+                    .frame(width: 84, alignment: .leading)
+                HStack(spacing: 6) {
+                    Text(name)
+                        .font(.subheadline.weight(lesson == nil ? .regular : .semibold))
+                        .foregroundStyle(lesson == nil ? Theme.inkSoft : Theme.training.ink)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                    Text(lesson == nil ? "sem" : "prohodit")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(Theme.accent)
+                }
+                .padding(.horizontal, 10)
+                .frame(minHeight: 38)
+                .background(RoundedRectangle(cornerRadius: 10).fill(lesson == nil ? Theme.subtle : Theme.training.background))
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.accent, style: StrokeStyle(lineWidth: 1.5, dash: [5, 3])))
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(lesson == nil ? "Přesunout na \(row.start)" : "Prohodit s \(name), \(row.start)")
+    }
+
+    private func movingBar(_ lesson: PlanLesson) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(personName(lesson)) · \(trainerName(lesson.trainerId))")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.ink)
+                    .lineLimit(1)
+                Text("Klepni, kam lekci přesunout, nebo s kým ji prohodit. Jde to i na jiný den.")
+                    .font(.caption)
+                    .foregroundStyle(Theme.inkMuted)
+            }
+            Spacer(minLength: 4)
+            Button("Zrušit") { withAnimation(.snappy) { moving = nil } }
+                .font(.subheadline.weight(.semibold))
+                .tint(Theme.accent)
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.surface))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.line, lineWidth: 1))
+        .padding(.horizontal, 16)
+        .padding(.bottom, 8)
+    }
+
+    private func personName(_ lesson: PlanLesson) -> String {
+        view?.people.first { $0.id == lesson.registrationId }?.name ?? "zrušená přihláška"
+    }
+
+    // A lesson that is there already goes where the moved one was. Both stay
+    // there when the timetable is made again.
+    private func move(_ lesson: PlanLesson, to key: String, _ date: String, _ row: CampPlanView.Row) {
+        moving = nil
+        change { plan in
+            guard let from = plan.lessons.firstIndex(where: { $0.key == lesson.key }) else { return }
+            if let other = plan.lessons.firstIndex(where: { $0.key == key }) {
+                plan.lessons[other].date = lesson.date
+                plan.lessons[other].start = lesson.start
+                plan.lessons[other].end = lesson.end
+                plan.lessons[other].isLocked = true
+            }
+            plan.lessons[from].date = date
+            plan.lessons[from].start = row.start
+            plan.lessons[from].end = Dates.time(Dates.minutes(row.start) + plan.settings.lessonMinutes)
+            plan.lessons[from].isLocked = true
         }
     }
 
@@ -741,6 +842,7 @@ struct AdminCampPlanView: View {
     // fill: only the missing lessons, the others stay where they are.
     private func make(fill: Bool = false) async {
         guard let current = plan else { return }
+        moving = nil
         isWorking = true
         defer { isWorking = false }
         seed += 1

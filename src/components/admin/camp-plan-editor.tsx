@@ -1,9 +1,10 @@
 "use client";
 
-import { Ban, Copy, Download, ExternalLink, FileDown, ImageDown, Link2, ListPlus, Lock, LockOpen, Plus, Printer, RotateCcw, Sparkles, Trash2, TriangleAlert } from "lucide-react";
+import { Ban, Copy, Download, ExternalLink, FileDown, GripVertical, ImageDown, Link2, ListPlus, Lock, LockOpen, Plus, Printer, RotateCcw, Sparkles, Trash2, TriangleAlert } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { CampLessonSearch } from "@/components/admin/camp-lesson-search";
 import { CampPlanBlocks } from "@/components/admin/camp-plan-blocks";
+import { useLessonMove } from "@/components/admin/use-lesson-move";
 import { buttonPrimary, buttonSecondary, chipClass, noticeTone } from "@/components/ui/styles";
 import {
   blockAt,
@@ -14,6 +15,7 @@ import {
   lunchBreak,
   makePlan,
   maxPlanBreaks,
+  moveLesson,
   planName,
   planProblems,
   planText,
@@ -96,6 +98,29 @@ export function CampPlanEditor({
     return () => window.removeEventListener("beforeunload", warn);
   }, [isDirty]);
 
+  // A lesson can go to another time of its trainer when the trainer teaches then.
+  const move = useLessonMove({
+    canDrop: (from, to) =>
+      from !== to &&
+      Boolean(
+        plan?.lessons.some((lesson) => slotKey(lesson) === from && to.startsWith(`${lesson.trainerId}|`)) &&
+          !plan.blocked.some((block) => slotKey(block) === to),
+      ),
+    onDrop: (from, to) => {
+      const slot = camp.trainers
+        .flatMap((trainer) =>
+          trainer.days.flatMap((date) =>
+            plan ? daySlots(plan.settings, date, trainer.id).map((item) => ({ ...item, trainerId: trainer.id })) : [],
+          ),
+        )
+        .find((item) => slotKey(item) === to);
+
+      if (plan && slot) {
+        change({ lessons: moveLesson(plan.lessons, from, slot) });
+      }
+    },
+  });
+
   const problems = useMemo(
     () => (plan ? planProblems(camp, registrations, plan) : new Map<string, string[]>()),
     [camp, plan, registrations],
@@ -118,6 +143,12 @@ export function CampPlanEditor({
   // Marked as not fitting in (by people still registered).
   const declined = (plan.declined ?? []).filter((item) => byId.has(item.registrationId));
   const declinedTotal = declined.reduce((sum, item) => sum + item.count, 0);
+  const movingLesson = move.moving ? lessonAt.get(move.moving.key) : undefined;
+  const lessonName = (lesson?: { registrationId: number }) => {
+    const person = lesson ? byId.get(lesson.registrationId) : undefined;
+
+    return person ? planName(person) : "zrušená přihláška";
+  };
   const trainerName = (id: string) => camp.trainers.find((trainer) => trainer.id === id)?.name ?? "";
   // Lessons outside the rows of the table (the times were changed since).
   const shown = new Set(
@@ -564,6 +595,36 @@ export function CampPlanEditor({
 
       {plan.lessons.length > 0 ? <CampLessonSearch camp={camp} plan={plan} registrations={registrations} /> : null}
 
+      {plan.lessons.length > 0 ? (
+        <p className="flex items-start gap-1.5 text-sm text-ink-muted">
+          <GripVertical className="mt-0.5 shrink-0" size={15} />
+          <span>
+            Lekci přetáhni za tečky na jiný čas u stejného trenéra, i na jiný den. Když tam už nějaká je, prohodí se. Místo tažení
+            můžeš na tečky jen kliknout a pak vybrat místo.
+          </span>
+        </p>
+      ) : null}
+
+      {movingLesson && move.moving && !move.moving.isDragged ? (
+        <div className="fixed inset-x-3 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-50 mx-auto flex max-w-xl items-center gap-3 rounded-lg border border-line bg-surface p-3 text-sm shadow-lg">
+          <span className="min-w-0 flex-1">
+            <strong>{lessonName(movingLesson)}</strong> · {trainerName(movingLesson.trainerId)}
+            <span className="block text-xs text-ink-muted">Vyber, kam lekci přesunout, nebo s kým ji prohodit.</span>
+          </span>
+          <button className={buttonSecondary} onClick={move.stop} type="button">
+            Zrušit
+          </button>
+        </div>
+      ) : null}
+      {movingLesson && move.pointer ? (
+        <div
+          className="pointer-events-none fixed z-50 max-w-60 truncate rounded-lg border border-training-line bg-training px-3 py-2 text-sm font-semibold text-training-ink shadow-lg"
+          style={{ left: move.pointer.x + 14, top: move.pointer.y + 10 }}
+        >
+          {lessonName(movingLesson)}
+        </div>
+      ) : null}
+
       {days.map((day) => {
         const trainers = camp.trainers.filter((trainer) => trainer.days.includes(day.date));
         const rows = dayRows(camp, plan.settings, day.date);
@@ -622,8 +683,36 @@ export function CampPlanEditor({
                         }
 
                         return (
-                          <td className="min-w-44 px-2 py-1.5 align-top" key={trainer.id}>
+                          <td
+                            className={`relative min-w-44 px-2 py-1.5 align-top ${move.moving?.key === key ? "opacity-50" : ""}`}
+                            data-slot={key}
+                            key={trainer.id}
+                          >
+                            {move.isTarget(key) ? (
+                              <button
+                                aria-label={`${lesson ? `Prohodit s ${lessonName(lesson)}` : "Přesunout sem"}: ${formatCampDay(day.date)} ${slot.start}`}
+                                className={`absolute inset-0.5 z-10 flex items-end justify-end rounded-lg border-2 p-0.5 transition ${
+                                  move.over === key ? "border-accent bg-accent/25" : "border-dashed border-accent/50 hover:bg-accent/15"
+                                }`}
+                                onClick={() => move.drop(key)}
+                                type="button"
+                              >
+                                <span className="rounded bg-accent px-1.5 text-[11px] font-semibold text-white">{lesson ? "prohodit" : "sem"}</span>
+                              </button>
+                            ) : null}
                             <div className="flex items-center gap-1">
+                              {lesson ? (
+                                <button
+                                  aria-label={`Přesunout nebo prohodit: ${lessonName(lesson)}`}
+                                  aria-pressed={move.moving?.key === key}
+                                  className="inline-flex h-9 w-6 shrink-0 cursor-grab touch-none select-none items-center justify-center rounded text-ink-soft transition hover:bg-subtle hover:text-ink active:cursor-grabbing"
+                                  title="Přetáhni na jiný čas, nebo klikni a vyber místo"
+                                  type="button"
+                                  {...move.handleProps(key)}
+                                >
+                                  <GripVertical size={16} />
+                                </button>
+                              ) : null}
                               <select
                                 aria-label={`${formatCampDay(day.date)} ${slot.start}, ${trainer.name}`}
                                 className={`h-9 w-full min-w-0 rounded-lg border px-2 text-sm ${

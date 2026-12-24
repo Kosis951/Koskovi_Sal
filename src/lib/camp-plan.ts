@@ -390,6 +390,24 @@ export function withDeclined(
 export const slotKey = (slot: { date: string; start: string; trainerId: string }) =>
   `${slot.trainerId}|${slot.date}|${slot.start}`;
 
+// The lesson (by its slotKey) at another time of the same trainer; a lesson
+// that is there already goes where the first one was. Moved by hand: both stay
+// there when the timetable is made again.
+export function moveLesson(lessons: PlanLesson[], from: string, to: PlanSlot & { trainerId: string }): PlanLesson[] {
+  const lesson = lessons.find((item) => slotKey(item) === from);
+  const target = slotKey(to);
+
+  if (!lesson || lesson.trainerId !== to.trainerId || target === from) {
+    return lessons;
+  }
+
+  return lessons.map((item) => {
+    const place = slotKey(item) === from ? to : slotKey(item) === target ? lesson : null;
+
+    return place ? { ...item, date: place.date, end: place.end, isLocked: true, start: place.start } : item;
+  });
+}
+
 const inOrder = (left: { date: string; start: string }, right: { date: string; start: string }) =>
   left.date.localeCompare(right.date) || left.start.localeCompare(right.start);
 
