@@ -145,7 +145,9 @@ fun TrainerPlanScreen(token: String, onBack: (() -> Unit)?, footer: @Composable 
 
     suspend fun load() {
         try {
-            schedule = Api.get<TrainerSchedule>("/api/soustredeni/trener/${Api.segment(token)}")
+            val found = Api.get<TrainerSchedule>("/api/soustredeni/trener/${Api.segment(token)}")
+            schedule = found
+            TrainerTimer.show(token, found)
             error = null
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -181,6 +183,8 @@ fun TrainerPlanScreen(token: String, onBack: (() -> Unit)?, footer: @Composable 
         if (schedule != null && days.isEmpty()) {
             item { EmptyCard(Icons.Rounded.CalendarMonth, "Rozpis zatím není hotový", "Až budou lekce uložené, najdeš je tady.") }
         }
+        days.firstOrNull { it.dateKey == today }?.let { item(key = "now") { TrainerNowCard(remember(it) { TimerStep.of(it) }) } }
+        if (keys.any { it >= today }) item(key = "timer") { TrainerTimerCard(token) }
         if (keys.size > 1) {
             item(key = "days") {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -220,7 +224,7 @@ fun TrainerPlanScreen(token: String, onBack: (() -> Unit)?, footer: @Composable 
 }
 
 @Composable
-private fun DayChip(text: String, on: Boolean, onClick: () -> Unit) {
+internal fun DayChip(text: String, on: Boolean, onClick: () -> Unit) {
     Text(
         text,
         color = if (on) Color.White else P.ink,

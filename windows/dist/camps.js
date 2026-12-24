@@ -8,6 +8,9 @@ let camps = [];
 let myCamps = [];
 // The camps where the account teaches.
 let teachingCamps = [];
+// The timetables that are out, for everybody, and the one shown.
+let timetableCamps = [];
+let shownTimetable = null;
 let campError = "";
 
 const campStyles = { lat: "Latina", stt: "Standard", ten: "10 tanců" };
@@ -78,6 +81,7 @@ async function loadCamps() {
 
   myCamps = mine;
   teachingCamps = answer.body?.teaching ?? [];
+  timetableCamps = answer.body?.timetables ?? [];
 }
 
 // --- Prices (as camps.ts on the web) ---
@@ -156,7 +160,68 @@ async function openTeaching(token) {
   );
 }
 
+// The whole timetable (/soustredeni/<id>/rozpis on the web), with a search.
+async function openTimetable(id) {
+  const camp = timetableCamps.find((item) => item.id === id);
+  modal.innerHTML = `<div class="overlay"><div class="dialog" style="width:760px"><div class="header"><div class="grow"><h1 style="font-size:20px">Rozpis soustředění</h1><p>${esc(camp?.title ?? "")}</p></div></div>
+    <div style="padding:18px 22px 20px"><input class="search" style="width:100%" data-timetable-search placeholder="Najdi svoje jméno nebo trenéra">
+    <div data-timetable>Načítám…</div><div class="actions"><button type="button" class="btn" data-action="close">Zavřít</button></div></div></div></div>`;
+  const answer = await api("GET", `/api/soustredeni/${encodeURIComponent(id)}/program`).catch(() => null);
+  const place = modal.querySelector("[data-timetable]");
+  if (!place) return;
+  if (answer?.status !== 200) {
+    place.innerHTML = `<div class="error" style="margin-top:12px">${esc(answer?.body?.message ?? "Rozpis se nepodařilo načíst.")}</div>`;
+    return;
+  }
+  shownTimetable = answer.body;
+  drawTimetable();
+  modal.querySelector("[data-timetable-search]").focus();
+}
+
+// As searchTimetable in camp-timetable.ts on the web.
+function searchTimetable(days, query) {
+  const words = normalize(query).split(/\s+/).filter(Boolean);
+  if (!words.length) return days;
+  for (const wanted of [words, words.slice(-1), words.slice(0, 1)]) {
+    const found = days
+      .map((day) => ({ ...day, rows: day.rows.filter((row) => row.kind === "lesson" && wanted.every((word) => normalize(`${row.text} ${row.trainer}`).includes(word))) }))
+      .filter((day) => day.rows.length);
+    if (found.length) return found;
+  }
+  return [];
+}
+
+function drawTimetable() {
+  const place = modal.querySelector("[data-timetable]");
+  if (!place || !shownTimetable) return;
+  const days = searchTimetable(shownTimetable.days, modal.querySelector("[data-timetable-search]").value);
+  const styles = { break: "color:var(--muted);font-style:italic", group: `${kindStyle("event")};font-weight:700` };
+  place.innerHTML = days.length
+    ? days
+        .map(
+          (day) => `<div class="card-title" style="margin-top:14px">${icon("schedule")}${esc(capital(dayLong(day.dateKey)))}</div>${day.rows
+            .map((row) => `<div class="row" style="${styles[row.kind] ?? ""}"><time>${esc(row.start)}–${esc(row.end)}</time><span style="flex:1">${esc(row.text)}</span><span class="small muted">${esc(row.trainer)}</span></div>`)
+            .join("")}`,
+        )
+        .join("")
+    : `<div class="empty">Nikoho takového v rozpisu není. Zkus jen příjmení.</div>`;
+}
+
+document.addEventListener("input", (event) => {
+  if (event.target.dataset?.timetableSearch !== undefined) drawTimetable();
+});
+
 function viewCamps() {
+  const timetables = timetableCamps.length
+    ? `<div class="card" style="margin-bottom:16px"><div class="card-title">${icon("schedule")}Rozpis soustředění</div>
+        ${timetableCamps
+          .map(
+            (item) => `<button class="list-row" data-cx="timetable" data-id="${esc(item.id)}">
+              <span style="flex:1"><b>${esc(item.title)}</b><br><span class="small muted">${esc(item.from === item.to ? shortDay(item.from) : `${shortDay(item.from)} – ${shortDay(item.to)}`)}</span></span>
+              <span class="small muted">Najdi svoje lekce</span>${icon("right").replace("<svg", '<svg style="width:14px;height:14px;opacity:.6"')}</button>`,
+          )
+          .join("")}</div>`
+    : "";
   const teaching = teachingCamps.length
     ? `<div class="card" style="margin-bottom:16px"><div class="card-title">${icon("schedule")}Učím na soustředění</div>
         ${teachingCamps
@@ -206,7 +271,7 @@ function viewCamps() {
     : `<div class="empty"><strong>Teď není otevřené žádné soustředění</strong>Jakmile se spustí přihlášky, objeví se tady.</div>`;
 
   return `${header("Soustředění", "Přihlášky na soustředění klubu")}
-    <div class="body">${errorBox()}${campError ? `<div class="error">${esc(campError)}</div>` : ""}${teaching}${mine}${list}</div>`;
+    <div class="body">${errorBox()}${campError ? `<div class="error">${esc(campError)}</div>` : ""}${timetables}${teaching}${mine}${list}</div>`;
 }
 
 // --- Registration ---
@@ -686,6 +751,8 @@ document.addEventListener("click", async (event) => {
     await openCampRegistration(target.dataset.id);
   } else if (action === "payment") {
     await openCampPayment(target.dataset.token);
+  } else if (action === "timetable") {
+    await openTimetable(target.dataset.id);
   } else if (action === "teaching") {
     await openTeaching(target.dataset.token);
   } else if (action === "copy") {

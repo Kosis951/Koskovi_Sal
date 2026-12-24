@@ -19,7 +19,9 @@
       "Rozpis lekcí na soustředění: klepni na lekci, zvol Přesunout nebo prohodit a vyber jiný čas u stejného trenéra, i jiný den. Když tam už někdo lekci má, ty dvě se prohodí. Na počítači lekci prostě přetáhneš.",
       "Přihlášky na soustředění: když se někdo přihlásil sám, správce mu tlačítkem Doplnit partnera/ku připíše jméno partnerky nebo partnera. Z přihlášky bude přihláška páru a částka se přepočítá, pokud ještě není zaplacená nebo domluvená zvlášť.",
       "Trenéři na soustředění: svůj rozpis (koho a kdy učíš) najdeš přímo v aplikaci v Infu pod Učím na soustředění. Externí trenér účet nepotřebuje: na stránce z odkazu klepne na Otevřít v aplikaci a uvidí jen svůj rozpis.",
-      "Rozpis lekcí na soustředění: v části Odkaz pro trenéra správce vybere účet trenéra a rozpis se mu ukáže v jeho aplikaci. Komu účet nevybere, tomu pošle odkaz."
+      "Rozpis lekcí na soustředění: v části Odkaz pro trenéra správce vybere účet trenéra a rozpis se mu ukáže v jeho aplikaci. Komu účet nevybere, tomu pošle odkaz.",
+      "Trenéři na soustředění: u svého rozpisu vidíš odpočet, za jak dlouho končí lekce a kdo jde potom. Na konci lekce přijde upozornění s dalším párem. Na iPhonu běží odpočet i na zamčené obrazovce, na Androidu v oznámeních.",
+      "Rozpis soustředění: jakmile ho správce zveřejní, najdeš v Infu celý rozpis a v poli Najdi svoje jméno si vyhledáš svoje lekce. Přihlašovat se nemusíš."
     ],
     "1.2.5": [
       "Soutěže: přihlášené páry z klubu, výsledky, oblíbené páry a propojení s ČSTS.",
@@ -308,7 +310,7 @@
       "since": "1.2.6",
       "title": "Rozpis lekcí na soustředění",
       "place": "Správa → Soustředění → Rozpis lekcí",
-      "text": "Tlačítkem Sestavit rozpis rozdělíš lekce podle přání lidí, nejdřív se plní první dny. Tlačítkem Přidat seminář, pohybovku nebo blok přidáš i jiný program, vlastní blok si pojmenuješ sám/sama. Potom klepni na Sestavit znovu, lekce se rozdělí kolem něj. Lekci přesuneš tak, že na ni klepneš, zvolíš Přesunout nebo prohodit a vybereš nový čas. Jména do rozpisu opravíš u přihlášek tlačítkem Upravit jméno a tomu, kdo se přihlásil sám, přidáš druhého z páru tlačítkem Doplnit partnera/ku. Co se nevešlo, odklikneš tlačítkem Nevejde se, nebo v Časech lekcí a pravidlech přidáš Sál navíc a klepneš na Doplnit, co se nevešlo. Rozpis dne k tisku ti dá všechny dny v jednom PDF, každý na stránce A4 na šířku, v poli Hledat lekce najdeš lekce trenéra nebo tanečníka. Po uložení vybereš v části Odkaz pro trenéra účet trenéra a on svůj rozpis najde v aplikaci v Infu. Externímu trenérovi pošleš odkaz jen s jeho lekcemi. Otevře ho každý, kdo ho má, a ukazuje vždy naposled uložený rozpis."
+      "text": "Tlačítkem Sestavit rozpis rozdělíš lekce podle přání lidí, nejdřív se plní první dny. Tlačítkem Přidat seminář, pohybovku nebo blok přidáš i jiný program, vlastní blok si pojmenuješ sám/sama. Potom klepni na Sestavit znovu, lekce se rozdělí kolem něj. Lekci přesuneš tak, že na ni klepneš, zvolíš Přesunout nebo prohodit a vybereš nový čas. Jména do rozpisu opravíš u přihlášek tlačítkem Upravit jméno a tomu, kdo se přihlásil sám, přidáš druhého z páru tlačítkem Doplnit partnera/ku. Co se nevešlo, odklikneš tlačítkem Nevejde se, nebo v Časech lekcí a pravidlech přidáš Sál navíc a klepneš na Doplnit, co se nevešlo. Rozpis dne k tisku ti dá všechny dny v jednom PDF, každý na stránce A4 na šířku, v poli Hledat lekce najdeš lekce trenéra nebo tanečníka. Tlačítkem Zveřejnit ukážeš rozpis všem v Infu, i lidem bez účtu. Po uložení vybereš v části Odkaz pro trenéra účet trenéra a on svůj rozpis najde v aplikaci v Infu. Externímu trenérovi pošleš odkaz jen s jeho lekcemi. Otevře ho každý, kdo ho má, a ukazuje vždy naposled uložený rozpis."
     },
     {
       "id": "camp-teaching",
@@ -318,7 +320,18 @@
       "since": "1.2.6",
       "title": "Učím na soustředění",
       "place": "Info → Učím na soustředění",
-      "text": "Trenér tu vidí, koho a kdy na soustředění učí. Ukáže se to, když organizátor vybere v rozpisu tvůj účet, nebo když otevřeš odkaz, který ti poslal, a klepneš na Otevřít v aplikaci. Bez účtu pak aplikace ukazuje jen tvůj rozpis, tlačítkem Celá aplikace TK Koškovi se dostaneš i k ostatnímu. Odkaz jde vložit i ručně: v přihlášení klepni na Jsem externí trenér a mám odkaz.",
+      "text": "Trenér tu vidí, koho a kdy na soustředění učí. Ukáže se to, když organizátor vybere v rozpisu tvůj účet, nebo když otevřeš odkaz, který ti poslal, a klepneš na Otevřít v aplikaci. Bez účtu pak aplikace ukazuje jen tvůj rozpis, tlačítkem Celá aplikace TK Koškovi se dostaneš i k ostatnímu. Odkaz jde vložit i ručně: v přihlášení klepni na Jsem externí trenér a mám odkaz. V den lekcí nahoře běží odpočet do konce lekce a na jejím konci přijde upozornění, kdo jde další. Vypneš to přepínačem Odpočet a upozornění na konec lekce. Když se rozpis během dne změní, otevři aplikaci, ať se načte nový.",
+      "path": "/info"
+    },
+    {
+      "id": "camp-timetable",
+      "ios": "text.magnifyingglass",
+      "android": "Search",
+      "audience": "all",
+      "since": "1.2.6",
+      "title": "Rozpis soustředění",
+      "place": "Info → Rozpis soustředění",
+      "text": "Když správce rozpis lekcí na soustředění zveřejní, uvidíš ho v Infu celý, i bez přihlášení. Do pole Najdi svoje jméno napiš jméno tanečníka nebo trenéra a zůstanou jen jeho lekce ze všech dnů. Páry jsou v rozpisu podle příjmení.",
       "path": "/info"
     }
   ],

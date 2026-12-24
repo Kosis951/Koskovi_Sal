@@ -98,6 +98,7 @@ struct TrainerOnlyView: View {
     var body: some View {
         TrainerPlanView(token: token) {
             Button("Celá aplikace TK Koškovi") {
+                TrainerAccess.shared.opened = nil
                 TrainerAccess.shared.isOnly = false
                 AppNavigation.shared.tab = .info
             }
@@ -140,6 +141,10 @@ struct TrainerPlanView<Footer: View>: View {
                             text: "Až budou lekce uložené, najdeš je tady."
                         )
                     } else {
+                        if let today = days.first(where: { $0.dateKey == Dates.todayKey() }) {
+                            TrainerNowCard(steps: TimerStep.of(today))
+                        }
+                        if hasNext { TrainerTimerCard(token: token) }
                         if days.count > 1 { dayPicker }
                         ForEach(days.filter { shown == "all" || $0.dateKey == shown }) { day in dayCard(day) }
                     }
@@ -161,6 +166,10 @@ struct TrainerPlanView<Footer: View>: View {
         .onChange(of: scenePhase) {
             if scenePhase == .active { Task { await load() } }
         }
+    }
+
+    private var hasNext: Bool {
+        days.contains { ($0.dateKey ?? "") >= Dates.todayKey() }
     }
 
     private var subtitle: String {
@@ -240,6 +249,8 @@ struct TrainerPlanView<Footer: View>: View {
             days = answer.scheduleDays
             schedule = answer
             error = nil
+            TrainerTimer.shared.show(token, answer)
+            if hasNext && TrainerTimer.shared.isOn(token) && !Demo.isOn { await TrainerTimer.shared.ask() }
         } catch is CancellationError {
             return
         } catch {

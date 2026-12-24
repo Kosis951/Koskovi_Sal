@@ -30,6 +30,9 @@ export type CampTrainer = {
 // (/soustredeni/trener/<token>).
 export type CampTeaching = { from: string; title: string; to: string; token: string; trainer: string };
 
+// A camp whose timetable is out, for everybody (/soustredeni/<id>/rozpis).
+export type CampTimetableLink = { from: string; id: string; title: string; to: string };
+
 export type CampCurrency = "CZK" | "EUR";
 
 // What people outside the club (without the "TK Koškovi" label) pay: the same,

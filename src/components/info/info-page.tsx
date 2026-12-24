@@ -23,6 +23,7 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { MyCampLink } from "@/components/camps/my-camp-link";
 import { TeachingLink } from "@/components/camps/teaching-link";
+import { TimetableLink } from "@/components/camps/timetable-link";
 import { CompetitionsSection } from "@/components/info/competitions-section";
 import { StudentsCard } from "@/components/diary/diary-view";
 import { AppHeader, type HeaderSession } from "@/components/ui/app-header";
@@ -49,7 +50,7 @@ import {
   type AnnouncementPoll,
   type InfoOverview,
 } from "@/lib/announcements";
-import type { CampTeaching } from "@/lib/camps";
+import type { CampTeaching, CampTimetableLink } from "@/lib/camps";
 import type { WeekendCompetitions } from "@/lib/csts";
 
 const kindIcons: Record<AnnouncementKind, LucideIcon> = {
@@ -110,12 +111,14 @@ export function InfoPage({
   newKind,
   overview,
   teaching,
+  timetables,
 }: {
   competitions: WeekendCompetitions;
   initialSession: HeaderSession;
   newKind?: AnnouncementKind;
   overview: InfoOverview;
   teaching: CampTeaching[];
+  timetables: CampTimetableLink[];
 }) {
   const router = useRouter();
   const [session, setSession] = useState(initialSession);
@@ -231,6 +234,15 @@ export function InfoPage({
               </p>
             ) : null}
           </section>
+
+          {timetables.length > 0 ? (
+            <section className="grid gap-2.5">
+              <h2 className="text-lg font-black">Rozpis soustředění</h2>
+              {timetables.map((item) => (
+                <TimetableLink item={item} key={item.id} />
+              ))}
+            </section>
+          ) : null}
 
           {teaching.length > 0 ? (
             <section className="grid gap-2.5">

@@ -26,6 +26,8 @@ object HelpContent {
         "Přihlášky na soustředění: když se někdo přihlásil sám, správce mu tlačítkem Doplnit partnera/ku připíše jméno partnerky nebo partnera. Z přihlášky bude přihláška páru a částka se přepočítá, pokud ještě není zaplacená nebo domluvená zvlášť.",
         "Trenéři na soustředění: svůj rozpis (koho a kdy učíš) najdeš přímo v aplikaci v Infu pod Učím na soustředění. Externí trenér účet nepotřebuje: na stránce z odkazu klepne na Otevřít v aplikaci a uvidí jen svůj rozpis.",
         "Rozpis lekcí na soustředění: v části Odkaz pro trenéra správce vybere účet trenéra a rozpis se mu ukáže v jeho aplikaci. Komu účet nevybere, tomu pošle odkaz.",
+        "Trenéři na soustředění: u svého rozpisu vidíš odpočet, za jak dlouho končí lekce a kdo jde potom. Na konci lekce přijde upozornění s dalším párem. Na iPhonu běží odpočet i na zamčené obrazovce, na Androidu v oznámeních.",
+        "Rozpis soustředění: jakmile ho správce zveřejní, najdeš v Infu celý rozpis a v poli Najdi svoje jméno si vyhledáš svoje lekce. Přihlašovat se nemusíš.",
     )
 
     val all = listOf(
@@ -102,7 +104,10 @@ object HelpContent {
             "Ve Správě najdeš akce a tréninky v sále, prázdniny, rozpis externího trenéra i žádosti k němu, soustředění, uživatele, Problémy a nápady a Historii změn. U uživatele můžeš upravit jméno a e-mail, poslat mu odkaz na nové heslo a v části Partner / partnerka ho spárovat s účtem partnera, i když si žádost neposlali. Oznámení v Infu jde poslat znovu jako upozornění.",
             null),
         HelpTopic("camp-teaching", Icons.Rounded.EventNote, HelpAudience.All, true, "Učím na soustředění", "Info → Učím na soustředění",
-            "Trenér tu vidí, koho a kdy na soustředění učí. Ukáže se to, když organizátor vybere v rozpisu tvůj účet, nebo když otevřeš odkaz, který ti poslal, a klepneš na Otevřít v aplikaci. Bez účtu pak aplikace ukazuje jen tvůj rozpis, tlačítkem Celá aplikace TK Koškovi se dostaneš i k ostatnímu. Odkaz jde vložit i ručně: v přihlášení klepni na Jsem externí trenér a mám odkaz.",
+            "Trenér tu vidí, koho a kdy na soustředění učí. Ukáže se to, když organizátor vybere v rozpisu tvůj účet, nebo když otevřeš odkaz, který ti poslal, a klepneš na Otevřít v aplikaci. Bez účtu pak aplikace ukazuje jen tvůj rozpis, tlačítkem Celá aplikace TK Koškovi se dostaneš i k ostatnímu. Odkaz jde vložit i ručně: v přihlášení klepni na Jsem externí trenér a mám odkaz. V den lekcí nahoře běží odpočet do konce lekce a na jejím konci přijde upozornění, kdo jde další. Vypneš to přepínačem Odpočet a upozornění na konec lekce. Když se rozpis během dne změní, otevři aplikaci, ať se načte nový.",
+            "/info"),
+        HelpTopic("camp-timetable", Icons.Rounded.Search, HelpAudience.All, true, "Rozpis soustředění", "Info → Rozpis soustředění",
+            "Když správce rozpis lekcí na soustředění zveřejní, uvidíš ho v Infu celý, i bez přihlášení. Do pole Najdi svoje jméno napiš jméno tanečníka nebo trenéra a zůstanou jen jeho lekce ze všech dnů. Páry jsou v rozpisu podle příjmení.",
             "/info"),
     )
 }

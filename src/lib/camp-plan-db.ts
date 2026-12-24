@@ -2,8 +2,9 @@ import { randomBytes } from "node:crypto";
 import { getAdminUsers } from "@/lib/admin-users-db";
 import { createNameLookup, normalizeUsername } from "@/lib/auth";
 import { ownPlanLessons, parsePlan, trainerDays, type CampPlan } from "@/lib/camp-plan";
-import { sortedDays, type Camp, type CampRegistration, type CampTeaching } from "@/lib/camps";
-import { campTodayKey, getCamp, getRegistrations } from "@/lib/camps-db";
+import { campTimetable } from "@/lib/camp-timetable";
+import { sortedDays, type Camp, type CampRegistration, type CampTeaching, type CampTimetableLink } from "@/lib/camps";
+import { campTodayKey, getCamp, getCamps, getRegistrations } from "@/lib/camps-db";
 import { getDb } from "@/lib/db";
 import { siteUrl } from "@/lib/mail";
 
@@ -132,6 +133,34 @@ export function getTrainerSchedule(token: string) {
     trainer: trainer.name,
     updatedAt: plan?.updatedAt ?? null,
   };
+}
+
+// The whole timetable for everybody, once it is published.
+export function getTimetable(campId: string) {
+  const camp = getCamp(campId);
+  const plan = camp ? getCampPlan(camp) : null;
+
+  if (!camp || !plan?.isPublished) {
+    return null;
+  }
+
+  return campTimetable(
+    camp,
+    getRegistrations(camp.id).filter((registration) => !registration.cancelledAt),
+    plan,
+  );
+}
+
+// The camps with such a timetable, until they are over.
+export function getTimetables(): CampTimetableLink[] {
+  const today = campTodayKey();
+
+  return getCamps().flatMap((camp) => {
+    const days = sortedDays(camp);
+    const to = days.at(-1)?.date ?? "";
+
+    return to >= today && getCampPlan(camp)?.isPublished ? [{ from: days[0].date, id: camp.id, title: camp.title, to }] : [];
+  });
 }
 
 // When the person has their lessons, once the timetable is published.

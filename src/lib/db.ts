@@ -17,7 +17,7 @@ export type Database = {
   transaction: <T extends (...args: never[]) => unknown>(fn: T) => T & { immediate: T };
 };
 
-const schemaVersion = 48;
+const schemaVersion = 49;
 
 // Regular trainings that existed before they became editable. `weekday` is
 // ISO (1 = Monday … 7 = Sunday); `alternate_title` is used every other week.
@@ -420,6 +420,18 @@ function migrate(db: Database) {
     // The account that shows a camp trainer's lessons (camp-plan-db.ts).
     if (version < 48) {
       db.exec("ALTER TABLE camp_trainer_links ADD COLUMN username TEXT;");
+    }
+
+    // The countdowns of camp trainers on iPhones (trainer-timer-db.ts).
+    if (version < 49) {
+      db.exec(`
+        CREATE TABLE camp_trainer_activities (
+          push_token TEXT PRIMARY KEY,
+          link_token TEXT NOT NULL,
+          sent TEXT,
+          created_at TEXT NOT NULL
+        );
+      `);
     }
 
     db.pragma(`user_version = ${schemaVersion}`);

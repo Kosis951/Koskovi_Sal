@@ -1717,7 +1717,7 @@ function adminCampPlan() {
           <button class="btn secondary" data-ax="plan-publish" ${view.working ? "disabled" : ""}>${plan.isPublished ? "Skrýt lidem" : "Zveřejnit"}</button>`
         : ""}
     </div>
-    ${plan.lessons.length ? `<div class="small muted">${view.dirty ? "Neuloženo. " : ""}${plan.isPublished ? "Lidé vidí svoje lekce u přihlášky." : "Lidé rozpis zatím nevidí."}</div>` : ""}
+    ${plan.lessons.length ? `<div class="small muted">${view.dirty ? "Neuloženo. " : ""}${plan.isPublished ? "Rozpis vidí každý v aplikaci i na webu v Infu, i bez přihlášení." : "Lidé rozpis zatím nevidí."}</div>` : ""}
   </div>`;
 
   const days = shown.days.filter((day) => day.rows.length);

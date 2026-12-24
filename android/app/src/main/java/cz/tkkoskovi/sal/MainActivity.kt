@@ -76,6 +76,7 @@ class MainActivity : ComponentActivity() {
         Appearance.init(applicationContext)
         Camps.init(applicationContext)
         TrainerAccess.init(applicationContext)
+        TrainerTimer.init(applicationContext)
         Demo.start(intent)
         Push.init(applicationContext)
         Push.registerIfAllowed()
@@ -215,6 +216,7 @@ fun App() {
     LaunchedEffect(AppNavigation.pending) {
         val path = AppNavigation.pending ?: return@LaunchedEffect
         if (!path.startsWith("/soustredeni/trener/")) TrainerAccess.opened = null
+        Camps.openedTimetable = null
         tab = when {
             path.startsWith("/rozpis") || path.startsWith("/lekce") || path.startsWith("/burza-lekci") -> Tab.Lessons
             path.startsWith("/info") || path.startsWith("/soustredeni") -> Tab.Info
@@ -270,7 +272,9 @@ fun App() {
         Box(Modifier.weight(1f)) {
             CompositionLocalProvider(LocalRefreshApp provides refreshApp) {
                 val opened = TrainerAccess.opened
+                val timetable = Camps.openedTimetable
                 if (opened != null) TrainerPlanScreen(opened, onBack = { TrainerAccess.opened = null })
+                else if (timetable != null) CampTimetableScreen(timetable, onBack = { Camps.openedTimetable = null })
                 else when (tab) {
                     Tab.Calendar -> CalendarScreen(hall, session, openAccount)
                     Tab.Lessons -> when (AppNavigation.lessonsSection(session)) {
@@ -287,6 +291,7 @@ fun App() {
         if (!Tour.isActive) UpdateBar()
         TabBar(tabs, tab, info.unread) {
             TrainerAccess.opened = null
+            Camps.openedTimetable = null
             tab = it
         }
     }

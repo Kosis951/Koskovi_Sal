@@ -73,6 +73,7 @@ struct InfoScreen: View {
     // An announcement whose notification goes out again (a reminder).
     @State private var resending: Announcement?
     @State private var notice: String?
+    @State private var timetable: CampTimetableLink?
     private var model: InfoModel { InfoModel.shared }
 
     private var canEdit: Bool {
@@ -90,6 +91,13 @@ struct InfoScreen: View {
                         ErrorBanner(text: error)
                     }
 
+                    if !TourModel.shared.isActive && !CampModel.shared.timetables.isEmpty {
+                        SectionTitle(text: "Rozpis soustředění", systemImage: "calendar.badge.clock")
+                        ForEach(CampModel.shared.timetables) { item in
+                            Button { timetable = item } label: { CampTimetableRow(item: item) }
+                                .buttonStyle(.plain)
+                        }
+                    }
                     if !TourModel.shared.isActive && !CampModel.shared.teaching.isEmpty {
                         SectionTitle(text: "Učím na soustředění", systemImage: "figure.dance")
                         ForEach(CampModel.shared.teaching) { item in
@@ -186,6 +194,7 @@ struct InfoScreen: View {
             }
             .onDisappear { model.markSeen() }
             .campSheets()
+            .sheet(item: $timetable) { CampTimetableView(item: $0) }
             .sheet(item: $editing) { draft in
                 AnnouncementEditView(draft: draft) { message in
                     notice = message

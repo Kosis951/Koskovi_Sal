@@ -280,6 +280,12 @@ fun InfoScreen(model: InfoModel, session: SessionModel) {
         notice?.let { item { NoticeBanner(it) } }
         model.error?.let { item { ErrorBanner(it) } }
 
+        if (!Tour.isActive && Camps.timetables.isNotEmpty()) {
+            item { SectionTitle("Rozpis soustředění", Icons.Rounded.EventNote) }
+            Camps.timetables.forEach { timetable ->
+                item(key = "timetable-${timetable.id}") { CampTimetableRow(timetable) { Camps.openedTimetable = timetable } }
+            }
+        }
         if (!Tour.isActive && Camps.teaching.isNotEmpty()) {
             item { SectionTitle("Učím na soustředění", Icons.Rounded.EventNote) }
             Camps.teaching.forEach { teaching ->

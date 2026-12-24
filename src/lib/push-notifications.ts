@@ -5,6 +5,7 @@ import {
 import { normalizeUsername, readStoredAdminUsersSync } from "@/lib/auth";
 import { rowOwners } from "@/lib/my-lessons";
 import { getPartnerMap } from "@/lib/partners-db";
+import { pragueEpoch } from "@/lib/prague-time";
 import { getPublishedScheduleDays } from "@/lib/public-schedule-db";
 import {
   getLessonReminderDevices,
@@ -234,19 +235,6 @@ async function checkLessons(now: PragueNow) {
 
 function lessonKey(token: string, dateKey: string, start: string) {
   return `lesson:${dateKey}:${start}:${token.slice(-24)}`;
-}
-
-// Unix seconds of a Prague date and time.
-function pragueEpoch(dateKey: string, time: string) {
-  const [year, month, day] = dateKey.split("-").map(Number);
-  const [hours, minutes] = time.split(":").map(Number);
-  const guess = Date.UTC(year, month - 1, day, hours, minutes);
-  const parts = Object.fromEntries(
-    pragueFormatter.formatToParts(new Date(guess)).map((part) => [part.type, part.value]),
-  );
-  const shown = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute);
-
-  return Math.round((guess - (shown - guess)) / 1000);
 }
 
 // Today in the hall besides the regular trainings, for Info.

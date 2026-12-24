@@ -3,13 +3,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireCampManager } from "@/lib/api-auth";
 import { logAdminAction } from "@/lib/audit-log";
 import { getAdminAccess } from "@/lib/auth";
-import { getTeaching } from "@/lib/camp-plan-db";
+import { getTeaching, getTimetables } from "@/lib/camp-plan-db";
 import { campViewer, getActiveCamps, getCamps, getDefaultAccount, getFreePlaces, getMyCamps, getRegistrations, parseCamp, saveCamp } from "@/lib/camps-db";
 
 export const dynamic = "force-dynamic";
 
 // The camps this person can register for now (with the places left), their
-// own registrations and where they teach; with ?vse=1 all of them with the
+// own registrations, where they teach and the timetables that are out; with ?vse=1 all of them with the
 // numbers of registrations, for those who manage them.
 export async function GET(request: NextRequest) {
   if (request.nextUrl.searchParams.get("vse") !== "1") {
@@ -20,6 +20,7 @@ export async function GET(request: NextRequest) {
         camps: getActiveCamps(campViewer(access)).map((camp) => ({ ...camp, freePlaces: getFreePlaces(camp) })),
         mine: access ? getMyCamps(access.username) : [],
         teaching: access ? getTeaching(access.username) : [],
+        timetables: getTimetables(),
       },
       { headers: { "Cache-Control": "no-store" } },
     );

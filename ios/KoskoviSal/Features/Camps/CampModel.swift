@@ -384,6 +384,8 @@ struct CampsResponse: Decodable {
     var mine: [MyCamp]?
     // Where the account teaches.
     var teaching: [CampTeaching]?
+    // The timetables that are out, for everybody.
+    var timetables: [CampTimetableLink]?
     // The account all camps share (for their managers).
     var defaultAccount: String?
 }
@@ -414,6 +416,7 @@ final class CampModel {
     private(set) var camps: [Camp] = []
     private(set) var mine: [MyCamp] = []
     private(set) var teaching: [CampTeaching] = []
+    private(set) var timetables: [CampTimetableLink] = []
     private(set) var isLoaded = false
     var error: String?
 
@@ -428,6 +431,7 @@ final class CampModel {
         do {
             let response = try await API.get("/api/soustredeni", as: CampsResponse.self)
             camps = response.camps
+            timetables = response.timetables ?? []
             mine = await withSaved(response.mine ?? [])
             teaching = await withLinks(response.teaching ?? [])
             error = nil
@@ -449,14 +453,24 @@ final class CampModel {
     // The lessons opened from a trainer's link belong here too.
     private func withLinks(_ own: [CampTeaching]) async -> [CampTeaching] {
         var result = own
+        let soon = Dates.addDays(2, to: Dates.todayKey())
+
+        // The countdown and the notifications of the next days (TrainerTimer).
+        for item in own where item.from <= soon {
+            if let found = try? await API.get("/api/soustredeni/trener/\(API.segment(item.token))", as: TrainerSchedule.self) {
+                TrainerTimer.shared.show(item.token, found)
+            }
+        }
 
         for token in TrainerAccess.shared.tokens where !own.contains(where: { $0.token == token }) {
             guard let found = try? await API.get("/api/soustredeni/trener/\(API.segment(token))", as: TrainerSchedule.self),
                   found.camp.to >= Dates.todayKey()
             else { continue }
+            TrainerTimer.shared.show(token, found)
             result.append(CampTeaching(token: token, title: found.camp.title, from: found.camp.from, to: found.camp.to, trainer: found.trainer))
         }
 
+        TrainerTimer.shared.keep(own.map(\.token) + TrainerAccess.shared.tokens)
         return result
     }
 

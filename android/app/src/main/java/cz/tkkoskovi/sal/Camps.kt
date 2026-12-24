@@ -404,6 +404,8 @@ data class CampsResponse(
     val mine: List<MyCamp> = emptyList(),
     // Where the account teaches.
     val teaching: List<CampTeaching> = emptyList(),
+    // The timetables that are out, for everybody.
+    val timetables: List<CampTimetableLink> = emptyList(),
     // The account all camps share (for their managers).
     val defaultAccount: String = "",
 )
@@ -434,6 +436,10 @@ object Camps {
         private set
     var teaching by mutableStateOf<List<CampTeaching>>(emptyList())
         private set
+    var timetables by mutableStateOf<List<CampTimetableLink>>(emptyList())
+        private set
+    // The timetable open over the app.
+    var openedTimetable by mutableStateOf<CampTimetableLink?>(null)
     var error by mutableStateOf<String?>(null)
         private set
 
@@ -451,8 +457,16 @@ object Camps {
         runCatching { Api.get<CampsResponse>("/api/soustredeni") }
             .onSuccess {
                 camps = it.camps
+                timetables = it.timetables
                 mine = it.mine + saved(it.mine)
                 teaching = it.teaching + fromLinks(it.teaching)
+                TrainerTimer.keep(it.teaching.map { item -> item.token } + TrainerAccess.tokens)
+                // The countdown and the notifications of the next days.
+                val soon = Dates.addDays(2, Dates.todayKey())
+                it.teaching.filter { item -> item.from <= soon }.forEach { item ->
+                    runCatching { Api.get<TrainerSchedule>("/api/soustredeni/trener/${Api.segment(item.token)}") }
+                        .onSuccess { found -> TrainerTimer.show(item.token, found) }
+                }
                 error = null
             }
             // A web without camps yet: nothing to show.
@@ -472,6 +486,7 @@ object Camps {
         TrainerAccess.tokens.filter { token -> own.none { it.token == token } }.mapNotNull { token ->
             runCatching { Api.get<TrainerSchedule>("/api/soustredeni/trener/${Api.segment(token)}") }.getOrNull()
                 ?.takeIf { it.camp.to >= Dates.todayKey() }
+                ?.also { TrainerTimer.show(token, it) }
                 ?.let { CampTeaching(token, it.camp.title, it.camp.from, it.camp.to, it.trainer) }
         }
 

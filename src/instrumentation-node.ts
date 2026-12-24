@@ -4,6 +4,7 @@ import { runLessonShifts } from "@/lib/lessons-db";
 import { isPushConfigured, sendToUsers } from "@/lib/push";
 import { runPushChecks } from "@/lib/push-notifications";
 import { getRelayUrl } from "@/lib/push-relay";
+import { runTrainerTimers } from "@/lib/trainer-timer-db";
 
 // Push notification check (morning summary, changes to today, pending
 // cleanup, reminders of own lessons) every minute, so the VPS needs no extra
@@ -29,6 +30,12 @@ setInterval(() => void runWdsfCheck(clubDancerKeys, dancerKey, createWatcherLook
 setInterval(() => void runCstsReminders().catch((error) => console.error("[csts] připomínky:", error)), 60_000);
 // The competition day on trainers' iPhones (Live Activity).
 setInterval(() => void runCstsLive().catch((error) => console.error("[csts] živá aktivita:", error)), 60_000);
+
+// The countdown to the end of a camp lesson on trainers' iPhones; often, as it
+// moves on to the next couple at the minute.
+if (getRelayUrl()) {
+  setInterval(() => void runTrainerTimers().catch((error) => console.error("[soustředění] odpočet:", error)), 10_000);
+}
 
 if (isPushConfigured() || getRelayUrl()) {
   setTimeout(() => void runPushChecks(), 15_000);
