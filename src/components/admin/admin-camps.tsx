@@ -7,6 +7,7 @@ import { useAdminAccess } from "@/components/admin/admin-layout";
 import { CampEditor, emptyCamp } from "@/components/admin/camp-editor";
 import { CampPlanEditor } from "@/components/admin/camp-plan-editor";
 import { RegistrationNameForm } from "@/components/admin/registration-name-form";
+import { RegistrationPartnerForm } from "@/components/admin/registration-partner-form";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { buttonPrimary, buttonSecondary, chipClass, noticeTone } from "@/components/ui/styles";
 import {
@@ -239,6 +240,8 @@ function CampRegistrations({ camp, onChange }: { camp: ListedCamp; onChange: () 
   const [deleting, setDeleting] = useState<CampRegistration | null>(null);
   // The registration whose names are being changed.
   const [renaming, setRenaming] = useState<number | null>(null);
+  // The one that a partner is being added to.
+  const [pairing, setPairing] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [view, setView] = useState<"lessons" | "list" | "people" | "plan">("list");
   const [filter, setFilter] = useState<RegistrationFilter>("all");
@@ -579,9 +582,47 @@ function CampRegistrations({ camp, onChange }: { camp: ListedCamp; onChange: () 
                   registration={registration}
                 />
               ) : null}
+              {pairing === registration.id && !registration.isCouple ? (
+                <RegistrationPartnerForm
+                  camp={camp}
+                  onCancel={() => {
+                    setPairing(null);
+                    setError("");
+                  }}
+                  onSave={async (partner) => {
+                    if (await send(registration, "PATCH", { partner })) {
+                      setPairing(null);
+                    }
+                  }}
+                  registration={registration}
+                />
+              ) : null}
+              {pairing === registration.id && error ? (
+                <p className={`rounded-lg border px-3 py-2 text-sm ${noticeTone.error}`}>{error}</p>
+              ) : null}
               <div className="flex flex-wrap gap-2">
+                {registration.isCouple || registration.cancelledAt || pairing === registration.id ? null : (
+                  <button
+                    className={chipClass(false)}
+                    onClick={() => {
+                      setRenaming(null);
+                      setError("");
+                      setPairing(registration.id);
+                    }}
+                    type="button"
+                  >
+                    + Doplnit partnera/ku
+                  </button>
+                )}
                 {renaming === registration.id ? null : (
-                  <button className={chipClass(false)} onClick={() => setRenaming(registration.id)} type="button">
+                  <button
+                    className={chipClass(false)}
+                    onClick={() => {
+                      setPairing(null);
+                      setRenaming(registration.id);
+                    }}
+                    type="button"
+                  >
                     Upravit jméno
                   </button>
                 )}

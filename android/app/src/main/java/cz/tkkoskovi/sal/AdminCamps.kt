@@ -172,6 +172,7 @@ private fun AdminCampRegistrations(camp: Camp, onBack: () -> Unit, onChange: () 
     var error by remember { mutableStateOf<String?>(null) }
     var pricing by remember { mutableStateOf<CampRegistration?>(null) }
     var renaming by remember { mutableStateOf<CampRegistration?>(null) }
+    var pairing by remember { mutableStateOf<CampRegistration?>(null) }
     var deleting by remember { mutableStateOf<CampRegistration?>(null) }
     val path = "/api/soustredeni/${Api.segment(camp.id)}/prihlasky"
 
@@ -282,6 +283,7 @@ private fun AdminCampRegistrations(camp: Camp, onBack: () -> Unit, onChange: () 
                         registration,
                         onAmount = { pricing = registration },
                         onName = { renaming = registration },
+                        onPartner = { pairing = registration },
                         onDelete = { deleting = registration },
                         onChange = { send("PATCH", registration, it) },
                     )
@@ -294,6 +296,12 @@ private fun AdminCampRegistrations(camp: Camp, onBack: () -> Unit, onChange: () 
         NamesDialog(registration, onDismiss = { renaming = null }) { names ->
             renaming = null
             send("PATCH", registration, mapOf("names" to names))
+        }
+    }
+    pairing?.let { registration ->
+        PartnerDialog(registration, onDismiss = { pairing = null }) { partner ->
+            pairing = null
+            send("PATCH", registration, mapOf("partner" to partner))
         }
     }
     pricing?.let { registration ->
@@ -318,6 +326,7 @@ private fun RegistrationCard(
     item: CampRegistration,
     onAmount: () -> Unit,
     onName: () -> Unit,
+    onPartner: () -> Unit,
     onDelete: () -> Unit,
     onChange: (Map<String, Any?>) -> Unit,
 ) {
@@ -394,6 +403,7 @@ private fun RegistrationCard(
                             action()
                         },
                     )
+                    if (!cancelled && !item.isCouple) option("Doplnit partnera/ku", onPartner)
                     option("Upravit jméno", onName)
                     if (!cancelled && item.paidAt == null) {
                         option(if (item.isAmountOpen) "Zadat částku" else "Změnit částku", onAmount)
@@ -417,6 +427,32 @@ private fun RegistrationCard(
             }
         }
     }
+}
+
+// Somebody registered alone: the partner's name makes it a couple's registration.
+@Composable
+private fun PartnerDialog(registration: CampRegistration, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var partner by remember { mutableStateOf(registration.partnerName) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Doplnit partnera/ku", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(registration.name, color = P.ink, fontWeight = FontWeight.SemiBold)
+                Field("Partner/ka (jméno a příjmení)", partner, { partner = it.take(80) })
+                Text("Z přihlášky bude přihláška páru, i v rozpisu lekcí. Částka se přepočítá na dva, když přihláška není zaplacená a částka nebyla domluvená zvlášť.")
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(partner) }, enabled = partner.isNotBlank()) {
+                Text("Doplnit", color = P.accent, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Zpět") } },
+        containerColor = P.surface,
+        titleContentColor = P.ink,
+        textContentColor = P.inkMuted,
+    )
 }
 
 // People fill the names in any way they like; the timetable shows these.

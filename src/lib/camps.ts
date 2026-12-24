@@ -268,6 +268,27 @@ export function priceUnit(camp: Pick<Camp, "pricePer" | "pricePeriod">) {
   return `za ${camp.pricePeriod === "camp" ? "soustředění" : "den"} a ${camp.pricePer === "couple" ? "pár" : "osobu"}`;
 }
 
+// The amount of somebody registered alone once a partner is added; null: it
+// stays (paid already, agreed by hand, or the same for a couple).
+export function amountWithPartner(
+  camp: Camp,
+  registration: Pick<CampRegistration, "accommodation" | "amount" | "days" | "isAmountOpen" | "isExternal" | "meals" | "paidAt">,
+) {
+  const priced = pricedCamp(camp, registration.isExternal);
+  const amount = (isCouple: boolean) =>
+    campAmount(priced, {
+      accommodation: registration.accommodation,
+      days: registration.days.length,
+      isCouple,
+      meals: registration.meals.map((meal) => meal.id),
+    });
+  const both = amount(true);
+
+  return registration.paidAt || registration.isAmountOpen || registration.amount !== amount(false) || both === registration.amount
+    ? null
+    : both;
+}
+
 // How a person may cancel their registration today; null: they cannot (it is
 // cancelled, or the camp has started).
 export type CampCancellation = { fee: number; percent: number };

@@ -23,6 +23,7 @@ object HelpContent {
         "Rozpis lekcí na soustředění: tlačítkem Přidat seminář, pohybovku nebo blok přidáš do rozpisu Seminář, Pohybovku, Pauzu nebo Vlastní blok s názvem, jaký si napíšeš. Vybereš jeden den, víc dní, nebo každý den. Blok může být i mimo časy lekcí, třeba ráno nebo večer.",
         "Kalendář sálu: když je sál označený jako Zavřeno, ukáže se šedě a s textem Sál je teď zavřený, ne jako obsazený. Platí to i pro widget a ranní upozornění.",
         "Rozpis lekcí na soustředění: klepni na lekci, zvol Přesunout nebo prohodit a vyber jiný čas u stejného trenéra, i jiný den. Když tam už někdo lekci má, ty dvě se prohodí. Na počítači lekci prostě přetáhneš.",
+        "Přihlášky na soustředění: když se někdo přihlásil sám, správce mu tlačítkem Doplnit partnera/ku připíše jméno partnerky nebo partnera. Z přihlášky bude přihláška páru a částka se přepočítá, pokud ještě není zaplacená nebo domluvená zvlášť.",
     )
 
     val all = listOf(

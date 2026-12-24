@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireCampManager } from "@/lib/api-auth";
 import { logAdminAction } from "@/lib/audit-log";
 import { formatCzk } from "@/lib/camps";
-import { deleteRegistration, getCamp, getRegistrations, parseRegistrationNames, updateRegistration } from "@/lib/camps-db";
+import { deleteRegistration, getCamp, getRegistrations, parseRegistrationNames, registrationOf, updateRegistration } from "@/lib/camps-db";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +11,8 @@ type RouteContext = { params: Promise<{ id: string; registration: string }> };
 const missing = () => NextResponse.json({ message: "Přihláška nenalezena." }, { status: 404 });
 
 // { paid: boolean }, { cancelled: boolean }, { amount: number },
-// { isExternal: boolean }, { accommodation: "camp" | "own" } or
+// { isExternal: boolean }, { accommodation: "camp" | "own" },
+// { partner: string } (added to somebody registered alone) or
 // { names: { firstName, lastName, partnerName } }
 export async function PATCH(request: NextRequest, context: RouteContext) {
   const auth = await requireCampManager();
@@ -40,6 +41,28 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     return NextResponse.json({ message: names }, { status: 400 });
   }
 
+  const partner =
+    typeof payload?.partner === "string" ? payload.partner.replace(/\s+/g, " ").trim().slice(0, 80) : undefined;
+
+  if (partner !== undefined) {
+    const twice = partner ? registrationOf(getRegistrations(id), partner) : undefined;
+    const problem = before.isCouple
+      ? "Partner nebo partnerka už v přihlášce je. Jméno změníš přes Upravit jméno."
+      : before.cancelledAt
+        ? "Přihláška je zrušená. Nejdřív ji obnov."
+        : !partner
+          ? "Vyplň jméno partnera nebo partnerky."
+          : twice
+            ? twice.id === before.id
+              ? "To je jméno z téhle přihlášky. Napiš jméno partnera nebo partnerky."
+              : `${partner} už na soustředění přihlášku má. Nejdřív ji zruš, jinak by tu byl/a dvakrát.`
+            : "";
+
+    if (problem) {
+      return NextResponse.json({ message: problem }, { status: 400 });
+    }
+  }
+
   const updated = updateRegistration(camp, Number(registration), {
     accommodation:
       payload?.accommodation === "camp" || payload?.accommodation === "own" ? payload.accommodation : undefined,
@@ -48,6 +71,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     isExternal: typeof payload?.isExternal === "boolean" ? payload.isExternal : undefined,
     names,
     paid: typeof payload?.paid === "boolean" ? payload.paid : undefined,
+    partner,
   });
 
   if (!updated) {
@@ -56,6 +80,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
   const fullName = (item: typeof before) => `${item.firstName} ${item.lastName}${item.isCouple ? ` a ${item.partnerName}` : ""}`;
   const note = [
+    partner ? `doplněn/a ${partner}, částka ${updated.isAmountOpen ? "dohodou" : formatCzk(updated.amount)}` : "",
     names ? `jméno ${fullName(before)} → ${fullName(updated)}` : "",
     typeof payload?.paid === "boolean" ? (payload.paid ? "zaplaceno" : "nezaplaceno") : "",
     typeof payload?.cancelled === "boolean" ? (payload.cancelled ? "zrušená" : "obnovená") : "",

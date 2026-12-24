@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { isDateKey } from "@/lib/booking-validation";
 import {
+  amountWithPartner,
   accommodationChoices,
   campAmount,
   campArrivals,
@@ -789,7 +790,20 @@ export function parseRegistrationNames(value: unknown, isCouple: boolean) {
   return isCouple && !names.partnerName ? "Vyplň jméno partnera nebo partnerky." : names;
 }
 
-// { paid }, { cancelled }, { amount } (as agreed), { names }, { accommodation } or
+// The active registration that already has this person ("Nováková Jana" too).
+export function registrationOf(registrations: CampRegistration[], name: string) {
+  const key = (text: string) =>
+    text.normalize("NFD").replace(/\p{M}+/gu, "").toLowerCase().split(/\s+/).filter(Boolean).sort().join(" ");
+
+  return registrations.find(
+    (item) =>
+      !item.cancelledAt &&
+      (key(`${item.firstName} ${item.lastName}`) === key(name) || (item.isCouple && key(item.partnerName) === key(name))),
+  );
+}
+
+// { paid }, { cancelled }, { amount } (as agreed), { names }, { partner } (for
+// somebody registered alone, with the amount for two), { accommodation } or
 // { isExternal } (with the amount that belongs to it, unless it is paid); what
 // is left out stays.
 export function updateRegistration(
@@ -802,6 +816,7 @@ export function updateRegistration(
     isExternal?: boolean;
     names?: { firstName: string; lastName: string; partnerName: string };
     paid?: boolean;
+    partner?: string;
   },
 ) {
   const db = getDb();
@@ -820,6 +835,17 @@ export function updateRegistration(
 
     if (registration.isCouple) {
       set("partner_name", change.names.partnerName);
+    }
+  }
+
+  if (change.partner && !registration.isCouple) {
+    const amount = amountWithPartner(camp, registration);
+
+    set("partner_name", change.partner);
+    set("is_couple", 1);
+
+    if (amount !== null) {
+      set("amount", amount);
     }
   }
 
@@ -858,7 +884,7 @@ export function updateRegistration(
       const amount = campAmount(priced, {
         accommodation,
         days: registration.days.length,
-        isCouple: registration.isCouple,
+        isCouple: registration.isCouple || Boolean(change.partner),
         meals: registration.meals.map((meal) => meal.id),
       });
 

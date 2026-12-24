@@ -1041,6 +1041,7 @@ function registrationCard(camp, item) {
     if ((camp.externalMode ?? "none") !== "none") actions.push(button("registration-external", item.isExternal ? "Dát cenu TK" : "Dát externí cenu"));
     if (camp.places > 0 || item.accommodation === "own") actions.push(button("registration-bed", item.accommodation === "own" ? "Dát s ubytováním" : "Dát bez ubytování"));
   }
+  if (!item.isCouple && !item.cancelledAt) actions.push(button("registration-partner", "+ Doplnit partnera/ku"));
   actions.push(button("registration-name", "Upravit jméno"));
   actions.push(button("registration-cancel", item.cancelledAt ? "Obnovit přihlášku" : "Zrušit přihlášku"));
   if (item.cancelledAt) actions.push(`<button class="btn danger small-btn" data-ax="registration-delete" data-id="${item.id}">Smazat</button>`);
@@ -1101,6 +1102,21 @@ function namesDialog(item) {
     },
     subtitle: registrationName(item),
     title: "Upravit jméno",
+    width: 420,
+  });
+}
+
+// Somebody registered alone: the partner's name makes it a couple's registration.
+function partnerDialog(item) {
+  const form = formDialog({
+    body: `<label class="field">Partner/ka (jméno a příjmení)<input name="partner" maxlength="80" required value="${esc(item.partnerName ?? "")}"></label>
+      <p class="small muted" style="margin:0">Z přihlášky bude přihláška páru, i v rozpisu lekcí. Částka se přepočítá na dva, když přihláška není zaplacená a částka nebyla domluvená zvlášť.</p>`,
+    onSubmit: async () => {
+      const ok = await changeRegistration(item.id, { partner: form.querySelector('[name="partner"]')?.value ?? "" });
+      return ok ? { message: "", ok: true } : { message: admin.error, ok: false };
+    },
+    subtitle: registrationName(item),
+    title: "Doplnit partnera/ku",
     width: 420,
   });
 }
@@ -2426,6 +2442,7 @@ document.addEventListener("click", async (event) => {
     if (action === "registration-paid") await changeRegistration(item.id, { paid: !item.paidAt });
     else if (action === "registration-amount") amountDialog(item);
     else if (action === "registration-name") namesDialog(item);
+    else if (action === "registration-partner") partnerDialog(item);
     else if (action === "registration-external") await changeRegistration(item.id, { isExternal: !item.isExternal });
     else if (action === "registration-bed") await changeRegistration(item.id, { accommodation: item.accommodation === "own" ? "camp" : "own" });
     else if (action === "registration-cancel") await changeRegistration(item.id, { cancelled: !item.cancelledAt });

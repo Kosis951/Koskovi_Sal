@@ -186,6 +186,8 @@ struct AdminCampRegistrationsView: View {
     @State private var pricing: CampRegistration?
     // The names as they should be in the timetable.
     @State private var renaming: CampRegistration?
+    // Registered alone, a partner is being added.
+    @State private var pairing: CampRegistration?
     @State private var firstName = ""
     @State private var lastName = ""
     @State private var partnerName = ""
@@ -270,6 +272,16 @@ struct AdminCampRegistrationsView: View {
             Button("Zpět", role: .cancel) {}
         } message: { _ in
             Text("Změní se v přihlášce, v rozpisu lekcí i na odkazech pro trenéry. Lekce zůstanou na svém místě.")
+        }
+        .alert("Doplnit partnera/ku", isPresented: Binding(get: { pairing != nil }, set: { if !$0 { pairing = nil } }), presenting: pairing) { registration in
+            TextField("Jméno a příjmení", text: $partnerName)
+            Button("Doplnit") {
+                let partner = partnerName
+                Task { await send(registration, ["partner": partner]) }
+            }
+            Button("Zpět", role: .cancel) {}
+        } message: { registration in
+            Text("\(registration.name) – z přihlášky bude přihláška páru, i v rozpisu lekcí. Částka se přepočítá na dva, když přihláška není zaplacená a částka nebyla domluvená zvlášť.")
         }
         .alert("Smazat přihlášku?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { registration in
             Button("Smazat", role: .destructive) { Task { await delete(registration) } }
@@ -418,6 +430,12 @@ struct AdminCampRegistrationsView: View {
                         .buttonStyle(SecondaryButtonStyle())
                 }
                 Menu {
+                    if !registration.isCouple && registration.cancelledAt == nil {
+                        Button("Doplnit partnera/ku", systemImage: "person.badge.plus") {
+                            partnerName = registration.partnerName
+                            pairing = registration
+                        }
+                    }
                     Button("Upravit jméno", systemImage: "person.text.rectangle") {
                         firstName = registration.firstName
                         lastName = registration.lastName
