@@ -75,6 +75,7 @@ class MainActivity : ComponentActivity() {
         Api.init(applicationContext)
         Appearance.init(applicationContext)
         Camps.init(applicationContext)
+        TrainerAccess.init(applicationContext)
         Demo.start(intent)
         Push.init(applicationContext)
         Push.registerIfAllowed()
@@ -95,6 +96,8 @@ class MainActivity : ComponentActivity() {
     // A tapped notification says which screen it is about.
     private fun openFrom(intent: Intent?) {
         intent?.getStringExtra("url")?.takeIf { it.startsWith("/") }?.let { AppNavigation.open(it) }
+        // A trainer's link from the web (tkkoskovi://trener/<token>).
+        intent?.dataString?.let { TrainerAccess.tokenIn(it) }?.let { TrainerAccess.arriving = it }
     }
 }
 
@@ -182,6 +185,20 @@ fun App() {
         Camps.load()
     }
 
+    // A trainer's link: over the app for those signed in, for the others there
+    // is only their lessons then.
+    LaunchedEffect(TrainerAccess.arriving) {
+        val token = TrainerAccess.arriving ?: return@LaunchedEffect
+        TrainerAccess.remember(token)
+        if (!session.isSignedIn) session.refresh()
+        TrainerAccess.showOnly(!session.isSignedIn)
+        if (session.isSignedIn) TrainerAccess.opened = token
+        AppNavigation.signingIn = false
+        // This effect ends with the token.
+        scope.launch { Camps.load() }
+        TrainerAccess.arriving = null
+    }
+
     // The guide shows made-up data, then the real ones again.
     var toured by remember { mutableStateOf(false) }
     LaunchedEffect(Tour.isActive) {
@@ -197,6 +214,7 @@ fun App() {
     // A notification or a link inside the app opens its screen.
     LaunchedEffect(AppNavigation.pending) {
         val path = AppNavigation.pending ?: return@LaunchedEffect
+        if (!path.startsWith("/soustredeni/trener/")) TrainerAccess.opened = null
         tab = when {
             path.startsWith("/rozpis") || path.startsWith("/lekce") || path.startsWith("/burza-lekci") -> Tab.Lessons
             path.startsWith("/info") || path.startsWith("/soustredeni") -> Tab.Info
@@ -239,10 +257,21 @@ fun App() {
         }
     }
 
+    val trainerToken = TrainerAccess.tokens.firstOrNull()
+    if (TrainerAccess.only && !session.isSignedIn && trainerToken != null) {
+        Column(Modifier.fillMaxSize().background(P.page)) {
+            Box(Modifier.weight(1f)) { TrainerOnlyScreen(trainerToken) }
+            UpdateBar()
+        }
+        return
+    }
+
     Column(Modifier.fillMaxSize().background(P.page)) {
         Box(Modifier.weight(1f)) {
             CompositionLocalProvider(LocalRefreshApp provides refreshApp) {
-                when (tab) {
+                val opened = TrainerAccess.opened
+                if (opened != null) TrainerPlanScreen(opened, onBack = { TrainerAccess.opened = null })
+                else when (tab) {
                     Tab.Calendar -> CalendarScreen(hall, session, openAccount)
                     Tab.Lessons -> when (AppNavigation.lessonsSection(session)) {
                         LessonsSection.Trainers -> LessonsScreen(session, openAccount)
@@ -256,7 +285,10 @@ fun App() {
             }
         }
         if (!Tour.isActive) UpdateBar()
-        TabBar(tabs, tab, info.unread) { tab = it }
+        TabBar(tabs, tab, info.unread) {
+            TrainerAccess.opened = null
+            tab = it
+        }
     }
 
     if (AppNavigation.signingIn && !session.isSignedIn) {

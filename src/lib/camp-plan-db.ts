@@ -1,7 +1,9 @@
 import { randomBytes } from "node:crypto";
-import { ownPlanLessons, parsePlan, type CampPlan } from "@/lib/camp-plan";
-import type { Camp, CampRegistration } from "@/lib/camps";
-import { getCamp } from "@/lib/camps-db";
+import { getAdminUsers } from "@/lib/admin-users-db";
+import { createNameLookup, normalizeUsername } from "@/lib/auth";
+import { ownPlanLessons, parsePlan, trainerDays, type CampPlan } from "@/lib/camp-plan";
+import { sortedDays, type Camp, type CampRegistration, type CampTeaching } from "@/lib/camps";
+import { campTodayKey, getCamp, getRegistrations } from "@/lib/camps-db";
 import { getDb } from "@/lib/db";
 import { siteUrl } from "@/lib/mail";
 
@@ -58,6 +60,78 @@ export function getTrainerByLink(token: string) {
   const trainer = camp?.trainers.find((item) => item.id === row?.trainer_id);
 
   return camp && trainer ? { camp, trainer } : null;
+}
+
+// The accounts that show the trainers' lessons (by the trainer's id); the
+// others have only the link.
+export function getTrainerAccounts(camp: Camp): Record<string, string> {
+  const rows = getDb()
+    .prepare("SELECT trainer_id, username FROM camp_trainer_links WHERE camp_id = ? AND username IS NOT NULL")
+    .all(camp.id) as Array<{ trainer_id: string; username: string }>;
+
+  return Object.fromEntries(rows.map((row) => [row.trainer_id, row.username]));
+}
+
+// The accounts to choose from: everyone but dancers, as somebody from the
+// administration may teach at a camp too.
+export async function getTeacherAccounts() {
+  const names = createNameLookup();
+
+  return (await getAdminUsers())
+    .filter((user) => user.role !== "viewer")
+    .map((user) => ({ name: names.name(user.username), trainer: user.username }))
+    .sort((left, right) => left.name.localeCompare(right.name, "cs"));
+}
+
+export function setTrainerAccount(camp: Camp, trainerId: string, username: string | null) {
+  // The link is made together with the others.
+  getTrainerLinks(camp);
+  getDb()
+    .prepare("UPDATE camp_trainer_links SET username = ? WHERE camp_id = ? AND trainer_id = ?")
+    .run(username, camp.id, trainerId);
+}
+
+// The camps where this account teaches, until they are over.
+export function getTeaching(username: string): CampTeaching[] {
+  const key = normalizeUsername(username);
+  const rows = getDb().prepare("SELECT token, username FROM camp_trainer_links WHERE username IS NOT NULL").all() as Array<{
+    token: string;
+    username: string;
+  }>;
+
+  return rows
+    .filter((row) => normalizeUsername(row.username) === key)
+    .flatMap(({ token }) => {
+      const found = getTrainerByLink(token);
+      const days = found ? sortedDays(found.camp) : [];
+
+      return found && days.length > 0 && days[days.length - 1].date >= campTodayKey()
+        ? [{ from: days[0].date, title: found.camp.title, to: days[days.length - 1].date, token, trainer: found.trainer.name }]
+        : [];
+    })
+    .sort((left, right) => left.from.localeCompare(right.from));
+}
+
+// What the trainer's link shows: whom and when they teach. Always the
+// timetable saved last, also before people see it.
+export function getTrainerSchedule(token: string) {
+  const found = getTrainerByLink(token);
+
+  if (!found) {
+    return null;
+  }
+
+  const { camp, trainer } = found;
+  const plan = getCampPlan(camp);
+  const people = getRegistrations(camp.id).filter((registration) => !registration.cancelledAt);
+  const days = sortedDays(camp);
+
+  return {
+    camp: { from: days[0]?.date ?? "", place: camp.place, title: camp.title, to: days.at(-1)?.date ?? "" },
+    days: plan ? trainerDays(camp, people, plan, trainer.id) : [],
+    trainer: trainer.name,
+    updatedAt: plan?.updatedAt ?? null,
+  };
 }
 
 // When the person has their lessons, once the timetable is published.

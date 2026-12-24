@@ -90,6 +90,14 @@ struct InfoScreen: View {
                         ErrorBanner(text: error)
                     }
 
+                    if !TourModel.shared.isActive && !CampModel.shared.teaching.isEmpty {
+                        SectionTitle(text: "Učím na soustředění", systemImage: "figure.dance")
+                        ForEach(CampModel.shared.teaching) { item in
+                            Button { TrainerAccess.shared.opened = TrainerToken(id: item.token) } label: { TeachingRow(item: item) }
+                                .buttonStyle(.plain)
+                        }
+                    }
+
                     if let overview = model.overview {
                         SectionTitle(text: "Oznámení", systemImage: "megaphone")
                         if overview.announcements.isEmpty {

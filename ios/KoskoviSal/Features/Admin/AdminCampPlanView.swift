@@ -165,7 +165,20 @@ struct CampPlanView: Decodable {
     let wanted: Int
 }
 
+private struct TrainerAccount: Decodable, Hashable {
+    let name: String
+    let trainer: String
+}
+
+private struct AccountSaved: Decodable {
+    let accounts: [String: String]?
+    let message: String?
+}
+
 private struct PlanAnswer: Decodable {
+    // Whose account shows which trainer's lessons, and the ones to choose from.
+    let accounts: [String: String]?
+    let trainerAccounts: [TrainerAccount]?
     let plan: CampPlan
     let sheets: [CampDaySheet]?
     // Each trainer's page with their lessons, once the timetable is saved.
@@ -203,6 +216,9 @@ struct AdminCampPlanView: View {
     @State private var moving: PlanLesson?
     @State private var sheets: CampDaySheets?
     @State private var links: [String: String] = [:]
+    @State private var accounts: [String: String] = [:]
+    // nil: an older web.
+    @State private var trainerAccounts: [TrainerAccount]?
     @State private var query = ""
     @State private var isLeaving = false
     // The last question asked; older answers are dropped.
@@ -723,7 +739,7 @@ struct AdminCampPlanView: View {
             CardHead(title: "Odkaz pro trenéra")
             FieldNote(text: links.isEmpty
                 ? "Nejdřív rozpis ulož, pak tu bude odkaz pro každého trenéra."
-                : "Stránka jen s jeho lekcemi: koho a kdy učí. Otevře ji každý, kdo má odkaz, i bez přihlášení. Ukazuje vždy naposled uložený rozpis.")
+                : "Jen jeho lekce: koho a kdy učí. Trenérovi s účtem vyber účet, rozpis pak najde v aplikaci v Infu. Externímu trenérovi pošli odkaz: otevře se na webu i v aplikaci, bez přihlášení, a každému, kdo odkaz má. Ukazuje vždy naposled uložený rozpis.")
             ForEach(view.trainers) { trainer in
                 if let url = links[trainer.id].flatMap(URL.init(string:)) {
                     Divider()
@@ -736,10 +752,37 @@ struct AdminCampPlanView: View {
                     .font(.subheadline.weight(.semibold))
                     .tint(Theme.accent)
                     .frame(minHeight: 36)
+                    if let trainerAccounts {
+                        MenuField(
+                            label: "Účet v aplikaci",
+                            options: [("", "bez účtu, jen odkaz")] + trainerAccounts.map { ($0.trainer, $0.name) },
+                            selection: Binding(
+                                get: { accounts[trainer.id] ?? "" },
+                                set: { username in Task { await setAccount(trainer.id, username) } }
+                            )
+                        )
+                    }
                 }
             }
         }
         .card()
+    }
+
+    // Saved right away, without the timetable.
+    private func setAccount(_ trainerId: String, _ username: String) async {
+        do {
+            let saved = try await API.send(
+                "PUT",
+                "\(path)/trener",
+                body: ["trainerId": trainerId, "username": username],
+                as: AccountSaved.self
+            )
+            accounts = saved.accounts ?? [:]
+            notice = saved.message
+            error = nil
+        } catch {
+            self.error = error.localizedDescription
+        }
     }
 
     private func peopleCard(_ plan: CampPlan, _ view: CampPlanView) -> some View {
@@ -895,6 +938,8 @@ struct AdminCampPlanView: View {
             view = answer.view
             updatedAt = answer.updatedAt
             links = answer.links ?? [:]
+            accounts = answer.accounts ?? [:]
+            trainerAccounts = answer.trainerAccounts
             error = nil
         } catch {
             self.error = error.localizedDescription

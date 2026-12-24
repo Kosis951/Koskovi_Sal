@@ -7,20 +7,23 @@ import { useState } from "react";
 import { LoginForm } from "@/components/dashboard/login-form";
 import { BackToInfo } from "@/components/camps/back-to-info";
 import { MyCampLink } from "@/components/camps/my-camp-link";
+import { TeachingLink } from "@/components/camps/teaching-link";
 import { AppHeader, type HeaderSession } from "@/components/ui/app-header";
 import { buttonSecondary, eyebrow, pageContainer } from "@/components/ui/styles";
 import { loginAdmin, logoutAdmin } from "@/lib/admin-auth-client";
-import { campStyles, formatCampRange, type MyCamp, type PublicCamp } from "@/lib/camps";
+import { campStyles, formatCampRange, type CampTeaching, type MyCamp, type PublicCamp } from "@/lib/camps";
 
 // /soustredeni: the camps to register for (or that there is none).
 export function CampList({
   camps,
   initialSession,
   mine,
+  teaching,
 }: {
   camps: PublicCamp[];
   initialSession: HeaderSession;
   mine: MyCamp[];
+  teaching: CampTeaching[];
 }) {
   const router = useRouter();
   const [isSigningIn, setIsSigningIn] = useState(false);
@@ -54,6 +57,14 @@ export function CampList({
             <p className={eyebrow}>Přihlášky</p>
             <h1 className="mt-1 text-2xl font-black sm:text-3xl">Soustředění</h1>
           </div>
+          {teaching.length > 0 ? (
+            <section className="grid gap-3">
+              <h2 className="text-lg font-black">Učím na soustředění</h2>
+              {teaching.map((item) => (
+                <TeachingLink item={item} key={item.token} />
+              ))}
+            </section>
+          ) : null}
           {mine.length > 0 ? (
             <section className="grid gap-3">
               <h2 className="text-lg font-black">Moje přihlášky</h2>

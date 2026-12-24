@@ -382,6 +382,8 @@ struct MyCamp: Decodable, Identifiable, Hashable {
 struct CampsResponse: Decodable {
     let camps: [Camp]
     var mine: [MyCamp]?
+    // Where the account teaches.
+    var teaching: [CampTeaching]?
     // The account all camps share (for their managers).
     var defaultAccount: String?
 }
@@ -411,6 +413,7 @@ final class CampModel {
 
     private(set) var camps: [Camp] = []
     private(set) var mine: [MyCamp] = []
+    private(set) var teaching: [CampTeaching] = []
     private(set) var isLoaded = false
     var error: String?
 
@@ -426,6 +429,7 @@ final class CampModel {
             let response = try await API.get("/api/soustredeni", as: CampsResponse.self)
             camps = response.camps
             mine = await withSaved(response.mine ?? [])
+            teaching = await withLinks(response.teaching ?? [])
             error = nil
             isLoaded = true
         } catch {
@@ -440,6 +444,20 @@ final class CampModel {
         tokens.removeAll { $0 == token }
         tokens.insert(token, at: 0)
         UserDefaults.standard.set(Array(tokens.prefix(8)), forKey: Self.tokensKey)
+    }
+
+    // The lessons opened from a trainer's link belong here too.
+    private func withLinks(_ own: [CampTeaching]) async -> [CampTeaching] {
+        var result = own
+
+        for token in TrainerAccess.shared.tokens where !own.contains(where: { $0.token == token }) {
+            guard let found = try? await API.get("/api/soustredeni/trener/\(API.segment(token))", as: TrainerSchedule.self),
+                  found.camp.to >= Dates.todayKey()
+            else { continue }
+            result.append(CampTeaching(token: token, title: found.camp.title, from: found.camp.from, to: found.camp.to, trainer: found.trainer))
+        }
+
+        return result
     }
 
     private func withSaved(_ own: [MyCamp]) async -> [MyCamp] {

@@ -47,6 +47,10 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         KoskoviHost: $(KOSKOVI_HOST)
         ITSAppUsesNonExemptEncryption: false
+        # tkkoskovi://trener/<token> opens a trainer's lessons (TrainerPlan.swift).
+        CFBundleURLTypes:
+          - CFBundleURLName: cz.tkkoskovi.sal
+            CFBundleURLSchemes: [tkkoskovi]
         # Saving the payment QR code of a camp from the share window.
         NSPhotoLibraryAddUsageDescription: Uloží QR kód k platbě do tvých fotek, když si to vybereš.
         NSSupportsLiveActivities: true

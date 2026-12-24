@@ -17,6 +17,11 @@ struct KoskoviSalApp: App {
                 .onAppear { Appearance.apply(Appearance(rawValue: appearance) ?? .system) }
                 .onChange(of: appearance) { _, value in Appearance.apply(Appearance(rawValue: value) ?? .system) }
                 .task { await session.refresh() }
+                // A trainer's link from the web.
+                .onOpenURL { url in
+                    guard let token = TrainerAccess.token(in: url.absoluteString) else { return }
+                    Task { await TrainerAccess.shared.open(token, session: session) }
+                }
         }
     }
 }
@@ -28,8 +33,18 @@ struct RootView: View {
     @State private var schedule = ScheduleModel()
     @State private var info = InfoModel.shared
     @State private var navigation = AppNavigation.shared
+    @State private var trainer = TrainerAccess.shared
 
     var body: some View {
+        // A trainer with a link and no account has only their lessons here.
+        if trainer.isOnly, !session.isSignedIn, let token = trainer.tokens.first {
+            TrainerOnlyView(token: token)
+        } else {
+            tabs
+        }
+    }
+
+    private var tabs: some View {
         TabView(selection: $navigation.tab) {
             CalendarScreen()
                 .tabItem { Label("Kalendář", systemImage: "calendar") }
@@ -62,6 +77,7 @@ struct RootView: View {
         .overlay(alignment: .bottom) { AppUpdateBar().ignoresSafeArea(.keyboard) }
         // What's new, once after an update.
         .modifier(HelpOnUpdate())
+        .sheet(item: $trainer.opened) { TrainerPlanSheet(token: $0.id) }
         // Pulling any screen down also checks the account and whether the
         // visiting trainer's schedule was published.
         .environment(\.refreshApp, refreshApp)

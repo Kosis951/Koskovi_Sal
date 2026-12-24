@@ -1,11 +1,12 @@
 "use client";
 
-import { CalendarX2 } from "lucide-react";
+import { CalendarX2, Smartphone } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ScheduleView } from "@/components/schedule/schedule-view";
 import { AppHeader, type HeaderSession } from "@/components/ui/app-header";
-import { eyebrow, pageContainer } from "@/components/ui/styles";
+import { buttonPrimary, buttonSecondary, eyebrow, pageContainer } from "@/components/ui/styles";
 import { logoutAdmin } from "@/lib/admin-auth-client";
 import { plural } from "@/lib/camps";
 import type { ScheduleDay } from "@/lib/public-schedule";
@@ -13,11 +14,14 @@ import type { ScheduleDay } from "@/lib/public-schedule";
 // Whom one trainer teaches at a camp, looking like a visiting trainer's
 // schedule (/rozpis).
 export function TrainerPlanPage({
+  appLink,
   camp,
   days,
   initialSession,
   trainer,
 }: {
+  // Opens the same in the club's app; null on a computer.
+  appLink: string | null;
   camp: { place: string; range: string; title: string };
   days: ScheduleDay[];
   initialSession: HeaderSession;
@@ -61,6 +65,26 @@ export function TrainerPlanPage({
               {[camp.range, camp.place, count > 0 ? `${count} ${plural(count, "lekce", "lekce", "lekcí")}` : ""].filter(Boolean).join(" · ")}
             </p>
           </div>
+
+          {appLink ? (
+            <section className="rounded-xl border border-line bg-surface p-4">
+              <p className="flex items-center gap-2 font-semibold">
+                <Smartphone aria-hidden="true" className="shrink-0 text-accent" size={18} />
+                Rozpis v aplikaci TK Koškovi
+              </p>
+              <p className="mt-1 text-sm text-ink-muted">
+                Otevře se rovnou tvůj rozpis, přihlašovat se nemusíš. Když aplikaci ještě nemáš, stáhni ji a pak se sem vrať.
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <a className={buttonPrimary} href={appLink}>
+                  Otevřít v aplikaci
+                </a>
+                <Link className={buttonSecondary} href="/aplikace">
+                  Stáhnout aplikaci
+                </Link>
+              </div>
+            </section>
+          ) : null}
 
           {count > 0 ? (
             <ScheduleView days={days} />

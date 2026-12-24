@@ -49,6 +49,9 @@ export function CampPlanEditor({
   const [savedAt, setSavedAt] = useState<string | undefined>();
   // Each trainer's page with their lessons.
   const [links, setLinks] = useState<Record<string, string>>({});
+  // Whose account shows which trainer's lessons, and the trainers' accounts.
+  const [accounts, setAccounts] = useState<Record<string, string>>({});
+  const [trainerAccounts, setTrainerAccounts] = useState<Array<{ name: string; trainer: string }>>([]);
   const [isDirty, setIsDirty] = useState(false);
   const [isWorking, setIsWorking] = useState(false);
   const [seed, setSeed] = useState(1);
@@ -60,9 +63,11 @@ export function CampPlanEditor({
     void fetch(`/api/soustredeni/${camp.id}/rozpis`, { cache: "no-store" })
       .then(async (response) => {
         const data = (await response.json().catch(() => ({}))) as {
+          accounts?: Record<string, string>;
           links?: Record<string, string>;
           message?: string;
           plan?: CampPlan | null;
+          trainerAccounts?: Array<{ name: string; trainer: string }>;
         };
 
         if (!isCurrent) {
@@ -73,6 +78,8 @@ export function CampPlanEditor({
           setPlan(data.plan ?? emptyPlan(camp));
           setSavedAt(data.plan?.updatedAt);
           setLinks(data.links ?? {});
+          setAccounts(data.accounts ?? {});
+          setTrainerAccounts(data.trainerAccounts ?? []);
         } else {
           setNotice({ ok: false, text: data.message ?? "Rozpis se nepodařilo načíst." });
         }
@@ -271,6 +278,26 @@ export function CampPlanEditor({
             lessons: value ? [...lessons, { ...slot, isLocked: true, registrationId: Number(value) }] : lessons,
           },
     );
+  }
+
+  // The trainer's lessons in their account (""), saved right away.
+  async function setAccount(trainerId: string, username: string) {
+    try {
+      const response = await fetch(`/api/soustredeni/${camp.id}/rozpis/trener`, {
+        body: JSON.stringify({ trainerId, username }),
+        headers: { "Content-Type": "application/json" },
+        method: "PUT",
+      });
+      const data = (await response.json().catch(() => ({}))) as { accounts?: Record<string, string>; message?: string };
+
+      if (response.ok) {
+        setAccounts(data.accounts ?? {});
+      }
+
+      setNotice({ ok: response.ok, text: data.message ?? "Účet se nepodařilo uložit." });
+    } catch {
+      setNotice({ ok: false, text: "Nepodařilo se spojit se serverem." });
+    }
   }
 
   function toggleLock(key: string) {
@@ -827,7 +854,7 @@ export function CampPlanEditor({
             <p className="mb-2 text-xs text-ink-muted">
               {!savedAt
                 ? "Nejdřív rozpis ulož, pak tu bude odkaz pro každého trenéra."
-                : `Stránka jen s jeho lekcemi: koho a kdy učí. Otevře ji každý, kdo má odkaz, i bez přihlášení. Ukazuje vždy naposled uložený rozpis${isDirty ? ", změny teď uložené nejsou" : ""}.`}
+                : `Jen jeho lekce: koho a kdy učí. Trenérovi s účtem ho vyber v poli Účet, rozpis pak najde v aplikaci v Infu. Externímu trenérovi pošli odkaz: otevře se na webu i v aplikaci, bez přihlášení, a každému, kdo odkaz má. Ukazuje vždy naposled uložený rozpis${isDirty ? ", změny teď uložené nejsou" : ""}.`}
             </p>
             {savedAt ? (
               <ul className="divide-y divide-line rounded-lg border border-line">
@@ -836,6 +863,25 @@ export function CampPlanEditor({
                   .map((trainer) => (
                     <li className="flex flex-wrap items-center gap-2 px-3 py-2" key={trainer.id}>
                       <span className="mr-auto text-sm font-semibold">{trainer.name}</span>
+                      <label className="flex items-center gap-2 text-xs text-ink-muted">
+                        Účet
+                        <select
+                          aria-label={`Účet, který uvidí rozpis: ${trainer.name}`}
+                          className="field-input h-9 w-44 py-0 text-sm"
+                          onChange={(event) => void setAccount(trainer.id, event.target.value)}
+                          value={accounts[trainer.id] ?? ""}
+                        >
+                          <option value="">bez účtu, jen odkaz</option>
+                          {trainerAccounts.map((item) => (
+                            <option key={item.trainer} value={item.trainer}>
+                              {item.name}
+                            </option>
+                          ))}
+                          {accounts[trainer.id] && !trainerAccounts.some((item) => item.trainer === accounts[trainer.id]) ? (
+                            <option value={accounts[trainer.id]}>{accounts[trainer.id]}</option>
+                          ) : null}
+                        </select>
+                      </label>
                       <a className={chipClass(false)} href={links[trainer.id]} rel="noreferrer" target="_blank">
                         <ExternalLink className="mr-1.5" size={14} />
                         Otevřít

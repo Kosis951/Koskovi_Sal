@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireCampManager } from "@/lib/api-auth";
 import { parsePlan } from "@/lib/camp-plan";
-import { getCampPlan, getTrainerLinks, saveCampPlan } from "@/lib/camp-plan-db";
+import { getCampPlan, getTeacherAccounts, getTrainerAccounts, getTrainerLinks, saveCampPlan } from "@/lib/camp-plan-db";
 import { getCamp } from "@/lib/camps-db";
 
 export const dynamic = "force-dynamic";
@@ -19,7 +19,15 @@ export async function GET(_request: NextRequest, context: RouteContext) {
   const camp = getCamp((await context.params).id);
 
   return camp
-    ? NextResponse.json({ links: getTrainerLinks(camp), plan: getCampPlan(camp) }, { headers: { "Cache-Control": "no-store" } })
+    ? NextResponse.json(
+        {
+          accounts: getTrainerAccounts(camp),
+          links: getTrainerLinks(camp),
+          plan: getCampPlan(camp),
+          trainerAccounts: await getTeacherAccounts(),
+        },
+        { headers: { "Cache-Control": "no-store" } },
+      )
     : NextResponse.json({ message: "Soustředění nenalezeno." }, { status: 404 });
 }
 

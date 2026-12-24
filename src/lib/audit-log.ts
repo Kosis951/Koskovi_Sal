@@ -28,6 +28,7 @@ export type AuditAction =
   | "camp.registration"
   | "camp.registration.delete"
   | "camp.remind"
+  | "camp.trainer"
   | "camp.update"
   | "holiday.create"
   | "holiday.delete"

@@ -6,6 +6,8 @@
 
 let camps = [];
 let myCamps = [];
+// The camps where the account teaches.
+let teachingCamps = [];
 let campError = "";
 
 const campStyles = { lat: "Latina", stt: "Standard", ten: "10 tanců" };
@@ -75,6 +77,7 @@ async function loadCamps() {
   }
 
   myCamps = mine;
+  teachingCamps = answer.body?.teaching ?? [];
 }
 
 // --- Prices (as camps.ts on the web) ---
@@ -125,7 +128,45 @@ function myCampState(item) {
   return [item.amount > 0 ? `K zaplacení ${czk(item.amount)}` : "Přihlášeno", kindStyle("cleanup")];
 }
 
+// One trainer's lessons at a camp (/soustredeni/trener/<token> on the web).
+async function openTeaching(token) {
+  const show = (title, subtitle, body) => {
+    modal.innerHTML = `<div class="overlay"><div class="dialog" style="width:600px"><div class="header"><div class="grow"><h1 style="font-size:20px">${esc(title)}</h1><p>${esc(subtitle)}</p></div></div>
+      <div style="padding:18px 22px 20px">${body}<div class="actions"><button type="button" class="btn" data-action="close">Zavřít</button></div></div></div></div>`;
+  };
+  show("Moje lekce", "Načítám…", "");
+  const answer = await api("GET", `/api/soustredeni/trener/${encodeURIComponent(token)}`).catch(() => null);
+  if (answer?.status !== 200) {
+    return show("Moje lekce", "", `<div class="error">${esc(answer?.body?.message ?? "Rozpis se nepodařilo načíst.")}</div>`);
+  }
+  const { camp, days, trainer } = answer.body;
+  const styles = { break: "color:var(--muted);font-style:italic", group: `${kindStyle("event")};font-weight:700` };
+  show(
+    trainer,
+    camp.title,
+    days.length
+      ? days
+          .map(
+            (day) => `<div class="card-title" style="margin-top:12px">${icon("schedule")}${esc(day.dateKey ? capital(dayLong(day.dateKey)) : "")}</div>${day.rows
+              .map((row) => `<div class="row" style="${styles[row.kind] ?? ""}"><time>${esc(row.start)}–${esc(row.end)}</time><span>${esc(row.text)}</span></div>`)
+              .join("")}`,
+          )
+          .join("")
+      : `<div class="empty"><strong>Rozpis zatím není hotový</strong>Až budou lekce uložené, najdeš je tady.</div>`,
+  );
+}
+
 function viewCamps() {
+  const teaching = teachingCamps.length
+    ? `<div class="card" style="margin-bottom:16px"><div class="card-title">${icon("schedule")}Učím na soustředění</div>
+        ${teachingCamps
+          .map(
+            (item) => `<button class="list-row" data-cx="teaching" data-token="${esc(item.token)}">
+              <span style="flex:1"><b>${esc(item.title)}</b><br><span class="small muted">${esc(item.from === item.to ? shortDay(item.from) : `${shortDay(item.from)} – ${shortDay(item.to)}`)}</span></span>
+              <span class="small muted">Koho a kdy učím</span>${icon("right").replace("<svg", '<svg style="width:14px;height:14px;opacity:.6"')}</button>`,
+          )
+          .join("")}</div>`
+    : "";
   const mine = myCamps.length
     ? `<div class="card" style="margin-bottom:16px"><div class="card-title">${icon("account")}Moje přihlášky</div>
         ${myCamps
@@ -165,7 +206,7 @@ function viewCamps() {
     : `<div class="empty"><strong>Teď není otevřené žádné soustředění</strong>Jakmile se spustí přihlášky, objeví se tady.</div>`;
 
   return `${header("Soustředění", "Přihlášky na soustředění klubu")}
-    <div class="body">${errorBox()}${campError ? `<div class="error">${esc(campError)}</div>` : ""}${mine}${list}</div>`;
+    <div class="body">${errorBox()}${campError ? `<div class="error">${esc(campError)}</div>` : ""}${teaching}${mine}${list}</div>`;
 }
 
 // --- Registration ---
@@ -645,6 +686,8 @@ document.addEventListener("click", async (event) => {
     await openCampRegistration(target.dataset.id);
   } else if (action === "payment") {
     await openCampPayment(target.dataset.token);
+  } else if (action === "teaching") {
+    await openTeaching(target.dataset.token);
   } else if (action === "copy") {
     try {
       await navigator.clipboard.writeText(target.dataset.value);

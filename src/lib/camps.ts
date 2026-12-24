@@ -26,6 +26,10 @@ export type CampTrainer = {
   price: number;
 };
 
+// A camp where the signed-in person teaches; the token leads to their lessons
+// (/soustredeni/trener/<token>).
+export type CampTeaching = { from: string; title: string; to: string; token: string; trainer: string };
+
 export type CampCurrency = "CZK" | "EUR";
 
 // What people outside the club (without the "TK Koškovi" label) pay: the same,

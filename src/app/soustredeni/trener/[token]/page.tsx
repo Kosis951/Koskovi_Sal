@@ -1,12 +1,10 @@
 import type { Metadata } from "next";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { TrainerPlanPage } from "@/components/camps/trainer-plan-page";
 import { getAdminAccess } from "@/lib/auth";
-import { trainerDays } from "@/lib/camp-plan";
-import { getCampPlan, getTrainerByLink } from "@/lib/camp-plan-db";
-import { formatCampRange } from "@/lib/camps";
-import { getRegistrations } from "@/lib/camps-db";
+import { getTrainerSchedule } from "@/lib/camp-plan-db";
+import { formatCampDay } from "@/lib/camps";
 
 export const dynamic = "force-dynamic";
 
@@ -20,23 +18,30 @@ export const metadata: Metadata = {
 // One trainer's lessons at a camp, without signing in; its address is secret.
 // Always the timetable saved last, also before people see it.
 export default async function Page({ params }: { params: Promise<{ token: string }> }) {
-  const found = getTrainerByLink((await params).token);
+  const { token } = await params;
+  const schedule = getTrainerSchedule(token);
 
-  if (!found) {
+  if (!schedule) {
     notFound();
   }
 
-  const { camp, trainer } = found;
+  const { camp, days, trainer } = schedule;
   const access = getAdminAccess(await cookies());
-  const plan = getCampPlan(camp);
-  const people = getRegistrations(camp.id).filter((registration) => !registration.cancelledAt);
+  // The app is only for phones here.
+  const isPhone = /iPhone|iPad|Android/.test((await headers()).get("user-agent") ?? "");
 
   return (
     <TrainerPlanPage
-      camp={{ place: camp.place, range: formatCampRange(camp), title: camp.title }}
-      days={plan ? trainerDays(camp, people, plan, trainer.id) : []}
+      // The apps know this address (Info.plist, AndroidManifest.xml).
+      appLink={isPhone ? `tkkoskovi://trener/${token}` : null}
+      camp={{
+        place: camp.place,
+        range: camp.from === camp.to ? formatCampDay(camp.from) : `${formatCampDay(camp.from)} – ${formatCampDay(camp.to)}`,
+        title: camp.title,
+      }}
+      days={days}
       initialSession={access ? { permissions: access.permissions, role: access.role, username: access.username } : null}
-      trainer={trainer.name}
+      trainer={trainer}
     />
   );
 }

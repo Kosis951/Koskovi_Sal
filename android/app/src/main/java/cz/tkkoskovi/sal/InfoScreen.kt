@@ -280,6 +280,12 @@ fun InfoScreen(model: InfoModel, session: SessionModel) {
         notice?.let { item { NoticeBanner(it) } }
         model.error?.let { item { ErrorBanner(it) } }
 
+        if (!Tour.isActive && Camps.teaching.isNotEmpty()) {
+            item { SectionTitle("Učím na soustředění", Icons.Rounded.EventNote) }
+            Camps.teaching.forEach { teaching ->
+                item(key = "teaching-${teaching.token}") { TeachingRow(teaching) { TrainerAccess.opened = teaching.token } }
+            }
+        }
         if (overview == null) return@ScreenScaffold
 
         item { SectionTitle("Oznámení", Icons.Rounded.Campaign) }

@@ -22,6 +22,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { MyCampLink } from "@/components/camps/my-camp-link";
+import { TeachingLink } from "@/components/camps/teaching-link";
 import { CompetitionsSection } from "@/components/info/competitions-section";
 import { StudentsCard } from "@/components/diary/diary-view";
 import { AppHeader, type HeaderSession } from "@/components/ui/app-header";
@@ -48,6 +49,7 @@ import {
   type AnnouncementPoll,
   type InfoOverview,
 } from "@/lib/announcements";
+import type { CampTeaching } from "@/lib/camps";
 import type { WeekendCompetitions } from "@/lib/csts";
 
 const kindIcons: Record<AnnouncementKind, LucideIcon> = {
@@ -107,11 +109,13 @@ export function InfoPage({
   initialSession,
   newKind,
   overview,
+  teaching,
 }: {
   competitions: WeekendCompetitions;
   initialSession: HeaderSession;
   newKind?: AnnouncementKind;
   overview: InfoOverview;
+  teaching: CampTeaching[];
 }) {
   const router = useRouter();
   const [session, setSession] = useState(initialSession);
@@ -227,6 +231,15 @@ export function InfoPage({
               </p>
             ) : null}
           </section>
+
+          {teaching.length > 0 ? (
+            <section className="grid gap-2.5">
+              <h2 className="text-lg font-black">Učím na soustředění</h2>
+              {teaching.map((item) => (
+                <TeachingLink item={item} key={item.token} />
+              ))}
+            </section>
+          ) : null}
 
           <CompetitionsSection data={competitions} />
 

@@ -24,6 +24,8 @@ object HelpContent {
         "Kalendář sálu: když je sál označený jako Zavřeno, ukáže se šedě a s textem Sál je teď zavřený, ne jako obsazený. Platí to i pro widget a ranní upozornění.",
         "Rozpis lekcí na soustředění: klepni na lekci, zvol Přesunout nebo prohodit a vyber jiný čas u stejného trenéra, i jiný den. Když tam už někdo lekci má, ty dvě se prohodí. Na počítači lekci prostě přetáhneš.",
         "Přihlášky na soustředění: když se někdo přihlásil sám, správce mu tlačítkem Doplnit partnera/ku připíše jméno partnerky nebo partnera. Z přihlášky bude přihláška páru a částka se přepočítá, pokud ještě není zaplacená nebo domluvená zvlášť.",
+        "Trenéři na soustředění: svůj rozpis (koho a kdy učíš) najdeš přímo v aplikaci v Infu pod Učím na soustředění. Externí trenér účet nepotřebuje: na stránce z odkazu klepne na Otevřít v aplikaci a uvidí jen svůj rozpis.",
+        "Rozpis lekcí na soustředění: v části Odkaz pro trenéra správce vybere účet trenéra a rozpis se mu ukáže v jeho aplikaci. Komu účet nevybere, tomu pošle odkaz.",
     )
 
     val all = listOf(
@@ -99,5 +101,8 @@ object HelpContent {
         HelpTopic("admin", Icons.Rounded.AdminPanelSettings, HelpAudience.Admin, false, "Pro správce", "Správa",
             "Ve Správě najdeš akce a tréninky v sále, prázdniny, rozpis externího trenéra i žádosti k němu, soustředění, uživatele, Problémy a nápady a Historii změn. U uživatele můžeš upravit jméno a e-mail, poslat mu odkaz na nové heslo a v části Partner / partnerka ho spárovat s účtem partnera, i když si žádost neposlali. Oznámení v Infu jde poslat znovu jako upozornění.",
             null),
+        HelpTopic("camp-teaching", Icons.Rounded.EventNote, HelpAudience.All, true, "Učím na soustředění", "Info → Učím na soustředění",
+            "Trenér tu vidí, koho a kdy na soustředění učí. Ukáže se to, když organizátor vybere v rozpisu tvůj účet, nebo když otevřeš odkaz, který ti poslal, a klepneš na Otevřít v aplikaci. Bez účtu pak aplikace ukazuje jen tvůj rozpis, tlačítkem Celá aplikace TK Koškovi se dostaneš i k ostatnímu. Odkaz jde vložit i ručně: v přihlášení klepni na Jsem externí trenér a mám odkaz.",
+            "/info"),
     )
 }

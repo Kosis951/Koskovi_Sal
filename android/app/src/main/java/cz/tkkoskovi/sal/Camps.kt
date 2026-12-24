@@ -402,6 +402,8 @@ data class MyCamp(
 data class CampsResponse(
     val camps: List<Camp> = emptyList(),
     val mine: List<MyCamp> = emptyList(),
+    // Where the account teaches.
+    val teaching: List<CampTeaching> = emptyList(),
     // The account all camps share (for their managers).
     val defaultAccount: String = "",
 )
@@ -430,6 +432,8 @@ object Camps {
         private set
     var mine by mutableStateOf<List<MyCamp>>(emptyList())
         private set
+    var teaching by mutableStateOf<List<CampTeaching>>(emptyList())
+        private set
     var error by mutableStateOf<String?>(null)
         private set
 
@@ -448,6 +452,7 @@ object Camps {
             .onSuccess {
                 camps = it.camps
                 mine = it.mine + saved(it.mine)
+                teaching = it.teaching + fromLinks(it.teaching)
                 error = null
             }
             // A web without camps yet: nothing to show.
@@ -461,6 +466,14 @@ object Camps {
     }
 
     private fun tokens() = prefs.getString("tokens", "").orEmpty().split(" ").filter { it.isNotEmpty() }
+
+    // The lessons opened from a trainer's link belong here too.
+    private suspend fun fromLinks(own: List<CampTeaching>): List<CampTeaching> =
+        TrainerAccess.tokens.filter { token -> own.none { it.token == token } }.mapNotNull { token ->
+            runCatching { Api.get<TrainerSchedule>("/api/soustredeni/trener/${Api.segment(token)}") }.getOrNull()
+                ?.takeIf { it.camp.to >= Dates.todayKey() }
+                ?.let { CampTeaching(token, it.camp.title, it.camp.from, it.camp.to, it.trainer) }
+        }
 
     private suspend fun saved(own: List<MyCamp>): List<MyCamp> =
         tokens().filter { token -> own.none { it.token == token } }.mapNotNull { token ->

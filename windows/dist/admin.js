@@ -1578,6 +1578,9 @@ async function askPlan(view, plan, more = {}) {
   const answer = await api("POST", `${planPath(view)}/nahled`, body);
   if (answer.status !== 200 || !answer.body?.plan) throw new Error(answer.body?.message ?? "Rozpis se nepodařilo spočítat.");
   if (answer.body.links) view.links = answer.body.links;
+  // Missing with an older web.
+  view.accounts = answer.body.accounts ?? view.accounts ?? {};
+  view.trainerAccounts = answer.body.trainerAccounts ?? view.trainerAccounts ?? null;
   return answer.body;
 }
 
@@ -1663,6 +1666,19 @@ async function savePlan(publish) {
   admin.notice = answer.body?.message ?? "Rozpis je uložený.";
   render();
   return true;
+}
+
+async function setPlanAccount(trainerId, username) {
+  const view = admin.campView;
+  const answer = await api("PUT", `${planPath(view)}/trener`, { trainerId, username }).catch(() => null);
+  if (answer?.status === 200) {
+    view.accounts = answer.body?.accounts ?? {};
+    admin.error = "";
+    admin.notice = answer.body?.message ?? "";
+  } else {
+    admin.error = answer?.body?.message ?? "Účet se nepodařilo uložit.";
+  }
+  render();
 }
 
 const planTrainer = (view, id) => view.view?.trainers.find((trainer) => trainer.id === id)?.name ?? "";
@@ -1764,14 +1780,24 @@ function adminCampPlan() {
 
   // One trainer's lessons on the web, to send them.
   const links = view.links ?? {};
+  // Whose account shows the trainer's lessons, saved right away.
+  const accountField = (trainer) => {
+    if (!view.trainerAccounts) return "";
+    const chosen = view.accounts?.[trainer.id] ?? "";
+    const known = view.trainerAccounts.some((item) => item.trainer === chosen);
+    return `<select data-plan-account="${esc(trainer.id)}" aria-label="Účet, který uvidí rozpis: ${esc(trainer.name)}" style="width:190px">
+      <option value="">bez účtu, jen odkaz</option>
+      ${view.trainerAccounts.map((item) => `<option value="${esc(item.trainer)}" ${item.trainer === chosen ? "selected" : ""}>${esc(item.name)}</option>`).join("")}
+      ${chosen && !known ? `<option value="${esc(chosen)}" selected>${esc(chosen)}</option>` : ""}</select>`;
+  };
   const linksCard = plan.lessons.length
     ? `<div class="card" style="margin:12px 0"><div class="card-title" style="margin-bottom:4px">Odkaz pro trenéra</div>
         <div class="small muted">${Object.keys(links).length
-          ? "Stránka jen s jeho lekcemi: koho a kdy učí. Otevře ji každý, kdo má odkaz, i bez přihlášení. Ukazuje vždy naposled uložený rozpis."
+          ? "Jen jeho lekce: koho a kdy učí. Trenérovi s účtem vyber účet, rozpis pak najde v aplikaci v Infu a tady v Soustředění. Externímu trenérovi pošli odkaz: otevře se na webu i v telefonu v aplikaci, bez přihlášení, a každému, kdo odkaz má. Ukazuje vždy naposled uložený rozpis."
           : "Nejdřív rozpis ulož, pak tu bude odkaz pro každého trenéra."}</div>
         ${shown.trainers
           .filter((trainer) => links[trainer.id])
-          .map((trainer) => `<div style="display:flex;align-items:center;gap:8px;margin-top:8px"><b class="grow">${esc(trainer.name)}</b>
+          .map((trainer) => `<div style="display:flex;align-items:center;gap:8px;margin-top:8px"><b style="flex:1">${esc(trainer.name)}</b>${accountField(trainer)}
             <button class="btn secondary" data-ax="plan-link-open" data-id="${esc(trainer.id)}">Otevřít</button>
             <button class="btn secondary" data-ax="plan-link-copy" data-id="${esc(trainer.id)}">Kopírovat odkaz</button></div>`)
           .join("")}</div>`
@@ -2565,6 +2591,7 @@ document.addEventListener("input", (event) => {
 // A phone number by a name in the schedule: saved when the field is left.
 document.addEventListener("change", async (event) => {
   const field = event.target;
+  if (field.dataset?.planAccount) return setPlanAccount(field.dataset.planAccount, field.value);
   // The camp editor: switches, choices and dates draw the part again.
   if (field.dataset?.cf && (field.dataset.t === "bool" || field.tagName === "SELECT" || field.type === "date")) return campFieldChanged(field, true);
   if (field.dataset?.cf) return render();
