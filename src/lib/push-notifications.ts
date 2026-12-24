@@ -16,7 +16,7 @@ import {
   writePushState,
 } from "@/lib/push";
 import { getRelayUrl } from "@/lib/push-relay";
-import type { Booking } from "@/lib/schedule";
+import { closedTitle, isClosedBooking, type Booking } from "@/lib/schedule";
 
 // When the morning summary goes out, and after which hour changes to today
 // are no longer announced (the hall closes at 22:00 at the latest).
@@ -29,6 +29,7 @@ const lessonReminderMinutes = 60;
 // and today's cancelled trainings. `signature` changes when the entry does.
 type TodayItem = {
   end: string;
+  isClosed?: boolean;
   key: string;
   kind: "block" | "cancelled";
   signature: string;
@@ -116,9 +117,7 @@ async function checkToday(now: PragueNow, bookings: Booking[]) {
       await sendToTopic("hall", {
         body: items.map(formatItem).join("\n"),
         tag: `today-${now.dateKey}`,
-        title: items.some((item) => item.kind === "block")
-          ? "Dnes je sál obsazený"
-          : "Dnes odpadá trénink",
+        title: digestTitle(items.filter((item) => item.kind === "block")),
         url: "/",
       });
     }
@@ -271,11 +270,12 @@ async function readTodayItems(dateKey: string, bookings: Booking[]): Promise<Tod
     .map(
       (booking): TodayItem => ({
         end: booking.end,
+        isClosed: isClosedBooking(booking),
         key: `block:${booking.id}`,
         kind: "block",
         signature: [booking.start, booking.end, booking.title, booking.status].join("|"),
         start: booking.start,
-        title: booking.title,
+        title: isClosedBooking(booking) ? closedTitle(booking.title) : booking.title,
       }),
     );
   const cancelled = (await getRecurringCancellationNotices())
@@ -320,6 +320,15 @@ function describeChanges(previous: TodayItem[], current: TodayItem[]) {
   }
 
   return lines;
+}
+
+// Closed only: not said to be taken.
+function digestTitle(blocks: TodayItem[]) {
+  if (blocks.length === 0) {
+    return "Dnes odpadá trénink";
+  }
+
+  return blocks.every((item) => item.isClosed) ? "Dnes je sál zavřený" : "Dnes je sál obsazený";
 }
 
 function formatItem(item: TodayItem) {

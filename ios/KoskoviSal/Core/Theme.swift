@@ -124,6 +124,7 @@ enum Theme {
 
     static func style(for booking: Booking) -> KindStyle {
         if booking.isTraining { return training }
+        if booking.isClosed { return closed }
         return booking.isBusy ? busy : event
     }
 }

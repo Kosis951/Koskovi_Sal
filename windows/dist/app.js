@@ -367,7 +367,7 @@ function bookingKind(booking) {
   }
 
   if (booking.status === "maintenance") {
-    return { label: "Obsazeno", style: "busy" };
+    return booking.eventType === "zavreno" ? { label: "Zavřeno", style: "closed" } : { label: "Obsazeno", style: "busy" };
   }
 
   if (booking.cleanupRequired && !booking.cleanedAt) {

@@ -16,6 +16,8 @@ extension HelpTopic {
         "Uživatelé: správce spáruje dva účty sám. Ve Správě v Uživatelích otevře účet, v části Partner / partnerka najde druhého a klepne na Spárovat. Nikdo nic nepotvrzuje a tlačítkem Rozpojit pár zase zruší.",
         "Soutěže: trenér si může hlídat i páry z jiných klubů a ze zahraničí. V Soutěžích v části Hlídat pár z jiného klubu napíše jméno, ověříme ho v ČSTS (a když tam není, ve startovkách WDSF) a klepnutím na Hlídat dostává jeho výsledky. Pár, který tančí za jinou zemi, přidá i vložením odkazu z webu WDSF.",
         "Stránka páru: třída a body jsou teď vždycky toho páru, sólové body jsou zvlášť a označené.",
+        "Rozpis lekcí na soustředění: tlačítkem Přidat seminář, pohybovku nebo blok přidáš do rozpisu Seminář, Pohybovku, Pauzu nebo Vlastní blok s názvem, jaký si napíšeš. Blok může být i mimo časy lekcí, třeba ráno nebo večer.",
+        "Kalendář sálu: když je sál označený jako Zavřeno, ukáže se šedě a s textem Sál je teď zavřený, ne jako obsazený. Platí to i pro widget a ranní upozornění.",
     ]
 
     static let all: [HelpTopic] = [
@@ -95,7 +97,7 @@ extension HelpTopic {
                   text: "Ve Správě najdeš akce a tréninky v sále, prázdniny, rozpis externího trenéra i žádosti k němu, soustředění, uživatele, Problémy a nápady a Historii změn. U uživatele můžeš upravit jméno a e-mail, poslat mu odkaz na nové heslo a v části Partner / partnerka ho spárovat s účtem partnera, i když si žádost neposlali. Oznámení v Infu jde poslat znovu jako upozornění.",
                   path: nil),
         HelpTopic(id: "camp-plan", icon: "calendar.badge.clock", audience: .admin, isNew: true, title: "Rozpis lekcí na soustředění", place: "Správa → Soustředění → Rozpis lekcí",
-                  text: "Tlačítkem Sestavit rozpis rozdělíš lekce podle přání lidí, nejdřív se plní první dny. Jména do rozpisu opravíš u přihlášek tlačítkem Upravit jméno. Co se nevešlo, odklikneš tlačítkem Nevejde se, nebo v Časech lekcí a pravidlech přidáš Sál navíc a klepneš na Doplnit, co se nevešlo. Rozpis dne k tisku ti dá všechny dny v jednom PDF, každý na stránce A4 na šířku, v poli Hledat lekce najdeš lekce trenéra nebo tanečníka. Po uložení pošleš v části Odkaz pro trenéra každému trenérovi stránku jen s jeho lekcemi. Otevře ji každý, kdo má odkaz, a ukazuje vždy naposled uložený rozpis.",
+                  text: "Tlačítkem Sestavit rozpis rozdělíš lekce podle přání lidí, nejdřív se plní první dny. Tlačítkem Přidat seminář, pohybovku nebo blok přidáš i jiný program, vlastní blok si pojmenuješ sám/sama. Potom klepni na Sestavit znovu, lekce se rozdělí kolem něj. Jména do rozpisu opravíš u přihlášek tlačítkem Upravit jméno. Co se nevešlo, odklikneš tlačítkem Nevejde se, nebo v Časech lekcí a pravidlech přidáš Sál navíc a klepneš na Doplnit, co se nevešlo. Rozpis dne k tisku ti dá všechny dny v jednom PDF, každý na stránce A4 na šířku, v poli Hledat lekce najdeš lekce trenéra nebo tanečníka. Po uložení pošleš v části Odkaz pro trenéra každému trenérovi stránku jen s jeho lekcemi. Otevře ji každý, kdo má odkaz, a ukazuje vždy naposled uložený rozpis.",
                   path: nil),
     ]
 }

@@ -109,6 +109,8 @@ data class Booking(
 ) {
     val isTraining get() = id.startsWith("recurring-")
     val isBusy get() = status == "maintenance"
+    // "Zavřeno": the hall is closed, not taken.
+    val isClosed get() = isBusy && eventType == "zavreno"
     val waitsForCleanup get() = cleanupRequired == true && cleanedAt == null
 
     val kindLabel: String
@@ -116,7 +118,7 @@ data class Booking(
             isTraining -> "Trénink"
             // A block of a visiting trainer's schedule (its seminars stay seminars).
             id.startsWith("rozpis-") -> if ("-seminar-" in id) "Seminář" else "Externí trenér"
-            isBusy -> if (eventType == "zavreno") "Zavřeno" else "Obsazeno"
+            isBusy -> if (isClosed) "Zavřeno" else "Obsazeno"
             eventType == "akce" -> "Klubová akce"
             eventType == "soustredeni" -> "Soustředění"
             eventType == "seminar" -> "Seminář"

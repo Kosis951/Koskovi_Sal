@@ -21,6 +21,16 @@ export function isHallEventType(value: unknown): value is HallEventType {
   return hallEventTypes.includes(value as HallEventType);
 }
 
+// Whether the booking says that the hall is closed ("Zavřeno"), not taken.
+export function isClosedBooking(booking: Pick<Booking, "eventType" | "status">) {
+  return booking.status === "maintenance" && booking.eventType === "zavreno";
+}
+
+// "Zavřeno" with the reason, if there is one: "Zavřeno – Svátek".
+export function closedTitle(title: string) {
+  return /zavřen/i.test(title) ? title : `Zavřeno – ${title}`;
+}
+
 // "Obsazeno" and "Zavřeno" take the place of the regular trainings.
 export function closesHall(eventType: string | undefined) {
   return eventType === "obsazeno" || eventType === "zavreno";

@@ -2,13 +2,14 @@ import SwiftUI
 
 // What kinds of things happen on a day, for the dots under the date.
 enum DayKind: CaseIterable {
-    case training, event, busy, cleanup
+    case training, event, busy, closed, cleanup
 
     var style: KindStyle {
         switch self {
         case .training: return Theme.training
         case .event: return Theme.event
         case .busy: return Theme.busy
+        case .closed: return Theme.closed
         case .cleanup: return Theme.cleanup
         }
     }
@@ -21,7 +22,8 @@ extension HallModel {
 
         if dayBookings.contains(where: \.isTraining) { kinds.append(.training) }
         if dayBookings.contains(where: { !$0.isTraining && !$0.isBusy }) { kinds.append(.event) }
-        if dayBookings.contains(where: \.isBusy) { kinds.append(.busy) }
+        if dayBookings.contains(where: { $0.isBusy && !$0.isClosed }) { kinds.append(.busy) }
+        if dayBookings.contains(where: \.isClosed) { kinds.append(.closed) }
         if dayBookings.contains(where: \.waitsForCleanup) { kinds.append(.cleanup) }
 
         return kinds
@@ -314,6 +316,7 @@ struct CalendarLegend: View {
         ("Trénink", Theme.training),
         ("Akce", Theme.event),
         ("Obsazeno", Theme.busy),
+        ("Zavřeno", Theme.closed),
         ("Úklid", Theme.cleanup),
         ("Volno", Theme.free),
     ]

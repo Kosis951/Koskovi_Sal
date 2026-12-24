@@ -79,8 +79,15 @@ enum Theme {
         line: Color(light: 0xA9D8B9, dark: 0x2F6B47)
     )
 
+    static let closed = KindStyle(
+        background: Color(light: 0xE7EDF2, dark: 0x0A1A25),
+        ink: Color(light: 0x4F6B7E, dark: 0xA8C1D1),
+        line: Color(light: 0xD2DDE6, dark: 0x1B3448)
+    )
+
     static func style(for booking: Booking) -> KindStyle {
         if booking.isTraining { return training }
+        if booking.isClosed { return closed }
         return booking.isBusy ? busy : event
     }
 }

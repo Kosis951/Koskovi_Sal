@@ -172,6 +172,43 @@ export function daySlots(
   return slots;
 }
 
+// Whether the timetable of a day shows the block. One of that very day always
+// (a morning exercise is before the lessons); one of every day not before the
+// camp starts or after it ends, and a lunch only among the lessons.
+function isInDay(camp: Pick<Camp, "days">, settings: Pick<PlanSettings, "windows">, date: string, pause: PlanBreak) {
+  if (pause.date === date) {
+    return true;
+  }
+
+  const windows = parseWindows(settings.windows[date] ?? "");
+  const from = toMinutes(pause.from);
+  const isBefore = windows.length === 0 || from < windows[0].from;
+  const isAfter = windows.length === 0 || from >= Math.max(...windows.map((window) => window.to));
+
+  if (!isBefore && !isAfter) {
+    return true;
+  }
+
+  const days = sortedDays(camp);
+
+  return !isRest(pause) && !(isBefore && date === days[0]?.date) && !(isAfter && date === days.at(-1)?.date);
+}
+
+// The block a trainer has then: the one that starts, or one that still goes on.
+export function blockAt(settings: Pick<PlanSettings, "breaks">, date: string, trainerId: string, start: string) {
+  const blocks = dayBreaks(settings, date, trainerId);
+
+  return blocks.find((pause) => pause.from === start) ?? blocks.find((pause) => pause.from <= start && pause.to > start);
+}
+
+// Whether the block is anywhere in the timetable: not when its trainer is away
+// that day, or when all of them teach during it.
+export function isBlockShown(camp: PlanCamp, settings: PlanSettings, pause: PlanBreak) {
+  return camp.trainers.some((trainer) =>
+    trainer.days.some((date) => dayBreaks(settings, date, trainer.id).includes(pause) && isInDay(camp, settings, date, pause)),
+  );
+}
+
 // What is in the timetable of a day, by the time it starts: the lessons (all
 // trainers' together) and the breaks.
 export function dayRows(camp: PlanCamp, settings: PlanSettings, date: string): PlanSlot[] {
@@ -182,13 +219,8 @@ export function dayRows(camp: PlanCamp, settings: PlanSettings, date: string): P
     rows.set(slot.start, slot);
   }
 
-  // Not a lunch before the first day starts.
-  const windows = parseWindows(settings.windows[date] ?? "");
-  const isInside = (time: string) =>
-    windows.length > 0 && toMinutes(time) >= windows[0].from && toMinutes(time) < Math.max(...windows.map((window) => window.to));
-
   for (const pause of trainers.flatMap((trainer) => dayBreaks(settings, date, trainer.id))) {
-    if (!rows.has(pause.from) && isInside(pause.from)) {
+    if (!rows.has(pause.from) && isInDay(camp, settings, date, pause)) {
       rows.set(pause.from, { date, end: pause.to, start: pause.from });
     }
   }
@@ -197,6 +229,25 @@ export function dayRows(camp: PlanCamp, settings: PlanSettings, date: string): P
 }
 
 export const lunchBreak: PlanBreak = { date: "", from: "12:00", title: "Oběd", to: "13:30", trainerId: "" };
+
+// A new block to change by hand: a seminar of the first trainer or something
+// of one's own from when the day starts, a movement class right before that.
+export function newBlock(camp: PlanCamp, settings: PlanSettings, kind: "custom" | "movement" | "seminar"): PlanBreak {
+  const date = sortedDays(camp)[0]?.date ?? "";
+  const start = parseWindows(settings.windows[date] ?? "")[0]?.from ?? 9 * 60;
+
+  if (kind === "movement" && start >= 45) {
+    return { date, from: toTime(start - 45), title: "Pohybovka", to: toTime(start), trainerId: "" };
+  }
+
+  return {
+    date,
+    from: toTime(Math.min(start, 22 * 60)),
+    title: kind === "seminar" ? "Seminář" : kind === "movement" ? "Pohybovka" : "",
+    to: toTime(Math.min(start, 22 * 60) + 60),
+    trainerId: kind === "seminar" ? (camp.trainers.find((trainer) => trainer.days.includes(date))?.id ?? "") : "",
+  };
+}
 
 // Times for the number of lessons the camp has that day, around the lunch; the
 // first day of a camp usually starts in the afternoon.
@@ -926,7 +977,7 @@ export function planView(camp: PlanCamp, people: PlanPerson[], plan: CampPlan) {
       most: counts.length > 0 ? Math.max(...counts) : 0,
       rows: dayRows(camp, settings, day.date).map((row) => ({
         cells: trainers.map((trainer) => {
-          const pause = dayBreaks(settings, day.date, trainer.id).find((item) => item.from <= row.start && item.to > row.start);
+          const pause = blockAt(settings, day.date, trainer.id, row.start);
           const isSlot = slots.get(trainer.id)?.has(row.start) ?? false;
 
           return {

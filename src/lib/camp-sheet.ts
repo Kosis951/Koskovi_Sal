@@ -1,4 +1,4 @@
-import { dayBreaks, dayRows, daySlots, isInOtherHall, isRest, planName, slotKey, type CampPlan, type PlanBreak } from "@/lib/camp-plan";
+import { blockAt, dayRows, daySlots, isInOtherHall, isRest, planName, slotKey, type CampPlan, type PlanBreak } from "@/lib/camp-plan";
 import { sortedDays, type Camp, type CampRegistration } from "@/lib/camps";
 
 // The timetable of one day as a picture in the club's colours, an A4 page on
@@ -127,7 +127,7 @@ export function daySheets(camp: SheetCamp, people: SheetPerson[], plan: CampPlan
       rows.forEach((row, position) => {
         const pause = starts[index].has(row.start)
           ? undefined
-          : dayBreaks(settings, date, trainer.id).find((item) => item.from <= row.start && item.to > row.start);
+          : blockAt(settings, date, trainer.id, row.start);
         const last = found.at(-1);
 
         if (pause && last?.pause === pause && last.to === position - 1) {

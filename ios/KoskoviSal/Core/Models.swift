@@ -110,13 +110,15 @@ struct Booking: Decodable, Identifiable, Hashable {
 
     var isTraining: Bool { id.hasPrefix("recurring-") }
     var isBusy: Bool { status == "maintenance" }
+    // "Zavřeno": the hall is closed, not taken.
+    var isClosed: Bool { isBusy && eventType == "zavreno" }
     var waitsForCleanup: Bool { cleanupRequired == true && cleanedAt == nil }
 
     var kindLabel: String {
         if isTraining { return "Trénink" }
         // A block of a visiting trainer's schedule (its seminars stay seminars).
         if id.hasPrefix("rozpis-") { return id.contains("-seminar-") ? "Seminář" : "Externí trenér" }
-        if isBusy { return eventType == "zavreno" ? "Zavřeno" : "Obsazeno" }
+        if isBusy { return isClosed ? "Zavřeno" : "Obsazeno" }
         switch eventType {
         case "akce": return "Klubová akce"
         case "soustredeni": return "Soustředění"

@@ -20,8 +20,11 @@ const eventKinds = [
   ["seminar", "Seminář"],
   ["soustredeni", "Soustředění"],
   ["obsazeno", "Obsazeno"],
+  ["zavreno", "Zavřeno"],
 ];
-const kindOf = (booking) => (booking.status === "maintenance" ? "obsazeno" : booking.eventType === "soustredeni" ? "soustredeni" : "seminar");
+// Both close the hall: the trainings at that time are cancelled.
+const closesHall = (kind) => kind === "obsazeno" || kind === "zavreno";
+const kindOf = (booking) => (booking.status === "maintenance" ? (booking.eventType === "zavreno" ? "zavreno" : "obsazeno") : booking.eventType === "soustredeni" ? "soustredeni" : "seminar");
 // Type and day: not for a regular training, a lesson or the visiting
 // trainer's block (that one follows the schedule).
 const canMoveBooking = (booking) =>
@@ -104,7 +107,7 @@ function addBookingDialog(date, start = "17:00") {
         form.end.value = open.end;
       };
     }
-    form.querySelector("#busy-note").hidden = chipValue(form, "kind") !== "obsazeno";
+    form.querySelector("#busy-note").hidden = !closesHall(chipValue(form, "kind"));
   };
   form.addEventListener("chips", update);
   form.date.addEventListener("input", update);
@@ -208,7 +211,7 @@ function editBookingDialog(booking) {
   });
   const update = () => {
     const note = form.querySelector("#busy-note");
-    if (note) note.hidden = chipValue(form, "kind") !== "obsazeno" || booking.status === "maintenance";
+    if (note) note.hidden = !closesHall(chipValue(form, "kind")) || booking.status === "maintenance";
   };
   form.addEventListener("chips", update);
   update();

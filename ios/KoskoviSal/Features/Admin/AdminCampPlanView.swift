@@ -182,6 +182,7 @@ struct AdminCampPlanView: View {
     @State private var notice: String?
     @State private var date = ""
     @State private var showsSettings = false
+    @State private var showsBlocks = false
     @State private var showsPeople = false
     @State private var sheets: CampDaySheets?
     @State private var links: [String: String] = [:]
@@ -204,6 +205,10 @@ struct AdminCampPlanView: View {
                         )
                     } else {
                         overview(plan, view)
+                        Button { showsBlocks = true } label: {
+                            Label("Přidat seminář, pohybovku nebo blok", systemImage: "plus")
+                        }
+                        .buttonStyle(SecondaryButtonStyle())
                         Button("Časy lekcí a pravidla") { showsSettings = true }
                             .buttonStyle(SecondaryButtonStyle())
                         if !plan.lessons.isEmpty {
@@ -260,6 +265,18 @@ struct AdminCampPlanView: View {
                         changed.settings = settings
                         return try await ask(changed, ["suggest": true]).plan.settings
                     },
+                    onDone: { settings in change { $0.settings = settings } }
+                )
+            }
+        }
+        .sheet(isPresented: $showsBlocks) {
+            if let plan, let view {
+                CampPlanBlocksView(
+                    settings: plan.settings,
+                    days: view.days,
+                    trainers: view.trainers,
+                    date: shownDate(view.days.filter { !$0.rows.isEmpty }),
+                    hasLessons: !plan.lessons.isEmpty,
                     onDone: { settings in change { $0.settings = settings } }
                 )
             }
@@ -852,25 +869,10 @@ private struct CampPlanSettingsView: View {
                         .autocorrectionDisabled()
                     }
                 }
-                FieldNote(text: "Oběd a semináře přidej níž, lekce se rozdělí kolem nich.")
+                FieldNote(text: "Lekce se rozdělí kolem oběda, seminářů a dalších bloků.")
                 Button("Navrhnout časy znovu") { Task { await suggestAgain() } }
                     .buttonStyle(SecondaryButtonStyle())
                     .disabled(isWorking)
-            }
-            .card()
-
-            VStack(alignment: .leading, spacing: 12) {
-                CardHead(title: "Semináře a pauzy")
-                FieldNote(text: "Když má seminář jeden trenér, ostatní dál učí. Když na něm mají být všichni, zvol „všichni“.")
-                ForEach(settings.breaks.indices, id: \.self) { index in breakCard(index) }
-                HStack(spacing: 10) {
-                    Button { add("Seminář", days.first?.date ?? "", "10:30", "11:30", trainers.first?.id ?? "") } label: {
-                        Label("Seminář", systemImage: "plus")
-                    }
-                    .buttonStyle(SecondaryButtonStyle())
-                    Button { add("Oběd", "", "12:00", "13:30", "") } label: { Label("Pauza", systemImage: "plus") }
-                        .buttonStyle(SecondaryButtonStyle())
-                }
             }
             .card()
 
@@ -927,57 +929,6 @@ private struct CampPlanSettingsView: View {
             }
             .card()
         }
-    }
-
-    private func breakCard(_ index: Int) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .bottom, spacing: 8) {
-                FieldBox(label: "Co") { TextField("Seminář", text: pause(index, \.title)) }
-                Button { settings.breaks.remove(at: index) } label: {
-                    Image(systemName: "trash").foregroundStyle(Theme.inkMuted).frame(width: 36, height: 48)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Odebrat")
-            }
-            MenuField(
-                label: "Den",
-                options: [("", "každý den")] + days.map { ($0.date, Dates.shortDay($0.date)) },
-                selection: pause(index, \.date)
-            )
-            MenuField(label: "Kdo", options: [("", "všichni")] + trainers.map { ($0.id, $0.name) }, selection: pause(index, \.trainerId))
-            HStack(spacing: 10) {
-                TimeField(label: "Od", selection: pause(index, \.from), options: times(pause(index, \.from).wrappedValue))
-                TimeField(label: "Do", selection: pause(index, \.to), options: times(pause(index, \.to).wrappedValue))
-            }
-            if settings.breaks.indices.contains(index), settings.breaks[index].trainerId.isEmpty, trainers.count > 1 {
-                Text("Během něj ve druhém sále učí").font(.caption).foregroundStyle(Theme.inkMuted)
-                ForEach(trainers, id: \.id) { trainer in
-                    Toggle(trainer.name, isOn: teaching(index, trainer.id))
-                        .font(.subheadline)
-                        .tint(Theme.accent)
-                }
-            }
-        }
-        .padding(12)
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Theme.line, lineWidth: 1))
-    }
-
-    // The end always after the start.
-    private func pause(_ index: Int, _ key: WritableKeyPath<PlanBreak, String>) -> Binding<String> {
-        Binding(
-            get: { settings.breaks.indices.contains(index) ? settings.breaks[index][keyPath: key] : "" },
-            set: { value in
-                guard settings.breaks.indices.contains(index) else { return }
-                settings.breaks[index][keyPath: key] = value
-                let item = settings.breaks[index]
-                guard item.from >= item.to else { return }
-                if key == \PlanBreak.to {
-                    settings.breaks[index].from = Dates.time(max(Dates.minutes(item.to) - 60, 0))
-                } else {
-                    settings.breaks[index].to = Dates.time(min(Dates.minutes(item.from) + 60, 24 * 60 - 1))
-                }
-            }
-        )
     }
 
     private func hallCard(_ index: Int) -> some View {
@@ -1037,6 +988,164 @@ private struct CampPlanSettingsView: View {
         )
     }
 
+    private func times(_ selected: String) -> [String] {
+        quarterHours.contains(selected) ? quarterHours : (quarterHours + [selected]).sorted()
+    }
+
+    private func suggestAgain() async {
+        isWorking = true
+        defer { isWorking = false }
+
+        do {
+            settings = try await suggest(settings)
+            error = nil
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}
+
+// --- The blocks: seminars, a movement class, the lunch or one's own ---
+
+private struct CampPlanBlocksView: View {
+    let days: [CampPlanView.Day]
+    let trainers: [CampPlanView.Trainer]
+    // The day shown in the timetable: a new block is on it.
+    let date: String
+    let hasLessons: Bool
+    let onDone: (PlanSettings) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var settings: PlanSettings
+
+    init(
+        settings: PlanSettings,
+        days: [CampPlanView.Day],
+        trainers: [CampPlanView.Trainer],
+        date: String,
+        hasLessons: Bool,
+        onDone: @escaping (PlanSettings) -> Void
+    ) {
+        self.days = days
+        self.trainers = trainers
+        self.date = date
+        self.hasLessons = hasLessons
+        self.onDone = onDone
+        _settings = State(initialValue: settings)
+    }
+
+    var body: some View {
+        BrandSheet(
+            title: "Bloky v rozpisu",
+            primaryTitle: "Hotovo",
+            onPrimary: {
+                onDone(settings)
+                dismiss()
+            }
+        ) {
+            VStack(alignment: .leading, spacing: 12) {
+                CardHead(title: "Přidat do rozpisu")
+                HStack(spacing: 10) {
+                    addButton("Seminář") { add("Seminář", start, start + 60, trainers.first?.id ?? "") }
+                    addButton("Pohybovka") { add("Pohybovka", max(start - 45, 0), max(start, 45), "") }
+                }
+                HStack(spacing: 10) {
+                    addButton("Vlastní blok") { add("", start, start + 60, "") }
+                    addButton("Pauza") {
+                        settings.breaks.insert(PlanBreak(date: "", from: "12:00", title: "Oběd", to: "13:30", trainerId: ""), at: 0)
+                    }
+                }
+                FieldNote(text: "Lekce se rozdělí kolem bloků."
+                    + (hasLessons ? " Po přidání nebo změně bloku klepni v rozpisu na Sestavit znovu." : ""))
+            }
+            .card()
+
+            if !settings.breaks.isEmpty {
+                VStack(alignment: .leading, spacing: 12) {
+                    CardHead(title: "Bloky", note: "\(settings.breaks.count)")
+                    FieldNote(text: "Když má blok jeden trenér, ostatní dál učí. Když na něm mají být všichni, zvol „všichni“.")
+                    ForEach(settings.breaks.indices, id: \.self) { index in breakCard(index) }
+                }
+                .card()
+            }
+        }
+    }
+
+    // When the lessons of the shown day start.
+    private var start: Int {
+        let row = days.first { $0.date == date }?.rows.first { row in row.cells.contains { $0.isSlot } }
+        return min(row.map { Dates.minutes($0.start) } ?? 9 * 60, 22 * 60)
+    }
+
+    private func addButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Label(title, systemImage: "plus") }
+            .buttonStyle(SecondaryButtonStyle())
+    }
+
+    // The new one is on top, right under the buttons.
+    private func add(_ title: String, _ from: Int, _ to: Int, _ trainerId: String) {
+        settings.breaks.insert(
+            PlanBreak(
+                date: date.isEmpty ? (days.first?.date ?? "") : date,
+                from: Dates.time(from),
+                title: title,
+                to: Dates.time(to),
+                trainerId: trainerId
+            ),
+            at: 0
+        )
+    }
+
+    private func breakCard(_ index: Int) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .bottom, spacing: 8) {
+                FieldBox(label: "Název") { TextField("Třeba Focení", text: pause(index, \.title)) }
+                Button { settings.breaks.remove(at: index) } label: {
+                    Image(systemName: "trash").foregroundStyle(Theme.inkMuted).frame(width: 36, height: 48)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Odebrat")
+            }
+            MenuField(
+                label: "Den",
+                options: [("", "každý den")] + days.map { ($0.date, Dates.shortDay($0.date)) },
+                selection: pause(index, \.date)
+            )
+            MenuField(label: "Kdo", options: [("", "všichni")] + trainers.map { ($0.id, $0.name) }, selection: pause(index, \.trainerId))
+            HStack(spacing: 10) {
+                TimeField(label: "Od", selection: pause(index, \.from), options: times(pause(index, \.from).wrappedValue))
+                TimeField(label: "Do", selection: pause(index, \.to), options: times(pause(index, \.to).wrappedValue))
+            }
+            if settings.breaks.indices.contains(index), settings.breaks[index].trainerId.isEmpty, trainers.count > 1 {
+                Text("Během něj ve druhém sále učí").font(.caption).foregroundStyle(Theme.inkMuted)
+                ForEach(trainers, id: \.id) { trainer in
+                    Toggle(trainer.name, isOn: teaching(index, trainer.id))
+                        .font(.subheadline)
+                        .tint(Theme.accent)
+                }
+            }
+        }
+        .padding(12)
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Theme.line, lineWidth: 1))
+    }
+
+    // The end always after the start.
+    private func pause(_ index: Int, _ key: WritableKeyPath<PlanBreak, String>) -> Binding<String> {
+        Binding(
+            get: { settings.breaks.indices.contains(index) ? settings.breaks[index][keyPath: key] : "" },
+            set: { value in
+                guard settings.breaks.indices.contains(index) else { return }
+                settings.breaks[index][keyPath: key] = value
+                let item = settings.breaks[index]
+                guard item.from >= item.to else { return }
+                if key == \PlanBreak.to {
+                    settings.breaks[index].from = Dates.time(max(Dates.minutes(item.to) - 60, 0))
+                } else {
+                    settings.breaks[index].to = Dates.time(min(Dates.minutes(item.from) + 60, 24 * 60 - 1))
+                }
+            }
+        )
+    }
+
     private func teaching(_ index: Int, _ trainerId: String) -> Binding<Bool> {
         Binding(
             get: { settings.breaks.indices.contains(index) && (settings.breaks[index].teaching ?? []).contains(trainerId) },
@@ -1051,21 +1160,5 @@ private struct CampPlanSettingsView: View {
 
     private func times(_ selected: String) -> [String] {
         quarterHours.contains(selected) ? quarterHours : (quarterHours + [selected]).sorted()
-    }
-
-    private func add(_ title: String, _ date: String, _ from: String, _ to: String, _ trainerId: String) {
-        settings.breaks.append(PlanBreak(date: date, from: from, title: title, to: to, trainerId: trainerId))
-    }
-
-    private func suggestAgain() async {
-        isWorking = true
-        defer { isWorking = false }
-
-        do {
-            settings = try await suggest(settings)
-            error = nil
-        } catch {
-            self.error = error.localizedDescription
-        }
     }
 }

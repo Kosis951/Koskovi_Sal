@@ -162,7 +162,7 @@ private data class WidgetSnapshot(
                     item.booking.title,
                     when {
                         item.booking.waitsForCleanup -> cleanup
-                        item.booking.isTraining -> closed
+                        item.booking.isTraining || item.booking.isClosed -> closed
                         else -> busy
                     },
                     false,

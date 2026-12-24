@@ -30,7 +30,7 @@ enum class Tone { Free, Busy, Cleanup, Closed }
 data class HallStatus(val title: String, val detail: String, val tone: Tone, val cleanupBooking: Booking? = null)
 
 // What a day holds, for the dots in the calendar.
-enum class DayKind { Training, Event, Busy, Cleanup }
+enum class DayKind { Training, Event, Busy, Closed, Cleanup }
 
 class HallModel {
     var bookings by mutableStateOf<List<Booking>>(emptyList())
@@ -77,7 +77,8 @@ class HallModel {
         return buildList {
             if (list.any { it.isTraining }) add(DayKind.Training)
             if (list.any { !it.isTraining && !it.isBusy }) add(DayKind.Event)
-            if (list.any { it.isBusy }) add(DayKind.Busy)
+            if (list.any { it.isBusy && !it.isClosed }) add(DayKind.Busy)
+            if (list.any { it.isClosed }) add(DayKind.Closed)
             if (list.any { it.waitsForCleanup }) add(DayKind.Cleanup)
         }
     }
@@ -131,13 +132,20 @@ class HallModel {
         val day = bookings(today)
         val windows = freeWindows(today, now)
         val freeLater = windows.firstOrNull()?.let { "Volno od ${Dates.time(maxOf(it.first, now))}." } ?: "Dnes už volno nebude."
-        val current = day.firstOrNull { Dates.minutes(it.start) <= now && Dates.minutes(it.end) > now }
+        val running = day.filter { Dates.minutes(it.start) <= now && Dates.minutes(it.end) > now }
+        val current = running.firstOrNull { it.isClosed } ?: running.firstOrNull()
 
         if (current == null) {
             val waiting = day.lastOrNull { it.waitsForCleanup && Dates.minutes(it.end) <= now }
             if (waiting != null) {
                 return HallStatus("Sál čeká na úklid", "Po akci ${waiting.title} je potřeba sál uklidit.", Tone.Cleanup, waiting)
             }
+        }
+
+        // Closed is not taken; the reason, if there is one, comes first.
+        if (current != null && current.isClosed) {
+            val hasReason = !current.title.trim().equals("Zavřeno", ignoreCase = true)
+            return HallStatus("Sál je teď zavřený do ${current.end}", if (hasReason) "${current.title}. $freeLater" else freeLater, Tone.Closed)
         }
 
         if (current != null) return HallStatus("Teď obsazeno: ${current.title} do ${current.end}", freeLater, Tone.Busy)

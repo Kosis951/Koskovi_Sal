@@ -421,6 +421,7 @@ private fun kindStyle(kind: DayKind): KindStyle = when (kind) {
     DayKind.Training -> P.training
     DayKind.Event -> P.event
     DayKind.Busy -> P.busy
+    DayKind.Closed -> P.closed
     DayKind.Cleanup -> P.cleanup
 }
 
@@ -548,7 +549,7 @@ private fun CalendarLegend() {
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        listOf("Trénink" to P.training, "Akce" to P.event, "Obsazeno" to P.busy, "Úklid" to P.cleanup, "Volno" to P.free).forEach { (label, style) ->
+        listOf("Trénink" to P.training, "Akce" to P.event, "Obsazeno" to P.busy, "Zavřeno" to P.closed, "Úklid" to P.cleanup, "Volno" to P.free).forEach { (label, style) ->
             LegendItem(
                 label,
                 Modifier

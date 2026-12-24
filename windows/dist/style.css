@@ -15,6 +15,7 @@
   --training-bg: #e2f3fd; --training-ink: #003758; --training-line: #8fcdef;
   --event-bg: #eeecfb; --event-ink: #3c3489; --event-line: #b8b2ec;
   --busy-bg: #fdebe5; --busy-ink: #8c2f20; --busy-line: #efb3a3;
+  --closed-bg: #e7edf2; --closed-ink: #4f6b7e; --closed-line: #b9c8d4;
   --cleanup-bg: #fff3d1; --cleanup-ink: #6a4b00; --cleanup-line: #e1b554;
   --free-bg: #eaf6ee; --free-ink: #1f6040; --free-line: #a9d8b9;
   color-scheme: light;
@@ -36,6 +37,7 @@
     --training-bg: #113a55; --training-ink: #d5eefc; --training-line: #2f6f98;
     --event-bg: #2a2650; --event-ink: #dcd8ff; --event-line: #4f47a0;
     --busy-bg: #3d2420; --busy-ink: #ffcfc2; --busy-line: #8a4535;
+    --closed-bg: #0a1a25; --closed-ink: #a8c1d1; --closed-line: #35546a;
     --cleanup-bg: #3a2f12; --cleanup-ink: #f7dc97; --cleanup-line: #8a6a1f;
     --free-bg: #1a2e22; --free-ink: #9fdcb6; --free-line: #2f6b47;
     color-scheme: dark;

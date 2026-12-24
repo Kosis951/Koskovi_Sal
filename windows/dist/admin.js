@@ -163,7 +163,7 @@ const dateBadge = (key) =>
 const bookingFilters = [
   ["events", "Akce"],
   ["trainings", "Tréninky"],
-  ["busy", "Obsazeno"],
+  ["busy", "Obsazeno a zavřeno"],
   ["cleanup", "Čeká na úklid"],
   ["lessons", "Lekce"],
   ["all", "Vše"],
@@ -1677,6 +1677,7 @@ function adminCampPlan() {
     <div class="actions" style="justify-content:flex-start;flex-wrap:wrap;margin-top:10px">
       <button class="btn" data-ax="plan-make" ${view.working ? "disabled" : ""}>${plan.lessons.length ? "Sestavit znovu" : "Sestavit rozpis"}</button>
       ${plan.lessons.length && missing > 0 ? `<button class="btn secondary" data-ax="plan-fill" ${view.working ? "disabled" : ""} title="Dá chybějící lekce do volných časů (i do sálu navíc), ostatní nechá, kde jsou">Doplnit, co se nevešlo</button>` : ""}
+      <button class="btn secondary" data-ax="plan-blocks">+ Seminář, pohybovka nebo blok</button>
       <button class="btn secondary" data-ax="plan-settings">Časy lekcí a pravidla</button>
       ${plan.lessons.length
         ? `<button class="btn secondary" data-ax="plan-save" ${view.working || !view.dirty ? "disabled" : ""}>Uložit</button>
@@ -1992,7 +1993,7 @@ function planSettingsDialog(message = "") {
   const days = view.view.days;
   const trainers = view.view.trainers;
   const breakCard = (item, index) => `<div class="inner-card">
-    <div class="meal-row" style="grid-template-columns:1fr auto"><input data-ps="breaks.${index}.title" value="${esc(item.title)}" maxlength="60" placeholder="Seminář">${removeButton("ps-break-remove", index, "Odebrat")}</div>
+    <div class="meal-row" style="grid-template-columns:1fr auto"><input data-ps="breaks.${index}.title" value="${esc(item.title)}" maxlength="40" placeholder="Název, třeba Focení">${removeButton("ps-break-remove", index, "Odebrat")}</div>
     <div class="two">
       <label class="field">Den<select data-ps="breaks.${index}.date"><option value="">každý den</option>${days.map((day) => `<option value="${day.date}" ${item.date === day.date ? "selected" : ""}>${esc(shortDay(day.date))}</option>`).join("")}</select></label>
       <label class="field">Kdo<select data-ps="breaks.${index}.trainerId"><option value="">všichni</option>${trainers.map((trainer) => `<option value="${esc(trainer.id)}" ${item.trainerId === trainer.id ? "selected" : ""}>${esc(trainer.name)}</option>`).join("")}</select></label>
@@ -2011,18 +2012,30 @@ function planSettingsDialog(message = "") {
     ${trainers.map((trainer) => `<label class="check"><input type="checkbox" data-ps="extraHalls.${index}.trainerIds.${esc(trainer.id)}" ${item.trainerIds.includes(trainer.id) ? "checked" : ""}><span>${esc(trainer.name)}</span></label>`).join("")}
     ${item.trainerIds.length ? "" : `<div class="small warn-text">Vyber, kdo v sále bude učit.</div>`}</div>`;
 
+  // The blocks have a dialog of their own.
+  if (admin.planBlocks) {
+    modal.innerHTML = `<div class="overlay"><div class="dialog" style="width:720px">
+      <div class="header"><div class="grow"><h1 style="font-size:20px">Bloky v rozpisu</h1></div></div>
+      <div class="camp-form plan-settings">
+        <div class="section">
+          <div class="actions" style="justify-content:flex-start;flex-wrap:wrap;margin:0">${[["seminar", "Seminář"], ["movement", "Pohybovka"], ["custom", "Vlastní blok"], ["pause", "Oběd nebo pauza"]]
+            .map(([id, label]) => `<button type="button" class="btn secondary" data-ax="ps-break-add" data-id="${id}">+ ${label}</button>`)
+            .join("")}</div>
+          <p class="small muted">Lekce se rozdělí kolem bloků.${view.plan.lessons.length ? " Po přidání nebo změně bloku klikni v rozpisu na „Sestavit znovu“." : ""} Když má blok jeden trenér, ostatní dál učí. Když na něm mají být všichni, zvol „všichni“.</p>
+          <div class="user-grid" style="grid-template-columns:repeat(auto-fill,minmax(300px,1fr))">${settings.breaks.map(breakCard).join("")}</div></div>
+        <div class="actions sticky"><button type="button" class="btn secondary" data-action="close">Zrušit</button><button type="button" class="btn" data-ax="ps-done">Hotovo</button></div>
+      </div></div></div>`;
+    return;
+  }
+
   modal.innerHTML = `<div class="overlay"><div class="dialog" style="width:720px">
     <div class="header"><div class="grow"><h1 style="font-size:20px">Časy lekcí a pravidla</h1></div></div>
     <div class="camp-form plan-settings">
       ${message ? `<div class="error">${esc(message)}</div>` : ""}
       <div class="section"><div class="card-title">Kdy se učí</div>
         <div class="three">${days.map((day) => `<label class="field">${esc(shortDay(day.date))}<input data-ps="windows.${day.date}" value="${esc(settings.windows[day.date] ?? "")}" placeholder="9:00–18:00"></label>`).join("")}</div>
-        <p class="small muted">Oběd a semináře přidej níž, lekce se rozdělí kolem nich.</p>
+        <p class="small muted">Lekce se rozdělí kolem oběda, seminářů a dalších bloků.</p>
         <button type="button" class="btn secondary" data-ax="ps-suggest">Navrhnout časy znovu</button></div>
-      <div class="section"><div class="card-title">Semináře a pauzy</div>
-        <p class="small muted" style="margin-top:-6px">Když má seminář jeden trenér, ostatní dál učí. Když na něm mají být všichni, zvol „všichni“.</p>
-        <div class="user-grid" style="grid-template-columns:repeat(auto-fill,minmax(300px,1fr))">${settings.breaks.map(breakCard).join("")}</div>
-        <div class="actions" style="justify-content:flex-start;margin:0"><button type="button" class="btn secondary" data-ax="ps-break-add" data-id="seminar">+ Seminář</button><button type="button" class="btn secondary" data-ax="ps-break-add" data-id="pause">+ Pauza</button></div></div>
       <div class="section"><div class="card-title">Sál navíc</div>
         <p class="small muted" style="margin-top:-6px">Když je jiný sál volný jen v nějaký den a čas, vyber trenéry, kteří v něm budou učit. Platí i přes oběd a semináře. Lekce, které se nevešly, tam dáš tlačítkem „Doplnit, co se nevešlo“.</p>
         <div class="user-grid" style="grid-template-columns:repeat(auto-fill,minmax(300px,1fr))">${(settings.extraHalls ?? []).map(hallCard).join("")}</div>
@@ -2094,13 +2107,23 @@ function planSettingChanged(input) {
 async function planSettingsClick(action, target) {
   const settings = admin.planSettings;
   if (action === "ps-break-add") {
-    const seminar = target.dataset.id === "seminar";
-    settings.breaks.push(
-      seminar
-        ? { date: admin.campView.view.days[0]?.date ?? "", from: "10:30", title: "Seminář", to: "11:30", trainerId: admin.campView.view.trainers[0]?.id ?? "" }
-        : { date: "", from: "12:00", title: "Oběd", to: "13:30", trainerId: "" },
+    // On the shown day, from when its lessons start (a movement class before them).
+    const { view: shown, date } = admin.campView;
+    const day = shown.days.find((item) => item.date === date && item.rows.length) ?? shown.days.find((item) => item.rows.length) ?? shown.days[0];
+    const first = day?.rows.find((row) => row.cells.some((cell) => cell.isSlot));
+    const start = Math.min(first ? minutes(first.start) : 9 * 60, 22 * 60);
+    const block = (title, from, to, trainerId = "") => ({ date: day?.date ?? "", from: minutesToTime(from), title, to: minutesToTime(to), trainerId });
+    // The new one is on top, right under the buttons.
+    settings.breaks.unshift(
+      {
+        custom: () => block("", start, start + 60),
+        movement: () => block("Pohybovka", Math.max(start - 45, 0), Math.max(start, 45)),
+        pause: () => ({ date: "", from: "12:00", title: "Oběd", to: "13:30", trainerId: "" }),
+        seminar: () => block("Seminář", start, start + 60, shown.trainers[0]?.id ?? ""),
+      }[target.dataset.id](),
     );
     planSettingsDialog();
+    if (target.dataset.id === "custom") modal.querySelector('[data-ps="breaks.0.title"]')?.focus();
   } else if (action === "ps-break-remove") {
     settings.breaks.splice(Number(target.dataset.id), 1);
     planSettingsDialog();
@@ -2327,7 +2350,8 @@ document.addEventListener("click", async (event) => {
     await savePlan();
   } else if (action === "plan-publish") {
     await savePlan(!admin.campView.plan.isPublished);
-  } else if (action === "plan-settings") {
+  } else if (action === "plan-settings" || action === "plan-blocks") {
+    admin.planBlocks = action === "plan-blocks";
     admin.planSettings = JSON.parse(JSON.stringify(admin.campView.plan.settings));
     planSettingsDialog();
   } else if (action === "plan-day") {
