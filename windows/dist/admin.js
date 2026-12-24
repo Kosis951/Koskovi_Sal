@@ -1987,6 +1987,9 @@ const quarterHours = () => Array.from({ length: 24 * 4 }, (_, index) => minutesT
 const timeSelect = (name, value) =>
   `<select data-ps="${name}">${(quarterHours().includes(value) ? quarterHours() : [...quarterHours(), value].sort()).map((time) => `<option ${time === value ? "selected" : ""}>${time}</option>`).join("")}</select>`;
 
+// The days of a block (date is the first one); none: every day.
+const blockDays = (item) => (item.dates?.length ? item.dates : item.date ? [item.date] : []);
+
 function planSettingsDialog(message = "") {
   const view = admin.campView;
   const settings = admin.planSettings;
@@ -1994,9 +1997,12 @@ function planSettingsDialog(message = "") {
   const trainers = view.view.trainers;
   const breakCard = (item, index) => `<div class="inner-card">
     <div class="meal-row" style="grid-template-columns:1fr auto"><input data-ps="breaks.${index}.title" value="${esc(item.title)}" maxlength="40" placeholder="Název, třeba Focení">${removeButton("ps-break-remove", index, "Odebrat")}</div>
+    <div class="small muted" style="font-weight:700;margin:6px 0 4px">Dny (můžeš vybrat víc)</div>
+    <div class="chips">${[["", "každý den"], ...days.map((day) => [day.date, shortDay(day.date)])]
+      .map(([date, label]) => `<button type="button" class="chip ${(date ? blockDays(item).includes(date) : !item.date) ? "on" : ""}" data-ax="ps-break-day" data-id="${index}" data-date="${date}">${esc(label)}</button>`)
+      .join("")}</div>
     <div class="two">
-      <label class="field">Den<select data-ps="breaks.${index}.date"><option value="">každý den</option>${days.map((day) => `<option value="${day.date}" ${item.date === day.date ? "selected" : ""}>${esc(shortDay(day.date))}</option>`).join("")}</select></label>
-      <label class="field">Kdo<select data-ps="breaks.${index}.trainerId"><option value="">všichni</option>${trainers.map((trainer) => `<option value="${esc(trainer.id)}" ${item.trainerId === trainer.id ? "selected" : ""}>${esc(trainer.name)}</option>`).join("")}</select></label>
+      <label class="field" style="grid-column:1 / -1">Kdo<select data-ps="breaks.${index}.trainerId"><option value="">všichni</option>${trainers.map((trainer) => `<option value="${esc(trainer.id)}" ${item.trainerId === trainer.id ? "selected" : ""}>${esc(trainer.name)}</option>`).join("")}</select></label>
       <label class="field">Od${timeSelect(`breaks.${index}.from`, item.from)}</label>
       <label class="field">Do${timeSelect(`breaks.${index}.to`, item.to)}</label>
     </div>
@@ -2124,6 +2130,18 @@ async function planSettingsClick(action, target) {
     );
     planSettingsDialog();
     if (target.dataset.id === "custom") modal.querySelector('[data-ps="breaks.0.title"]')?.focus();
+  } else if (action === "ps-break-day") {
+    const item = settings.breaks[Number(target.dataset.id)];
+    const { date } = target.dataset;
+    const chosen = blockDays(item);
+    const next = !date ? [] : chosen.includes(date) ? chosen.filter((day) => day !== date) : [...chosen, date].sort();
+    // The last day stays; without any it would be every day.
+    if (next.length || !date) {
+      item.date = next[0] ?? "";
+      delete item.dates;
+      if (next.length > 1) item.dates = next;
+      planSettingsDialog();
+    }
   } else if (action === "ps-break-remove") {
     settings.breaks.splice(Number(target.dataset.id), 1);
     planSettingsDialog();

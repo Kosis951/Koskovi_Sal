@@ -6,7 +6,8 @@ import type { ScheduleDay } from "@/lib/public-schedule";
 // Nobody teaches then (lunch, a seminar for everybody), or just the trainer
 // whose seminar it is. Without a date it is every day. `teaching`: trainers
 // who give lessons during one for everybody anyway (in the other hall).
-export type PlanBreak = { date: string; from: string; teaching?: string[]; title: string; to: string; trainerId: string };
+// `dates`: the days when there are more of them (`date` is the first one).
+export type PlanBreak = { date: string; dates?: string[]; from: string; teaching?: string[]; title: string; to: string; trainerId: string };
 
 // Another hall for a while on one day: the trainers teach there then too,
 // over lunch or a seminar as well (for the lessons that did not fit in).
@@ -104,13 +105,30 @@ export function parseWindows(text: string) {
     .sort((left, right) => left.from - right.from);
 }
 
+// The days of a block; none: every day.
+export function blockDays(pause: Pick<PlanBreak, "date" | "dates">) {
+  return pause.dates?.length ? pause.dates : pause.date ? [pause.date] : [];
+}
+
+const isOnDay = (pause: PlanBreak, date: string) => pause.date === "" || blockDays(pause).includes(date);
+
+// The block on these days, in order; none: every day.
+export function withDays(pause: PlanBreak, days: string[]): PlanBreak {
+  const sorted = [...new Set(days)].sort();
+  const next = { ...pause, date: sorted[0] ?? "" };
+
+  delete next.dates;
+
+  return sorted.length > 1 ? { ...next, dates: sorted } : next;
+}
+
 // The breaks of a day that a trainer has (without one: those of everybody).
 export function dayBreaks(settings: Pick<PlanSettings, "breaks">, date: string, trainerId = "") {
   return settings.breaks
     .filter(
       (pause) =>
         pause.from < pause.to &&
-        (pause.date === "" || pause.date === date) &&
+        isOnDay(pause, date) &&
         (pause.trainerId === "" || pause.trainerId === trainerId) &&
         !(trainerId !== "" && pause.trainerId === "" && pause.teaching?.includes(trainerId)),
     )
@@ -176,7 +194,7 @@ export function daySlots(
 // (a morning exercise is before the lessons); one of every day not before the
 // camp starts or after it ends, and a lunch only among the lessons.
 function isInDay(camp: Pick<Camp, "days">, settings: Pick<PlanSettings, "windows">, date: string, pause: PlanBreak) {
-  if (pause.date === date) {
+  if (blockDays(pause).includes(date)) {
     return true;
   }
 
@@ -914,7 +932,7 @@ export function isInOtherHall(settings: Pick<PlanSettings, "breaks" | "extraHall
     settings.breaks.some(
       (pause) =>
         pause.trainerId === "" &&
-        (pause.date === "" || pause.date === slot.date) &&
+        isOnDay(pause, slot.date) &&
         pause.teaching?.includes(slot.trainerId) &&
         pause.from <= slot.start &&
         pause.to > slot.start,
@@ -1124,6 +1142,12 @@ export function parsePlan(camp: PlanCamp, value: unknown): CampPlan | null {
       arrivalAfternoon: time("arrivalAfternoon"),
       arrivalEvening: time("arrivalEvening"),
       breaks: breaks
+        // Only the days the camp still has; a block left without any goes.
+        .map((pause) =>
+          pause && pause.date !== "" && Array.isArray(pause.dates)
+            ? withDays({ ...pause, date: "?" }, pause.dates.some((date) => dates.has(date)) ? pause.dates.filter((date) => dates.has(date)) : ["?"])
+            : pause,
+        )
         .filter(
           (pause) =>
             pause &&
@@ -1134,8 +1158,9 @@ export function parsePlan(camp: PlanCamp, value: unknown): CampPlan | null {
             pause.from < pause.to,
         )
         .slice(0, maxPlanBreaks)
-        .map(({ date, from, teaching, title, to, trainerId }) => ({
+        .map(({ date, dates: more, from, teaching, title, to, trainerId }) => ({
           date,
+          ...(date !== "" && Array.isArray(more) && more.length > 1 ? { dates: more } : {}),
           from,
           ...(trainerId === "" && Array.isArray(teaching) && teaching.some((id) => ids.has(id))
             ? { teaching: [...new Set(teaching.filter((id) => ids.has(id)))] }

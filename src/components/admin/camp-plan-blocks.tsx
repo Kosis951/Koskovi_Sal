@@ -3,7 +3,7 @@
 import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { chipClass } from "@/components/ui/styles";
-import { isBlockShown, lunchBreak, maxPlanBreaks, newBlock, type PlanBreak, type PlanSettings } from "@/lib/camp-plan";
+import { blockDays, isBlockShown, lunchBreak, maxPlanBreaks, newBlock, withDays, type PlanBreak, type PlanSettings } from "@/lib/camp-plan";
 import { formatCampDay, sortedDays, type Camp } from "@/lib/camps";
 
 // What else is in the camp's timetable than the lessons: seminars, a movement
@@ -25,6 +25,16 @@ export function CampPlanBlocks({
 
   function set(index: number, next: Partial<PlanBreak>) {
     onChange(breaks.map((pause, position) => (position === index ? { ...pause, ...next } : pause)));
+  }
+
+  // Another day, or without it; the last one stays.
+  function toggleDay(index: number, date: string) {
+    const chosen = blockDays(breaks[index]);
+    const next = chosen.includes(date) ? chosen.filter((day) => day !== date) : [...chosen, date];
+
+    if (next.length > 0) {
+      onChange(breaks.map((pause, position) => (position === index ? withDays(pause, next) : pause)));
+    }
   }
 
   function add(pause: PlanBreak) {
@@ -63,14 +73,14 @@ export function CampPlanBlocks({
           <div className="mt-2 grid gap-2">
             <p className="text-xs text-ink-muted">
               Když má blok jeden trenér, ostatní dál učí. Když na něm mají být všichni, zvol „všichni“. Kdo má mezitím učit ve
-              druhém sále, toho vyber pod blokem.
+              druhém sále, toho vyber pod blokem. Dnů můžeš označit víc.
             </p>
             {breaks.map((pause, index) => (
               <div
-                className="grid grid-cols-2 items-end gap-2 rounded-lg border border-line p-3 sm:grid-cols-[minmax(0,1fr)_7.5rem_9rem_7rem_7rem_2.75rem] sm:border-0 sm:p-0"
+                className="grid grid-cols-2 items-end gap-2 rounded-lg border border-line p-3 sm:grid-cols-[minmax(0,1fr)_9rem_7rem_7rem_2.75rem]"
                 key={index}
               >
-                <label className="field-label">
+                <label className="field-label max-sm:col-span-2">
                   Název
                   <input
                     // A new block of one's own: its name first.
@@ -81,17 +91,6 @@ export function CampPlanBlocks({
                     placeholder="Třeba Focení"
                     value={pause.title}
                   />
-                </label>
-                <label className="field-label">
-                  Den
-                  <select className="field-input mt-1" onChange={(event) => set(index, { date: event.target.value })} value={pause.date}>
-                    <option value="">každý den</option>
-                    {days.map((day) => (
-                      <option key={day.date} value={day.date}>
-                        {formatCampDay(day.date)}
-                      </option>
-                    ))}
-                  </select>
                 </label>
                 <label className="field-label">
                   Kdo
@@ -130,6 +129,26 @@ export function CampPlanBlocks({
                 >
                   <Trash2 size={16} />
                 </button>
+                <div className="order-3 col-span-full flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+                  <span>Dny:</span>
+                  <button
+                    aria-pressed={pause.date === ""}
+                    className={chipClass(pause.date === "")}
+                    onClick={() => onChange(breaks.map((item, position) => (position === index ? withDays(item, []) : item)))}
+                    type="button"
+                  >
+                    každý den
+                  </button>
+                  {days.map((day) => {
+                    const isOn = blockDays(pause).includes(day.date);
+
+                    return (
+                      <button aria-pressed={isOn} className={chipClass(isOn)} key={day.date} onClick={() => toggleDay(index, day.date)} type="button">
+                        {formatCampDay(day.date)}
+                      </button>
+                    );
+                  })}
+                </div>
                 {pause.trainerId === "" && camp.trainers.length > 1 ? (
                   <div className="order-3 col-span-full flex flex-wrap items-center gap-2 text-xs text-ink-muted">
                     <span>Během něj ve druhém sále učí:</span>

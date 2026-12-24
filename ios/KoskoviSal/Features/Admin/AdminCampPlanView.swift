@@ -5,12 +5,27 @@ import SwiftUI
 struct PlanBreak: Codable, Hashable {
     // Empty: every day, everybody.
     var date: String
+    // The days when there are more of them (date is the first one).
+    var dates: [String]?
     var from: String
     // Trainers who teach during one for everybody anyway (in the other hall).
     var teaching: [String]?
     var title: String
     var to: String
     var trainerId: String
+
+    // None: every day.
+    var chosenDays: [String] {
+        get {
+            if let dates, !dates.isEmpty { return dates }
+            return date.isEmpty ? [] : [date]
+        }
+        set {
+            let sorted = Set(newValue).sorted()
+            date = sorted.first ?? ""
+            dates = sorted.count > 1 ? sorted : nil
+        }
+    }
 }
 
 // Another hall for a while on one day: the trainers teach there then too.
@@ -1105,11 +1120,13 @@ private struct CampPlanBlocksView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Odebrat")
             }
-            MenuField(
-                label: "Den",
-                options: [("", "každý den")] + days.map { ($0.date, Dates.shortDay($0.date)) },
-                selection: pause(index, \.date)
-            )
+            Text("Dny (můžeš vybrat víc)").font(.caption).foregroundStyle(Theme.inkMuted)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 8)], spacing: 8) {
+                dayButton("každý den", isOn: chosenDays(index).isEmpty) { setDays(index, []) }
+                ForEach(days) { day in
+                    dayButton(Dates.shortDay(day.date), isOn: chosenDays(index).contains(day.date)) { toggleDay(index, day.date) }
+                }
+            }
             MenuField(label: "Kdo", options: [("", "všichni")] + trainers.map { ($0.id, $0.name) }, selection: pause(index, \.trainerId))
             HStack(spacing: 10) {
                 TimeField(label: "Od", selection: pause(index, \.from), options: times(pause(index, \.from).wrappedValue))
@@ -1126,6 +1143,36 @@ private struct CampPlanBlocksView: View {
         }
         .padding(12)
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Theme.line, lineWidth: 1))
+    }
+
+    private func dayButton(_ title: String, isOn: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.footnote.weight(.semibold))
+                .lineLimit(1)
+                .foregroundStyle(isOn ? Color.white : Theme.ink)
+                .frame(maxWidth: .infinity, minHeight: 36)
+                .background(Capsule().fill(isOn ? Theme.accent : Theme.surface))
+                .overlay(Capsule().stroke(isOn ? Color.clear : Theme.line, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+
+    private func chosenDays(_ index: Int) -> [String] {
+        settings.breaks.indices.contains(index) ? settings.breaks[index].chosenDays : []
+    }
+
+    private func setDays(_ index: Int, _ dates: [String]) {
+        guard settings.breaks.indices.contains(index) else { return }
+        settings.breaks[index].chosenDays = dates
+    }
+
+    // Another day, or without it; the last one stays.
+    private func toggleDay(_ index: Int, _ date: String) {
+        let chosen = chosenDays(index)
+        let next = chosen.contains(date) ? chosen.filter { $0 != date } : chosen + [date]
+        if !next.isEmpty { setDays(index, next) }
     }
 
     // The end always after the start.

@@ -16,7 +16,7 @@ extension HelpTopic {
         "Uživatelé: správce spáruje dva účty sám. Ve Správě v Uživatelích otevře účet, v části Partner / partnerka najde druhého a klepne na Spárovat. Nikdo nic nepotvrzuje a tlačítkem Rozpojit pár zase zruší.",
         "Soutěže: trenér si může hlídat i páry z jiných klubů a ze zahraničí. V Soutěžích v části Hlídat pár z jiného klubu napíše jméno, ověříme ho v ČSTS (a když tam není, ve startovkách WDSF) a klepnutím na Hlídat dostává jeho výsledky. Pár, který tančí za jinou zemi, přidá i vložením odkazu z webu WDSF.",
         "Stránka páru: třída a body jsou teď vždycky toho páru, sólové body jsou zvlášť a označené.",
-        "Rozpis lekcí na soustředění: tlačítkem Přidat seminář, pohybovku nebo blok přidáš do rozpisu Seminář, Pohybovku, Pauzu nebo Vlastní blok s názvem, jaký si napíšeš. Blok může být i mimo časy lekcí, třeba ráno nebo večer.",
+        "Rozpis lekcí na soustředění: tlačítkem Přidat seminář, pohybovku nebo blok přidáš do rozpisu Seminář, Pohybovku, Pauzu nebo Vlastní blok s názvem, jaký si napíšeš. Vybereš jeden den, víc dní, nebo každý den. Blok může být i mimo časy lekcí, třeba ráno nebo večer.",
         "Kalendář sálu: když je sál označený jako Zavřeno, ukáže se šedě a s textem Sál je teď zavřený, ne jako obsazený. Platí to i pro widget a ranní upozornění.",
     ]
 
