@@ -1,8 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireCampManager } from "@/lib/api-auth";
 import { logAdminAction } from "@/lib/audit-log";
-import { formatCzk } from "@/lib/camps";
-import { deleteRegistration, getCamp, getRegistrations, parseRegistrationNames, registrationOf, updateRegistration } from "@/lib/camps-db";
+import { getMissedLessons } from "@/lib/camp-plan-db";
+import { arrivalText, formatCampDay, formatCzk, plural } from "@/lib/camps";
+import {
+  deleteRegistration,
+  getCamp,
+  getRegistrations,
+  parseRegistrationNames,
+  parseRegistrationStay,
+  registrationOf,
+  updateRegistration,
+} from "@/lib/camps-db";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +21,8 @@ const missing = () => NextResponse.json({ message: "Přihláška nenalezena." },
 
 // { paid: boolean }, { cancelled: boolean }, { amount: number },
 // { isExternal: boolean }, { accommodation: "camp" | "own" },
-// { partner: string } (added to somebody registered alone) or
+// { partner: string } (added to somebody registered alone),
+// { stay: { days, arrival, departure } } or
 // { names: { firstName, lastName, partnerName } }
 export async function PATCH(request: NextRequest, context: RouteContext) {
   const auth = await requireCampManager();
@@ -39,6 +49,12 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
   if (typeof names === "string") {
     return NextResponse.json({ message: names }, { status: 400 });
+  }
+
+  const stay = payload?.stay === undefined ? undefined : parseRegistrationStay(camp, payload.stay);
+
+  if (typeof stay === "string") {
+    return NextResponse.json({ message: stay }, { status: 400 });
   }
 
   const partner =
@@ -72,6 +88,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     names,
     paid: typeof payload?.paid === "boolean" ? payload.paid : undefined,
     partner,
+    stay,
   });
 
   if (!updated) {
@@ -81,6 +98,11 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
   const fullName = (item: typeof before) => `${item.firstName} ${item.lastName}${item.isCouple ? ` a ${item.partnerName}` : ""}`;
   const note = [
     partner ? `doplněn/a ${partner}, částka ${updated.isAmountOpen ? "dohodou" : formatCzk(updated.amount)}` : "",
+    stay
+      ? `dny ${[updated.days.map((date) => formatCampDay(date)).join(", "), arrivalText(updated)].filter(Boolean).join(", ")}, částka ${
+          updated.isAmountOpen ? "dohodou" : formatCzk(updated.amount)
+        }`
+      : "",
     names ? `jméno ${fullName(before)} → ${fullName(updated)}` : "",
     typeof payload?.paid === "boolean" ? (payload.paid ? "zaplaceno" : "nezaplaceno") : "",
     typeof payload?.cancelled === "boolean" ? (payload.cancelled ? "zrušená" : "obnovená") : "",
@@ -93,7 +115,18 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     note: note ? `${camp.title}: ${note}` : camp.title,
   });
 
-  return NextResponse.json({ message: "Uloženo.", registration: updated });
+  const missed = stay && !updated.cancelledAt ? getMissedLessons(camp, updated) : [];
+  const times = missed.map((lesson) => `${formatCampDay(lesson.date)} v ${lesson.start}`).join(", ");
+
+  return NextResponse.json({
+    message:
+      missed.length > 0
+        ? `Uloženo. Pozor, v rozpisu má ${missed.length} ${plural(missed.length, "lekci", "lekce", "lekcí")} v době, kdy tam nebude: ${times}. Změníš to v Rozpisu lekcí.`
+        : "Uloženo.",
+    // Lessons in the timetable that the person would miss.
+    missedLessons: missed.length,
+    registration: updated,
+  });
 }
 
 export async function DELETE(_request: NextRequest, context: RouteContext) {

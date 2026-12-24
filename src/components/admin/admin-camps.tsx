@@ -8,6 +8,7 @@ import { CampEditor, emptyCamp } from "@/components/admin/camp-editor";
 import { CampPlanEditor } from "@/components/admin/camp-plan-editor";
 import { RegistrationNameForm } from "@/components/admin/registration-name-form";
 import { RegistrationPartnerForm } from "@/components/admin/registration-partner-form";
+import { RegistrationStayForm } from "@/components/admin/registration-stay-form";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { buttonPrimary, buttonSecondary, chipClass, noticeTone } from "@/components/ui/styles";
 import {
@@ -242,6 +243,10 @@ function CampRegistrations({ camp, onChange }: { camp: ListedCamp; onChange: () 
   const [renaming, setRenaming] = useState<number | null>(null);
   // The one that a partner is being added to.
   const [pairing, setPairing] = useState<number | null>(null);
+  // The one whose days are being changed.
+  const [staying, setStaying] = useState<number | null>(null);
+  // The lessons in the timetable that somebody would miss after that.
+  const [missed, setMissed] = useState<{ id: number; text: string } | null>(null);
   const [error, setError] = useState("");
   const [view, setView] = useState<"lessons" | "list" | "people" | "plan">("list");
   const [filter, setFilter] = useState<RegistrationFilter>("all");
@@ -289,8 +294,9 @@ function CampRegistrations({ camp, onChange }: { camp: ListedCamp; onChange: () 
       method,
     });
 
-    const data = (await response.json().catch(() => ({}))) as { message?: string };
+    const data = (await response.json().catch(() => ({}))) as { message?: string; missedLessons?: number };
 
+    setMissed(response.ok && data.missedLessons ? { id: registration.id, text: data.message ?? "" } : null);
     setError(response.ok ? "" : (data.message ?? "Změna se neuložila."));
     setDeleting(null);
     await load();
@@ -582,6 +588,23 @@ function CampRegistrations({ camp, onChange }: { camp: ListedCamp; onChange: () 
                   registration={registration}
                 />
               ) : null}
+              {staying === registration.id ? (
+                <RegistrationStayForm
+                  camp={camp}
+                  onCancel={() => setStaying(null)}
+                  onSave={async (stay) => {
+                    if (await send(registration, "PATCH", { stay })) {
+                      setStaying(null);
+                    }
+                  }}
+                  registration={registration}
+                />
+              ) : null}
+              {missed?.id === registration.id ? (
+                <p className={`rounded-lg border px-3 py-2 text-sm ${noticeTone.warning}`} role="status">
+                  {missed.text}
+                </p>
+              ) : null}
               {pairing === registration.id && !registration.isCouple ? (
                 <RegistrationPartnerForm
                   camp={camp}
@@ -606,6 +629,7 @@ function CampRegistrations({ camp, onChange }: { camp: ListedCamp; onChange: () 
                     className={chipClass(false)}
                     onClick={() => {
                       setRenaming(null);
+                      setStaying(null);
                       setError("");
                       setPairing(registration.id);
                     }}
@@ -614,11 +638,26 @@ function CampRegistrations({ camp, onChange }: { camp: ListedCamp; onChange: () 
                     + Doplnit partnera/ku
                   </button>
                 )}
+                {registration.cancelledAt || staying === registration.id ? null : (
+                  <button
+                    className={chipClass(false)}
+                    onClick={() => {
+                      setRenaming(null);
+                      setPairing(null);
+                      setMissed(null);
+                      setStaying(registration.id);
+                    }}
+                    type="button"
+                  >
+                    Upravit dny a odjezd
+                  </button>
+                )}
                 {renaming === registration.id ? null : (
                   <button
                     className={chipClass(false)}
                     onClick={() => {
                       setPairing(null);
+                      setStaying(null);
                       setRenaming(registration.id);
                     }}
                     type="button"

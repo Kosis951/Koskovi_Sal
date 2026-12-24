@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { getAdminUsers } from "@/lib/admin-users-db";
 import { createNameLookup, normalizeUsername } from "@/lib/auth";
-import { ownPlanLessons, parsePlan, trainerDays, type CampPlan } from "@/lib/camp-plan";
+import { isPresent, ownPlanLessons, parsePlan, trainerDays, type CampPlan } from "@/lib/camp-plan";
 import { campTimetable } from "@/lib/camp-timetable";
 import { sortedDays, type Camp, type CampRegistration, type CampTeaching, type CampTimetableLink } from "@/lib/camps";
 import { campTodayKey, getCamp, getCamps, getRegistrations } from "@/lib/camps-db";
@@ -161,6 +161,17 @@ export function getTimetables(): CampTimetableLink[] {
 
     return to >= today && getCampPlan(camp)?.isPublished ? [{ from: days[0].date, id: camp.id, title: camp.title, to }] : [];
   });
+}
+
+// The person's lessons in the timetable at the time they are not at the camp.
+export function getMissedLessons(camp: Camp, registration: CampRegistration) {
+  const plan = getCampPlan(camp);
+
+  return plan
+    ? plan.lessons
+        .filter((lesson) => lesson.registrationId === registration.id && !isPresent(registration, lesson, plan.settings))
+        .sort((left, right) => left.date.localeCompare(right.date) || left.start.localeCompare(right.start))
+    : [];
 }
 
 // When the person has their lessons, once the timetable is published.

@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { isDateKey } from "@/lib/booking-validation";
 import {
-  amountWithPartner,
+  amountAfter,
   accommodationChoices,
   campAmount,
   campArrivals,
@@ -802,7 +802,24 @@ export function registrationOf(registrations: CampRegistration[], name: string) 
   );
 }
 
-// { paid }, { cancelled }, { amount } (as agreed), { names }, { partner } (for
+// The days of a registration from the organizer; a text: what is wrong.
+export function parseRegistrationStay(camp: Camp, value: unknown) {
+  const input = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  const days = sortedDays(camp)
+    .map((day) => day.date)
+    .filter((date) => Array.isArray(input.days) && input.days.includes(date));
+
+  return days.length === 0
+    ? "Vyber aspoň jeden den."
+    : {
+        arrival: campArrivals.find((item) => item.value === input.arrival)?.value ?? "day",
+        days,
+        departure: campDepartures.find((item) => item.value === input.departure)?.value ?? "day",
+      };
+}
+
+// { paid }, { cancelled }, { amount } (as agreed), { names }, { stay } (with the
+// amount for the new number of days), { partner } (for
 // somebody registered alone, with the amount for two), { accommodation } or
 // { isExternal } (with the amount that belongs to it, unless it is paid); what
 // is left out stays.
@@ -817,6 +834,7 @@ export function updateRegistration(
     names?: { firstName: string; lastName: string; partnerName: string };
     paid?: boolean;
     partner?: string;
+    stay?: Pick<CampRegistration, "arrival" | "days" | "departure">;
   },
 ) {
   const db = getDb();
@@ -839,10 +857,22 @@ export function updateRegistration(
   }
 
   if (change.partner && !registration.isCouple) {
-    const amount = amountWithPartner(camp, registration);
+    const amount = amountAfter(camp, registration, { isCouple: true });
 
     set("partner_name", change.partner);
     set("is_couple", 1);
+
+    if (amount !== null) {
+      set("amount", amount);
+    }
+  }
+
+  if (change.stay) {
+    const amount = amountAfter(camp, registration, { days: change.stay.days.length });
+
+    set("days", JSON.stringify(change.stay.days));
+    set("arrival", change.stay.arrival);
+    set("departure", change.stay.departure);
 
     if (amount !== null) {
       set("amount", amount);
@@ -883,7 +913,7 @@ export function updateRegistration(
     if (!registration.paidAt) {
       const amount = campAmount(priced, {
         accommodation,
-        days: registration.days.length,
+        days: (change.stay ?? registration).days.length,
         isCouple: registration.isCouple || Boolean(change.partner),
         meals: registration.meals.map((meal) => meal.id),
       });

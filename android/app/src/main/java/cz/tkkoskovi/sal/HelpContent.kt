@@ -24,6 +24,7 @@ object HelpContent {
         "Kalendář sálu: když je sál označený jako Zavřeno, ukáže se šedě a s textem Sál je teď zavřený, ne jako obsazený. Platí to i pro widget a ranní upozornění.",
         "Rozpis lekcí na soustředění: klepni na lekci, zvol Přesunout nebo prohodit a vyber jiný čas u stejného trenéra, i jiný den. Když tam už někdo lekci má, ty dvě se prohodí. Na počítači lekci prostě přetáhneš.",
         "Přihlášky na soustředění: když se někdo přihlásil sám, správce mu tlačítkem Doplnit partnera/ku připíše jméno partnerky nebo partnera. Z přihlášky bude přihláška páru a částka se přepočítá, pokud ještě není zaplacená nebo domluvená zvlášť.",
+        "Přihlášky na soustředění: když někdo odjede dřív nebo přijede později, správce to v přihlášce změní přes Upravit dny a odjezd. Aplikace upozorní na lekce v rozpisu, které by dotyčný nestihl.",
         "Trenéři na soustředění: svůj rozpis (koho a kdy učíš) najdeš přímo v aplikaci v Infu pod Učím na soustředění. Externí trenér účet nepotřebuje: na stránce z odkazu klepne na Otevřít v aplikaci a uvidí jen svůj rozpis.",
         "Rozpis lekcí na soustředění: v části Odkaz pro trenéra správce vybere účet trenéra a rozpis se mu ukáže v jeho aplikaci. Komu účet nevybere, tomu pošle odkaz.",
         "Trenéři na soustředění: u svého rozpisu vidíš odpočet, za jak dlouho končí lekce a kdo jde potom. Na konci lekce přijde upozornění s dalším párem. Na iPhonu běží odpočet i na zamčené obrazovce, na Androidu v oznámeních.",

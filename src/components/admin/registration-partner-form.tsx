@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { buttonPrimary, buttonSecondary } from "@/components/ui/styles";
-import { amountWithPartner, formatCzk, type Camp, type CampRegistration } from "@/lib/camps";
+import { amountAfter, formatCzk, type Camp, type CampRegistration } from "@/lib/camps";
 
 // Somebody registered alone and dances with a partner: the partner's name makes
 // the registration one of a couple.
@@ -19,7 +19,7 @@ export function RegistrationPartnerForm({
 }) {
   const [partner, setPartner] = useState(registration.partnerName);
   const [isSaving, setIsSaving] = useState(false);
-  const amount = amountWithPartner(camp, registration);
+  const amount = amountAfter(camp, registration, { isCouple: true });
 
   async function submit(event: FormEvent) {
     event.preventDefault();

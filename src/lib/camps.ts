@@ -275,25 +275,32 @@ export function priceUnit(camp: Pick<Camp, "pricePer" | "pricePeriod">) {
   return `za ${camp.pricePeriod === "camp" ? "soustředění" : "den"} a ${camp.pricePer === "couple" ? "pár" : "osobu"}`;
 }
 
-// The amount of somebody registered alone once a partner is added; null: it
-// stays (paid already, agreed by hand, or the same for a couple).
-export function amountWithPartner(
+// The amount once a partner is added or the number of days changes; null: it
+// stays (paid already, agreed by hand, or the same).
+export function amountAfter(
   camp: Camp,
-  registration: Pick<CampRegistration, "accommodation" | "amount" | "days" | "isAmountOpen" | "isExternal" | "meals" | "paidAt">,
+  registration: Pick<
+    CampRegistration,
+    "accommodation" | "amount" | "days" | "isAmountOpen" | "isCouple" | "isExternal" | "meals" | "paidAt"
+  >,
+  change: { days?: number; isCouple?: boolean },
 ) {
   const priced = pricedCamp(camp, registration.isExternal);
-  const amount = (isCouple: boolean) =>
+  const amount = (days: number, isCouple: boolean) =>
     campAmount(priced, {
       accommodation: registration.accommodation,
-      days: registration.days.length,
+      days,
       isCouple,
       meals: registration.meals.map((meal) => meal.id),
     });
-  const both = amount(true);
+  const after = amount(change.days ?? registration.days.length, change.isCouple ?? registration.isCouple);
 
-  return registration.paidAt || registration.isAmountOpen || registration.amount !== amount(false) || both === registration.amount
+  return registration.paidAt ||
+    registration.isAmountOpen ||
+    registration.amount !== amount(registration.days.length, registration.isCouple) ||
+    after === registration.amount
     ? null
-    : both;
+    : after;
 }
 
 // How a person may cancel their registration today; null: they cannot (it is
