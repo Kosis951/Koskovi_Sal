@@ -205,20 +205,20 @@ export function CampPlanEditor({
   }
 
   // The days in the club's colours: one as a picture, all of them (no date) in
-  // one PDF, or on paper.
-  async function sheet(how: "download" | "print", date?: string) {
+  // one PDF (also without the names), or on paper.
+  async function sheet(how: "download" | "nameless" | "print", date?: string) {
     setIsWorking(true);
     setNotice(null);
 
     try {
-      const sheets = (await loadSheets(camp.id, plan as CampPlan)).filter((item) => !date || item.date === date);
+      const sheets = (await loadSheets(camp.id, plan as CampPlan, how === "nameless")).filter((item) => !date || item.date === date);
 
       if (how === "print") {
         await printSheets(sheets);
       } else if (date) {
         await downloadSheet(sheets[0], `${camp.title} rozpis`);
       } else {
-        await downloadPdf(sheets, `${camp.title} rozpis`);
+        await downloadPdf(sheets, `${camp.title} rozpis${how === "nameless" ? " bez jmen" : ""}`);
       }
     } catch (error) {
       setNotice({ ok: false, text: error instanceof Error && error.message ? error.message : "Rozpis se nepodařilo vytvořit." });
@@ -912,6 +912,16 @@ export function CampPlanEditor({
             <button className={buttonSecondary} disabled={isWorking} onClick={() => void sheet("download")} type="button">
               <FileDown size={15} />
               Stáhnout všechny dny (PDF)
+            </button>
+            <button
+              className={buttonSecondary}
+              disabled={isWorking}
+              onClick={() => void sheet("nameless")}
+              title="U lekcí je místo jména jen Lekce"
+              type="button"
+            >
+              <FileDown size={15} />
+              Stáhnout bez jmen (PDF)
             </button>
             <button className={buttonSecondary} onClick={() => onDownload(`${camp.title} rozpis lekcí`, timetableRows())} type="button">
               <Download size={15} />

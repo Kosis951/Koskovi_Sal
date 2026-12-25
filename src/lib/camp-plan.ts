@@ -346,6 +346,15 @@ export function planName(person: Pick<PlanPerson, "firstName" | "isCouple" | "la
   return person.isCouple && surname ? `${person.lastName} / ${surname}` : `${person.firstName} ${person.lastName}`.trim();
 }
 
+// Their lessons are in the timetable, but not whose they are.
+export const nameless = <Person extends Pick<PlanPerson, "firstName" | "isCouple" | "lastName" | "partnerName">>(person: Person): Person => ({
+  ...person,
+  firstName: "Lekce",
+  isCouple: false,
+  lastName: "",
+  partnerName: "",
+});
+
 // The people of a registration: a couple is two, and somebody registered both
 // in a couple and alone is still one person.
 function peopleOf(person: PlanPerson) {

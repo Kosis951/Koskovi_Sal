@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireCampManager } from "@/lib/api-auth";
-import { emptyPlan, fillPlan, lunchBreak, makePlan, parsePlan, planPeople, planView, suggestWindows, type CampPlan } from "@/lib/camp-plan";
+import { emptyPlan, fillPlan, lunchBreak, makePlan, nameless, parsePlan, planPeople, planView, suggestWindows, type CampPlan } from "@/lib/camp-plan";
 import { getCampPlan, getTeacherAccounts, getTrainerAccounts, getTrainerLinks } from "@/lib/camp-plan-db";
 import { daySheets } from "@/lib/camp-sheet";
 import { clubFont } from "@/lib/camp-sheet-font";
@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 // Works a timetable out for the apps, without saving it: { plan? (none: the
 // saved one), seed? (makes it), fill? (with seed: only the missing lessons,
 // the others stay), suggest? (the times again), sheets? (also the days as
-// pictures to print) }. Answers with the plan and what to show of it.
+// pictures to print), nameless? (the same without the names) }. Answers with the plan and what to show of it.
 export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   const auth = await requireCampManager();
 
@@ -63,6 +63,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       links: saved?.lessons.length ? getTrainerLinks(camp) : {},
       plan: { ...plan, updatedAt: undefined },
       ...(payload?.sheets === true ? { sheets: daySheets(camp, people, plan, { fontCss: clubFont() }) } : {}),
+      ...(payload?.nameless === true ? { namelessSheets: daySheets(camp, people.map(nameless), plan, { fontCss: clubFont() }) } : {}),
       updatedAt: saved?.updatedAt ?? null,
       view: planView(camp, people, plan),
     },

@@ -15,6 +15,9 @@ struct CampDaySheet: Decodable, Identifiable {
 struct CampDaySheets: Identifiable {
     let id = UUID()
     let sheets: [CampDaySheet]
+    // The same days with only "Lekce" instead of the names; an older web does
+    // not have them.
+    let nameless: [CampDaySheet]
     let title: String
 }
 
@@ -24,6 +27,7 @@ struct CampPlanSheetView: View {
     let sheets: CampDaySheets
     // Empty: all the days.
     @State private var date = ""
+    @State private var isNameless = false
     @Environment(\.dismiss) private var dismiss
     @State private var pdf: URL?
     @State private var picture: URL?
@@ -37,6 +41,9 @@ struct CampPlanSheetView: View {
                         options: [("", "Všechny dny")] + sheets.sheets.map { ($0.date, Dates.shortDay($0.date)) },
                         selection: $date
                     )
+                }
+                if !sheets.nameless.isEmpty {
+                    Toggle("Bez jmen", isOn: $isNameless).tint(Theme.accent)
                 }
                 SheetPreview(html: html) { data in keep(data) }
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -59,15 +66,18 @@ struct CampPlanSheetView: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Hotovo") { dismiss() } }
             }
-            .onChange(of: date) {
-                pdf = nil
-                picture = nil
-            }
+            .onChange(of: date) { again() }
+            .onChange(of: isNameless) { again() }
         }
     }
 
+    private func again() {
+        pdf = nil
+        picture = nil
+    }
+
     private var shown: [CampDaySheet] {
-        date.isEmpty ? sheets.sheets : sheets.sheets.filter { $0.date == date }
+        (isNameless ? sheets.nameless : sheets.sheets).filter { date.isEmpty || $0.date == date }
     }
 
     private var html: String {
@@ -83,7 +93,7 @@ struct CampPlanSheetView: View {
 
     private func keep(_ data: Data) {
         let folder = FileManager.default.temporaryDirectory
-        let name = (sheets.title + " rozpis " + (date.isEmpty ? "všechny dny" : date))
+        let name = (sheets.title + " rozpis " + (isNameless ? "bez jmen " : "") + (date.isEmpty ? "všechny dny" : date))
             .components(separatedBy: CharacterSet(charactersIn: "/\\:?%*|\"<>"))
             .joined(separator: " ")
         let file = folder.appendingPathComponent(name).appendingPathExtension("pdf")

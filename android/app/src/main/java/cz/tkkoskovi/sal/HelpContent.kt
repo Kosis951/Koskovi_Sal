@@ -11,6 +11,7 @@ object HelpContent {
         "Rozpis soustředění: do začátku soustředění je u lekcí jen Lekce a svoje jméno vidíš jen u svých lekcí. Celý rozpis se všemi jmény se ukáže první den soustředění.",
         "Rozpis soustředění: svoje lekce ze všech dnů najdeš nahoře pod Tvoje lekce a v rozpisu jsou tmavší. Poznáme je podle jména a příjmení v účtu, podle partnera a podle odeslané přihlášky.",
         "Rozpis lekcí na soustředění: správce vidí po zveřejnění všechna jména pořád, ostatní až od prvního dne.",
+        "Rozpis lekcí na soustředění: v Rozpisu dne k tisku zapneš Bez jmen a v PDF i na obrázku bude u lekcí jen Lekce. Na webu je na to tlačítko Stáhnout bez jmen (PDF).",
     )
 
     val all = listOf(

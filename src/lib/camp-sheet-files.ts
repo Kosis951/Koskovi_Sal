@@ -1,20 +1,22 @@
 import type { CampPlan } from "@/lib/camp-plan";
 import type { DaySheet } from "@/lib/camp-sheet";
 
-// The days of the timetable as pictures, also of a plan not saved yet.
-export async function loadSheets(campId: string, plan: CampPlan): Promise<DaySheet[]> {
+// The days of the timetable as pictures, also of a plan not saved yet;
+// nameless: only "Lekce" instead of the names.
+export async function loadSheets(campId: string, plan: CampPlan, nameless = false): Promise<DaySheet[]> {
   const response = await fetch(`/api/soustredeni/${campId}/rozpis/nahled`, {
-    body: JSON.stringify({ plan, sheets: true }),
+    body: JSON.stringify({ nameless, plan, sheets: !nameless }),
     headers: { "Content-Type": "application/json" },
     method: "POST",
   });
-  const data = (await response.json().catch(() => ({}))) as { message?: string; sheets?: DaySheet[] };
+  const data = (await response.json().catch(() => ({}))) as { message?: string; namelessSheets?: DaySheet[]; sheets?: DaySheet[] };
+  const sheets = nameless ? data.namelessSheets : data.sheets;
 
-  if (!response.ok || !data.sheets) {
+  if (!response.ok || !sheets) {
     throw new Error(data.message ?? "Rozpis se nepodařilo vytvořit.");
   }
 
-  return data.sheets;
+  return sheets;
 }
 
 async function picture(sheet: DaySheet) {

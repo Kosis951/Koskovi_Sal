@@ -181,6 +181,7 @@ private struct PlanAnswer: Decodable {
     let trainerAccounts: [TrainerAccount]?
     let plan: CampPlan
     let sheets: [CampDaySheet]?
+    let namelessSheets: [CampDaySheet]?
     // Each trainer's page with their lessons, once the timetable is saved.
     let links: [String: String]?
     let updatedAt: String?
@@ -913,11 +914,12 @@ struct AdminCampPlanView: View {
         defer { isWorking = false }
 
         do {
-            guard let made = try await ask(current, ["sheets": true]).sheets, !made.isEmpty else {
+            let answer = try await ask(current, ["sheets": true, "nameless": true])
+            guard let made = answer.sheets, !made.isEmpty else {
                 error = "Rozpis k tisku se nepodařilo vytvořit. Web je možná potřeba nejdřív aktualizovat."
                 return
             }
-            sheets = CampDaySheets(sheets: made, title: camp.title)
+            sheets = CampDaySheets(sheets: made, nameless: answer.namelessSheets ?? [], title: camp.title)
             error = nil
         } catch {
             self.error = error.localizedDescription

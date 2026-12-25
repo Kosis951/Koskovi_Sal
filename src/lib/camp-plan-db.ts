@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { getAdminUsers } from "@/lib/admin-users-db";
 import { createNameLookup, normalizeUsername, type AdminAccess } from "@/lib/auth";
 import { registrationsByName } from "@/lib/camp-names-db";
-import { isPresent, ownPlanLessons, parsePlan, trainerDays, type CampPlan } from "@/lib/camp-plan";
+import { isPresent, nameless, ownPlanLessons, parsePlan, trainerDays, type CampPlan } from "@/lib/camp-plan";
 import { daySheets } from "@/lib/camp-sheet";
 import { campTimetable, type SeenTimetable } from "@/lib/camp-timetable";
 import { sortedDays, type Camp, type CampRegistration, type CampTeaching, type CampTimetableLink } from "@/lib/camps";
@@ -194,9 +194,7 @@ function publishedPlan(campId: string, { access, tokens = [] }: TimetableViewer)
     mine,
     note,
     people: isMasked
-      ? registrations.map((registration) =>
-          mine.has(registration.id) ? registration : { ...registration, firstName: "Lekce", isCouple: false, lastName: "", partnerName: "" },
-        )
+      ? registrations.map((registration) => (mine.has(registration.id) ? registration : nameless(registration)))
       : registrations,
     plan,
   };
