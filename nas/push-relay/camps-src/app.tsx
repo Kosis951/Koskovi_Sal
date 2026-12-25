@@ -16,7 +16,7 @@ import type { PlannedItem } from "@/lib/announcements";
 import type { CampPayment } from "@/lib/camp-payment";
 import type { OwnPlanLesson } from "@/lib/camp-plan";
 import type { DaySheet } from "@/lib/camp-sheet";
-import type { CampTimetable } from "@/lib/camp-timetable";
+import type { SeenTimetable } from "@/lib/camp-timetable";
 import {
   campStyles,
   formatCampDay,
@@ -546,7 +546,9 @@ function Fact({ children, icon }: { children: ReactNode; icon: ReactNode }) {
 // --- The published timetable ---
 
 function Timetable({ id }: { id: string }) {
-  const [found, setFound] = useState<(CampTimetable & { sheets: DaySheet[] }) | null>(null);
+  const [found, setFound] = useState<(SeenTimetable & { sheets: DaySheet[] }) | null>(null);
+  // Their lessons have the name in the timetable also before the camp starts.
+  const [tokens] = useState(savedTokens);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -555,7 +557,7 @@ function Timetable({ id }: { id: string }) {
     // Also the changes made while the page was away.
     const load = () => {
       if (document.visibilityState === "visible") {
-        getJson<CampTimetable & { sheets: DaySheet[] }>(`/api/soustredeni/${encodeURIComponent(id)}/program?list=sheets`).then(
+        getJson<SeenTimetable & { sheets: DaySheet[] }>(`/api/soustredeni/${encodeURIComponent(id)}/program?list=sheets&prihlasky=${tokens.join(",")}`).then(
           (data) => {
             setFound(data);
             setError("");
@@ -569,7 +571,7 @@ function Timetable({ id }: { id: string }) {
     document.addEventListener("visibilitychange", load);
 
     return () => document.removeEventListener("visibilitychange", load);
-  }, [id]);
+  }, [id, tokens]);
 
   return (
     <div className="mx-auto grid max-w-6xl grid-cols-1 gap-5">
@@ -581,6 +583,7 @@ function Timetable({ id }: { id: string }) {
           sheets={found.sheets}
           timetable={found}
           today={new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Prague" }).format(new Date())}
+          tokens={tokens}
         />
       ) : error ? null : (
         <p className="text-sm text-ink-muted">Načítám…</p>

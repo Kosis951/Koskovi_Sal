@@ -1,10 +1,12 @@
-import { trainerDays, type CampPlan } from "@/lib/camp-plan";
+import { slotKey, trainerDays, type CampPlan } from "@/lib/camp-plan";
 import { sortedDays, type Camp, type CampRegistration } from "@/lib/camps";
 
 // The whole timetable of a camp, as everybody sees it once it is published.
 
 export type TimetableRow = {
   end: string;
+  // A lesson of the person who looks at it.
+  isMine?: boolean;
   kind: "break" | "group" | "lesson";
   start: string;
   text: string;
@@ -17,22 +19,28 @@ export type CampTimetable = {
   days: Array<{ dateKey: string; rows: TimetableRow[] }>;
 };
 
-export function campTimetable(camp: Camp, people: CampRegistration[], plan: CampPlan): CampTimetable {
+// What the person sees: before the camp starts the names of the others are not
+// there (camp-plan-db.ts), so there is nobody to look for; the note says why.
+export type SeenTimetable = CampTimetable & { isMasked: boolean; note: string };
+
+// mine: the registrations of the person who looks at it.
+export function campTimetable(camp: Camp, people: CampRegistration[], plan: CampPlan, mine: ReadonlySet<number>): CampTimetable {
   const days = sortedDays(camp);
-  const byTrainer = camp.trainers.map((trainer) => ({ days: trainerDays(camp, people, plan, trainer.id), name: trainer.name }));
+  const byTrainer = camp.trainers.map((trainer) => ({ days: trainerDays(camp, people, plan, trainer.id), id: trainer.id, name: trainer.name }));
+  const own = new Set(plan.lessons.filter((lesson) => mine.has(lesson.registrationId)).map(slotKey));
 
   return {
     camp: { from: days[0]?.date ?? "", id: camp.id, place: camp.place, title: camp.title, to: days.at(-1)?.date ?? "" },
     days: days.flatMap(({ date }) => {
-      const there = byTrainer.flatMap(({ days: own, name }) => {
-        const day = own.find((item) => item.dateKey === date);
+      const there = byTrainer.flatMap(({ days: taught, id, name }) => {
+        const day = taught.find((item) => item.dateKey === date);
 
-        return day ? [{ name, rows: day.rows }] : [];
+        return day ? [{ id, name, rows: day.rows }] : [];
       });
       const rows: Array<Omit<TimetableRow, "trainer"> & { trainers: string[] }> = [];
 
-      for (const { name, rows: own } of there) {
-        for (const { end = "", kind, start = "", text } of own) {
+      for (const { id, name, rows: taught } of there) {
+        for (const { end = "", kind, start = "", text } of taught) {
           if (kind === "note") {
             continue;
           }
@@ -43,7 +51,9 @@ export function campTimetable(camp: Camp, people: CampRegistration[], plan: Camp
           if (same) {
             same.trainers.push(name);
           } else {
-            rows.push({ end, kind, start, text, trainers: [name] });
+            const isMine = kind === "lesson" && own.has(slotKey({ date, start, trainerId: id }));
+
+            rows.push({ end, ...(isMine ? { isMine } : {}), kind, start, text, trainers: [name] });
           }
         }
       }
@@ -80,6 +90,11 @@ export function findWords(lessons: string[], query: string) {
       lessons.some((text) => wanted.every((word) => text.includes(word))),
     ) ?? null
   );
+}
+
+// Only the person's own lessons.
+export function ownLessons({ days }: Pick<CampTimetable, "days">) {
+  return days.map((day) => ({ ...day, rows: day.rows.filter((row) => row.isMine) })).filter((day) => day.rows.length > 0);
 }
 
 const rowText = (row: TimetableRow) => fold(`${row.text} ${row.trainer}`);

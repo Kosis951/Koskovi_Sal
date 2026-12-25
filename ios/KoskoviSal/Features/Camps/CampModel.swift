@@ -464,8 +464,10 @@ final class CampModel {
         await load()
     }
 
+    static var savedTokens: [String] { UserDefaults.standard.stringArray(forKey: tokensKey) ?? [] }
+
     func remember(_ token: String) {
-        var tokens = UserDefaults.standard.stringArray(forKey: Self.tokensKey) ?? []
+        var tokens = Self.savedTokens
         tokens.removeAll { $0 == token }
         tokens.insert(token, at: 0)
         UserDefaults.standard.set(Array(tokens.prefix(8)), forKey: Self.tokensKey)
@@ -499,7 +501,7 @@ final class CampModel {
         var result = own
         let today = Dates.todayKey()
 
-        for token in UserDefaults.standard.stringArray(forKey: Self.tokensKey) ?? [] where !(own + hidden).contains(where: { $0.token == token }) {
+        for token in Self.savedTokens where !(own + hidden).contains(where: { $0.token == token }) {
             guard let found = try? await API.get("/api/soustredeni/platba/\(API.segment(token))", as: CampPaymentResponse.self),
                   let first = found.camp.sortedDays.first, let last = found.camp.sortedDays.last, last.date >= today
             else { continue }

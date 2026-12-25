@@ -491,7 +491,7 @@ struct AdminCampPlanView: View {
                         .disabled(isWorking)
                 }
                 FieldNote(text: (isDirty ? "Neuloženo. " : "")
-                    + (plan.isPublished ? "Rozpis vidí každý v aplikaci i na webu v Infu, i bez přihlášení." : "Lidé rozpis zatím nevidí."))
+                    + (plan.isPublished ? "Lidé vidí rozpis v Infu, ale jména až od prvního dne soustředění. Do té doby je u lekcí jen Lekce a svoje jméno vidí každý jen u svých." : "Lidé rozpis zatím nevidí."))
             }
         }
         .card()

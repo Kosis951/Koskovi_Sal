@@ -47,7 +47,8 @@ import java.text.Normalizer
 @Serializable
 data class CampTimetableLink(val id: String, val title: String = "", val from: String = "", val to: String = "")
 
-// The whole timetable (/api/soustredeni/<id>/program).
+// The timetable (/api/soustredeni/<id>/program). Before the camp starts, the web
+// sends the names only in the person's own lessons.
 @Serializable
 data class CampTimetable(
     val camp: Info = Info(),
@@ -55,6 +56,9 @@ data class CampTimetable(
     // The days as they are in the PDF, a page for TimetableSheet; an older web
     // does not have it.
     val list: String? = null,
+    // The names of the others are not there yet, so there is nobody to look
+    // for; the page in `list` says why.
+    val isMasked: Boolean = false,
 ) {
     @Serializable
     data class Info(val title: String = "", val from: String = "", val to: String = "")
@@ -64,7 +68,17 @@ data class CampTimetable(
 
     // Without a trainer it is for everybody.
     @Serializable
-    data class Row(val kind: String = "", val start: String = "", val end: String = "", val text: String = "", val trainer: String = "")
+    data class Row(
+        val kind: String = "",
+        val start: String = "",
+        val end: String = "",
+        val text: String = "",
+        val trainer: String = "",
+        // A lesson of the person who looks at it.
+        val isMine: Boolean = false,
+    )
+
+    val own: List<Day> get() = days.map { it.copy(rows = it.rows.filter(Row::isMine)) }.filter { it.rows.isNotEmpty() }
 
     // The lessons of a dancer or a trainer. A couple is there by the surnames,
     // so "Jan Novák" looks for the surname when there is no such full name (as
@@ -115,7 +129,7 @@ fun CampTimetableScreen(item: CampTimetableLink, onBack: () -> Unit) {
 
     suspend fun load() {
         try {
-            timetable = Api.get<CampTimetable>("/api/soustredeni/${Api.segment(item.id)}/program?list=html")
+            timetable = Api.get<CampTimetable>("/api/soustredeni/${Api.segment(item.id)}/program?list=html&prihlasky=${Camps.tokens().joinToString(",")}")
             error = null
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -128,8 +142,10 @@ fun CampTimetableScreen(item: CampTimetableLink, onBack: () -> Unit) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { scope.launch { load() } }
     BackHandler(onBack = onBack)
 
-    val found = remember(timetable, query) { timetable?.search(query).orEmpty() }
-    val searching = query.isNotBlank()
+    val masked = timetable?.isMasked == true
+    val searching = !masked && query.isNotBlank()
+    val found = remember(timetable, query) { timetable?.search(if (searching) query else "").orEmpty() }
+    val own = timetable?.own.orEmpty()
     val today = Dates.todayKey()
     val now = Dates.nowTime()
     val keys = timetable?.days.orEmpty().map { it.dateKey }
@@ -146,7 +162,7 @@ fun CampTimetableScreen(item: CampTimetableLink, onBack: () -> Unit) {
         onRefresh = { load() },
     ) {
         error?.let { item { ErrorBanner(it) } }
-        if (timetable != null) {
+        if (timetable != null && !masked) {
             item(key = "search") {
                 Field("Najdi svoje jméno", query, {
                     query = it
@@ -160,7 +176,12 @@ fun CampTimetableScreen(item: CampTimetableLink, onBack: () -> Unit) {
                 val word = if (count in 1..4) "lekce" else "lekcí"
                 FieldNote(if (count > 0) "Nalezeno: $count $word" else "Nikoho takového v rozpisu není. Zkus jen příjmení.")
             }
-        } else if (keys.size > 1) {
+        }
+        if (!searching && own.isNotEmpty()) {
+            item(key = "own") { Text("Tvoje lekce", color = P.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold) }
+            own.forEach { day -> item(key = "own-${day.dateKey}") { DayCard(day, today, now) } }
+        }
+        if (!searching && keys.size > 1) {
             item(key = "days") {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     keys.forEach { key -> DayChip(if (key == today) "Dnes" else Dates.shortDay(key), key == shown) { choice = key } }
@@ -171,30 +192,33 @@ fun CampTimetableScreen(item: CampTimetableLink, onBack: () -> Unit) {
         val list = timetable?.list
         // The sheet shows the chosen day; the found lessons are listed too.
         found.filter { searching || (list == null && (shown == "all" || it.dateKey == shown)) }.forEach { day ->
-            item(key = "day-${day.dateKey}") {
-                Card {
-                    Text(dayTitleCapital(day.dateKey), color = P.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        day.rows.forEach { row ->
-                            val kind = when (row.kind) {
-                                "break" -> RowKind.Pause
-                                "group" -> RowKind.Group
-                                else -> RowKind.Lesson
-                            }
-                            ScheduleRowView(
-                                ScheduleRow(kind, row.start, row.end, if (row.trainer.isEmpty()) row.text else "${row.text}\n${row.trainer}"),
-                                past = day.dateKey < today || (day.dateKey == today && row.end <= now),
-                                current = day.dateKey == today && row.start <= now && now < row.end,
-                                mine = false,
-                            ) {}
-                        }
-                    }
-                }
-            }
+            item(key = "day-${day.dateKey}") { DayCard(day, today, now) }
         }
         if (list != null) {
             item(key = "sheet") { TimetableSheet(list, shown, if (searching) query else "") }
             item(key = "sheet-note") { FieldNote("Rozpis posuneš do stran a dvěma prsty přiblížíš.") }
+        }
+    }
+}
+
+@Composable
+private fun DayCard(day: CampTimetable.Day, today: String, now: String) {
+    Card {
+        Text(dayTitleCapital(day.dateKey), color = P.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            day.rows.forEach { row ->
+                val kind = when (row.kind) {
+                    "break" -> RowKind.Pause
+                    "group" -> RowKind.Group
+                    else -> RowKind.Lesson
+                }
+                ScheduleRowView(
+                    ScheduleRow(kind, row.start, row.end, if (row.trainer.isEmpty()) row.text else "${row.text}\n${row.trainer}"),
+                    past = day.dateKey < today || (day.dateKey == today && row.end <= now),
+                    current = day.dateKey == today && row.start <= now && now < row.end,
+                    mine = false,
+                ) {}
+            }
         }
     }
 }

@@ -63,7 +63,7 @@ export async function PUT(request: NextRequest, context: RouteContext) {
   return NextResponse.json({
     links: getTrainerLinks(camp),
     message: plan.isPublished
-      ? "Rozpis je uložený. Vidí ho každý v aplikaci i na webu v Infu, i bez přihlášení."
+      ? "Rozpis je uložený. Lidé ho vidí v Infu, cizí jména až od prvního dne soustředění."
       : "Rozpis je uložený, lidé ho zatím nevidí.",
     plan: saveCampPlan(camp.id, plan),
   });

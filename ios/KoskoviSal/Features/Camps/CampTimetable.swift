@@ -8,7 +8,8 @@ struct CampTimetableLink: Decodable, Identifiable, Hashable {
     let to: String
 }
 
-// The whole timetable (/api/soustredeni/<id>/program).
+// The timetable (/api/soustredeni/<id>/program). Before the camp starts, the web
+// sends the names only in the person's own lessons.
 struct CampTimetable: Decodable {
     struct CampInfo: Decodable {
         let from: String
@@ -29,6 +30,8 @@ struct CampTimetable: Decodable {
         let text: String
         // Empty: for everybody.
         let trainer: String
+        // A lesson of the person who looks at it.
+        var isMine: Bool?
     }
 
     let camp: CampInfo
@@ -36,6 +39,17 @@ struct CampTimetable: Decodable {
     // The days as they are in the PDF, a page for TimetableSheetView; an older
     // web does not have it.
     var list: String?
+    // The names of the others are not there yet, so there is nobody to look
+    // for; the page in `list` says why.
+    var isMasked: Bool?
+
+    var own: [Day] {
+        days.compactMap { day in
+            var day = day
+            day.rows = day.rows.filter { $0.isMine == true }
+            return day.rows.isEmpty ? nil : day
+        }
+    }
 
     // The lessons of a dancer or a trainer. A couple is there by the surnames,
     // so "Jan Novák" looks for the surname when there is no such full name (as
@@ -94,7 +108,7 @@ struct CampTimetableView: View {
             VStack(spacing: 14) {
                 if let error { ErrorBanner(text: error) }
                 if let timetable {
-                    searchField
+                    if timetable.isMasked != true { searchField }
                     content(timetable)
                 } else if error == nil {
                     ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
@@ -136,8 +150,9 @@ struct CampTimetableView: View {
     }
 
     @ViewBuilder private func content(_ timetable: CampTimetable) -> some View {
-        let isSearching = !query.trimmingCharacters(in: .whitespaces).isEmpty
-        let found = timetable.search(query)
+        let isSearching = timetable.isMasked != true && !query.trimmingCharacters(in: .whitespaces).isEmpty
+        let found = timetable.search(isSearching ? query : "")
+        let own = timetable.own
         let shown = shownDay(timetable)
 
         if isSearching {
@@ -145,8 +160,15 @@ struct CampTimetableView: View {
             FieldNote(text: count > 0
                 ? "Nalezeno: \(count) \(Camp.plural(count, "lekce", "lekce", "lekcí"))"
                 : "Nikoho takového v rozpisu není. Zkus jen příjmení.")
-        } else if timetable.days.count > 1 {
-            dayPicker(timetable, shown)
+        } else {
+            if !own.isEmpty {
+                Text("Tvoje lekce")
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(Theme.ink)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                ForEach(own, id: \.dateKey) { dayCard($0) }
+            }
+            if timetable.days.count > 1 { dayPicker(timetable, shown) }
         }
         // The sheet shows the chosen day; the found lessons are listed too.
         if isSearching || timetable.list == nil {
@@ -217,7 +239,7 @@ struct CampTimetableView: View {
 
     private func load() async {
         do {
-            timetable = try await API.get("/api/soustredeni/\(API.segment(item.id))/program?list=html", as: CampTimetable.self)
+            timetable = try await API.get("/api/soustredeni/\(API.segment(item.id))/program?list=html&prihlasky=\(CampModel.savedTokens.joined(separator: ","))", as: CampTimetable.self)
             error = nil
         } catch is CancellationError {
             return

@@ -53,8 +53,13 @@ const box = (x: number, y: number, width: number, height: number, fill: string, 
   `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${width.toFixed(1)}" height="${height.toFixed(1)}" rx="8" fill="${fill}" ${more}/>`;
 
 // fontCss: the club's font as @font-face with the data inside; without it the
-// system one is used.
-export function daySheets(camp: SheetCamp, people: SheetPerson[], plan: CampPlan, fontCss = "", now = new Date()): DaySheet[] {
+// system one is used. mine: the registrations whose lessons stand out.
+export function daySheets(
+  camp: SheetCamp,
+  people: SheetPerson[],
+  plan: CampPlan,
+  { fontCss = "", mine, now = new Date() }: { fontCss?: string; mine?: ReadonlySet<number>; now?: Date } = {},
+): DaySheet[] {
   const { settings } = plan;
   const names = new Map(people.map((person) => [person.id, planName(person)]));
   const lessons = new Map(plan.lessons.map((lesson) => [slotKey(lesson), lesson]));
@@ -193,6 +198,8 @@ export function daySheets(camp: SheetCamp, people: SheetPerson[], plan: CampPlan
         }
 
         const isElsewhere = isInOtherHall(settings, { date, start: row.start, trainerId: trainer.id });
+        const isMine = lesson !== undefined && mine?.has(lesson.registrationId) === true;
+        const ink = isMine ? "#ffffff" : "#003758";
         const isTwoLines = isElsewhere && cellHeight >= 32;
         const note = isElsewhere && !isTwoLines ? 62 : 0;
         // A couple with long names: one below the other.
@@ -202,21 +209,21 @@ export function daySheets(camp: SheetCamp, people: SheetPerson[], plan: CampPlan
         parts.push(
           // Who it is for the search in the published timetable.
           `<g data-lesson="${escape(fold(`${name} ${trainer.name}`))}">`,
-          box(x, y, columnWidth, cellHeight, "#cfeafb"),
-          `<path d="M${(x + 8).toFixed(1)} ${y.toFixed(1)}a8 8 0 0 0-8 8v${(cellHeight - 16).toFixed(1)}a8 8 0 0 0 8 8z" fill="#008fcc"/>`,
+          box(x, y, columnWidth, cellHeight, isMine ? "#0079ad" : "#cfeafb"),
+          `<path d="M${(x + 8).toFixed(1)} ${y.toFixed(1)}a8 8 0 0 0-8 8v${(cellHeight - 16).toFixed(1)}a8 8 0 0 0 8 8z" fill="${isMine ? "#003758" : "#008fcc"}"/>`,
           ...(isPair
             ? [
-                text(`${pair[0]} /`, { color: "#003758", size: 12.5, width: columnWidth - 28, x: x + 18, y: y + cellHeight / 2 - 2 }),
-                text(pair[1], { color: "#003758", size: 12.5, width: columnWidth - 28, x: x + 18, y: y + cellHeight / 2 + 12 }),
+                text(`${pair[0]} /`, { color: ink, size: 12.5, width: columnWidth - 28, x: x + 18, y: y + cellHeight / 2 - 2 }),
+                text(pair[1], { color: ink, size: 12.5, width: columnWidth - 28, x: x + 18, y: y + cellHeight / 2 + 12 }),
               ]
-            : [text(name, { color: "#003758", size: 15, width: columnWidth - 28 - note, x: x + 18, y: isTwoLines ? y + cellHeight / 2 - 1 : middle(y, cellHeight, 15) })]),
+            : [text(name, { color: ink, size: 15, width: columnWidth - 28 - note, x: x + 18, y: isTwoLines ? y + cellHeight / 2 - 1 : middle(y, cellHeight, 15) })]),
         );
 
         if (isElsewhere) {
           parts.push(
             isTwoLines
-              ? text("druhý sál", { color: "#0079ad", size: 11, width: columnWidth - 28, x: x + 18, y: y + cellHeight / 2 + 13 })
-              : text("druhý sál", { anchor: "end", color: "#0079ad", size: 10.5, width: 60, x: x + columnWidth - 9, y: middle(y, cellHeight, 10.5) }),
+              ? text("druhý sál", { color: isMine ? "#cfeafb" : "#0079ad", size: 11, width: columnWidth - 28, x: x + 18, y: y + cellHeight / 2 + 13 })
+              : text("druhý sál", { anchor: "end", color: isMine ? "#cfeafb" : "#0079ad", size: 10.5, width: 60, x: x + columnWidth - 9, y: middle(y, cellHeight, 10.5) }),
           );
         }
 

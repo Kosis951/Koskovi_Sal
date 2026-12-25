@@ -62,7 +62,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       // Each trainer's own page, once there is something saved.
       links: saved?.lessons.length ? getTrainerLinks(camp) : {},
       plan: { ...plan, updatedAt: undefined },
-      ...(payload?.sheets === true ? { sheets: daySheets(camp, people, plan, clubFont()) } : {}),
+      ...(payload?.sheets === true ? { sheets: daySheets(camp, people, plan, { fontCss: clubFont() }) } : {}),
       updatedAt: saved?.updatedAt ?? null,
       view: planView(camp, people, plan),
     },

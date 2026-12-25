@@ -3,19 +3,23 @@ import type { DaySheet } from "@/lib/camp-sheet";
 // The published timetable as a page for the apps: the days (as in the PDF)
 // next to each other, as high as the window. The app chooses the day and finds
 // a person with showTimetable(day or "all", query); the search is the one of
-// camp-timetable.ts.
-export function sheetPage(sheets: DaySheet[], fontCss: string) {
+// camp-timetable.ts. note: a line above them ("" for none).
+export function sheetPage(sheets: DaySheet[], fontCss: string, note: string) {
+  const noteHeight = note ? 60 : 0;
+
   return `<!doctype html><html lang="cs"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=4">
 <style>${fontCss}
 html,body{margin:0;padding:0;height:100%;background:#fff;-webkit-text-size-adjust:100%}
-body{display:flex;gap:12px;width:max-content;overflow-y:hidden}
-section{height:100vh;flex:none}
+body{width:max-content;overflow-y:hidden}
+p{align-items:center;background:#eef4f8;box-sizing:border-box;color:#003758;display:flex;font:600 13px/1.35 'BR Firma',-apple-system,Roboto,sans-serif;height:${noteHeight}px;left:0;margin:0;padding:0 14px;position:sticky;width:100vw}
+main{display:flex;gap:12px}
+section{height:calc(100vh - ${noteHeight}px);flex:none}
 section[hidden]{display:none}
 svg{display:block;height:100%;width:auto}
 .searching [data-lesson]:not([data-found]){opacity:.18}
 [data-found]>rect{stroke:#003758;stroke-width:2.5}</style></head>
-<body>${sheets.map((sheet) => `<section data-day="${sheet.date}">${sheet.svg}</section>`).join("")}
+<body>${note ? `<p>${note}</p>` : ""}<main>${sheets.map((sheet) => `<section data-day="${sheet.date}">${sheet.svg}</section>`).join("")}</main>
 <script>
 (function () {
   var sheets = [].slice.call(document.querySelectorAll("section"));

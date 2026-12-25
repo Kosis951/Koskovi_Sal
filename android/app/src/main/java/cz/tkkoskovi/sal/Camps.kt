@@ -508,7 +508,7 @@ object Camps {
         prefs.edit().putString("tokens", tokens.joinToString(" ")).apply()
     }
 
-    private fun tokens() = prefs.getString("tokens", "").orEmpty().split(" ").filter { it.isNotEmpty() }
+    fun tokens() = prefs.getString("tokens", "").orEmpty().split(" ").filter { it.isNotEmpty() }
 
     // The lessons opened from a trainer's link belong here too.
     private suspend fun fromLinks(own: List<CampTeaching>): List<CampTeaching> =

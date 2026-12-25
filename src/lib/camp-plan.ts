@@ -343,7 +343,7 @@ export function isPresent(
 export function planName(person: Pick<PlanPerson, "firstName" | "isCouple" | "lastName" | "partnerName">) {
   const surname = person.partnerName.trim().split(/\s+/).at(-1);
 
-  return person.isCouple && surname ? `${person.lastName} / ${surname}` : `${person.firstName} ${person.lastName}`;
+  return person.isCouple && surname ? `${person.lastName} / ${surname}` : `${person.firstName} ${person.lastName}`.trim();
 }
 
 // The people of a registration: a couple is two, and somebody registered both

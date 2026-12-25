@@ -1,13 +1,15 @@
 import { randomBytes } from "node:crypto";
 import { getAdminUsers } from "@/lib/admin-users-db";
-import { createNameLookup, normalizeUsername } from "@/lib/auth";
+import { createNameLookup, normalizeUsername, type AdminAccess } from "@/lib/auth";
+import { registrationsByName } from "@/lib/camp-names-db";
 import { isPresent, ownPlanLessons, parsePlan, trainerDays, type CampPlan } from "@/lib/camp-plan";
 import { daySheets } from "@/lib/camp-sheet";
-import { campTimetable } from "@/lib/camp-timetable";
+import { campTimetable, type SeenTimetable } from "@/lib/camp-timetable";
 import { sortedDays, type Camp, type CampRegistration, type CampTeaching, type CampTimetableLink } from "@/lib/camps";
-import { campTodayKey, getCamp, getCamps, getRegistrations } from "@/lib/camps-db";
+import { campTodayKey, getCamp, getCamps, getPaymentTokens, getRegistrations } from "@/lib/camps-db";
 import { getDb } from "@/lib/db";
 import { siteUrl } from "@/lib/mail";
+import { can } from "@/lib/permissions";
 
 export function getCampPlan(camp: Camp): CampPlan | null {
   const row = getDb().prepare("SELECT data FROM camp_plans WHERE camp_id = ?").get(camp.id) as { data: string } | undefined;
@@ -136,8 +138,15 @@ export function getTrainerSchedule(token: string) {
   };
 }
 
-// The whole timetable for everybody, once it is published.
-export function getTimetable(campId: string) {
+// Who looks at the published timetable: the account, and the tokens of the
+// registrations sent without one (the browser or the app remembers them).
+export type TimetableViewer = { access: AdminAccess | null; tokens?: string[] };
+
+// The published timetable for that person. Until the camp starts, people see
+// only that there is a lesson, and the names in their own ones; the names of
+// the others are not sent at all. From the first day everybody sees everything,
+// as those who manage the camps always do.
+function publishedPlan(campId: string, { access, tokens = [] }: TimetableViewer) {
   const camp = getCamp(campId);
   const plan = camp ? getCampPlan(camp) : null;
 
@@ -145,26 +154,67 @@ export function getTimetable(campId: string) {
     return null;
   }
 
-  return campTimetable(
+  const registrations = getRegistrations(camp.id).filter((registration) => !registration.cancelledAt);
+  const start = sortedDays(camp)[0]?.date ?? "";
+  const isBefore = campTodayKey() < start;
+  const isManager = can.manageCamps(access);
+  const key = access ? normalizeUsername(access.username) : null;
+  const tokenOf = getPaymentTokens(camp.id);
+  const mine = new Set([
+    ...(access ? registrationsByName(registrations, access.username) : []),
+    ...registrations
+      .filter(
+        ({ id, username }) =>
+          tokens.includes(tokenOf.get(id) ?? "") ||
+          // The organizer registers other people too.
+          (!isManager && key !== null && username !== undefined && normalizeUsername(username) === key),
+      )
+      .map(({ id }) => id),
+  ]);
+  const isMasked = isBefore && !isManager;
+  const teaches = Object.values(getTrainerAccounts(camp)).some((username) => normalizeUsername(username) === key);
+  const whole = `Celý rozpis se jmény se ukáže ${Number(start.slice(8))}. ${Number(start.slice(5, 7))}.`;
+  const note = !isBefore
+    ? ""
+    : isManager
+      ? `Jména teď vidíš jen jako správce. Ostatní mají u lekcí jen Lekce a svoje jméno u svých. ${whole}`
+      : plan.lessons.some((lesson) => mine.has(lesson.registrationId))
+        ? `Tvoje lekce jsou zvýrazněné. ${whole}`
+        : mine.size > 0
+          ? `V rozpisu teď žádnou lekci nemáš. ${whole}`
+          : teaches
+            ? `Koho učíš, najdeš v Infu pod Učím na soustředění. ${whole}`
+            : access
+              ? `Lekci na tvoje jméno jsme nenašli. Zkontroluj si v účtu jméno a příjmení. ${whole}`
+              : `Svoje lekce uvidíš po přihlášení. ${whole}`;
+
+  return {
     camp,
-    getRegistrations(camp.id).filter((registration) => !registration.cancelledAt),
+    isMasked,
+    mine,
+    note,
+    people: isMasked
+      ? registrations.map((registration) =>
+          mine.has(registration.id) ? registration : { ...registration, firstName: "Lekce", isCouple: false, lastName: "", partnerName: "" },
+        )
+      : registrations,
     plan,
-  );
+  };
+}
+
+export function getTimetable(campId: string, viewer: TimetableViewer): SeenTimetable | null {
+  const found = publishedPlan(campId, viewer);
+
+  return found
+    ? { ...campTimetable(found.camp, found.people, found.plan, found.mine), isMasked: found.isMasked, note: found.note }
+    : null;
 }
 
 // Its days as they are in the PDF; fontCss: see daySheets.
-export function getTimetableSheets(campId: string, fontCss = "") {
-  const camp = getCamp(campId);
-  const plan = camp ? getCampPlan(camp) : null;
+export function getTimetableSheets(campId: string, viewer: TimetableViewer, fontCss = "") {
+  const found = publishedPlan(campId, viewer);
 
-  return camp && plan?.isPublished
-    ? daySheets(
-        camp,
-        getRegistrations(camp.id).filter((registration) => !registration.cancelledAt),
-        plan,
-        fontCss,
-      )
-    : [];
+  return found ? daySheets(found.camp, found.people, found.plan, { fontCss, mine: found.mine }) : [];
 }
 
 // The camps with such a timetable, until they are over.

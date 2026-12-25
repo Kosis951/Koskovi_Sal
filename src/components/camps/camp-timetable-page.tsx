@@ -8,7 +8,7 @@ import { AppHeader, type HeaderSession } from "@/components/ui/app-header";
 import { pageContainer } from "@/components/ui/styles";
 import { logoutAdmin } from "@/lib/admin-auth-client";
 import type { DaySheet } from "@/lib/camp-sheet";
-import type { CampTimetable } from "@/lib/camp-timetable";
+import type { SeenTimetable } from "@/lib/camp-timetable";
 
 export function CampTimetablePage({
   initialSession,
@@ -18,7 +18,7 @@ export function CampTimetablePage({
 }: {
   initialSession: HeaderSession;
   sheets: DaySheet[];
-  timetable: CampTimetable;
+  timetable: SeenTimetable;
   today: string;
 }) {
   const router = useRouter();

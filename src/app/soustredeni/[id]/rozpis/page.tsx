@@ -11,21 +11,21 @@ export const dynamic = "force-dynamic";
 // Names of people: not for search engines.
 export const metadata: Metadata = { robots: { follow: false, index: false }, title: "Rozpis soustředění | Koškovi" };
 
-// The whole timetable of a camp, for everybody once it is published.
+// The timetable of a camp, for everybody once it is published; the names of the
+// others only from its first day.
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const timetable = getTimetable(id);
+  const access = getAdminAccess(await cookies());
+  const timetable = getTimetable(id, { access });
 
   if (!timetable) {
     notFound();
   }
 
-  const access = getAdminAccess(await cookies());
-
   return (
     <CampTimetablePage
       initialSession={access ? { permissions: access.permissions, role: access.role, username: access.username } : null}
-      sheets={getTimetableSheets(id)}
+      sheets={getTimetableSheets(id, { access })}
       timetable={timetable}
       today={campTodayKey()}
     />

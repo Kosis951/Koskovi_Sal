@@ -5,31 +5,12 @@ import androidx.compose.material.icons.rounded.*
 
 // Generated from navod/navod.json by scripts/navod.mjs, do not edit.
 object HelpContent {
-    const val VERSION = "1.2.6"
+    const val VERSION = "1.2.7"
 
     val news = listOf(
-        "Zahraniční soutěže: v Soutěžích uvidíš, kam jsou páry z klubu přihlášené na soutěže WDSF, a potom jejich umístění.",
-        "Stránka páru: stáhni ji dolů a třída a body se znovu načtou z ČSTS.",
-        "Rozpis lekcí na soustředění: lekce jdou od prvního dne soustředění a u trenéra od začátku dne bez mezer. U semináře pro všechny jde vybrat, kdo během něj učí ve druhém sále.",
-        "Rozpis lekcí na soustředění: u lekce, která se nevešla, klepni na Nevejde se. Dotyčný ji nedostane a v seznamu Nedostanou ji uvidíš přeškrtnutou, tlačítkem Vrátit ji zase zařadíš.",
-        "Rozpis lekcí na soustředění: v Časech lekcí a pravidlech přidáš Sál navíc (den, od–do a kdo v něm učí, i přes oběd a semináře). Tlačítko Doplnit, co se nevešlo pak dá chybějící lekce do volných časů a ostatní nechá na místě.",
-        "Rozpis lekcí na soustředění: tlačítkem Rozpis dne k tisku dostaneš všechny dny v jednom PDF v barvách klubu, každý den na vlastní stránce A4 na šířku. Jeden den pošleš i jako obrázek.",
-        "Rozpis lekcí na soustředění: v poli Hledat lekce najdeš, kdy má lekce trenér nebo tanečník.",
-        "Rozpis lekcí na soustředění: v části Odkaz pro trenéra pošleš trenérovi stránku jen s jeho lekcemi, koho a kdy učí. Otevře ji i bez přihlášení.",
-        "Přihlášky na soustředění: správce tlačítkem Upravit jméno opraví jméno, příjmení i partnera. Nové jméno se ukáže i v rozpisu lekcí a lekce zůstanou na místě.",
-        "Uživatelé: správce spáruje dva účty sám. Ve Správě v Uživatelích otevře účet, v části Partner / partnerka najde druhého a klepne na Spárovat. Nikdo nic nepotvrzuje a tlačítkem Rozpojit pár zase zruší.",
-        "Soutěže: trenér si může hlídat i páry z jiných klubů a ze zahraničí. V Soutěžích v části Hlídat pár z jiného klubu napíše jméno, ověříme ho v ČSTS (a když tam není, ve startovkách WDSF) a klepnutím na Hlídat dostává jeho výsledky. Pár, který tančí za jinou zemi, přidá i vložením odkazu z webu WDSF.",
-        "Stránka páru: třída a body jsou teď vždycky toho páru, sólové body jsou zvlášť a označené.",
-        "Rozpis lekcí na soustředění: tlačítkem Přidat seminář, pohybovku nebo blok přidáš do rozpisu Seminář, Pohybovku, Pauzu nebo Vlastní blok s názvem, jaký si napíšeš. Vybereš jeden den, víc dní, nebo každý den. Blok může být i mimo časy lekcí, třeba ráno nebo večer.",
-        "Kalendář sálu: když je sál označený jako Zavřeno, ukáže se šedě a s textem Sál je teď zavřený, ne jako obsazený. Platí to i pro widget a ranní upozornění.",
-        "Rozpis lekcí na soustředění: klepni na lekci, zvol Přesunout nebo prohodit a vyber jiný čas u stejného trenéra, i jiný den. Když tam už někdo lekci má, ty dvě se prohodí. Na počítači lekci prostě přetáhneš.",
-        "Přihlášky na soustředění: když se někdo přihlásil sám, správce mu tlačítkem Doplnit partnera/ku připíše jméno partnerky nebo partnera. Z přihlášky bude přihláška páru a částka se přepočítá, pokud ještě není zaplacená nebo domluvená zvlášť.",
-        "Přihlášky na soustředění: když někdo odjede dřív nebo přijede později, správce to v přihlášce změní přes Upravit dny a odjezd. Aplikace upozorní na lekce v rozpisu, které by dotyčný nestihl.",
-        "Trenéři na soustředění: svůj rozpis (koho a kdy učíš) najdeš přímo v aplikaci v Infu pod Učím na soustředění. Externí trenér účet nepotřebuje: na stránce z odkazu klepne na Otevřít v aplikaci a uvidí jen svůj rozpis.",
-        "Rozpis lekcí na soustředění: v části Odkaz pro trenéra správce vybere účet trenéra a rozpis se mu ukáže v jeho aplikaci. Komu účet nevybere, tomu pošle odkaz.",
-        "Trenéři na soustředění: u svého rozpisu vidíš odpočet, za jak dlouho končí lekce a kdo jde potom. Na konci lekce přijde upozornění s dalším párem. Na iPhonu běží odpočet i na zamčené obrazovce, na Androidu v oznámeních.",
-        "Rozpis soustředění: jakmile ho správce zveřejní, otevřeš ho v Infu pod Rozpis soustředění nebo v Plánovaných akcích. Vypadá stejně jako PDF od správce a v poli Najdi svoje jméno si vyhledáš svoje lekce. Přihlašovat se nemusíš, je i na soustredeni.tkkoskovi.cz.",
-        "Moje přihlášky: když jsi přihlásil/a na soustředění i ostatní, skryješ si jejich přihlášky ikonou oka nebo tlačítkem Skrýt všechny. Přihlášky platí dál a pod Skryté přihlášky je zase vrátíš.",
+        "Rozpis soustředění: do začátku soustředění je u lekcí jen Lekce a svoje jméno vidíš jen u svých lekcí. Celý rozpis se všemi jmény se ukáže první den soustředění.",
+        "Rozpis soustředění: svoje lekce ze všech dnů najdeš nahoře pod Tvoje lekce a v rozpisu jsou tmavší. Poznáme je podle jména a příjmení v účtu, podle partnera a podle odeslané přihlášky.",
+        "Rozpis lekcí na soustředění: správce vidí po zveřejnění všechna jména pořád, ostatní až od prvního dne.",
     )
 
     val all = listOf(
@@ -45,13 +26,13 @@ object HelpContent {
         HelpTopic("results", Icons.Rounded.EmojiEvents, HelpAudience.All, false, "Soutěže a výsledky", "Info → Soutěže",
             "Uvidíš, kde jsou páry z klubu přihlášené na 6 týdnů dopředu, a o víkendu jejich výsledky. Klepnutím na soutěž zjistíš, kdo na ní tančí, a zvonečkem u páru si zapneš upozornění na jeho výsledky.",
             "/info"),
-        HelpTopic("international", Icons.Rounded.Public, HelpAudience.All, true, "Zahraniční soutěže", "Info → Soutěže → Zahraniční soutěže (WDSF)",
+        HelpTopic("international", Icons.Rounded.Public, HelpAudience.All, false, "Zahraniční soutěže", "Info → Soutěže → Zahraniční soutěže (WDSF)",
             "Páry z klubu na mezinárodních soutěžích WDSF najdeme samy podle jmen ze startovek ČSTS. Uvidíš, kam jsou přihlášené, a po soutěži jejich umístění. Klepnutím na pár nebo kategorii otevřeš stránku na worlddancesport.org. Přihlášky se na WDSF objeví obvykle pár týdnů před soutěží.",
             "/info"),
         HelpTopic("couple", Icons.Rounded.Star, HelpAudience.All, false, "Stránka páru a oblíbené", "Info → Soutěže → pár",
             "Klepni u soutěže na pár a uvidíš jeho třídu a body, přihlášky a výsledky za poslední rok. Když si ho přidáš do oblíbených, dostaneš upozornění ze všech jeho soutěží i den před koncem přihlášek. Body a výsledky se načtou pár minut po přidání. Obnovují se jednou denně, stažením stránky páru dolů se třída a body z ČSTS načtou znovu hned, nebo do pár minut.",
             "/info"),
-        HelpTopic("watch", Icons.Rounded.PersonAdd, HelpAudience.Trainer, true, "Hlídat pár z jiného klubu", "Info → Soutěže → Hlídat pár z jiného klubu",
+        HelpTopic("watch", Icons.Rounded.PersonAdd, HelpAudience.Trainer, false, "Hlídat pár z jiného klubu", "Info → Soutěže → Hlídat pár z jiného klubu",
             "Napiš jméno jednoho z páru a klepni na Hledat. Jméno ověříme v ČSTS, trvá to minutu až dvě. U nalezeného člověka klepni na Ukázat páry a u páru na Hlídat. Pár se přidá do oblíbených a výsledky z ČSTS i WDSF dostáváš a vidíš jen ty. Zahraniční pár najdeš podle jména, když je přihlášený na některou soutěž WDSF v příštích 5 týdnech. Jinak klepni na Najít na webu WDSF, otevři tam stránku tanečníka, zkopíruj odkaz a vlož ho místo jména. Tak přidáš i pár, kde Čech nebo Češka tančí za jinou zemi. Hlídání zrušíš na stránce páru klepnutím na Oblíbený (Android: Odebrat z oblíbených).",
             "/info"),
         HelpTopic("csts", Icons.Rounded.Badge, HelpAudience.All, false, "Propojení s ČSTS", "Info → Soutěže → Můj ČSTS",
@@ -105,11 +86,11 @@ object HelpContent {
         HelpTopic("admin", Icons.Rounded.AdminPanelSettings, HelpAudience.Admin, false, "Pro správce", "Správa",
             "Ve Správě najdeš akce a tréninky v sále, prázdniny, rozpis externího trenéra i žádosti k němu, soustředění, uživatele, Problémy a nápady a Historii změn. U uživatele můžeš upravit jméno a e-mail, poslat mu odkaz na nové heslo a v části Partner / partnerka ho spárovat s účtem partnera, i když si žádost neposlali. Oznámení v Infu jde poslat znovu jako upozornění.",
             null),
-        HelpTopic("camp-teaching", Icons.Rounded.EventNote, HelpAudience.All, true, "Učím na soustředění", "Info → Učím na soustředění",
+        HelpTopic("camp-teaching", Icons.Rounded.EventNote, HelpAudience.All, false, "Učím na soustředění", "Info → Učím na soustředění",
             "Trenér tu vidí, koho a kdy na soustředění učí. Ukáže se to, když organizátor vybere v rozpisu tvůj účet, nebo když otevřeš odkaz, který ti poslal, a klepneš na Otevřít v aplikaci. Bez účtu pak aplikace ukazuje jen tvůj rozpis, tlačítkem Celá aplikace TK Koškovi se dostaneš i k ostatnímu. Odkaz jde vložit i ručně: v přihlášení klepni na Jsem externí trenér a mám odkaz. V den lekcí nahoře běží odpočet do konce lekce a na jejím konci přijde upozornění, kdo jde další. Vypneš to přepínačem Odpočet a upozornění na konec lekce. Když se rozpis během dne změní, otevři aplikaci, ať se načte nový.",
             "/info"),
         HelpTopic("camp-timetable", Icons.Rounded.Search, HelpAudience.All, true, "Rozpis soustředění", "Info → Rozpis soustředění",
-            "Když správce rozpis lekcí na soustředění zveřejní, uvidíš ho v Infu celý, i bez přihlášení. Otevřeš ho i klepnutím na soustředění v Plánovaných akcích. Vypadá jako PDF od správce, posuneš ho do stran a dvěma prsty přiblížíš. Do pole Najdi svoje jméno napiš jméno tanečníka nebo trenéra: uvidíš seznam jeho lekcí ze všech dnů a v rozpisu budou zvýrazněné. Páry jsou v rozpisu podle příjmení.",
+            "Když správce rozpis lekcí na soustředění zveřejní, uvidíš ho v Infu. Otevřeš ho i klepnutím na soustředění v Plánovaných akcích. Než soustředění začne, je u lekcí jen Lekce. Když se přihlásíš, uvidíš u svých lekcí svoje jméno a nahoře je najdeš pod Tvoje lekce. Poznáme je podle jména a příjmení v účtu, podle partnera a podle odeslané přihlášky. Od prvního dne soustředění vidí celý rozpis se jmény každý, i bez přihlášení, a do pole Najdi svoje jméno jde napsat tanečník nebo trenér. Rozpis posuneš do stran a dvěma prsty přiblížíš. Páry jsou v něm podle příjmení.",
             "/info"),
     )
 }
