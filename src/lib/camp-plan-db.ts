@@ -4,7 +4,7 @@ import { createNameLookup, normalizeUsername, type AdminAccess } from "@/lib/aut
 import { registrationsByName } from "@/lib/camp-names-db";
 import { isPresent, nameless, ownPlanLessons, parsePlan, trainerDays, type CampPlan } from "@/lib/camp-plan";
 import { daySheets } from "@/lib/camp-sheet";
-import { campTimetable, type SeenTimetable } from "@/lib/camp-timetable";
+import { campTimetable, oneLessonPerTime, type SeenTimetable } from "@/lib/camp-timetable";
 import { sortedDays, type Camp, type CampRegistration, type CampTeaching, type CampTimetableLink } from "@/lib/camps";
 import { campTodayKey, getCamp, getCamps, getPaymentTokens, getRegistrations } from "@/lib/camps-db";
 import { getDb } from "@/lib/db";
@@ -203,12 +203,17 @@ function publishedPlan(campId: string, { access, tokens = [] }: TimetableViewer)
 export function getTimetable(campId: string, viewer: TimetableViewer): SeenTimetable | null {
   const found = publishedPlan(campId, viewer);
 
-  return found
-    ? { ...campTimetable(found.camp, found.people, found.plan, found.mine), isMasked: found.isMasked, note: found.note }
-    : null;
+  if (!found) {
+    return null;
+  }
+
+  const { days, ...timetable } = campTimetable(found.camp, found.people, found.plan, found.mine);
+
+  return { ...timetable, days: found.isMasked ? oneLessonPerTime(days) : days, isMasked: found.isMasked, note: found.note };
 }
 
-// Its days as they are in the PDF; fontCss: see daySheets.
+// Its days as they are in the PDF, for a camps' site not updated yet; fontCss:
+// see daySheets.
 export function getTimetableSheets(campId: string, viewer: TimetableViewer, fontCss = "") {
   const found = publishedPlan(campId, viewer);
 

@@ -497,22 +497,3 @@ input::-webkit-date-and-time-value {
     animation: none;
   }
 }
-
-/* The camp timetable as it is in the PDF (timetable-sheets.tsx); on a phone it
-   keeps a readable size and scrolls to the side. */
-.timetable-sheet svg {
-  display: block;
-  font-family: var(--font-firma), Arial, Helvetica, sans-serif;
-  height: auto;
-  min-width: 52rem;
-  width: 100%;
-}
-
-[data-searching] .timetable-sheet [data-lesson]:not([data-found]) {
-  opacity: 0.18;
-}
-
-.timetable-sheet [data-found] > rect {
-  stroke: #003758;
-  stroke-width: 2.5;
-}

@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { CampTimetablePage } from "@/components/camps/camp-timetable-page";
 import { getAdminAccess } from "@/lib/auth";
-import { getTimetable, getTimetableSheets } from "@/lib/camp-plan-db";
+import { getTimetable } from "@/lib/camp-plan-db";
 import { campTodayKey } from "@/lib/camps-db";
 
 export const dynamic = "force-dynamic";
@@ -25,7 +25,6 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   return (
     <CampTimetablePage
       initialSession={access ? { permissions: access.permissions, role: access.role, username: access.username } : null}
-      sheets={getTimetableSheets(id, { access })}
       timetable={timetable}
       today={campTodayKey()}
     />

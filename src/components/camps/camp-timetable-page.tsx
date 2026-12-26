@@ -7,17 +7,14 @@ import { CampTimetableContent } from "@/components/camps/camp-timetable-content"
 import { AppHeader, type HeaderSession } from "@/components/ui/app-header";
 import { pageContainer } from "@/components/ui/styles";
 import { logoutAdmin } from "@/lib/admin-auth-client";
-import type { DaySheet } from "@/lib/camp-sheet";
 import type { SeenTimetable } from "@/lib/camp-timetable";
 
 export function CampTimetablePage({
   initialSession,
-  sheets,
   timetable,
   today,
 }: {
   initialSession: HeaderSession;
-  sheets: DaySheet[];
   timetable: SeenTimetable;
   today: string;
 }) {
@@ -47,9 +44,9 @@ export function CampTimetablePage({
       <AppHeader activeTab="info" onLogout={logout} session={session} />
 
       <main className={`${pageContainer} py-5 lg:py-8`}>
-        <div className="mx-auto grid max-w-6xl grid-cols-1 gap-5">
+        <div className="mx-auto grid max-w-3xl grid-cols-1 gap-5">
           <BackToInfo />
-          <CampTimetableContent sheets={sheets} timetable={timetable} today={today} />
+          <CampTimetableContent timetable={timetable} today={today} />
         </div>
       </main>
     </div>

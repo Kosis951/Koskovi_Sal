@@ -75,14 +75,30 @@ export function campTimetable(camp: Camp, people: CampRegistration[], plan: Camp
   };
 }
 
+// Before the camp starts, without the names of the others: a time is there once,
+// however many lessons are in it; the trainer only at the person's own lesson.
+export function oneLessonPerTime(days: CampTimetable["days"]): CampTimetable["days"] {
+  return days.map((day) => {
+    const lessons = day.rows.filter((row) => row.kind === "lesson").sort((left, right) => Number(right.isMine ?? false) - Number(left.isMine ?? false));
+    const first = (row: TimetableRow) => lessons.find((other) => other.start === row.start && other.end === row.end);
+
+    return {
+      ...day,
+      rows: day.rows.flatMap((row) =>
+        row.kind !== "lesson" || row.isMine ? [row] : first(row) === row ? [{ ...row, text: "Lekce", trainer: "" }] : [],
+      ),
+    };
+  });
+}
+
 // Also in the pictures of the days (camp-sheet.ts).
 export const fold = (value: string) => value.normalize("NFD").replace(/\p{M}+/gu, "").toLowerCase().trim();
 
 // The words of the query to look for in the lessons (folded texts); null:
 // nobody like that. A couple is there by the surnames, so "Jan Novák" looks
 // for the surname when there is no such full name. (The same in the apps:
-// camp-sheet-page.ts, CampTimetable.swift, CampTimetable.kt, camps.js.)
-export function findWords(lessons: string[], query: string) {
+// CampTimetable.swift, CampTimetable.kt.)
+function findWords(lessons: string[], query: string) {
   const words = fold(query).split(/\s+/).filter(Boolean);
 
   return (

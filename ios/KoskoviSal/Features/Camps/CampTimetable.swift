@@ -36,12 +36,10 @@ struct CampTimetable: Decodable {
 
     let camp: CampInfo
     let days: [Day]
-    // The days as they are in the PDF, a page for TimetableSheetView; an older
-    // web does not have it.
-    var list: String?
     // The names of the others are not there yet, so there is nobody to look
-    // for; the page in `list` says why.
+    // for; the note says why.
     var isMasked: Bool?
+    var note: String?
 
     var own: [Day] {
         days.compactMap { day in
@@ -151,10 +149,12 @@ struct CampTimetableView: View {
 
     @ViewBuilder private func content(_ timetable: CampTimetable) -> some View {
         let isSearching = timetable.isMasked != true && !query.trimmingCharacters(in: .whitespaces).isEmpty
+        let note = timetable.note ?? ""
         let found = timetable.search(isSearching ? query : "")
         let own = timetable.own
         let shown = shownDay(timetable)
 
+        if !note.isEmpty { FieldNote(text: note) }
         if isSearching {
             let count = found.reduce(0) { $0 + $1.rows.count }
             FieldNote(text: count > 0
@@ -170,18 +170,8 @@ struct CampTimetableView: View {
             }
             if timetable.days.count > 1 { dayPicker(timetable, shown) }
         }
-        // The sheet shows the chosen day; the found lessons are listed too.
-        if isSearching || timetable.list == nil {
-            ForEach(isSearching ? found : found.filter { shown == "all" || $0.dateKey == shown }, id: \.dateKey) { day in
-                dayCard(day)
-            }
-        }
-        if let list = timetable.list {
-            TimetableSheetView(html: list, day: shown, query: isSearching ? query : "")
-                .frame(height: 560)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.line, lineWidth: 1))
-            FieldNote(text: "Rozpis posuneš do stran a dvěma prsty přiblížíš.")
+        ForEach(isSearching ? found : found.filter { shown == "all" || $0.dateKey == shown }, id: \.dateKey) { day in
+            dayCard(day)
         }
     }
 
@@ -230,7 +220,8 @@ struct CampTimetableView: View {
                     ),
                     isPast: day.dateKey < Dates.todayKey() || (isToday && row.end <= now),
                     isNow: isToday && row.start <= now && now < row.end,
-                    canRequest: false
+                    canRequest: false,
+                    isMine: row.isMine == true
                 )
             }
         }
@@ -239,7 +230,7 @@ struct CampTimetableView: View {
 
     private func load() async {
         do {
-            timetable = try await API.get("/api/soustredeni/\(API.segment(item.id))/program?list=html&prihlasky=\(CampModel.savedTokens.joined(separator: ","))", as: CampTimetable.self)
+            timetable = try await API.get("/api/soustredeni/\(API.segment(item.id))/program?prihlasky=\(CampModel.savedTokens.joined(separator: ","))", as: CampTimetable.self)
             error = nil
         } catch is CancellationError {
             return
