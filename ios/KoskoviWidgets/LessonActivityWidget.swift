@@ -7,10 +7,12 @@ struct KoskoviWidgets: WidgetBundle {
     var body: some Widget {
         HallWidget()
         LessonActivityWidget()
+        TrainerActivityWidget()
+        CompetitionActivityWidget()
     }
 }
 
-private enum Brand {
+enum Brand {
     static let background = Color(red: 0, green: 0.216, blue: 0.345)
     static let accent = Color(red: 0.0, green: 0.62, blue: 0.86)
     static let soft = Color(red: 0.71, green: 0.87, blue: 0.96)

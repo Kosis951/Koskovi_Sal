@@ -184,6 +184,16 @@ struct AdminCampRegistrationsView: View {
     @State private var isLoading = false
     @State private var error: String?
     @State private var pricing: CampRegistration?
+    // The names as they should be in the timetable.
+    @State private var renaming: CampRegistration?
+    // Registered alone, a partner is being added.
+    @State private var pairing: CampRegistration?
+    // Leaves earlier or comes later than registered.
+    @State private var staying: CampRegistration?
+    @State private var notice: String?
+    @State private var firstName = ""
+    @State private var lastName = ""
+    @State private var partnerName = ""
     @State private var amount = ""
     @State private var deleting: CampRegistration?
     @State private var filter = "all"
@@ -216,6 +226,7 @@ struct AdminCampRegistrationsView: View {
         ScrollView {
             VStack(spacing: 12) {
                 AdminState(isLoading: isLoading, error: error, isEmpty: registrations.isEmpty, emptyText: "Zatím se nikdo nepřihlásil.")
+                if let notice { NoticeBanner(text: notice) }
                 if !registrations.isEmpty {
                     overview
                     MenuField(
@@ -243,6 +254,19 @@ struct AdminCampRegistrationsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await load() }
         .task { await load() }
+        .sheet(item: $staying) { registration in
+            RegistrationStayView(camp: camp, registration: registration) { stay in
+                let answer = try await API.send(
+                    "PATCH",
+                    "/api/soustredeni/\(API.segment(camp.id))/prihlasky/\(registration.id)",
+                    body: ["stay": stay],
+                    as: MessageResponse.self
+                )
+                notice = answer.message.map { "\(registration.name): \($0)" }
+                await load()
+                onChange()
+            }
+        }
         .alert("Částka (Kč)", isPresented: Binding(get: { pricing != nil }, set: { if !$0 { pricing = nil } }), presenting: pricing) { registration in
             TextField("Kč", text: $amount).keyboardType(.numberPad)
             Button("Uložit") {
@@ -253,6 +277,28 @@ struct AdminCampRegistrationsView: View {
             Button("Zpět", role: .cancel) {}
         } message: { registration in
             Text("\(registration.name) – na stránce přihlášky se podle ní ukáže QR kód.")
+        }
+        .alert("Upravit jméno", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }), presenting: renaming) { registration in
+            TextField("Jméno", text: $firstName)
+            TextField("Příjmení", text: $lastName)
+            if registration.isCouple { TextField("Partner/ka", text: $partnerName) }
+            Button("Uložit") {
+                let names = ["firstName": firstName, "lastName": lastName, "partnerName": partnerName]
+                Task { await send(registration, ["names": names]) }
+            }
+            Button("Zpět", role: .cancel) {}
+        } message: { _ in
+            Text("Změní se v přihlášce, v rozpisu lekcí i na odkazech pro trenéry. Lekce zůstanou na svém místě.")
+        }
+        .alert("Doplnit partnera/ku", isPresented: Binding(get: { pairing != nil }, set: { if !$0 { pairing = nil } }), presenting: pairing) { registration in
+            TextField("Jméno a příjmení", text: $partnerName)
+            Button("Doplnit") {
+                let partner = partnerName
+                Task { await send(registration, ["partner": partner]) }
+            }
+            Button("Zpět", role: .cancel) {}
+        } message: { registration in
+            Text("\(registration.name) – z přihlášky bude přihláška páru, i v rozpisu lekcí. Částka se přepočítá na dva, když přihláška není zaplacená a částka nebyla domluvená zvlášť.")
         }
         .alert("Smazat přihlášku?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { registration in
             Button("Smazat", role: .destructive) { Task { await delete(registration) } }
@@ -401,6 +447,21 @@ struct AdminCampRegistrationsView: View {
                         .buttonStyle(SecondaryButtonStyle())
                 }
                 Menu {
+                    if !registration.isCouple && registration.cancelledAt == nil {
+                        Button("Doplnit partnera/ku", systemImage: "person.badge.plus") {
+                            partnerName = registration.partnerName
+                            pairing = registration
+                        }
+                    }
+                    if registration.cancelledAt == nil {
+                        Button("Upravit dny a odjezd", systemImage: "calendar") { staying = registration }
+                    }
+                    Button("Upravit jméno", systemImage: "person.text.rectangle") {
+                        firstName = registration.firstName
+                        lastName = registration.lastName
+                        partnerName = registration.partnerName
+                        renaming = registration
+                    }
                     if registration.cancelledAt == nil && registration.paidAt == nil {
                         Button(registration.isAmountOpen ? "Zadat částku" : "Změnit částku", systemImage: "pencil") { ask(registration) }
                         if (camp.externalMode ?? "none") != "none" {
@@ -459,6 +520,7 @@ struct AdminCampRegistrationsView: View {
     }
 
     private func send(_ registration: CampRegistration, _ body: [String: Any]) async {
+        notice = nil
         do {
             _ = try await API.send(
                 "PATCH",
@@ -478,6 +540,71 @@ struct AdminCampRegistrationsView: View {
             _ = try await API.send("DELETE", "/api/soustredeni/\(API.segment(camp.id))/prihlasky/\(registration.id)", as: MessageResponse.self)
             await load()
             onChange()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}
+
+// The days of somebody who leaves earlier or comes later than registered.
+private struct RegistrationStayView: View {
+    let camp: Camp
+    let registration: CampRegistration
+    let onSave: ([String: Any]) async throws -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var chosen: Set<String>
+    @State private var arrival: String
+    @State private var departure: String
+    @State private var isWorking = false
+    @State private var error: String?
+
+    init(camp: Camp, registration: CampRegistration, onSave: @escaping ([String: Any]) async throws -> Void) {
+        self.camp = camp
+        self.registration = registration
+        self.onSave = onSave
+        _chosen = State(initialValue: Set(registration.days))
+        _arrival = State(initialValue: registration.arrival ?? "day")
+        _departure = State(initialValue: registration.departure ?? "day")
+    }
+
+    private var days: [String] { camp.sortedDays.map(\.date).filter { chosen.contains($0) } }
+
+    var body: some View {
+        BrandSheet(
+            title: "Upravit dny a odjezd",
+            subtitle: registration.name,
+            primaryTitle: "Uložit",
+            primaryDisabled: days.isEmpty,
+            isWorking: isWorking,
+            onPrimary: { Task { await save() } }
+        ) {
+            if let error { ErrorBanner(text: error) }
+            VStack(alignment: .leading, spacing: 10) {
+                CardHead(title: "Které dny tam je")
+                ForEach(camp.sortedDays) { day in
+                    ChoiceChip(title: Dates.shortDay(day.date), detail: day.program, isOn: chosen.contains(day.date)) {
+                        if chosen.remove(day.date) == nil { chosen.insert(day.date) }
+                    }
+                }
+                if let first = days.first, let last = days.last {
+                    MenuField(label: "Příjezd \(Dates.shortDay(first))", options: Camp.arrivals, selection: $arrival)
+                    MenuField(label: "Odjezd \(Dates.shortDay(last))", options: Camp.departures, selection: $departure)
+                } else {
+                    FieldNote(text: "Vyber aspoň jeden den.")
+                }
+                FieldNote(text: "Lekce v rozpisu zůstanou na svém místě, ty, které by nestihl/a, budou v rozpisu červeně. Částka se přepočítá podle počtu dní, když přihláška není zaplacená a částka nebyla domluvená zvlášť.")
+            }
+            .card()
+        }
+    }
+
+    private func save() async {
+        isWorking = true
+        defer { isWorking = false }
+
+        do {
+            try await onSave(["days": days, "arrival": arrival, "departure": departure])
+            dismiss()
         } catch {
             self.error = error.localizedDescription
         }

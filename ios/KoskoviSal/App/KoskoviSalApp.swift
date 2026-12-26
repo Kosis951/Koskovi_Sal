@@ -5,6 +5,7 @@ struct KoskoviSalApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var session = SessionModel()
     @State private var push = PushModel.shared
+    @AppStorage(Appearance.storageKey) private var appearance = Appearance.system.rawValue
 
     var body: some Scene {
         WindowGroup {
@@ -12,7 +13,17 @@ struct KoskoviSalApp: App {
                 .environment(session)
                 .environment(push)
                 .tint(Theme.accent)
+                .preferredColorScheme(Appearance(rawValue: appearance)?.scheme)
+                .onAppear { Appearance.apply(Appearance(rawValue: appearance) ?? .system) }
+                .onChange(of: appearance) { _, value in Appearance.apply(Appearance(rawValue: value) ?? .system) }
                 .task { await session.refresh() }
+                // The link of a couple without an account, or a trainer's one,
+                // from the web.
+                .onOpenURL { url in
+                    if CampModel.shared.openGuest(url) { return }
+                    guard let token = TrainerAccess.token(in: url.absoluteString) else { return }
+                    Task { await TrainerAccess.shared.open(token, session: session) }
+                }
         }
     }
 }
@@ -24,8 +35,18 @@ struct RootView: View {
     @State private var schedule = ScheduleModel()
     @State private var info = InfoModel.shared
     @State private var navigation = AppNavigation.shared
+    @State private var trainer = TrainerAccess.shared
 
     var body: some View {
+        // A trainer with a link and no account has only their lessons here.
+        if trainer.isOnly, !session.isSignedIn, let token = trainer.tokens.first {
+            TrainerOnlyView(token: token)
+        } else {
+            tabs
+        }
+    }
+
+    private var tabs: some View {
         TabView(selection: $navigation.tab) {
             CalendarScreen()
                 .tabItem { Label("Kalendář", systemImage: "calendar") }
@@ -55,7 +76,14 @@ struct RootView: View {
         .task { await info.load() }
         .task { await CampModel.shared.load() }
         .task { await AppUpdate.shared.check() }
+        .task {
+            // For the previews: the guide at the step about Demo.part.
+            if Demo.opens == "tour" { TourModel.shared.start(at: Demo.part.flatMap { TourTarget(rawValue: $0) }) }
+        }
         .overlay(alignment: .bottom) { AppUpdateBar().ignoresSafeArea(.keyboard) }
+        // What's new, once after an update.
+        .modifier(HelpOnUpdate())
+        .sheet(item: $trainer.opened) { TrainerPlanSheet(token: $0.id) }
         // Pulling any screen down also checks the account and whether the
         // visiting trainer's schedule was published.
         .environment(\.refreshApp, refreshApp)

@@ -111,20 +111,24 @@ function getApnsToken() {
 }
 
 // `live`: the tokens start a Live Activity (the lesson countdown on the lock
-// screen and in the Dynamic Island, iOS 17.2+) instead of a notification.
+// screen and in the Dynamic Island, iOS 17.2+) instead of a notification, or
+// with `payload.activity` start, update or end the competition day of a
+// trainer.
 async function sendApns(tokens, payload, results, live = false) {
   if (tokens.length === 0) {
     return;
   }
 
-  if (!apns || (live && !payload.lesson)) {
+  if (!apns || (live && !payload.lesson && !payload.activity)) {
     tokens.forEach((token) => results.set(token, "failed"));
     return;
   }
 
   const alert = { body: payload.body, title: payload.title };
   const body = JSON.stringify(
-    live
+    live && payload.activity
+      ? activityBody(payload)
+      : live
       ? {
           aps: {
             alert,
@@ -452,6 +456,7 @@ async function handleSend(request, response) {
     title: payload.title.slice(0, 200),
     url: typeof payload.url === "string" ? payload.url.slice(0, 500) : undefined,
     lesson: cleanLesson(payload.lesson),
+    activity: cleanActivity(payload.activity),
   };
   const ios = devices
     .filter((device) => device?.platform === "ios" && /^[0-9a-f]{64,200}$/i.test(device.token ?? ""))
@@ -463,17 +468,81 @@ async function handleSend(request, response) {
   const live = devices
     .filter((device) => device?.platform === "ios-live" && /^[0-9a-f]{64,400}$/i.test(device.token ?? ""))
     .map((device) => device.token);
+  // Running Live Activities (updated or ended).
+  const activities = clean.activity && clean.activity.event !== "start"
+    ? devices
+        .filter((device) => device?.platform === "ios-activity" && /^[0-9a-f]{64,400}$/i.test(device.token ?? ""))
+        .map((device) => device.token)
+    : [];
   const results = new Map();
 
   await Promise.all([
     sendApns(ios, clean, results),
     sendApns(live, clean, results, true),
+    sendApns(activities, clean, results, true),
     sendFcm(fcmTokens, clean, results),
   ]);
 
   const delivered = [...results.values()].filter((result) => result === "delivered").length;
   console.info(`[relay] ${clean.title} → ${delivered}/${results.size}`);
   json(response, 200, { results: Object.fromEntries(results) });
+}
+
+// The competition day on a trainer's iPhone (CompetitionActivityAttributes in
+// the iOS app): `attributes` when it starts, the state always.
+function cleanActivity(activity) {
+  if (
+    !activity ||
+    activity.type !== "CompetitionActivityAttributes" ||
+    !["start", "update", "end"].includes(activity.event)
+  ) {
+    return undefined;
+  }
+
+  const text = (value, length) => String(value ?? "").slice(0, length);
+  const count = (value) => Math.max(0, Math.min(99, Math.floor(Number(value) || 0)));
+  const state = activity.contentState ?? {};
+  const seconds = (value) => (Number.isFinite(value) ? Math.floor(value) : undefined);
+
+  return {
+    alert: activity.alert === true,
+    attributes:
+      activity.event === "start"
+        ? {
+            city: text(activity.attributes?.city, 60),
+            eventId: Math.max(0, Math.floor(Number(activity.attributes?.eventId) || 0)),
+            title: text(activity.attributes?.title, 80),
+          }
+        : undefined,
+    contentState: {
+      done: count(state.done),
+      headline: text(state.headline, 120),
+      lines: Array.isArray(state.lines) ? state.lines.slice(0, 4).map((line) => text(line, 100)) : [],
+      total: count(state.total),
+    },
+    dismissalDate: seconds(activity.dismissalDate),
+    event: activity.event,
+    staleDate: seconds(activity.staleDate),
+    type: activity.type,
+  };
+}
+
+function activityBody(payload) {
+  const activity = payload.activity;
+
+  return {
+    aps: {
+      ...(activity.alert ? { alert: { body: payload.body, title: payload.title } } : {}),
+      ...(activity.event === "start"
+        ? { attributes: activity.attributes, "attributes-type": activity.type }
+        : {}),
+      "content-state": activity.contentState,
+      ...(activity.dismissalDate ? { "dismissal-date": activity.dismissalDate } : {}),
+      event: activity.event,
+      ...(activity.staleDate ? { "stale-date": activity.staleDate } : {}),
+      timestamp: Math.floor(Date.now() / 1000),
+    },
+  };
 }
 
 // { startsAt, endsAt (Unix seconds), time, title } of a lesson reminder.

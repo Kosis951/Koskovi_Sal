@@ -34,7 +34,7 @@ export async function POST(request: NextRequest) {
     topics?: unknown;
   } | null;
   const subscription = parseSubscription(body?.subscription);
-  const topics = parseTopics(body?.topics);
+  const topics = parseTopics(body?.topics).filter((topic) => topic !== "market");
 
   if (!subscription) {
     return NextResponse.json({ message: "Neplatné přihlášení k upozorněním." }, { status: 400 });

@@ -12,6 +12,8 @@ data class AdminUser(
     val username: String,
     val role: String = "viewer",
     val displayName: String? = null,
+    val firstName: String? = null,
+    val lastName: String? = null,
     val email: String? = null,
     val createdAt: String? = null,
     val createdBy: String? = null,
@@ -21,9 +23,24 @@ data class AdminUser(
     val trainerRequest: String? = null,
     // Labelled "TK Koškovi"; null: a server that does not know it yet.
     val clubMember: Boolean? = null,
+    // The other account of the couple, and requests nobody confirmed yet
+    // (null: a server that cannot put accounts together yet).
+    val partner: AdminPartner? = null,
+    val partnerAsked: List<AdminPartner>? = null,
+    // Whose lessons at the camps the parent's account shows too (null: a
+    // server that does not know it yet).
+    val children: List<String>? = null,
 ) {
     val roleValue get() = Role.of(role)
+
+    // First name and surname, or the name from the profile.
+    val fullName get() = listOfNotNull(firstName, lastName).joinToString(" ").ifEmpty { displayName ?: username }
+
+    val lacksSurname get() = lastName.isNullOrBlank() && roleValue != Role.admin
 }
+
+@Serializable
+data class AdminPartner(val name: String, val username: String)
 
 @Serializable
 data class TrainerRequest(
@@ -40,6 +57,8 @@ data class TrainerRequest(
 data class AdminUsersResponse(
     val users: List<AdminUser> = emptyList(),
     val trainerRequests: List<TrainerRequest> = emptyList(),
+    // Whether the server can send e-mails (password links).
+    val mailOn: Boolean? = null,
 )
 
 @Serializable

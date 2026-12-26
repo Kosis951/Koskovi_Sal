@@ -1,8 +1,10 @@
 "use client";
 
-import { Check, ChevronDown, GraduationCap, KeyRound, Mail, Pencil, Plus, ShieldCheck, Trash2, UserPlus, X } from "lucide-react";
+import { BellRing, Check, ChevronDown, GraduationCap, KeyRound, Mail, Pencil, Plus, ShieldCheck, Trash2, UserPlus, X } from "lucide-react";
 import { useState } from "react";
 import { sendJson, useAdminResource } from "@/components/admin/admin-data";
+import { UserChildren } from "@/components/admin/user-children";
+import { UserPartner } from "@/components/admin/user-partner";
 import { Sheet } from "@/components/ui/sheet";
 import {
   buttonDanger,
@@ -20,12 +22,19 @@ import {
 } from "@/lib/permissions";
 
 type AssignableRole = Exclude<AdminRole, "admin">;
-type AdminUser = {
+export type AdminUser = {
+  // Whose lessons at the camps the parent's account shows too.
+  children?: string[];
   // Labelled "TK Koškovi": a member of the club.
   clubMember: boolean;
   displayName?: string;
   email?: string;
+  firstName?: string;
   isStored: boolean;
+  lastName?: string;
+  // The other account of the couple, and requests that still wait.
+  partner?: { name: string; username: string };
+  partnerAsked?: Array<{ name: string; username: string }>;
   permissions: Permissions;
   // The role whose preset the sections match; null: custom sections.
   preset: PermissionRole | null;
@@ -40,17 +49,17 @@ type TrainerRequest = {
   requestedAt?: string;
   username: string;
 };
-type SaveUser = (
+export type SaveUser = (
   body: Record<string, unknown>,
   successMessage: string,
   method?: "POST" | "PATCH" | "DELETE",
 ) => Promise<boolean>;
 
-const noData = { canManage: false, mailOn: false, trainerRequests: [] as TrainerRequest[], users: [] as AdminUser[] };
+const noData = { canManage: false, canNotify: false, devices: {} as Record<string, number>, mailOn: false, trainerRequests: [] as TrainerRequest[], users: [] as AdminUser[] };
 
 function pickUsers(data: unknown) {
   const value = data as Partial<typeof noData>;
-  return { canManage: value.canManage ?? true, mailOn: value.mailOn ?? false, trainerRequests: value.trainerRequests ?? [], users: value.users ?? [] };
+  return { canManage: value.canManage ?? true, canNotify: value.canNotify ?? false, devices: value.devices ?? {}, mailOn: value.mailOn ?? false, trainerRequests: value.trainerRequests ?? [], users: value.users ?? [] };
 }
 
 // For searching without accents.
@@ -80,25 +89,33 @@ export function AdminUsersTable({
   onCreateOpenChange: (open: boolean) => void;
 }) {
   const { data, isLoading, reload } = useAdminResource("/api/admin-users", pickUsers, noData);
-  const { canManage, mailOn, trainerRequests, users } = data;
+  const { canManage, canNotify, devices, mailOn, trainerRequests, users } = data;
   const [expanded, setExpanded] = useState("");
   const [result, setResult] = useState<{ message: string; ok: boolean } | null>(null);
-  const [filter, setFilter] = useState<"all" | "club" | "noEmail" | "others">("all");
+  const [filter, setFilter] = useState<"all" | "club" | "noEmail" | "noSurname" | "others">("all");
   const [search, setSearch] = useState("");
   const query = fold(search);
   const found = users.filter(
-    (user) => !query || fold([user.username, user.displayName, user.email].filter(Boolean).join(" ")).includes(query),
+    (user) =>
+      !query ||
+      fold([user.username, user.displayName, user.firstName, user.lastName, user.email].filter(Boolean).join(" ")).includes(query),
   );
   const inFilter = (user: AdminUser, value: typeof filter) =>
     value === "all" ||
-    (value === "club" ? user.clubMember : value === "noEmail" ? !user.email && user.role !== "admin" : !user.clubMember);
+    (value === "club"
+      ? user.clubMember
+      : value === "noEmail"
+        ? !user.email && user.role !== "admin"
+        : value === "noSurname"
+          ? !user.lastName && user.role !== "admin"
+          : !user.clubMember);
   const shown = found.filter((user) => inFilter(user, filter));
 
   const save: SaveUser = async (body, successMessage, method = "POST") => {
     const response = await sendJson("/api/admin-users", method, body);
 
     setResult({
-      message: response.ok ? successMessage : response.data.message ?? "Uložení se nepovedlo.",
+      message: response.ok ? successMessage || (response.data.message ?? "Uloženo.") : response.data.message ?? "Uložení se nepovedlo.",
       ok: response.ok,
     });
 
@@ -171,6 +188,7 @@ export function AdminUsersTable({
             ["club", "TK Koškovi"],
             ["others", "Bez označení"],
             ["noEmail", "Bez e-mailu"],
+            ["noSurname", "Bez příjmení"],
           ] as const
         ).map(([value, label]) => (
           <button
@@ -207,13 +225,17 @@ export function AdminUsersTable({
               ? "Všichni mají označení TK Koškovi."
               : filter === "noEmail" && !query
                 ? "Všichni mají vyplněný e-mail."
-                : "Nikdo takový."}
+                : filter === "noSurname" && !query
+                  ? "Všichni mají vyplněné příjmení."
+                  : "Nikdo takový."}
           </p>
         ) : null}
         <ul className="divide-y divide-line">
           {shown.map((user) => (
             <UserRow
               canManage={canManage}
+              canNotify={canNotify}
+              devices={devices[user.username.trim().toLocaleLowerCase("cs-CZ")] ?? 0}
               isExpanded={expanded === user.username}
               mailOn={mailOn}
               key={user.username}
@@ -222,6 +244,7 @@ export function AdminUsersTable({
                 setExpanded((current) => (current === user.username ? "" : user.username))
               }
               user={user}
+              users={users}
             />
           ))}
         </ul>
@@ -278,20 +301,27 @@ function TestMail() {
 
 function UserRow({
   canManage,
+  canNotify,
+  devices,
   isExpanded,
   mailOn,
   onSave,
   onToggle,
   user,
+  users,
 }: {
   canManage: boolean;
+  canNotify: boolean;
+  devices: number;
   isExpanded: boolean;
   mailOn: boolean;
   onSave: SaveUser;
   onToggle: () => void;
   user: AdminUser;
+  users: AdminUser[];
 }) {
   const badge = user.role === "admin" ? roleBadge.admin : user.preset ? roleBadge[user.preset] : customBadge;
+  const fullName = [user.firstName, user.lastName].filter(Boolean).join(" ") || user.displayName;
 
   return (
     <li>
@@ -309,10 +339,15 @@ function UserRow({
             <span className="min-w-0">
               <span className="block truncate font-semibold text-ink">{user.username}</span>
               <span className="block truncate text-xs text-ink-soft">
-                {user.displayName && user.displayName !== user.username ? `${user.displayName} · ` : ""}
+                {fullName && fullName !== user.username ? `${fullName} · ` : ""}
                 <span className="md:hidden">{badge.label}</span>
                 {user.trainerRequest === "pending" ? " · žádá o trenéra" : ""}
               </span>
+              {user.partner ? <span className="block truncate text-xs text-ink-muted">v páru: {user.partner.name}</span> : null}
+              {user.children?.length ? <span className="block truncate text-xs text-ink-muted">děti: {user.children.join(", ")}</span> : null}
+              {user.role !== "admin" && canManage && !user.lastName ? (
+                <span className="block text-xs font-semibold text-cleanup-ink">bez příjmení</span>
+              ) : null}
               {user.role === "admin" || !canManage ? null : user.email ? (
                 <span className="block truncate text-xs text-ink-muted">{user.email}</span>
               ) : (
@@ -357,14 +392,31 @@ function UserRow({
           TK<span className="hidden sm:inline">Koškovi</span>
         </button>
       </div>
-      {isExpanded && canManage ? <UserEditor mailOn={mailOn} onSave={onSave} user={user} /> : null}
+      {isExpanded && canManage ? <UserEditor canNotify={canNotify} devices={devices} mailOn={mailOn} onSave={onSave} user={user} users={users} /> : null}
     </li>
   );
 }
 
-function UserEditor({ mailOn, onSave, user }: { mailOn: boolean; onSave: SaveUser; user: AdminUser }) {
+function UserEditor({
+  canNotify,
+  devices,
+  mailOn,
+  onSave,
+  user,
+  users,
+}: {
+  canNotify: boolean;
+  devices: number;
+  mailOn: boolean;
+  onSave: SaveUser;
+  user: AdminUser;
+  users: AdminUser[];
+}) {
   const isAdmin = user.role === "admin";
   const [email, setEmail] = useState(user.email ?? "");
+  const [firstName, setFirstName] = useState(user.firstName ?? "");
+  const [lastName, setLastName] = useState(user.lastName ?? "");
+  const isNameChanged = firstName.trim() !== (user.firstName ?? "") || lastName.trim() !== (user.lastName ?? "");
   const [linkResult, setLinkResult] = useState<{ message: string; ok: boolean } | null>(null);
   const [role, setRole] = useState<AssignableRole>(isAdmin ? "manager" : (user.role as AssignableRole));
   const [permissions, setPermissions] = useState<Permissions>(user.permissions);
@@ -452,6 +504,48 @@ function UserEditor({ mailOn, onSave, user }: { mailOn: boolean; onSave: SaveUse
           Nastavit heslo
         </button>
       </form>
+      <form
+        className="grid content-start gap-3 md:col-span-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] md:items-end"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const name = [firstName.trim(), lastName.trim()].filter(Boolean).join(" ");
+
+          void onSave(
+            { firstName: firstName.trim(), lastName: lastName.trim(), username: user.username },
+            name ? `${user.username}: jméno ${name} je uložené.` : `${user.username} už nemá vyplněné jméno.`,
+            "PATCH",
+          );
+        }}
+      >
+        <label className="field-label">
+          Jméno
+          <input
+            autoComplete="off"
+            className="field-input mt-1 min-h-10"
+            maxLength={60}
+            onChange={(event) => setFirstName(event.target.value)}
+            value={firstName}
+          />
+        </label>
+        <label className="field-label">
+          Příjmení
+          <input
+            autoComplete="off"
+            className="field-input mt-1 min-h-10"
+            maxLength={60}
+            onChange={(event) => setLastName(event.target.value)}
+            value={lastName}
+          />
+        </label>
+        <button className={buttonSecondary} disabled={!isNameChanged} type="submit">
+          Uložit jméno
+        </button>
+        {user.displayName && !user.lastName ? (
+          <p className="text-xs text-ink-soft md:col-span-3">Zobrazované jméno v profilu: {user.displayName}</p>
+        ) : null}
+      </form>
+      <UserPartner onSave={onSave} user={user} users={users} />
+      <UserChildren key={user.children?.join()} onSave={onSave} user={user} />
       {isAdmin ? null : (
         <form
           className="grid content-start gap-3 md:col-span-2 md:grid-cols-[minmax(0,1fr)_auto_auto] md:items-end"
@@ -503,6 +597,7 @@ function UserEditor({ mailOn, onSave, user }: { mailOn: boolean; onSave: SaveUse
           ) : null}
         </form>
       )}
+      {canNotify ? <SendNotification devices={devices} username={user.username} /> : null}
       {isAdmin ? null : (
         <div className="flex items-center justify-between gap-3 border-t border-line pt-3 md:col-span-2">
           <p className="text-xs text-ink-soft">
@@ -528,6 +623,71 @@ function UserEditor({ mailOn, onSave, user }: { mailOn: boolean; onSave: SaveUse
         </div>
       )}
     </div>
+  );
+}
+
+// A notification to this one account's phones (its iPhone or Android app).
+function SendNotification({ devices, username }: { devices: number; username: string }) {
+  const [title, setTitle] = useState("");
+  const [body, setBody] = useState("");
+  const [isSending, setIsSending] = useState(false);
+  const [result, setResult] = useState<{ message: string; ok: boolean } | null>(null);
+
+  return (
+    <form
+      className="grid content-start gap-3 border-t border-line pt-3 md:col-span-2"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        setIsSending(true);
+        const response = await sendJson("/api/admin-users/upozorneni", "POST", { body, title, username });
+
+        setIsSending(false);
+        setResult({ message: response.data.message ?? "Nepovedlo se.", ok: response.ok });
+
+        if (response.ok) {
+          setBody("");
+        }
+      }}
+    >
+      <p className="flex items-center gap-2 text-sm font-semibold text-ink">
+        <BellRing size={16} />
+        Poslat upozornění jen tomuto účtu
+      </p>
+      <label className="field-label">
+        Nadpis
+        <input
+          className="field-input mt-1 min-h-10"
+          maxLength={80}
+          onChange={(event) => setTitle(event.target.value)}
+          placeholder="TK Koškovi"
+          value={title}
+        />
+      </label>
+      <label className="field-label">
+        Text
+        <textarea
+          className="field-input mt-1 min-h-20"
+          maxLength={300}
+          onChange={(event) => setBody(event.target.value)}
+          required
+          value={body}
+        />
+      </label>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className={`text-xs ${devices > 0 ? "text-ink-soft" : "font-semibold text-cleanup-ink"}`}>
+          {devices > 0
+            ? `Připojené telefony: ${devices}. Přijde do aplikace, kde je účet přihlášený.`
+            : "Zatím žádný připojený telefon: připojí se, až otevře aplikaci přihlášený/á s povolenými upozorněními."}
+        </p>
+        <button className={buttonSecondary} disabled={isSending || !body.trim()} type="submit">
+          <BellRing size={15} />
+          {isSending ? "Posílám…" : "Poslat upozornění"}
+        </button>
+      </div>
+      {result ? (
+        <p className={`rounded-lg border px-3 py-2 text-sm ${result.ok ? noticeTone.success : noticeTone.error}`}>{result.message}</p>
+      ) : null}
+    </form>
   );
 }
 

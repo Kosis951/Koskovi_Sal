@@ -45,6 +45,8 @@ struct AdminScreen: View {
                     VStack(spacing: 0) {
                         if session.canManageUsers {
                             AdminLink(icon: "person.2.badge.gearshape", title: "Uživatelé", detail: "Práva, žádosti trenérů, hesla") { AdminUsersView() }
+                            Divider().padding(.leading, 52)
+                            AdminLink(icon: "lightbulb", title: "Problémy a nápady", detail: "Co lidé poslali otazníkem v Účtu") { AdminFeedbackView() }
                         }
                         if session.canManageUsers && session.canSeeStats {
                             Divider().padding(.leading, 52)
@@ -127,9 +129,26 @@ struct AdminUser: Decodable, Identifiable, Hashable {
     var trainerRequest: String?
     // Labelled "TK Koškovi"; nil: a server that does not know it yet.
     var clubMember: Bool?
+    var firstName: String?
+    var lastName: String?
+    // The other account of the couple, and requests nobody confirmed yet
+    // (nil: a server that cannot put accounts together yet).
+    var partner: AdminPartner?
+    var partnerAsked: [AdminPartner]?
+    // Whose lessons at the camps the parent's account shows too (nil: a server
+    // that does not know it yet).
+    var children: [String]?
 
     var id: String { username }
     var roleValue: Role? { Role(rawValue: role) }
+    // First name and surname, or the name from the profile.
+    var fullName: String { [firstName, lastName].compactMap { $0 }.joined(separator: " ").ifEmpty(displayName ?? username) }
+    var lacksSurname: Bool { (lastName ?? "").isEmpty && roleValue != .admin }
+}
+
+struct AdminPartner: Decodable, Hashable {
+    let name: String
+    let username: String
 }
 
 struct TrainerRequest: Decodable, Identifiable, Hashable {

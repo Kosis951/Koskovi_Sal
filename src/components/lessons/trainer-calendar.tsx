@@ -109,6 +109,37 @@ export function TrainerCalendarPage({
   const [guestSlot, setGuestSlot] = useState<SlotTime | null>(null);
   // Lesson whose detail is open (from a click in the week calendar).
   const [openLessonId, setOpenLessonId] = useState("");
+  // Requests the trainer unticked "move it" for: confirmed at their time.
+  const [keepTimes, setKeepTimes] = useState<Set<string>>(() => new Set());
+  const confirmBody = (lesson: TrainerLesson) => ({
+    action: "confirm",
+    keepTime: Boolean(lesson.shiftTo) && keepTimes.has(lesson.id),
+  });
+  const shiftToggle = (lesson: TrainerLesson) =>
+    lesson.shiftTo ? (
+      <label className="mt-1.5 flex items-start gap-2 text-sm text-ink">
+        <input
+          checked={!keepTimes.has(lesson.id)}
+          className="mt-0.5 h-4 w-4 accent-[var(--k-accent)]"
+          onChange={(event) =>
+            setKeepTimes((current) => {
+              const next = new Set(current);
+              if (event.target.checked) {
+                next.delete(lesson.id);
+              } else {
+                next.add(lesson.id);
+              }
+              return next;
+            })
+          }
+          type="checkbox"
+        />
+        <span>
+          Posunout na {lesson.shiftTo.start}–{lesson.shiftTo.end}, pokud se dřívější čas nezaplní
+          <span className="block text-xs text-ink-muted">Když odškrtneš, lekce zůstane v tomhle čase a tanečník to uvidí.</span>
+        </span>
+      </label>
+    ) : null;
   const apiBase = `/api/lessons/${encodeURIComponent(trainer)}`;
   const openLesson = calendar
     ? [...calendar.requests, ...calendar.lessons, ...calendar.mine].find(
@@ -200,14 +231,16 @@ export function TrainerCalendarPage({
   }
 
   async function changeOpenLesson(action: "cancel" | "confirm" | "decline") {
-    if (await send(`/${openLessonId}`, "PATCH", { action })) {
+    const body = action === "confirm" && openLesson ? confirmBody(openLesson) : { action };
+
+    if (await send(`/${openLessonId}`, "PATCH", body)) {
       setOpenLessonId("");
     }
   }
 
-  async function login(username: string, password: string) {
+  async function login(username: string, password: string, remember: boolean) {
     try {
-      await loginAdmin(username, password);
+      await loginAdmin(username, password, remember);
       const next = await getAdminSession();
 
       setSession(
@@ -275,7 +308,7 @@ export function TrainerCalendarPage({
                       <button
                         className={`${smallButton} bg-accent text-white hover:bg-accent-hover`}
                         disabled={isBusy}
-                        onClick={() => send(`/${lesson.id}`, "PATCH", { action: "confirm" })}
+                        onClick={() => send(`/${lesson.id}`, "PATCH", confirmBody(lesson))}
                         type="button"
                       >
                         <Check size={14} />
@@ -290,6 +323,12 @@ export function TrainerCalendarPage({
                         <X size={14} />
                         Odmítnout
                       </button>
+                    </>
+                  )}
+                  renderInfo={(lesson) => (
+                    <>
+                      {moveInfo(lesson, false)}
+                      {shiftToggle(lesson)}
                     </>
                   )}
                   showRequester
@@ -543,6 +582,7 @@ export function TrainerCalendarPage({
             <span className={`justify-self-start rounded-full px-2.5 py-0.5 text-xs font-semibold ${statusBadge[openLesson.status].className}`}>
               {statusBadge[openLesson.status].label}
             </span>
+            {calendar.canManage && openLesson.status === "pending" ? shiftToggle(openLesson) : null}
             {calendar.canManage && openLesson.status === "pending" ? (
               <div className="grid grid-cols-2 gap-2">
                 <button
@@ -678,6 +718,7 @@ function buildBlocks(
           : undefined,
       start: slot.start,
       state: slot.state,
+      warn: slot.gap,
     };
   });
   const known = new Set(calendar.slots.map((slot) => slot.lessonId).filter(Boolean));
@@ -692,6 +733,7 @@ function buildBlocks(
         onClick: () => onOpenLesson(lesson.id),
         start: lesson.start,
         state: lesson.status,
+        warn: Boolean(lesson.shiftTo),
       });
     }
   }
@@ -777,6 +819,16 @@ function moveInfo(lesson: TrainerLesson, isOwn: boolean): ReactNode {
     return line(
       `Vaše lekce bude posunuta na ${lesson.shiftTo.start}–${lesson.shiftTo.end}, pokud se dřívější časy nezaplní (rozhodne se 24 h předem).`,
     );
+  }
+
+  if (!isOwn && lesson.shiftTo) {
+    return line(
+      `Před lekcí je volno – 24 h předem se posune na ${lesson.shiftTo.start}–${lesson.shiftTo.end}, pokud se dřívější časy nezaplní.`,
+    );
+  }
+
+  if (lesson.moveState === "kept") {
+    return line(isOwn ? "Trenér ti potvrdil tenhle čas, lekce se posouvat nebude." : "Potvrzeno bez posunu.");
   }
 
   if (!lesson.movedFrom || lesson.moveState === "declined") {
@@ -946,7 +998,10 @@ function SlotsCard({
                   const style = slotStyle[slot.state];
                   const content = (
                     <>
-                      <span className="block text-sm font-semibold tabular-nums">
+                      <span className="flex items-center gap-1 text-sm font-semibold tabular-nums">
+                        {slot.state === "free" && slot.shiftTo ? (
+                          <CircleAlert aria-label="Před tímto časem je volno" className="shrink-0 text-busy-ink" size={14} />
+                        ) : null}
                         {slot.start}–{slot.end}
                       </span>
                       <span className="block truncate text-xs">
@@ -1153,6 +1208,15 @@ function RequestForm({
           {slot.start}–{slot.end} · trenér {trainer}
         </p>
       </div>
+      {slot.shiftTo ? (
+        <p className={`flex items-start gap-1.5 rounded-lg border px-3 py-2 text-sm font-semibold ${noticeTone.warning}`}>
+          <CircleAlert className="mt-0.5 shrink-0" size={15} />
+          <span>
+            Před tímto časem je ještě volno. Lekce se obsazují od začátku, takže pokud se dřívější čas nezaplní, posune se tvoje lekce
+            24 h předem na {slot.shiftTo.start}–{slot.shiftTo.end} a dostaneš hodinu na potvrzení.
+          </span>
+        </p>
+      ) : null}
       <div>
         <p className="field-label">Přijdu</p>
         <div className="mt-1 flex gap-1.5">

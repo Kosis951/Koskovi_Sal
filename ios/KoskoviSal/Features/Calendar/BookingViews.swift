@@ -232,25 +232,18 @@ struct EditBookingView: View {
     @State private var title: String
     @State private var start: String
     @State private var end: String
-    @State private var eventType: String
+    @State private var choice: String
+    @State private var isClub: Bool
     @State private var day: Date
     @State private var isSaving = false
     @State private var error: String?
 
-    private static let eventTypes = [
-        ("seminar", "Seminář"),
-        ("soustredeni", "Soustředění"),
-        ("obsazeno", "Obsazeno"),
-    ]
+    private var eventType: String { BookingType.eventType(choice: choice, isClub: isClub) }
 
     // Type and day: not for a regular training, a lesson or the visiting
     // trainer's block (that one follows the schedule).
     private var canMove: Bool {
         !booking.isTraining && !booking.id.hasPrefix("rozpis-") && booking.bookingKind != "individual-lesson"
-    }
-
-    private static func kind(of booking: Booking) -> String {
-        booking.isBusy ? "obsazeno" : booking.eventType == "soustredeni" ? "soustredeni" : "seminar"
     }
 
     init(booking: Booking, model: HallModel, onSaved: @escaping () -> Void) {
@@ -260,7 +253,9 @@ struct EditBookingView: View {
         _title = State(initialValue: booking.title)
         _start = State(initialValue: booking.start)
         _end = State(initialValue: booking.end)
-        _eventType = State(initialValue: Self.kind(of: booking))
+        let kind = BookingType.of(booking)
+        _choice = State(initialValue: BookingType.choice(of: kind))
+        _isClub = State(initialValue: kind == "akce")
         _day = State(initialValue: Dates.date(booking.date) ?? Date())
     }
 
@@ -278,8 +273,10 @@ struct EditBookingView: View {
                     TextField("Název akce", text: $title)
                 }
                 if canMove {
-                    ChoicePills(options: Self.eventTypes, selection: $eventType)
-                    if eventType == "obsazeno", !booking.isBusy {
+                    ChoicePills(options: BookingType.choices, selection: $choice)
+                    if choice == "custom" {
+                        ToggleCard(title: "Klubová akce", detail: "Ukáže se i v Infu v Plánovaných akcích.", isOn: $isClub)
+                    } else if !booking.isBusy {
                         FieldNote(text: "Pravidelné tréninky v té době odpadnou.")
                     }
                     DateField(label: "Den", date: $day)
@@ -317,7 +314,7 @@ struct EditBookingView: View {
             if newTitle != booking.title {
                 try await model.rename(booking, to: newTitle)
             }
-            if canMove, eventType != Self.kind(of: booking) {
+            if canMove, eventType != BookingType.of(booking) {
                 try await model.setKind(booking, to: eventType)
             }
             let date = canMove ? Dates.key(day) : booking.date
@@ -336,7 +333,8 @@ struct AddBookingView: View {
     let model: HallModel
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
-    @State private var eventType = "seminar"
+    @State private var choice = "obsazeno"
+    @State private var isClub = false
     @State private var day: Date
     @State private var start = "17:00"
     @State private var end = "18:00"
@@ -344,12 +342,6 @@ struct AddBookingView: View {
     @State private var cleanup = false
     @State private var isSaving = false
     @State private var error: String?
-
-    private static let eventTypes = [
-        ("seminar", "Seminář"),
-        ("soustredeni", "Soustředění"),
-        ("obsazeno", "Obsazeno"),
-    ]
 
     init(model: HallModel, date: String) {
         self.model = model
@@ -361,17 +353,27 @@ struct AddBookingView: View {
             title: "Nová akce",
             subtitle: "Obsazenost sálu",
             primaryTitle: "Přidat akci",
-            primaryDisabled: name.trimmingCharacters(in: .whitespaces).isEmpty,
+            primaryDisabled: choice == "custom" && name.trimmingCharacters(in: .whitespaces).isEmpty,
             isWorking: isSaving,
             onPrimary: { Task { await save() } }
         ) {
             VStack(spacing: 14) {
-                FieldBox(label: "Název akce") {
-                    TextField("např. Seminář LAT", text: $name)
-                        .textInputAutocapitalization(.sentences)
-                }
-                ChoicePills(options: Self.eventTypes, selection: $eventType)
-                if eventType == "obsazeno" {
+                ChoicePills(options: BookingType.choices, selection: $choice)
+                if choice == "custom" {
+                    FieldBox(label: "Název akce") {
+                        TextField("např. Workshop salsy", text: $name)
+                            .textInputAutocapitalization(.sentences)
+                    }
+                    ToggleCard(
+                        title: "Klubová akce",
+                        detail: "Ukáže se i v Infu v Plánovaných akcích a v kalendáři bude označená.",
+                        isOn: $isClub
+                    )
+                } else {
+                    FieldBox(label: "Důvod (nepovinné)") {
+                        TextField(choice == "zavreno" ? "např. Svátek" : "např. Oprava podlahy", text: $name)
+                            .textInputAutocapitalization(.sentences)
+                    }
                     FieldNote(text: "Pravidelné tréninky v té době odpadnou.")
                 }
             }
@@ -428,9 +430,13 @@ struct AddBookingView: View {
         isSaving = true
         defer { isSaving = false }
 
+        let eventType = BookingType.eventType(choice: choice, isClub: isClub)
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+
         do {
             try await model.addBooking(
-                name: name.trimmingCharacters(in: .whitespaces),
+                // "Obsazeno" / "Zavřeno" without a reason is called so.
+                name: trimmed.isEmpty ? BookingType.label(of: eventType) : trimmed,
                 date: Dates.key(day),
                 start: start,
                 end: end,
@@ -441,6 +447,36 @@ struct AddBookingView: View {
             dismiss()
         } catch {
             self.error = error.localizedDescription
+        }
+    }
+}
+
+// What a hall booking is: "Obsazeno" and "Zavřeno" close the hall (the
+// trainings at that time are cancelled), a custom event can be a club event
+// ("akce", in Info's planned events too). Older seminars and camps count as
+// club events.
+enum BookingType {
+    static let choices = [("obsazeno", "Obsazeno"), ("zavreno", "Zavřeno"), ("custom", "Vlastní")]
+
+    static func of(_ booking: Booking) -> String {
+        if booking.isBusy { return booking.eventType == "zavreno" ? "zavreno" : "obsazeno" }
+        return ["akce", "seminar", "soustredeni"].contains(booking.eventType ?? "") ? "akce" : "vlastni"
+    }
+
+    static func choice(of eventType: String) -> String {
+        eventType == "obsazeno" || eventType == "zavreno" ? eventType : "custom"
+    }
+
+    static func eventType(choice: String, isClub: Bool) -> String {
+        choice == "custom" ? (isClub ? "akce" : "vlastni") : choice
+    }
+
+    static func label(of eventType: String) -> String {
+        switch eventType {
+        case "zavreno": return "Zavřeno"
+        case "obsazeno": return "Obsazeno"
+        case "akce": return "Klubová akce"
+        default: return "Akce"
         }
     }
 }

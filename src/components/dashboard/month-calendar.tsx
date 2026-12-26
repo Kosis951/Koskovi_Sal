@@ -14,6 +14,7 @@ export const itemDotClass: Record<CalendarItem["kind"], string> = {
   busy: "bg-busy-line",
   cancelled: "border border-line-strong bg-transparent",
   cleanup: "bg-cleanup-line",
+  closed: "bg-line-strong",
   event: "bg-event-line",
   training: "bg-training-line",
 };
@@ -22,6 +23,7 @@ const chipClass: Record<CalendarItem["kind"], string> = {
   busy: "bg-busy text-busy-ink",
   cancelled: "text-ink-soft line-through",
   cleanup: "bg-cleanup text-cleanup-ink",
+  closed: "pattern-closed text-ink-muted",
   event: "bg-event text-event-ink",
   training: "bg-training text-training-ink",
 };

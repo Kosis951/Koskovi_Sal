@@ -3,12 +3,21 @@ import { NextResponse } from "next/server";
 import { getUserProfile } from "@/lib/admin-users-db";
 import { readStoredAdminUsersSync, normalizeUsername } from "@/lib/auth";
 import { appSiteCors } from "@/lib/app-site";
-import { createNameLookup, getAdminAccess, isClubMember } from "@/lib/auth";
+import {
+  adminSessionCookie,
+  createNameLookup,
+  getAdminAccess,
+  getAdminSessionCookieOptions,
+  isClubMember,
+  rememberedSessionMaxAgeSeconds,
+  renewAdminSession,
+} from "@/lib/auth";
 
 export async function GET(request: Request) {
-  const access = getAdminAccess(await cookies());
+  const cookieStore = await cookies();
+  const access = getAdminAccess(cookieStore);
 
-  return NextResponse.json(
+  const response = NextResponse.json(
     {
       authenticated: Boolean(access),
       // Labelled as a member of the club.
@@ -25,6 +34,15 @@ export async function GET(request: Request) {
     },
     { headers: { ...appSiteCors(request), "Cache-Control": "no-store" } },
   );
+
+  // A remembered login gets a fresh year while it is used.
+  const renewed = renewAdminSession(cookieStore.get(adminSessionCookie)?.value);
+
+  if (renewed) {
+    response.cookies.set(adminSessionCookie, renewed, getAdminSessionCookieOptions(rememberedSessionMaxAgeSeconds));
+  }
+
+  return response;
 }
 
 function trainerRequestOf(username: string) {

@@ -26,9 +26,101 @@ export type Announcement = {
   id: string;
   kind: AnnouncementKind;
   pinned: boolean;
+  // A vote under it ("Přijdu / Nepřijdu", "Ano / Ne"…).
+  poll?: AnnouncementPoll;
   title: string;
   updatedAt?: string;
 };
+
+export type AnnouncementPoll = {
+  // No more answers (closed by those who write the announcements).
+  closed?: boolean;
+  // How many chose each option.
+  counts: number[];
+  // Interest in lessons (a visiting trainer): one says how many lessons they
+  // want, up to this. The options are then "1 lekce" … (index + 1 lessons), so
+  // an app that does not know this shows a plain vote.
+  lessons?: number;
+  // All the lessons wanted together (with `lessons`).
+  totalLessons?: number;
+  // The viewer's own answer (index into options), if any.
+  mine: number | null;
+  options: string[];
+  // With `lessons`, a couple of partners has one answer together: how many
+  // people are interested (a couple is two; `counts` has it once)…
+  people?: number;
+  // …and the name of the viewer's partner, whom the answer counts for too.
+  partner?: string;
+  // Who answered what: only for those who write the announcements.
+  voters?: Array<{ choice: number; name: string }>;
+};
+
+export const maxPollOptions = 6;
+export const maxPollLessons = 10;
+export const defaultPollLessons = 4;
+
+// What the announcement's vote is: own options, or interest in lessons.
+export type PollSpec = string[] | { lessons: number };
+
+// "1 lekce", "2 lekce", "5 lekcí"
+export function lessonsText(count: number) {
+  return `${count} ${count === 1 ? "lekce" : count < 5 ? "lekce" : "lekcí"}`;
+}
+
+export function lessonOptions(max: number) {
+  return Array.from({ length: max }, (_, index) => lessonsText(index + 1));
+}
+export const maxPollOptionLength = 40;
+export const pollPresets = [
+  ["Přijdu", "Nepřijdu"],
+  ["Ano", "Ne"],
+  ["Přijdu", "Možná", "Nepřijdu"],
+];
+
+// The options as sent: trimmed, without empty ones and repeats, or
+// { lessons: max }. A string says what is wrong; null: no vote.
+export function parsePollOptions(value: unknown): PollSpec | null | string {
+  if (value === null || value === false || (Array.isArray(value) && value.length === 0)) {
+    return null;
+  }
+
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    const lessons = Number((value as { lessons?: unknown }).lessons);
+
+    if (!Number.isInteger(lessons) || lessons < 1 || lessons > maxPollLessons) {
+      return `Počet lekcí může být 1 až ${maxPollLessons}.`;
+    }
+
+    return { lessons };
+  }
+
+  if (!Array.isArray(value)) {
+    return "Neplatné hlasování.";
+  }
+
+  const options = [
+    ...new Set(
+      value
+        .filter((option): option is string => typeof option === "string")
+        .map((option) => option.replace(/\s+/g, " ").trim())
+        .filter(Boolean),
+    ),
+  ];
+
+  if (options.length < 2) {
+    return "Hlasování potřebuje aspoň dvě různé možnosti.";
+  }
+
+  if (options.length > maxPollOptions) {
+    return `Hlasování může mít nejvýš ${maxPollOptions} možností.`;
+  }
+
+  if (options.some((option) => option.length > maxPollOptionLength)) {
+    return `Možnost může mít nejvýš ${maxPollOptionLength} znaků.`;
+  }
+
+  return options;
+}
 
 // A camp, a seminar… that is coming.
 export type PlannedItem = {
@@ -37,7 +129,8 @@ export type PlannedItem = {
   isWarning: boolean;
   // "Přihlášky jsou spuštěné", "Seminář"…
   label: string;
-  // Where it leads ("/soustredeni/<id>"), if anywhere.
+  // Where it leads ("/soustredeni/<id>" to register, "/soustredeni/<id>/rozpis"
+  // to the published timetable), if anywhere.
   link: string | null;
   title: string;
   to: string;
@@ -49,7 +142,8 @@ export type InfoOverview = {
   // Full: the accommodation is taken (every day).
   camps: Array<{ from: string; id: string; isFull: boolean; title: string; to: string }>;
   canEdit: boolean;
-  // The person's own registrations for camps.
+  // The person's own registrations for camps, and those they have hidden.
+  hiddenMine: MyCamp[];
   mine: MyCamp[];
   // Everything that is coming, by date (`camps` and `upcoming` together; those
   // two are for the apps that do not know this).

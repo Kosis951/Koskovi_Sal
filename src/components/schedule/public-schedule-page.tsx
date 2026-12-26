@@ -6,7 +6,14 @@ import { useState, type FormEvent } from "react";
 import { useNow } from "@/components/dashboard/use-now";
 import { LessonsSubnav } from "@/components/lessons/lessons-subnav";
 import { ScheduleView, type ScheduleLesson } from "@/components/schedule/schedule-view";
-import { SwapForm, SwapsCard } from "@/components/schedule/swaps";
+import {
+  LessonPicker,
+  optionKey,
+  SwapForm,
+  SwapsCard,
+  swapWishText,
+  type LessonOption,
+} from "@/components/schedule/swaps";
 import { AppHeader, type HeaderSession } from "@/components/ui/app-header";
 import { Sheet } from "@/components/ui/sheet";
 import { buttonPrimary, chipClass, eyebrow, noticeTone, pageContainer } from "@/components/ui/styles";
@@ -15,7 +22,7 @@ import {
   cancelUntilKey,
   formatDayKey,
   lessonKey,
-  addDaysToKey,
+  canStillMove,
   lessonRequestKinds,
   type LessonRequestKinds,
   type ScheduleDay,
@@ -24,6 +31,7 @@ import type { ScheduleSwap } from "@/lib/schedule-swaps-db";
 
 const lessonDay = new Intl.DateTimeFormat("cs-CZ", { day: "numeric", month: "numeric", weekday: "long" });
 const pragueDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Prague" });
+const pragueTime = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hourCycle: "h23", minute: "2-digit", timeZone: "Europe/Prague" });
 
 export type ScheduleTab = {
   days: ScheduleDay[];
@@ -71,10 +79,11 @@ export function PublicSchedulePage({
   const now = useNow();
   const canRequest = !isDraft && requestsOpen && Boolean(now);
   const todayKey = now ? pragueDate.format(now) : "";
-  const kindsFor = (date: string) => lessonRequestKinds(days, date, todayKey);
+  const nowTime = now ? pragueTime.format(now) : "";
+  const kindsFor = (lesson: ScheduleLesson) => lessonRequestKinds(days, lesson.date, lesson.start, todayKey, nowTime);
   const isMine = (lesson: ScheduleLesson) => mineKeys.has(`${lesson.date}|${lesson.start}`);
   // The own lesson can be swapped until the day before (with a lesson on a later day, until the day before it).
-  const canSwap = (lesson: ScheduleLesson) => Boolean(session) && isMine(lesson) && todayKey <= addDaysToKey(lesson.date, -1);
+  const canSwap = (lesson: ScheduleLesson) => Boolean(session) && isMine(lesson) && canStillMove(lesson.date, lesson.start, todayKey, nowTime);
   const cancelUntil = cancelUntilKey(days);
 
   async function logout() {
@@ -87,7 +96,7 @@ export function PublicSchedulePage({
       <AppHeader activeTab="lessons" onLogout={logout} session={session} />
 
       <main className={`${pageContainer} py-5 lg:py-8`}>
-        <div className="mx-auto grid max-w-5xl grid-cols-1 gap-5">
+        <div className="mx-auto grid max-w-5xl grid-cols-1 gap-5 xl:max-w-7xl">
           <LessonsSubnav active="schedule" session={session} />
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
@@ -150,7 +159,7 @@ export function PublicSchedulePage({
               />
               <ScheduleView
                 canRequest={(lesson) => {
-                  const kinds = kindsFor(lesson.date);
+                  const kinds = kindsFor(lesson);
                   return kinds.cancel || kinds.move || canSwap(lesson);
                 }}
                 days={days}
@@ -163,7 +172,7 @@ export function PublicSchedulePage({
                   {cancelUntil && todayKey <= cancelUntil
                     ? `Nemůžeš na lekci? Klikni na křížek u svého řádku: zrušit ji jde do ${formatDayKey(cancelUntil)} (týden před příjezdem trenéra), `
                     : "Zrušit lekci už přes rozpis nejde (šlo týden před příjezdem trenéra). "}
-                  o přesun můžeš požádat nejpozději 2 dny před lekcí – nemusí ale vyjít. Potom už jen po osobní domluvě s
+                  o přesun nebo prohození můžeš požádat nejpozději 4 hodiny před lekcí (prohození pak ostatní potvrdí do 2 hodin před) – nemusí ale vyjít. Potom už jen po osobní domluvě s
                   organizátorem.
                 </p>
               )}
@@ -181,8 +190,11 @@ export function PublicSchedulePage({
       <Sheet onClose={() => setRequestLesson(null)} open={requestLesson !== null} title="Zrušit nebo přesunout lekci">
         {requestLesson ? (
           <RequestForm
+            days={days}
             key={lessonKey(requestLesson)}
-            kinds={kindsFor(requestLesson.date)}
+            kinds={kindsFor(requestLesson)}
+            nowTime={nowTime}
+            todayKey={todayKey}
             lesson={requestLesson}
             swap={
               canSwap(requestLesson)
@@ -191,6 +203,7 @@ export function PublicSchedulePage({
                       days={days}
                       lesson={requestLesson}
                       mineKeys={mineKeys}
+                      nowTime={nowTime}
                       onSent={(next, message) => {
                         if (next) {
                           setSwaps(next);
@@ -218,19 +231,41 @@ export function PublicSchedulePage({
 // Asks the hall managers to cancel a lesson or move it; nothing in the
 // schedule changes until they do.
 function RequestForm({
+  days,
   kinds,
   lesson,
+  nowTime,
   onSent,
   swap,
+  todayKey,
 }: {
+  days: ScheduleDay[];
   kinds: LessonRequestKinds;
   lesson: ScheduleLesson;
+  nowTime: string;
   onSent: (message: string) => void;
   // Swapping with another couple (the own lesson, signed in).
   swap: React.ReactNode;
+  todayKey: string;
 }) {
   const [kind, setKind] = useState<"cancel" | "move" | "swap">(kinds.cancel ? "cancel" : kinds.move ? "move" : "swap");
-  const [preferred, setPreferred] = useState("");
+  // Where to move: another couple's lesson picked in the schedule, or a time written by hand.
+  const moveOptions: LessonOption[] = days.flatMap((day) =>
+    day.dateKey && day.dateKey >= todayKey
+      ? day.rows
+          .filter(
+            (row) =>
+              row.kind === "lesson" &&
+              row.start &&
+              !(day.dateKey === lesson.date && row.start === lesson.start) &&
+              canStillMove(day.dateKey as string, row.start, todayKey, nowTime),
+          )
+          .map((row) => ({ date: day.dateKey as string, start: row.start as string, text: row.text }))
+      : [],
+  );
+  const [target, setTarget] = useState<LessonOption | null>(null);
+  const [typed, setTyped] = useState("");
+  const preferred = target ? swapWishText(target) : typed.trim();
   const [requesterName, setRequesterName] = useState(lesson.lessonName);
   const [phone, setPhone] = useState("");
   const [note, setNote] = useState("");
@@ -312,16 +347,37 @@ function RequestForm({
         </p>
       ) : null}
       {kind === "move" ? (
-        <label className="field-label">
-          Kdy by se ti hodilo
+        <div className="field-label">
+          Kam přesunout
+          {moveOptions.length ? (
+            <>
+              <span className="mt-1 block text-xs font-normal text-ink-soft">
+                Klikni na lekci, se kterou by ses prohodil/a, nebo dole napiš jiný čas.
+              </span>
+              <div className="mt-2">
+                <LessonPicker
+                  onPick={(option) => {
+                    setTarget(target && optionKey(target) === optionKey(option) ? null : option);
+                    setTyped("");
+                  }}
+                  options={moveOptions}
+                  value={target ? optionKey(target) : ""}
+                />
+              </div>
+            </>
+          ) : null}
           <input
-            className="field-input mt-1"
+            aria-label="Jiný čas"
+            className="field-input mt-2"
             maxLength={120}
-            onChange={(event) => setPreferred(event.target.value)}
-            placeholder="např. pátek po 14:00"
-            value={preferred}
+            onChange={(event) => {
+              setTyped(event.target.value);
+              setTarget(null);
+            }}
+            placeholder={moveOptions.length ? "nebo jiný čas, např. pátek po 14:00" : "např. pátek po 14:00"}
+            value={typed}
           />
-        </label>
+        </div>
       ) : null}
       <label className="field-label">
         Tvoje jméno
@@ -364,7 +420,7 @@ function RequestForm({
       <p className="text-xs text-ink-soft">
         Lekce platí, dokud ti ji nezrušíme nebo nepřesuneme. Žádost uvidí jen správci sálu.
       </p>
-      <button className={`${buttonPrimary} h-11`} disabled={isSending || !requesterName.trim()} type="submit">
+      <button className={`${buttonPrimary} h-11`} disabled={isSending || !requesterName.trim() || (kind === "move" && !preferred)} type="submit">
         <Send size={16} />
         {isSending ? "Odesílám…" : "Potvrdit a odeslat"}
       </button>

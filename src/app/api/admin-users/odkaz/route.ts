@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireUserManager } from "@/lib/api-auth";
+import { logAdminAction } from "@/lib/audit-log";
 import { getAdminRole } from "@/lib/auth";
 import { isMailOn } from "@/lib/mail";
 import { sendResetLink } from "@/lib/password-reset";
@@ -25,7 +26,11 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ message: "Tomuhle účtu odkaz poslat nejde." }, { status: 400 });
   }
 
-  return (await sendResetLink(username, true))
-    ? NextResponse.json({ message: `Odkaz na nové heslo je odeslaný uživateli ${username}.` })
-    : NextResponse.json({ message: "Odeslat se to nepodařilo. Má účet vyplněný e-mail?" }, { status: 400 });
+  if (await sendResetLink(username, true)) {
+    logAdminAction(auth.access.username, "account.reset", username);
+
+    return NextResponse.json({ message: `Odkaz na nové heslo je odeslaný uživateli ${username}.` });
+  }
+
+  return NextResponse.json({ message: "Odeslat se to nepodařilo. Má účet vyplněný e-mail?" }, { status: 400 });
 }

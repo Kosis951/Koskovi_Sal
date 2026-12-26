@@ -21,6 +21,46 @@ extension UIColor {
     }
 }
 
+// Light or dark, as chosen in Účet → Nastavení aplikace ("system": as the phone is).
+enum Appearance: String, CaseIterable {
+    case system, light, dark
+
+    static let storageKey = "appearance"
+
+    var title: String {
+        switch self {
+        case .system: "Podle telefonu"
+        case .light: "Světlý"
+        case .dark: "Tmavý"
+        }
+    }
+
+    var scheme: ColorScheme? {
+        switch self {
+        case .system: nil
+        case .light: .light
+        case .dark: .dark
+        }
+    }
+
+    var interfaceStyle: UIUserInterfaceStyle {
+        switch self {
+        case .system: .unspecified
+        case .light: .light
+        case .dark: .dark
+        }
+    }
+
+    // Alerts and sheets of UIKit too: the whole window.
+    static func apply(_ value: Appearance) {
+        for scene in UIApplication.shared.connectedScenes {
+            for window in (scene as? UIWindowScene)?.windows ?? [] {
+                window.overrideUserInterfaceStyle = value.interfaceStyle
+            }
+        }
+    }
+}
+
 // A calendar item's look: background, text and border.
 struct KindStyle {
     let background: Color
@@ -84,6 +124,7 @@ enum Theme {
 
     static func style(for booking: Booking) -> KindStyle {
         if booking.isTraining { return training }
+        if booking.isClosed { return closed }
         return booking.isBusy ? busy : event
     }
 }
@@ -160,9 +201,30 @@ struct CardModifier: ViewModifier {
     }
 }
 
+// A column with a time ("11:15") in a row: grows with the system text size
+// and never breaks the time into two lines.
+struct TimeColumnModifier: ViewModifier {
+    let width: CGFloat
+    let alignment: Alignment
+    // 1 at the default text size, more with larger text.
+    @ScaledMetric(relativeTo: .subheadline) private var scale: CGFloat = 1
+
+    func body(content: Content) -> some View {
+        content
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
+            .frame(minWidth: width * scale, alignment: alignment)
+    }
+}
+
 extension View {
     func card(padding: CGFloat = 16) -> some View {
         modifier(CardModifier(padding: padding))
+    }
+
+    // Instead of .frame(width:) for times, which breaks "11:15" with large text.
+    func timeColumn(width: CGFloat = 50, alignment: Alignment = .leading) -> some View {
+        modifier(TimeColumnModifier(width: width, alignment: alignment))
     }
 
     // The page behind cards.

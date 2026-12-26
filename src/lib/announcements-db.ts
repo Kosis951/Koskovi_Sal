@@ -4,20 +4,26 @@ import {
   audienceOf,
   maxAnnouncementBodyLength,
   maxAnnouncementTitleLength,
+  lessonOptions,
+  parsePollOptions,
   type Announcement,
+  type PollSpec,
   type AnnouncementAudience,
   type AnnouncementKind,
   type InfoOverview,
   type PlannedItem,
 } from "@/lib/announcements";
 import { getBookings, isScheduleBookingId } from "@/lib/bookings-db";
-import { isClubMember, type AdminAccess } from "@/lib/auth";
+import { createNameLookup, isClubMember, normalizeUsername, type AdminAccess } from "@/lib/auth";
+import { getTimetables } from "@/lib/camp-plan-db";
 import { sortedDays } from "@/lib/camps";
 import { campViewer, getActiveCamps, getFreePlaces, getMyCamps, getPlannedCamps } from "@/lib/camps-db";
 import { getDb } from "@/lib/db";
+import { getPartnerMap } from "@/lib/partners-db";
 import { can } from "@/lib/permissions";
 import { addDaysToKey } from "@/lib/public-schedule";
 import { getPublishedSchedules, scheduleRange } from "@/lib/public-schedule-db";
+import { hallEventLabels, isClubEvent, isHallEventType } from "@/lib/schedule";
 import { getTodayItems } from "@/lib/push-notifications";
 
 const maxListed = 50;
@@ -31,6 +37,8 @@ type Row = {
   id: string;
   kind: string;
   pinned: number;
+  poll: string | null;
+  poll_closed_at: string | null;
   title: string;
   updated_at: string | null;
 };
@@ -40,10 +48,38 @@ export type AnnouncementInput = {
   body: string;
   kind: AnnouncementKind;
   pinned: boolean;
+  // The vote's options or { lessons: max }; null: none; undefined (an app
+  // that does not know votes yet): the stored one stays when editing.
+  poll?: PollSpec | null;
   title: string;
 };
 
-function fromRow(row: Row): Announcement {
+// Who looks: their own answer, and whether they see who voted what.
+export type PollViewer = { canSeeVoters: boolean; username: string | null };
+
+// Own options, or "1 lekce" … for interest in lessons (`lessons`: the most).
+function pollOptions(row: Row): { lessons?: number; options: string[] } | null {
+  try {
+    const spec = row.poll ? (JSON.parse(row.poll) as unknown) : null;
+
+    if (spec && typeof spec === "object" && !Array.isArray(spec)) {
+      const lessons = Number((spec as { lessons?: unknown }).lessons);
+      return Number.isInteger(lessons) && lessons > 0 ? { lessons, options: lessonOptions(lessons) } : null;
+    }
+
+    return Array.isArray(spec) && spec.every((option) => typeof option === "string") ? { options: spec } : null;
+  } catch {
+    return null;
+  }
+}
+
+function optionCount(spec: PollSpec | null | undefined) {
+  return !spec ? 0 : Array.isArray(spec) ? spec.length : spec.lessons;
+}
+
+function fromRow(row: Row, viewer?: PollViewer): Announcement {
+  const spec = pollOptions(row);
+
   return {
     audience: audienceOf(row.audience),
     body: row.body,
@@ -51,8 +87,66 @@ function fromRow(row: Row): Announcement {
     id: row.id,
     kind: announcementKinds.find((item) => item.value === row.kind)?.value ?? "info",
     pinned: row.pinned === 1,
+    ...(spec && {
+      poll: { ...pollOf(row.id, spec.options, viewer, spec.lessons), ...(row.poll_closed_at && { closed: true }) },
+    }),
     title: row.title,
     updatedAt: row.updated_at ?? undefined,
+  };
+}
+
+type Vote = { choice: number; username: string };
+
+// Interest in lessons is the couple's: of two partners' answers (each gave
+// their own before they became partners) the later one counts.
+function coupleVotes(votes: Vote[], partners: Map<string, string>) {
+  const latest = new Map<string, Vote>();
+
+  for (const vote of votes) {
+    const partner = partners.get(vote.username);
+    const key = partner ? [vote.username, normalizeUsername(partner)].sort().join("|") : vote.username;
+    latest.delete(key);
+    latest.set(key, vote);
+  }
+
+  return [...latest.values()];
+}
+
+function pollOf(id: string, options: string[], viewer?: PollViewer, lessons?: number) {
+  const stored = getDb()
+    .prepare("SELECT username, choice FROM announcement_votes WHERE announcement_id = ? ORDER BY voted_at")
+    .all(id) as Vote[];
+  const partners = lessons ? getPartnerMap() : new Map<string, string>();
+  const votes = lessons ? coupleVotes(stored, partners) : stored;
+  const own = viewer?.username ? normalizeUsername(viewer.username) : null;
+  const partner = own ? partners.get(own) : undefined;
+  const mine = votes.find((vote) => vote.username === own || (partner && vote.username === normalizeUsername(partner)));
+  const names = viewer?.canSeeVoters || partner ? createNameLookup() : null;
+
+  const counts = options.map((_, index) => votes.filter((vote) => vote.choice === index).length);
+
+  return {
+    counts,
+    ...(lessons && {
+      lessons,
+      ...(partner && { partner: names?.fullName(partner) }),
+      people: votes.reduce((sum, vote) => sum + (partners.has(vote.username) ? 2 : 1), 0),
+      totalLessons: counts.reduce((sum, count, index) => sum + count * (index + 1), 0),
+    }),
+    mine: mine?.choice ?? null,
+    options,
+    ...(viewer?.canSeeVoters &&
+      names && {
+        voters: votes
+          .filter((vote) => vote.choice < options.length)
+          .map((vote) => ({
+            choice: vote.choice,
+            name: [vote.username, partners.get(vote.username)]
+              .filter((username) => username !== undefined)
+              .map((username) => names.fullName(username))
+              .join(" a "),
+          })),
+      }),
   };
 }
 
@@ -74,30 +168,47 @@ export function parseAnnouncement(value: unknown): AnnouncementInput | string {
     return `Text může mít nejvýš ${maxAnnouncementBodyLength} znaků.`;
   }
 
+  const poll = input.poll === undefined ? undefined : parsePollOptions(input.poll);
+
+  if (typeof poll === "string") {
+    return poll;
+  }
+
   return {
     audience: audienceOf(input.audience),
     body,
     kind: announcementKinds.find((item) => item.value === input.kind)?.value ?? "info",
     pinned: input.pinned === true,
+    poll,
     title,
   };
 }
 
-function readAnnouncement(id: string) {
+export function readAnnouncement(id: string, viewer?: PollViewer) {
   const row = getDb().prepare("SELECT * FROM announcements WHERE id = ?").get(id) as Row | undefined;
 
-  return row ? fromRow(row) : null;
+  return row ? fromRow(row, viewer) : null;
+}
+
+// Whether this person may read it (and so vote).
+export function canSeeAnnouncement(announcement: Announcement, viewer: { isClub: boolean; isSignedIn: boolean }) {
+  return (
+    announcement.audience === "all" ||
+    (announcement.audience === "members" ? viewer.isSignedIn : viewer.isClub)
+  );
 }
 
 // Pinned first, then the newest; what the viewer may read.
-export function getAnnouncements(viewer: { isClub: boolean; isSignedIn: boolean }) {
+export function getAnnouncements(viewer: { isClub: boolean; isSignedIn: boolean } & Partial<PollViewer>) {
+  const pollViewer = { canSeeVoters: viewer.canSeeVoters ?? false, username: viewer.username ?? null };
+
   return (
     getDb()
       .prepare("SELECT * FROM announcements ORDER BY pinned DESC, created_at DESC LIMIT ?")
       .all(maxListed * 2) as Row[]
   )
-    .map(fromRow)
-    .filter((item) => item.audience === "all" || (item.audience === "members" ? viewer.isSignedIn : viewer.isClub))
+    .map((row) => fromRow(row, pollViewer))
+    .filter((item) => canSeeAnnouncement(item, viewer))
     .slice(0, maxListed);
 }
 
@@ -106,22 +217,85 @@ export function addAnnouncement(input: AnnouncementInput, actor: string): Announ
 
   getDb()
     .prepare(
-      `INSERT INTO announcements (id, title, body, kind, audience, pinned, created_by, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO announcements (id, title, body, kind, audience, pinned, poll, created_by, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
-    .run(id, input.title, input.body, input.kind, input.audience, input.pinned ? 1 : 0, actor, new Date().toISOString());
+    .run(
+      id,
+      input.title,
+      input.body,
+      input.kind,
+      input.audience,
+      input.pinned ? 1 : 0,
+      input.poll ? JSON.stringify(input.poll) : null,
+      actor,
+      new Date().toISOString(),
+    );
 
   return readAnnouncement(id)!;
 }
 
 export function updateAnnouncement(id: string, input: AnnouncementInput) {
-  getDb()
-    .prepare(
+  const db = getDb();
+
+  db.transaction(() => {
+    db.prepare(
       "UPDATE announcements SET title = ?, body = ?, kind = ?, audience = ?, pinned = ?, updated_at = ? WHERE id = ?",
-    )
-    .run(input.title, input.body, input.kind, input.audience, input.pinned ? 1 : 0, new Date().toISOString(), id);
+    ).run(input.title, input.body, input.kind, input.audience, input.pinned ? 1 : 0, new Date().toISOString(), id);
+
+    if (input.poll !== undefined) {
+      db.prepare("UPDATE announcements SET poll = ? WHERE id = ?").run(input.poll ? JSON.stringify(input.poll) : null, id);
+
+      // A vote taken away and later added again starts open.
+      if (!input.poll) {
+        db.prepare("UPDATE announcements SET poll_closed_at = NULL WHERE id = ?").run(id);
+      }
+
+      // Answers stay with options that stayed in place (a fixed typo keeps
+      // the votes); the rest are gone.
+      db.prepare("DELETE FROM announcement_votes WHERE announcement_id = ? AND choice >= ?").run(id, optionCount(input.poll));
+    }
+  })();
 
   return readAnnouncement(id);
+}
+
+// One's answer (index of the option), or null to take it back. False when
+// the announcement has no such option. Interest in lessons is shared by a
+// couple: either of them changes it or takes it back for both.
+export function voteAnnouncement(id: string, username: string, choice: number | null) {
+  const announcement = readAnnouncement(id);
+
+  if (!announcement?.poll || (choice !== null && (choice < 0 || choice >= announcement.poll.options.length))) {
+    return false;
+  }
+
+  const key = normalizeUsername(username);
+  const partner = announcement.poll.lessons ? getPartnerMap().get(key) : undefined;
+  const db = getDb();
+
+  db.transaction(() => {
+    for (const name of partner ? [key, normalizeUsername(partner)] : [key]) {
+      db.prepare("DELETE FROM announcement_votes WHERE announcement_id = ? AND username = ?").run(id, name);
+    }
+
+    if (choice !== null) {
+      db.prepare(
+        "INSERT INTO announcement_votes (announcement_id, username, choice, voted_at) VALUES (?, ?, ?, ?)",
+      ).run(id, key, choice, new Date().toISOString());
+    }
+  })();
+
+  return true;
+}
+
+// Stops taking answers (they stay), or takes them again. False: no such vote.
+export function setPollClosed(id: string, closed: boolean) {
+  return (
+    getDb()
+      .prepare("UPDATE announcements SET poll_closed_at = ? WHERE id = ? AND poll IS NOT NULL")
+      .run(closed ? new Date().toISOString() : null, id).changes > 0
+  );
 }
 
 export function deleteAnnouncement(id: string) {
@@ -136,8 +310,10 @@ export async function getInfoOverview(access: AdminAccess | null): Promise<InfoO
 
   return {
     announcements: getAnnouncements({
+      canSeeVoters: can.editNews(access),
       isClub: access !== null && (isClubMember(access.username) || can.editNews(access)),
       isSignedIn: access !== null,
+      username: access?.username ?? null,
     }),
     camps: getActiveCamps(campViewer(access)).map((camp) => {
       const days = sortedDays(camp);
@@ -154,6 +330,7 @@ export async function getInfoOverview(access: AdminAccess | null): Promise<InfoO
     canEdit: can.editNews(access),
     schedule: scheduleNow(todayKey),
     today: await getTodayItems(todayKey),
+    hiddenMine: access ? getMyCamps(access.username, true) : [],
     mine: access ? getMyCamps(access.username) : [],
     planned: plannedItems(access, upcoming),
     upcoming,
@@ -169,28 +346,33 @@ function plannedItems(access: AdminAccess | null, upcoming: InfoOverview["upcomi
   const mine = new Set(
     (access ? getMyCamps(access.username) : []).filter((item) => !item.cancelledAt).map((item) => item.campId),
   );
+  const timetables = new Set(getTimetables().map((item) => item.id));
   const camps = getPlannedCamps(campViewer(access)).map((camp): PlannedItem => {
     const days = sortedDays(camp);
     const free = Object.values(getFreePlaces(camp));
     const isFull = free.length > 0 && free.every((left) => left <= 0);
     const isMine = mine.has(camp.id);
+    // Who can still register gets there first; the timetable is in Info too.
+    const isTimetable = timetables.has(camp.id) && (isMine || !camp.isActive);
 
     return {
       campId: camp.id,
       from: days[0].date,
       isWarning: camp.isActive && isFull && !isMine,
-      label: isMine
-        ? "Máš odeslanou přihlášku"
-        : camp.isActive
-          ? isFull
-            ? camp.ownAccommodation === "never"
-              ? "Obsazeno"
-              : "Ubytování je obsazené, možnost vlastního ubytování"
-            : "Přihlášky jsou spuštěné"
-          : camp.isOpen
-            ? "Přihlášky skončily"
-            : "Přihlášky teď nejsou spuštěné",
-      link: camp.isActive ? `/soustredeni/${camp.id}` : null,
+      label: isTimetable
+        ? "Rozpis lekcí je zveřejněný"
+        : isMine
+          ? "Máš odeslanou přihlášku"
+          : camp.isActive
+            ? isFull
+              ? camp.ownAccommodation === "never"
+                ? "Obsazeno"
+                : "Ubytování je obsazené, možnost vlastního ubytování"
+              : "Přihlášky jsou spuštěné"
+            : camp.isOpen
+              ? "Přihlášky skončily"
+              : "Přihlášky teď nejsou spuštěné",
+      link: isTimetable ? `/soustredeni/${camp.id}/rozpis` : camp.isActive ? `/soustredeni/${camp.id}` : null,
       title: camp.title,
       to: days[days.length - 1].date,
     };
@@ -208,7 +390,7 @@ function plannedItems(access: AdminAccess | null, upcoming: InfoOverview["upcomi
       .map((event) => ({
         from: event.from,
         isWarning: false,
-        label: event.eventType === "seminar" ? "Seminář" : "Soustředění",
+        label: isHallEventType(event.eventType) ? hallEventLabels[event.eventType] : "Akce",
         link: null,
         title: event.title,
         to: event.to,
@@ -233,13 +415,13 @@ function scheduleNow(todayKey: string): InfoOverview["schedule"] {
   };
 }
 
-// Camps and seminars, the days of one event together.
+// Club events (and older camps and seminars), the days of one event together.
 async function upcomingEvents(todayKey: string): Promise<InfoOverview["upcoming"]> {
   const until = addDaysToKey(todayKey, upcomingDays);
   const events = (await getBookings())
     .filter(
       (booking) =>
-        (booking.eventType === "soustredeni" || booking.eventType === "seminar") &&
+        isClubEvent(booking.eventType) &&
         // The visiting trainer's seminars belong to the schedule.
         !isScheduleBookingId(booking.id) &&
         booking.date > todayKey &&

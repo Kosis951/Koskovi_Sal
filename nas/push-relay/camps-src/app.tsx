@@ -2,18 +2,20 @@
 // plans, and the registration for a camp – mainly for people outside the club.
 // Everything is read from the web and sent to it; nothing is kept here. Built
 // by scripts/build-app-site.mts. Addresses: #/ (the list), #/akce/<id>,
-// #/prihlaska/<token> (after #, so the secret token stays in the browser).
-import { CalendarDays, ChevronLeft, ChevronRight, LogIn, LogOut, MapPin, Moon, Music, Sun, Tent } from "lucide-react";
+// #/rozpis/<id>, #/prihlaska/<token> (after #, so the secret token stays in the browser).
+import { CalendarClock, CalendarDays, ChevronLeft, ChevronRight, LogIn, LogOut, MapPin, Moon, Music, Sun, Tent } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { CampForm, type CampPerson } from "@/components/camps/camp-form";
 import { CampPaymentContent } from "@/components/camps/camp-payment-content";
+import { CampTimetableContent } from "@/components/camps/camp-timetable-content";
 import { ExternalNotice } from "@/components/camps/external-notice";
 import { LoginForm } from "@/components/dashboard/login-form";
 import { eyebrow, noticeTone, pageContainer } from "@/components/ui/styles";
 import type { PlannedItem } from "@/lib/announcements";
 import type { CampPayment } from "@/lib/camp-payment";
 import type { OwnPlanLesson } from "@/lib/camp-plan";
+import type { SeenTimetable } from "@/lib/camp-timetable";
 import {
   campStyles,
   formatCampDay,
@@ -30,7 +32,7 @@ const web = document.documentElement.dataset.web || "https://sal.tkkoskovi.cz";
 const tokensKey = "koskovi-prihlasky";
 
 type ListedCamp = PublicCamp & { freePlaces: FreePlaces; isActive: boolean };
-type Overview = { camps: ListedCamp[]; mine?: MyCamp[]; planned: PlannedItem[] };
+type Overview = { camps: ListedCamp[]; hiddenMine?: MyCamp[]; mine?: MyCamp[]; planned: PlannedItem[] };
 type Session = { authenticated?: boolean; clubMember?: boolean; displayName?: string | null; username?: string | null } | null;
 type Payment = { camp: PublicCamp; cancellation: CampCancellation | null; lessonPlan?: OwnPlanLesson[]; payment: CampPayment | null; registration: CampRegistration };
 
@@ -133,8 +135,9 @@ function App() {
       <main className={`${pageContainer} flex-1 py-5 lg:py-8`}>
         {section === "prihlaseni" ? <SignIn /> : null}
         {section === "akce" && id ? <CampDetail id={id} key={id} session={session} /> : null}
+        {section === "rozpis" && id ? <Timetable id={id} key={id} /> : null}
         {section === "prihlaska" && id ? <Registration key={id} token={id} /> : null}
-        {section === "prihlaseni" || ((section === "akce" || section === "prihlaska") && id) ? null : <List />}
+        {section === "prihlaseni" || ((section === "akce" || section === "rozpis" || section === "prihlaska") && id) ? null : <List />}
       </main>
       <footer className={`${pageContainer} pb-8 text-center text-xs text-ink-soft`}>
         TK Koškovi ·{" "}
@@ -271,6 +274,8 @@ function SignIn() {
 
 // --- The list ---
 
+const hasTimetable = (item?: PlannedItem) => Boolean(item?.campId && item.link?.endsWith("/rozpis"));
+
 function List() {
   const [overview, setOverview] = useState<Overview | null>(null);
   const [mine, setMine] = useState<Array<Payment & { token: string }>>([]);
@@ -281,12 +286,15 @@ function List() {
 
     async function load() {
       let own: string[] = [];
+      // Those the person does not want to see here (on the web and in the app).
+      let hidden: string[] = [];
 
       try {
         const found = await getJson<Overview>("/api/soustredeni/verejne");
 
         setOverview(found);
         own = (found.mine ?? []).map((item) => item.token);
+        hidden = (found.hiddenMine ?? []).map((item) => item.token);
       } catch (reason) {
         setError(message(reason));
       }
@@ -294,7 +302,7 @@ function List() {
       const today = new Date().toISOString().slice(0, 10);
       const found = await Promise.all(
         // The account's, and those sent from this browser.
-        [...new Set([...own, ...savedTokens()])].map((token) =>
+        [...new Set([...own, ...savedTokens()])].filter((token) => !hidden.includes(token)).map((token) =>
           getJson<Payment>(`/api/soustredeni/platba/${encodeURIComponent(token)}`).then(
             (payment) => ({ ...payment, token }),
             () => null,
@@ -351,13 +359,14 @@ function List() {
           {mine.length > 0 ? <h2 className="text-lg font-black">Plánované akce</h2> : null}
           {overview.planned.map((item, index) => {
             const camp = overview.camps.find((other) => other.id === item.campId);
+            const isTimetable = hasTimetable(item);
 
             return (
               <Row
-                href={camp ? `#/akce/${camp.id}` : undefined}
+                href={isTimetable ? `#/rozpis/${item.campId}` : camp ? `#/akce/${camp.id}` : undefined}
                 isWarning={item.isWarning}
                 key={index}
-                note={item.label}
+                note={isTimetable ? "Podívej se na rozpis lekcí" : item.label}
                 text={[
                   item.from === item.to
                     ? formatCampDay(item.from)
@@ -420,6 +429,7 @@ function Row({
 
 function CampDetail({ id, session }: { id: string; session: Session }) {
   const [camp, setCamp] = useState<ListedCamp | null>(null);
+  const [isTimetable, setIsTimetable] = useState(false);
   const [error, setError] = useState("");
 
   const load = useCallback(
@@ -427,6 +437,8 @@ function CampDetail({ id, session }: { id: string; session: Session }) {
       getJson<Overview>("/api/soustredeni/verejne").then(
         (overview) => {
           const found = overview.camps.find((item) => item.id === id);
+
+          setIsTimetable(hasTimetable(overview.planned.find((item) => item.campId === id)));
 
           if (found) {
             document.title = `${found.title} | TK Koškovi`;
@@ -485,6 +497,16 @@ function CampDetail({ id, session }: { id: string; session: Session }) {
               <Fact icon={<Music size={16} />}>{campStyles.find((style) => style.value === camp.style)?.label}</Fact>
             </p>
           </div>
+          {isTimetable ? (
+            <a
+              className="flex items-center gap-3 rounded-xl border border-line bg-surface p-4 font-semibold transition hover:border-accent"
+              href={`#/rozpis/${id}`}
+            >
+              <CalendarClock className="shrink-0 text-accent" size={20} />
+              <span className="flex-1">Rozpis lekcí</span>
+              <ChevronRight className="shrink-0 text-ink-soft" size={18} />
+            </a>
+          ) : null}
           {camp.isActive ? null : (
             <p className={`rounded-lg border px-3 py-2 text-sm font-semibold ${noticeTone.warning}`}>
               {camp.isOpen ? "Přihlášky už skončily." : "Přihlášky teď nejsou spuštěné, podívejte se sem později."}
@@ -517,6 +539,52 @@ function Fact({ children, icon }: { children: ReactNode; icon: ReactNode }) {
       <span className="text-accent">{icon}</span>
       {children}
     </span>
+  );
+}
+
+// --- The published timetable ---
+
+function Timetable({ id }: { id: string }) {
+  const [found, setFound] = useState<SeenTimetable | null>(null);
+  // Their lessons have the name in the timetable also before the camp starts.
+  const [tokens] = useState(savedTokens);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    document.title = "Rozpis soustředění | TK Koškovi";
+
+    // Also the changes made while the page was away.
+    const load = () => {
+      if (document.visibilityState === "visible") {
+        getJson<SeenTimetable>(`/api/soustredeni/${encodeURIComponent(id)}/program?prihlasky=${tokens.join(",")}`).then(
+          (data) => {
+            setFound(data);
+            setError("");
+          },
+          (reason) => setError(message(reason)),
+        );
+      }
+    };
+
+    load();
+    document.addEventListener("visibilitychange", load);
+
+    return () => document.removeEventListener("visibilitychange", load);
+  }, [id, tokens]);
+
+  return (
+    <div className="mx-auto grid max-w-3xl grid-cols-1 gap-5">
+      <Back />
+      {error ? <ErrorNote text={error} /> : null}
+      {found ? (
+        <CampTimetableContent
+          timetable={found}
+          today={new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Prague" }).format(new Date())}
+        />
+      ) : error ? null : (
+        <p className="text-sm text-ink-muted">Načítám…</p>
+      )}
+    </div>
   );
 }
 

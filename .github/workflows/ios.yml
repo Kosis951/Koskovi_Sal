@@ -5,7 +5,7 @@ name: iOS
 on:
   push:
     branches: [main]
-    paths: ["ios/**", ".github/workflows/ios.yml"]
+    paths: ["ios/**", "navod/**", ".github/workflows/ios.yml"]
   workflow_dispatch:
     inputs:
       testflight:
@@ -20,9 +20,12 @@ concurrency:
 jobs:
   build:
     name: Sestavení (simulátor)
-    # Intel Macs: GitHub often has no Apple-silicon Macs free (jobs were
-    # never picked up). The steps below pick the newest Xcode on the image.
-    runs-on: macos-15-intel
+    # Only when nothing goes to TestFlight: the archive below checks the code
+    # too, and one Mac is easier to get than two. GitHub sometimes has no Macs
+    # of one kind free (jobs are never picked up): then try macos-26 or
+    # macos-15-intel.
+    if: github.event_name == 'workflow_dispatch' && !inputs.testflight
+    runs-on: macos-26-intel
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
@@ -36,7 +39,8 @@ jobs:
       - name: Projekt
         working-directory: ios
         run: |
-          brew install xcodegen
+          # The download sometimes fails; once more is enough.
+          brew install xcodegen || { sleep 30; brew install xcodegen; }
           xcodegen generate
 
       - name: Sestavení
@@ -68,10 +72,10 @@ jobs:
 
   testflight:
     name: TestFlight
-    needs: build
     if: github.event_name == 'push' || inputs.testflight
-    runs-on: macos-15-intel
-    timeout-minutes: 45
+    runs-on: macos-26-intel
+
+    timeout-minutes: 75
     env:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -96,6 +100,11 @@ jobs:
       - uses: actions/checkout@v5
         if: steps.setup.outputs.ready == 'true'
 
+      # The guide, news and version of the apps match navod/navod.json.
+      - name: Návod a novinky
+        if: steps.setup.outputs.ready == 'true'
+        run: node scripts/navod.mjs --check
+
       - name: Xcode a projekt
         if: steps.setup.outputs.ready == 'true'
         working-directory: ios
@@ -110,7 +119,8 @@ jobs:
             echo "::error::Na tomhle Macu GitHubu je staré Xcode $major, App Store Connect by build odmítl."
             exit 1
           fi
-          brew install xcodegen
+          # The download sometimes fails; once more is enough.
+          brew install xcodegen || { sleep 30; brew install xcodegen; }
           xcodegen generate
           key="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
           printf '%s\n' "$ASC_KEY_P8" > "$key"

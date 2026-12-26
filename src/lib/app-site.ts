@@ -10,6 +10,9 @@ export const campsSiteUrl = process.env.NEXT_PUBLIC_CAMPS_SITE_URL || "https://s
 // The iPhone app in the App Store.
 export const appStoreUrl = "https://apps.apple.com/cz/app/id6839238048";
 
+// The Android app on Google Play.
+export const playStoreUrl = "https://play.google.com/store/apps/details?id=cz.tkkoskovi.sal";
+
 // CORS headers for a request from our other sites, none for anyone else.
 export function appSiteCors(request: Request): Record<string, string> {
   const origin = request.headers.get("origin") ?? "";

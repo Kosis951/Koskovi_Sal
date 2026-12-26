@@ -3,6 +3,7 @@ import { requireSession } from "@/lib/api-auth";
 import {
   adminSessionCookie,
   createAdminSession,
+  currentSessionMaxAge,
   getAdminSessionCookieOptions,
   verifyAdminPassword,
 } from "@/lib/auth";
@@ -54,12 +55,14 @@ export async function POST(request: NextRequest) {
     username: actor,
   });
 
-  // The password change invalidates all existing sessions, including this one.
+  // The password change invalidates all existing sessions, including this one
+  // (issued again, as long as it was).
+  const maxAge = currentSessionMaxAge(request.cookies.get(adminSessionCookie)?.value);
   const response = NextResponse.json({ message: "Heslo je změněné." });
   response.cookies.set(
     adminSessionCookie,
-    createAdminSession(actor),
-    getAdminSessionCookieOptions(),
+    createAdminSession(actor, maxAge),
+    getAdminSessionCookieOptions(maxAge),
   );
 
   return response;

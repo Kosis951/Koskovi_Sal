@@ -110,12 +110,17 @@ struct Booking: Decodable, Identifiable, Hashable {
 
     var isTraining: Bool { id.hasPrefix("recurring-") }
     var isBusy: Bool { status == "maintenance" }
+    // "Zavřeno": the hall is closed, not taken.
+    var isClosed: Bool { isBusy && eventType == "zavreno" }
     var waitsForCleanup: Bool { cleanupRequired == true && cleanedAt == nil }
 
     var kindLabel: String {
         if isTraining { return "Trénink" }
-        if isBusy { return "Obsazeno" }
+        // A block of a visiting trainer's schedule (its seminars stay seminars).
+        if id.hasPrefix("rozpis-") { return id.contains("-seminar-") ? "Seminář" : "Externí trenér" }
+        if isBusy { return isClosed ? "Zavřeno" : "Obsazeno" }
         switch eventType {
+        case "akce": return "Klubová akce"
         case "soustredeni": return "Soustředění"
         case "seminar": return "Seminář"
         default: return bookingKind == "individual-lesson" ? "Lekce" : "Akce"
@@ -196,6 +201,12 @@ struct TrainerLesson: Decodable, Identifiable, Hashable {
         if !isTrainer, let shift = shiftTo {
             return "Vaše lekce bude posunuta na \(shift.start)–\(shift.end), pokud se dřívější časy nezaplní (rozhodne se 24 h předem)."
         }
+        if moveState == "kept" {
+            return isTrainer ? "Potvrzeno bez posunu." : "Trenér ti potvrdil tenhle čas, lekce se posouvat nebude."
+        }
+        if isTrainer, let shift = shiftTo {
+            return "Před lekcí je volno – 24 h předem se posune na \(shift.start)–\(shift.end), pokud se dřívější časy nezaplní."
+        }
         guard let from = movedFrom, moveState != "declined" else { return nil }
         if isAskingMove {
             return isTrainer
@@ -225,6 +236,11 @@ struct LessonSlot: Decodable, Hashable {
     let state: String
     let lessonId: String?
     let requester: String?
+    // Free time before the lesson in it: it moves there 24 hours ahead.
+    var gap: Bool? = nil
+    // A free time with free time before it: a lesson booked here moves there
+    // 24 hours ahead, if nobody takes the earlier time.
+    var shiftTo: TrainerLesson.LessonTime? = nil
 }
 
 // A time the trainer teaches: every week (weekday 1 = Monday … 7) or one day.

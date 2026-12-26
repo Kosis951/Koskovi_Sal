@@ -1,5 +1,8 @@
 package cz.tkkoskovi.sal
 
+import androidx.compose.material.icons.rounded.Contrast
+import androidx.compose.material.icons.rounded.MenuBook
+
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.shadow
@@ -8,8 +11,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.border
-import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.PrivacyTip
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.QuestionMark
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.HelpOutline
@@ -78,8 +82,22 @@ fun AccountScreen(session: SessionModel) {
     var changingPassword by remember { mutableStateOf(false) }
     var deletingAccount by remember { mutableStateOf(false) }
     var signingOut by remember { mutableStateOf(false) }
+    var sendingFeedback by remember { mutableStateOf(false) }
+    var showingHelp by remember { mutableStateOf(false) }
+    var showingSettings by remember { mutableStateOf(false) }
+    // The diary open over the account: "" the own one, else a student's couple.
+    var diary by remember { mutableStateOf<Pair<String, String>?>(null) }
 
-    ScreenScaffold(header = { BrandHeader("Účet", if (session.isSignedIn) session.displayName else "Nepřihlášen/a") }) {
+    diary?.let { (key, name) ->
+        DiaryScreen(key.ifEmpty { null }, name.ifEmpty { "Tréninkový deník" }) { diary = null }
+        return
+    }
+
+    ScreenScaffold(header = {
+        BrandHeader("Účet", if (session.isSignedIn) session.displayName else "Nepřihlášen/a") {
+            HeaderButton(Icons.Rounded.QuestionMark, "Nahlásit problém nebo poslat nápad") { sendingFeedback = true }
+        }
+    }) {
         notice?.let { item { NoticeBanner(it) } }
 
         if (session.isSignedIn) {
@@ -120,6 +138,10 @@ fun AccountScreen(session: SessionModel) {
             }
 
             item { Box(Modifier.tourTarget(TourTarget.Partner)) { PartnerCard() } }
+            if (!Tour.isActive) {
+                item { DiaryLinkCard { diary = "" to "" } }
+                item { StudentsSection { student -> diary = student.key to student.name } }
+            }
         } else {
             item {
                 SignInPrompt(
@@ -130,12 +152,22 @@ fun AccountScreen(session: SessionModel) {
             }
         }
 
-        item { Box(Modifier.tourTarget(TourTarget.Notifications)) { NotificationsCard(session) } }
+        item {
+            Box(Modifier.tourTarget(TourTarget.Settings)) {
+                Card(padding = 8) {
+                    Box(Modifier.padding(horizontal = 8.dp)) {
+                        AccountRow(Icons.Rounded.Settings, "Nastavení aplikace", "Upozornění a vzhled") { showingSettings = true }
+                    }
+                }
+            }
+        }
 
         item {
             Card(padding = 8) {
                 Column {
-                    LinkRow(Icons.Rounded.Public, "Web sal.tkkoskovi.cz") { uri.openUri(Api.web("/")) }
+                    Box(Modifier.padding(horizontal = 8.dp)) {
+                        AccountRow(Icons.Rounded.MenuBook, "Návod a novinky", "Jak fungují funkce aplikace, co je nového") { showingHelp = true }
+                    }
                     RowDivider()
                     LinkRow(Icons.Rounded.HelpOutline, "Podpora") { uri.openUri("https://app.tkkoskovi.cz/support") }
                     RowDivider()
@@ -176,6 +208,21 @@ fun AccountScreen(session: SessionModel) {
             confirm = "Odhlásit se",
             onDismiss = { signingOut = false },
         ) { scope.launch { session.signOut() } }
+    }
+
+    if (showingSettings) {
+        AppSettingsSheet(session) { showingSettings = false }
+    }
+
+    if (showingHelp) {
+        HelpSheet(session) { showingHelp = false }
+    }
+
+    if (sendingFeedback) {
+        FeedbackSheet(session.isSignedIn, onDismiss = { sendingFeedback = false }) { message ->
+            notice = message
+            sendingFeedback = false
+        }
     }
 
     if (editingProfile) {
@@ -234,6 +281,19 @@ private fun DeleteAccountSheet(onDismiss: () -> Unit, onDeleted: () -> Unit) {
     }
 }
 
+// Účet → Nastavení aplikace: the notifications and the look.
+@Composable
+private fun AppSettingsSheet(session: SessionModel, onDismiss: () -> Unit) {
+    BrandSheet(title = "Nastavení aplikace", subtitle = "Upozornění a vzhled", onDismiss = onDismiss, tall = true) {
+        NotificationsCard(session)
+        // Light or dark, as on the web (the sun and moon in its header).
+        Card {
+            CardTitle("Vzhled", Icons.Rounded.Contrast)
+            ChoicePills(Appearance.options, Appearance.mode) { Appearance.set(it) }
+        }
+    }
+}
+
 // Notifications through Google, as in the iPhone app.
 @Composable
 private fun NotificationsCard(session: SessionModel) {
@@ -246,7 +306,7 @@ private fun NotificationsCard(session: SessionModel) {
         if (granted && topic != null) {
             scope.launch { Push.set(topic, true) }
         } else if (!granted) {
-            Push.message = "Upozornění jsou pro aplikaci vypnutá. Zapni je v Nastavení → Aplikace → TK Koškovi → Oznámení."
+            Push.message = "Upozornění jsou pro aplikaci vypnutá. Zapni je v nastavení telefonu: Nastavení → Aplikace → TK Koškovi → Oznámení."
         }
     }
 
@@ -338,8 +398,17 @@ fun LoginScreen(session: SessionModel, onClose: () -> Unit) {
     var working by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var registering by remember { mutableStateOf(false) }
+    // A trainer's link pasted by hand.
+    var linking by remember { mutableStateOf(false) }
 
+    if (linking) {
+        TrainerLinkDialog(onDismiss = { linking = false }) { token ->
+            linking = false
+            TrainerAccess.arriving = token
+        }
+    }
     BackHandler(onBack = onClose)
+    val forgotUri = LocalUriHandler.current
 
     Box(
         Modifier
@@ -407,6 +476,16 @@ fun LoginScreen(session: SessionModel, onClose: () -> Unit) {
                         working = false
                     }
                 }
+                Text(
+                    "Zapomenuté heslo?",
+                    color = P.accent,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .clickable { forgotUri.openUri(Api.web("/zapomenute-heslo")) }
+                        .padding(4.dp),
+                )
             }
             Spacer(Modifier.height(26.dp))
             Text("Nemáš účet?", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
@@ -424,6 +503,14 @@ fun LoginScreen(session: SessionModel, onClose: () -> Unit) {
                 Text("Zaregistrovat se", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             }
             Spacer(Modifier.height(10.dp))
+            Text(
+                "Jsem externí trenér a mám odkaz",
+                color = Color.White,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clickable { linking = true }.padding(horizontal = 12.dp, vertical = 10.dp),
+            )
+            Spacer(Modifier.height(4.dp))
             Text(
                 "Kalendář sálu a rozpis vidíš i bez přihlášení.",
                 color = P.accentSoft,
@@ -535,12 +622,19 @@ private fun ProfileSheet(onDismiss: () -> Unit, onSaved: (String) -> Unit) {
     var partnerName by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
     var scheduleName by remember { mutableStateOf("") }
+    var cstsIdt by remember { mutableStateOf("") }
+    var csts by remember { mutableStateOf<CompetitionMe?>(null) }
     var loaded by remember { mutableStateOf(false) }
     var working by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
-        runCatching { Api.get<ProfileResponse>("/api/account/profile").profile }
+        runCatching { Api.get<ProfileResponse>("/api/account/profile") }
+            .onSuccess { response ->
+                csts = response.csts
+                cstsIdt = response.csts?.idt?.toString().orEmpty()
+            }
+            .map { it.profile }
             .onSuccess {
                 firstName = it.firstName.orEmpty()
                 lastName = it.lastName.orEmpty()
@@ -581,10 +675,14 @@ private fun ProfileSheet(onDismiss: () -> Unit, onSaved: (String) -> Unit) {
                             "partnerName" to partnerName.trim(),
                             "phone" to phone.trim(),
                             "scheduleName" to scheduleName.trim(),
+                            "cstsIdt" to cstsIdt,
                         ),
                     )
                 }
-                    .onSuccess { onSaved(it.message ?: "Profil je uložený.") }
+                    .onSuccess {
+                        scope.launch { Competitions.load() }
+                        onSaved(it.message ?: "Profil je uložený.")
+                    }
                     .onFailure { error = it.message }
                 working = false
             }
@@ -602,6 +700,23 @@ private fun ProfileSheet(onDismiss: () -> Unit, onSaved: (String) -> Unit) {
             Field("Partner/ka bez vlastního účtu", partnerName, { partnerName = it }, placeholder = "nepovinné")
             FieldNote("Když tančí s tebou na jeden účet. Partner/ka s vlastním účtem se propojí v Účtu → Partner/ka.")
             Field("Jméno v rozpisu (jen když tě trenér píše jinak)", scheduleName, { scheduleName = it }, placeholder = "např. Novák")
+        }
+        Card {
+            Field(
+                "IDT v ČSTS",
+                cstsIdt,
+                { value -> cstsIdt = value.filter { it.isDigit() }.take(8) },
+                placeholder = "nepovinné, např. 10512345",
+                keyboard = KeyboardType.Number,
+            )
+            FieldNote(
+                when (csts?.state) {
+                    "linked" -> "Propojeno s ČSTS: ${csts?.name.orEmpty()}. Svoje soutěže, výsledky páru a porotování najdeš v Infu → Soutěže."
+                    "notFound" -> "Tohle IDT v ČSTS nenacházím, zkontroluj ho."
+                    "pending" -> "Hledám v ČSTS, chvilku to trvá."
+                    else -> "Číslo z průkazu ČSTS. Propojí účet s tvým párem: uvidíš svoje soutěže, výsledky ti přijdou samy a trenéři uvidí, kde porotují."
+                },
+            )
         }
         error?.let { ErrorBanner(it) }
     }

@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { ProfilePage } from "@/components/profile/profile-page";
 import { getUserProfile } from "@/lib/admin-users-db";
 import { getAdminAccess } from "@/lib/auth";
+import { getCompetitionMe } from "@/lib/csts";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +14,7 @@ export default async function ProfileRoute() {
 
   return (
     <ProfilePage
+      csts={access ? getCompetitionMe(access.username) : null}
       initialProfile={access ? getUserProfile(access.username) : {}}
       initialSession={access ? { permissions: access.permissions, role: access.role, username: access.username } : null}
     />

@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, CircleAlert } from "lucide-react";
 import { useState } from "react";
 import type { LessonSlotState } from "@/lib/lessons-db";
 
@@ -15,6 +15,8 @@ export type GridBlock = {
   onClick?: () => void;
   start: string;
   state: LessonSlotState;
+  // Free time before the lesson: it moves there 24 hours ahead.
+  warn?: boolean;
 };
 
 // Tall enough for two lines of text in a 30-minute lesson.
@@ -186,7 +188,8 @@ export function LessonsWeekGrid({ blocks, weeks = 6 }: { blocks: GridBlock[]; we
                     };
                     const content = (
                       <>
-                        <span className="block whitespace-nowrap font-semibold tabular-nums">
+                        <span className="flex items-center gap-0.5 whitespace-nowrap font-semibold tabular-nums">
+                          {block.warn ? <CircleAlert aria-label="Před lekcí je volno" className="shrink-0 text-busy-ink" size={11} /> : null}
                           {block.start}–{block.end}
                         </span>
                         <span className="block truncate">{block.label}</span>
@@ -199,7 +202,7 @@ export function LessonsWeekGrid({ blocks, weeks = 6 }: { blocks: GridBlock[]; we
                         key={block.key}
                         onClick={block.onClick}
                         style={style}
-                        title={`${block.start}–${block.end} · ${block.label}`}
+                        title={`${block.start}–${block.end} · ${block.label}${block.warn ? " · před lekcí je volno, 24 h předem se posune" : ""}`}
                         type="button"
                       >
                         {content}

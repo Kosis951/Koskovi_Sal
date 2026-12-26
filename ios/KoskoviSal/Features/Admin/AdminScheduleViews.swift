@@ -412,8 +412,11 @@ struct AdminScheduleRequestsView: View {
                             .font(.body.weight(.semibold))
                             .foregroundStyle(Theme.ink)
                         Text("Žádá: \(request.requesterName)").font(.subheadline).foregroundStyle(Theme.inkMuted)
-                        if let preferred = request.preferred, !preferred.isEmpty {
-                            Text("Hodilo by se: \(preferred)").font(.subheadline).foregroundStyle(Theme.inkMuted)
+                        if request.kind == "move" {
+                            let preferred = request.preferred ?? ""
+                            Text("Kam: \(preferred.isEmpty ? "neuvedeno, zeptej se" : preferred)")
+                                .font(.subheadline.weight(preferred.isEmpty ? .regular : .semibold))
+                                .foregroundStyle(preferred.isEmpty ? Theme.inkMuted : Theme.ink)
                         }
                         if let note = request.note, !note.isEmpty {
                             Text(note).font(.footnote).foregroundStyle(Theme.inkMuted)

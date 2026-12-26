@@ -18,6 +18,7 @@ export const GET = withCampsSite(async () => {
   return NextResponse.json(
     {
       camps: getPlannedCamps(campViewer(access)).map((camp) => ({ ...camp, freePlaces: getFreePlaces(camp) })),
+      hiddenMine: access ? getMyCamps(access.username, true) : [],
       mine: access ? getMyCamps(access.username) : [],
       planned: await getPlanned(access),
     },

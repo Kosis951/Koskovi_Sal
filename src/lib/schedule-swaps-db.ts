@@ -3,7 +3,7 @@ import { getAdminUsers } from "@/lib/admin-users-db";
 import { createNameLookup, normalizeUsername, readStoredAdminUsersSync } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { myLessonKeys, rowOwners } from "@/lib/my-lessons";
-import { addDaysToKey, swapLessonTexts, type ScheduleDay } from "@/lib/public-schedule";
+import { addDaysToKey, canStillMove, confirmHoursBefore, swapLessonTexts, type ScheduleDay } from "@/lib/public-schedule";
 import { getPublishedScheduleDays, savePublicSchedule } from "@/lib/public-schedule-db";
 import { sendToUsers } from "@/lib/push";
 import { addScheduleRequest } from "@/lib/schedule-requests-db";
@@ -65,9 +65,12 @@ function now() {
 const shortDay = new Intl.DateTimeFormat("cs-CZ", { day: "numeric", month: "numeric", weekday: "short", timeZone: "UTC" });
 const dayText = (key: string) => shortDay.format(new Date(`${key}T12:00:00Z`));
 
-// The last day a swap of these two lessons can be agreed.
-export function swapUntilKey(a: string, b: string) {
-  return addDaysToKey(a < b ? a : b, -1);
+// A swap of these two lessons can be asked for until four hours before the
+// earlier one, and confirmed until two hours before it (never once a lesson
+// took place).
+function swapStillOpen(a: { date: string; start: string }, b: { date: string; start: string }, hours?: number) {
+  const { time, today } = now();
+  return canStillMove(a.date, a.start, today, time, hours) && canStillMove(b.date, b.start, today, time, hours);
 }
 
 function findLesson(days: ScheduleDay[], date: string, start: string): SwapLesson | null {
@@ -103,7 +106,11 @@ export function getSwapsFor(username: string): ScheduleSwap[] {
       return {
         a: { ...a, text: row.a_text },
         b: { ...b, text: row.b_text },
-        canAnswer: row.status === "pending" && has(needed, username) && !has(confirmed, username),
+        canAnswer:
+          row.status === "pending" &&
+          has(needed, username) &&
+          !has(confirmed, username) &&
+          swapStillOpen({ date: row.a_date, start: row.a_start }, { date: row.b_date, start: row.b_start }, confirmHoursBefore),
         createdAt: row.created_at,
         id: row.id,
         isRequester: normalizeUsername(row.requester) === normalizeUsername(username),
@@ -161,8 +168,8 @@ export async function requestSwap(username: string, a: { date: string; start: st
     return { error: "Vyber lekci jiného páru." };
   }
 
-  if (today > swapUntilKey(own.date, other.date)) {
-    return { error: "Prohodit lekce jde nejpozději den před tou dřívější. Teď už jen po domluvě s organizátorem." };
+  if (!swapStillOpen(own, other)) {
+    return { error: "O prohození jde požádat nejpozději 4 hodiny před tou dřívější lekcí. Teď už jen po domluvě s organizátorem." };
   }
 
   if (busyKeys().has(`${own.date}|${own.start}`) || busyKeys().has(`${other.date}|${other.start}`)) {
@@ -264,6 +271,10 @@ export async function answerSwap(id: string, username: string, action: string) {
     return { error: "Tohle teď nejde." };
   }
 
+  if (!swapStillOpen({ date: row.a_date, start: row.a_start }, { date: row.b_date, start: row.b_start }, confirmHoursBefore)) {
+    return { error: "Prohození šlo potvrdit nejpozději 2 hodiny před tou dřívější lekcí. Teď už jen po domluvě s organizátorem." };
+  }
+
   const next = [...confirmed, username];
   db.prepare("UPDATE schedule_swaps SET confirmed = ? WHERE id = ?").run(JSON.stringify(next), id);
 
@@ -275,7 +286,7 @@ export async function answerSwap(id: string, username: string, action: string) {
   // lessons are still as they were and there is time.
   const { today } = now();
   const schedule = getPublishedScheduleDays(today).find((item) => findLesson(item.days, row.a_date, row.a_start))?.schedule;
-  const body = schedule && today <= swapUntilKey(row.a_date, row.b_date)
+  const body = schedule && swapStillOpen({ date: row.a_date, start: row.a_start }, { date: row.b_date, start: row.b_start }, confirmHoursBefore)
     ? swapLessonTexts(schedule.body, today, { date: row.a_date, start: row.a_start, text: row.a_text }, { date: row.b_date, start: row.b_start, text: row.b_text })
     : null;
 

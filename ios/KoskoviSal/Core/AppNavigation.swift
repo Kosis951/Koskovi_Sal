@@ -7,12 +7,13 @@ enum AppTab: Hashable {
 
 // Lekce holds the club's trainers and the visiting trainer's schedule.
 enum LessonsSection: String {
-    case trainers, schedule
+    case trainers, schedule, market
 
     var label: String {
         switch self {
         case .trainers: return "Trenéři"
         case .schedule: return "Externí trenér"
+        case .market: return "Burza"
         }
     }
 }
@@ -32,6 +33,8 @@ final class AppNavigation {
     // (by its token).
     var pendingCamp: String?
     var pendingRegistration: String?
+    // The camp whose published timetable Info should open.
+    var pendingTimetable: String?
 
     func openLessons(_ section: LessonsSection) {
         lessonsSection = section
@@ -40,15 +43,20 @@ final class AppNavigation {
 
     // A web address from a notification ("/rozpis", "/info"…).
     func open(_ path: String) {
-        if path.hasPrefix("/rozpis") {
+        if path.hasPrefix("/burza-lekci") {
+            openLessons(.market)
+        } else if path.hasPrefix("/rozpis") {
             openLessons(.schedule)
         } else if path.hasPrefix("/lekce") {
             openLessons(.trainers)
         } else if path.hasPrefix("/soustredeni") {
-            // "/soustredeni/<id>" or "/soustredeni/platba/<token>"
+            // "/soustredeni/<id>", "/soustredeni/<id>/rozpis",
+            // "/soustredeni/platba/<token>" or "/soustredeni/trener/<token>"
             let parts = path.split(separator: "/").map(String.init)
             if parts.count == 2 { pendingCamp = parts[1] }
+            if parts.count == 3, parts[2] == "rozpis" { pendingTimetable = parts[1] }
             if parts.count == 3, parts[1] == "platba" { pendingRegistration = parts[2] }
+            if parts.count == 3, parts[1] == "trener" { TrainerAccess.shared.opened = TrainerToken(id: parts[2]) }
             tab = .info
         } else if path.hasPrefix("/info") {
             tab = .info
@@ -69,6 +77,7 @@ struct LessonsHub: View {
         switch LessonsSwitcher.current(for: session) {
         case .trainers: LessonsScreen()
         case .schedule: ScheduleScreen(model: schedule)
+        case .market: LessonMarketScreen()
         }
     }
 }
@@ -79,7 +88,8 @@ struct LessonsSwitcher: View {
     @Environment(SessionModel.self) private var session
 
     static func sections(for session: SessionModel) -> [LessonsSection] {
-        (session.seesLessons ? [.trainers] : []) + [.schedule]
+        (session.seesLessons ? [.trainers] : []) + [.schedule] +
+            (session.isSignedIn && session.seesLessons ? [.market] : [])
     }
 
     static func current(for session: SessionModel) -> LessonsSection {

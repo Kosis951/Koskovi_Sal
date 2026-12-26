@@ -62,8 +62,6 @@ struct HallView: View {
                     .buttonStyle(.plain)
                 }
             }
-            // Only as high as the day names; the hours take the rest.
-            .fixedSize(horizontal: false, vertical: true)
             .background(Theme.surface)
             Divider()
             ScrollView {
@@ -81,7 +79,6 @@ struct HallView: View {
                 }
                 .padding(.bottom, 10)
             }
-            .frame(maxHeight: .infinity)
         }
     }
 

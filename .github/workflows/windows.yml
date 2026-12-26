@@ -50,7 +50,9 @@ jobs:
 
       - name: Sestavení
         working-directory: windows/src-tauri
-        run: tauri build --bundles nsis
+        # Every build its own version (1.1.<run>), so the app can tell a newer
+        # one and the installer updates over the older one.
+        run: tauri build --bundles nsis --config "{\"version\":\"1.1.${{ github.run_number }}\"}"
 
       - name: Instalátor
         run: |
@@ -73,3 +75,19 @@ jobs:
               --notes "Instalátor aplikace pro Windows. Stahuje se z app.tkkoskovi.cz." --latest=false
           fi
           gh release upload windows-latest koskovi-sal-windows.exe --clobber
+          # The app looks here for a newer version (main.rs: update_check);
+          # every version has its own file, so version.json always points to
+          # the installer it describes.
+          exe="koskovi-sal-windows-${{ github.run_number }}.exe"
+          cp koskovi-sal-windows.exe "$exe"
+          gh release upload windows-latest "$exe" --clobber
+          cat > version.json <<JSON
+          {
+            "version": "1.1.${{ github.run_number }}",
+            "url": "https://github.com/$GITHUB_REPOSITORY/releases/download/windows-latest/$exe",
+            "sha256": "$(sha256sum "$exe" | cut -d' ' -f1)"
+          }
+          JSON
+          cat version.json
+          gh release upload windows-latest version.json --clobber
+          gh release view windows-latest --json assets --jq '.assets[].name' | grep -E '^koskovi-sal-windows-[0-9]+\.exe$' | sort -t- -k4 -rV | tail -n +4             | while read -r old; do gh release delete-asset windows-latest "$old" --yes; done || true

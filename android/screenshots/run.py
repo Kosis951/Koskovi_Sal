@@ -23,8 +23,18 @@ def start(account, url="/", *extra):
     time.sleep(6)
 
 
+def close_dialogs():
+    """A slow emulator sometimes shows "… isn't responding" over the app."""
+    adb("shell", "uiautomator", "dump", "/sdcard/ui.xml")
+    xml = adb("exec-out", "cat", "/sdcard/ui.xml").decode("utf-8", "replace")
+    if "isn't responding" in xml or "neodpovídá" in xml:
+        tap("Wait") or tap("Počkat")
+        time.sleep(1)
+
+
 def shot(name):
     time.sleep(1.5)
+    close_dialogs()
     with open(f"{out}/{name}.png", "wb") as file:
         file.write(adb("exec-out", "screencap", "-p"))
     print("shot", name, flush=True)
@@ -60,9 +70,22 @@ def scroll():
 for setting in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
     adb("shell", "settings", "put", "global", setting, "0")
 adb("shell", "cmd", "uimode", "night", "no")
+# The app is started directly, so the launcher is not needed; on a slow
+# emulator it would stop responding and cover the pictures with a dialog.
+adb("shell", "pm", "disable-user", "--user", "0", "com.google.android.apps.nexuslauncher")
 # Warm up: the first start is slow.
 start("dancer")
 time.sleep(10)
+
+# The guide after an update ("Návod a novinky") counts as seen, or it would
+# cover every picture. The demo build is debuggable, so run-as may write it.
+with open("android/app/src/main/java/cz/tkkoskovi/sal/HelpContent.kt", encoding="utf-8") as source:
+    help_version = re.search(r'const val VERSION = "([^"]+)"', source.read()).group(1)
+with open("/tmp/help.xml", "w", encoding="utf-8") as prefs:
+    prefs.write(f"<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>\n    <string name=\"seenVersion\">{help_version}</string>\n</map>\n")
+adb("shell", "am", "force-stop", app)
+adb("push", "/tmp/help.xml", "/data/local/tmp/help.xml")
+adb("shell", f"run-as {app} sh -c 'mkdir -p shared_prefs && cat /data/local/tmp/help.xml > shared_prefs/help.xml'")
 
 start("dancer")
 shot("01-kalendar")
@@ -85,6 +108,9 @@ start("dancer", "/rozpis")
 shot("07-rozpis")
 scroll()
 shot("08-rozpis-dole")
+
+start("dancer", "/burza-lekci")
+shot("08-burza")
 
 start("dancer", "/info")
 shot("09-info")
@@ -175,10 +201,12 @@ for n in range(1, 9):
 
 start("dancer", "/profil")
 tap("Průvodce aplikací")
-for step in range(1, 12):
+with open("android/app/src/main/java/cz/tkkoskovi/sal/TourSteps.kt", encoding="utf-8") as source:
+    tour_steps = source.read().count("    TourStep(")
+for step in range(1, tour_steps + 1):
     time.sleep(2)
     shot(f"3{step:02d}-pruvodce")
-    tap("Další" if step < 11 else "Hotovo")
+    tap("Další" if step < tour_steps else "Hotovo")
 shot("350-po-pruvodci")
 
 start("dancer", "/", "--es", "update", "1")

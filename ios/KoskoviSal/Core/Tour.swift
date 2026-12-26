@@ -3,10 +3,10 @@ import SwiftUI
 
 // The guide shown after registration (and from Účet → Průvodce aplikací): it
 // goes through the tabs, darkens the screen around one thing at a time and
-// explains it.
+// explains it. The steps are in navod/navod.json (TourSteps.swift).
 
 enum TourTarget: String, Hashable {
-    case hallStatus, calendarCard, dayCard, lessons, scheduleMine, info, notifications, partner
+    case hallStatus, calendarCard, dayCard, lessons, scheduleMine, market, info, settings, partner
 }
 
 struct TourStep {
@@ -50,10 +50,12 @@ final class TourModel {
     private(set) var isMoving = false
     private var move = 0
 
-    func start() {
-        steps = Self.steps
+    // From the beginning, or (for the previews) from the step about `target`.
+    func start(at target: TourTarget? = nil) {
+        steps = Self.allSteps
         isMoving = false
-        withAnimation(.easeInOut(duration: 0.3)) { index = 0 }
+        let first = target.flatMap { target in steps.firstIndex { $0.target == target } } ?? 0
+        withAnimation(.easeInOut(duration: 0.3)) { index = first }
     }
 
     func next() {
@@ -92,34 +94,6 @@ final class TourModel {
         step?.tab == tab ? step?.target : nil
     }
 
-    private static let steps = [
-        TourStep(tab: .calendar, target: nil, title: "Vítej v TK Koškovi!",
-                 text: "Za minutku ti ukážu, kde co najdeš – na smyšlených ukázkových datech, tvoje skutečná se vrátí hned po průvodci. Můžeš ho kdykoli přeskočit a pustit si ho znovu v Účtu.",
-                 hallTime: "12:00"),
-        TourStep(tab: .calendar, target: .hallStatus, title: "Je sál volný?",
-                 text: "Tady hned vidíš, co je v sále právě teď. Zelená = sál je volný a můžeš přijít trénovat. Červená = obsazeno, šedá = zavřeno.",
-                 hallTime: "12:00"),
-        TourStep(tab: .calendar, target: .hallStatus, title: "A co je „Čeká na úklid“?",
-                 text: "Tohle není obsazeno! Akce už skončila a sál je volný, klidně můžeš trénovat. Jen po ní ještě nikdo nepotvrdil úklid – kdo sál uklidí, klepne na „Uklidil jsem sál“."),
-        TourStep(tab: .calendar, target: .calendarCard, title: "Kalendář sálu",
-                 text: "Klepni na den a uvidíš jeho program. Přetažením prstem doleva nebo doprava přepneš týden či měsíc."),
-        TourStep(tab: .calendar, target: .dayCard, title: "Program dne",
-                 text: "Akce, tréninky i volné časy vybraného dne. Štítek „Čeká na úklid“ u akce neznamená obsazeno – po jejím konci je sál volný."),
-        TourStep(tab: .lessons, target: .lessons, title: "Lekce u trenérů",
-                 text: "Volné termíny tvého trenéra. Klepni na termín, objednej si lekci a trenér ji potvrdí.",
-                 lessons: .trainers),
-        TourStep(tab: .lessons, target: .scheduleMine, title: "Rozpis externího trenéra",
-                 text: "Když přijede externí trenér, přepni nahoře v Lekcích na jeho rozpis. Tvoje lekce najdeme podle příjmení, zvýrazní se a připomeneme ti je hodinu předem.",
-                 lessons: .schedule),
-        TourStep(tab: .info, target: .info, title: "Info z klubu",
-                 text: "Co se právě děje: externí trenér, akce v sále, soustředění a oznámení od klubu. Klepnutím se dostaneš rovnou tam."),
-        TourStep(tab: .account, target: .notifications, title: "Upozornění",
-                 text: "Zapni si, co chceš vědět: oznámení klubu, obsazený sál, úklid, nebo připomínku své lekce s odpočtem."),
-        TourStep(tab: .account, target: .partner, title: "Partner/ka",
-                 text: "Tančíte každý na svůj účet? Najdi partnera nebo partnerku a uvidíte lekce společně."),
-        TourStep(tab: .account, target: nil, title: "Hotovo!",
-                 text: "Průvodce najdeš kdykoli v Účtu. Ať se ti dobře tančí!"),
-    ]
 }
 
 struct TourAnchorKey: PreferenceKey {
@@ -145,10 +119,10 @@ extension View {
 
     // Scrolls the tab's screen (once per step, smoothly) so what the guide
     // points at is at the top, with room for the bubble right under it. The
-    // scroll view stays free otherwise.
-    func tourScroll(_ tab: AppTab) -> some View {
+    // scroll view stays free otherwise. `isReady`: the thing is there already.
+    func tourScroll(_ tab: AppTab, isReady: Bool = true) -> some View {
         ScrollViewReader { proxy in
-            onChange(of: TourModel.shared.index, initial: true) {
+            onChange(of: [TourModel.shared.index ?? -1, isReady ? 1 : 0], initial: true) {
                 guard let target = TourModel.shared.scrollTarget(on: tab) else { return }
                 withAnimation(.smooth(duration: 0.45)) {
                     proxy.scrollTo(target, anchor: .top)

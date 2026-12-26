@@ -19,14 +19,16 @@ val keystoreFile = System.getenv("ANDROID_KEYSTORE_PATH")
 
 android {
     namespace = "cz.tkkoskovi.sal"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "cz.tkkoskovi.sal"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
-        versionName = System.getenv("VERSION_NAME") ?: "1.1.0"
+        versionName = System.getenv("VERSION_NAME") ?: "1.2.7"
+        // Updates itself from GitHub (Updates.kt); not the Google Play build.
+        buildConfigField("boolean", "SELF_UPDATE", "true")
         buildConfigField("String", "WEB_HOST", "\"${System.getenv("KOSKOVI_HOST") ?: "sal.tkkoskovi.cz"}\"")
         // Where the app looks for its newer version (see android.yml).
         buildConfigField(
@@ -49,8 +51,29 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8: smaller app, obfuscated code; the mapping for crash reports
+            // goes inside the app bundle for Google Play.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = if (keystoreFile != null) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
+        }
+        // The demo build for the emulator pictures runs through R8 too
+        // (gradle assembleDebug -Pr8), so they also check the release rules.
+        debug {
+            if (project.hasProperty("r8")) {
+                isMinifyEnabled = true
+                isShrinkResources = true
+                proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            }
+        }
+        // For Google Play (gradle bundlePlay): updates come from the store, so
+        // without its own updater and the permission to install packages
+        // (src/play/AndroidManifest.xml).
+        create("play") {
+            initWith(getByName("release"))
+            matchingFallbacks += "release"
+            buildConfigField("boolean", "SELF_UPDATE", "false")
         }
     }
 
@@ -83,6 +106,8 @@ dependencies {
     implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
     implementation("com.google.firebase:firebase-messaging")
     implementation("androidx.glance:glance-appwidget:1.1.1")
+    // "Nová verze" in the Google Play build (Updates.kt).
+    implementation("com.google.android.play:app-update-ktx:2.1.0")
     // The payment QR code of a camp.
     implementation("com.google.zxing:core:3.5.3")
 }

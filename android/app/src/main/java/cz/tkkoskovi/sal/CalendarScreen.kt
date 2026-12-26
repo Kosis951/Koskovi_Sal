@@ -421,6 +421,7 @@ private fun kindStyle(kind: DayKind): KindStyle = when (kind) {
     DayKind.Training -> P.training
     DayKind.Event -> P.event
     DayKind.Busy -> P.busy
+    DayKind.Closed -> P.closed
     DayKind.Cleanup -> P.cleanup
 }
 
@@ -548,7 +549,7 @@ private fun CalendarLegend() {
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        listOf("Trénink" to P.training, "Akce" to P.event, "Obsazeno" to P.busy, "Úklid" to P.cleanup, "Volno" to P.free).forEach { (label, style) ->
+        listOf("Trénink" to P.training, "Akce" to P.event, "Obsazeno" to P.busy, "Zavřeno" to P.closed, "Úklid" to P.cleanup, "Volno" to P.free).forEach { (label, style) ->
             LegendItem(
                 label,
                 Modifier
@@ -673,8 +674,10 @@ internal fun BookingDetailSheet(
     // Type and day: not for a regular training, a lesson or the visiting
     // trainer's block (that one follows the schedule).
     val canMove = !booking.isTraining && !booking.id.startsWith("rozpis-") && booking.bookingKind != "individual-lesson"
-    val kind = if (booking.isBusy) "obsazeno" else if (booking.eventType == "soustredeni") "soustredeni" else "seminar"
-    var eventType by remember { mutableStateOf(kind) }
+    val kind = BookingType.of(booking)
+    var choice by remember { mutableStateOf(BookingType.choice(kind)) }
+    var isClub by remember { mutableStateOf(kind == "akce") }
+    val eventType = BookingType.eventType(choice, isClub)
     var day by remember { mutableStateOf(booking.date) }
     var confirmDelete by remember { mutableStateOf(false) }
     val canEdit = session.canEdit(booking)
@@ -714,11 +717,12 @@ internal fun BookingDetailSheet(
             Card {
                 Field("Název", title, { title = it })
                 if (canMove) {
-                    ChoicePills(
-                        listOf("seminar" to "Seminář", "soustredeni" to "Soustředění", "obsazeno" to "Obsazeno"),
-                        eventType,
-                    ) { eventType = it }
-                    if (eventType == "obsazeno" && !booking.isBusy) FieldNote("Pravidelné tréninky v té době odpadnou.")
+                    ChoicePills(BookingType.choices, choice) { choice = it }
+                    if (choice == "custom") {
+                        ToggleRow("Klubová akce", isClub, "Ukáže se i v Infu v Plánovaných akcích.") { isClub = it }
+                    } else if (!booking.isBusy) {
+                        FieldNote("Pravidelné tréninky v té době odpadnou.")
+                    }
                     DateField("Den", day) { day = it }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -788,7 +792,8 @@ internal fun BookingDetailSheet(
 internal fun AddBookingSheet(hall: HallModel, date: String, onDismiss: () -> Unit, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf("") }
-    var eventType by remember { mutableStateOf("seminar") }
+    var choice by remember { mutableStateOf("obsazeno") }
+    var isClub by remember { mutableStateOf(false) }
     var day by remember { mutableStateOf(date) }
     var start by remember { mutableStateOf("17:00") }
     var end by remember { mutableStateOf("18:30") }
@@ -802,7 +807,7 @@ internal fun AddBookingSheet(hall: HallModel, date: String, onDismiss: () -> Uni
         subtitle = "Zapíše se rovnou do kalendáře",
         onDismiss = onDismiss,
         primaryTitle = "Přidat do kalendáře",
-        primaryEnabled = name.isNotBlank(),
+        primaryEnabled = choice != "custom" || name.isNotBlank(),
         working = working,
         onPrimary = {
             if (Dates.minutes(start) >= Dates.minutes(end)) {
@@ -810,7 +815,10 @@ internal fun AddBookingSheet(hall: HallModel, date: String, onDismiss: () -> Uni
             } else {
                 working = true
                 scope.launch {
-                    runCatching { hall.addBooking(name.trim(), day, start, end, eventType, note.trim(), cleanup) }
+                    val eventType = BookingType.eventType(choice, isClub)
+                    // "Obsazeno" / "Zavřeno" without a reason is called so.
+                    val title = name.trim().ifBlank { BookingType.label(eventType) }
+                    runCatching { hall.addBooking(title, day, start, end, eventType, note.trim(), cleanup) }
                         .onSuccess { onDone() }
                         .onFailure { error = it.message }
                     working = false
@@ -819,12 +827,14 @@ internal fun AddBookingSheet(hall: HallModel, date: String, onDismiss: () -> Uni
         },
     ) {
         Card {
-            Field("Název", name, { name = it }, placeholder = "např. Seminář latina")
-            ChoicePills(
-                listOf("seminar" to "Seminář", "soustredeni" to "Soustředění", "obsazeno" to "Obsazeno"),
-                eventType,
-            ) { eventType = it }
-            if (eventType == "obsazeno") FieldNote("Pravidelné tréninky v té době odpadnou.")
+            ChoicePills(BookingType.choices, choice) { choice = it }
+            if (choice == "custom") {
+                Field("Název akce", name, { name = it }, placeholder = "např. Workshop salsy")
+                ToggleRow("Klubová akce", isClub, "Ukáže se i v Infu v Plánovaných akcích a v kalendáři bude označená.") { isClub = it }
+            } else {
+                Field("Důvod", name, { name = it }, placeholder = if (choice == "zavreno") "nepovinné, např. Svátek" else "nepovinné, např. Oprava podlahy")
+                FieldNote("Pravidelné tréninky v té době odpadnou.")
+            }
         }
         Card {
             DateField("Den", day) { day = it }
@@ -847,5 +857,30 @@ internal fun AddBookingSheet(hall: HallModel, date: String, onDismiss: () -> Uni
             Field("Poznámka", note, { note = it }, placeholder = "nepovinné", singleLine = false, minLines = 2)
         }
         error?.let { ErrorBanner(it) }
+    }
+}
+
+// What a hall booking is: "Obsazeno" and "Zavřeno" close the hall (the
+// trainings at that time are cancelled), a custom event can be a club event
+// ("akce", in Info's planned events too). Older seminars and camps count as
+// club events.
+internal object BookingType {
+    val choices = listOf("obsazeno" to "Obsazeno", "zavreno" to "Zavřeno", "custom" to "Vlastní")
+
+    fun of(booking: Booking): String = when {
+        booking.isBusy -> if (booking.eventType == "zavreno") "zavreno" else "obsazeno"
+        booking.eventType in setOf("akce", "seminar", "soustredeni") -> "akce"
+        else -> "vlastni"
+    }
+
+    fun choice(eventType: String) = if (eventType == "obsazeno" || eventType == "zavreno") eventType else "custom"
+
+    fun eventType(choice: String, isClub: Boolean) = if (choice == "custom") (if (isClub) "akce" else "vlastni") else choice
+
+    fun label(eventType: String) = when (eventType) {
+        "zavreno" -> "Zavřeno"
+        "obsazeno" -> "Obsazeno"
+        "akce" -> "Klubová akce"
+        else -> "Akce"
     }
 }

@@ -1,10 +1,14 @@
 "use client";
 
-import { Copy, Download, ExternalLink, Pencil, Plus, Users } from "lucide-react";
+import { BellRing, Copy, Download, ExternalLink, Pencil, Plus, Users } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { useAdminAccess } from "@/components/admin/admin-layout";
 import { CampEditor, emptyCamp } from "@/components/admin/camp-editor";
 import { CampPlanEditor } from "@/components/admin/camp-plan-editor";
+import { RegistrationNameForm } from "@/components/admin/registration-name-form";
+import { RegistrationPartnerForm } from "@/components/admin/registration-partner-form";
+import { RegistrationStayForm } from "@/components/admin/registration-stay-form";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { buttonPrimary, buttonSecondary, chipClass, noticeTone } from "@/components/ui/styles";
 import {
@@ -235,9 +239,21 @@ function FreeSummary({ camp }: { camp: ListedCamp }) {
 function CampRegistrations({ camp, onChange }: { camp: ListedCamp; onChange: () => void }) {
   const [registrations, setRegistrations] = useState<CampRegistration[] | null>(null);
   const [deleting, setDeleting] = useState<CampRegistration | null>(null);
+  // The registration whose names are being changed.
+  const [renaming, setRenaming] = useState<number | null>(null);
+  // The one that a partner is being added to.
+  const [pairing, setPairing] = useState<number | null>(null);
+  // The one whose days are being changed.
+  const [staying, setStaying] = useState<number | null>(null);
+  // The lessons in the timetable that somebody would miss after that.
+  const [missed, setMissed] = useState<{ id: number; text: string } | null>(null);
   const [error, setError] = useState("");
   const [view, setView] = useState<"lessons" | "list" | "people" | "plan">("list");
   const [filter, setFilter] = useState<RegistrationFilter>("all");
+  // Only the main administrator reminds people to pay (on their phones).
+  const isMainAdmin = useAdminAccess().role === "admin";
+  const [reminder, setReminder] = useState<{ message: string; ok: boolean } | null>(null);
+  const [isReminding, setIsReminding] = useState(false);
 
   const load = useCallback(async () => {
     const response = await fetch(`/api/soustredeni/${camp.id}/prihlasky`, { cache: "no-store" });
@@ -278,10 +294,15 @@ function CampRegistrations({ camp, onChange }: { camp: ListedCamp; onChange: () 
       method,
     });
 
-    setError(response.ok ? "" : "Změna se neuložila.");
+    const data = (await response.json().catch(() => ({}))) as { message?: string; missedLessons?: number };
+
+    setMissed(response.ok && data.missedLessons ? { id: registration.id, text: data.message ?? "" } : null);
+    setError(response.ok ? "" : (data.message ?? "Změna se neuložila."));
     setDeleting(null);
     await load();
     onChange();
+
+    return response.ok;
   }
 
   if (!registrations) {
@@ -456,9 +477,36 @@ function CampRegistrations({ camp, onChange }: { camp: ListedCamp; onChange: () 
             >
               Kopírovat e-maily
             </button>
+            {isMainAdmin ? (
+              <button
+                className={`${chipClass(false)} gap-1.5`}
+                disabled={isReminding}
+                onClick={async () => {
+                  if (!window.confirm("Poslat všem, kdo ještě nezaplatili, upozornění do aplikace?")) {
+                    return;
+                  }
+
+                  setIsReminding(true);
+                  const response = await fetch(`/api/soustredeni/${camp.id}/prihlasky/pripominka`, { method: "POST" });
+                  const data = (await response.json().catch(() => ({}))) as { message?: string };
+
+                  setIsReminding(false);
+                  setReminder({ message: data.message ?? "Připomínku se nepodařilo poslat.", ok: response.ok });
+                }}
+                type="button"
+              >
+                <BellRing size={14} />
+                {isReminding ? "Posílám…" : "Připomenout platbu"}
+              </button>
+            ) : null}
           </>
         ) : null}
       </div>
+      {reminder ? (
+        <p className={`rounded-lg border px-3 py-2 text-sm ${reminder.ok ? noticeTone.success : noticeTone.error}`}>
+          {reminder.message}
+        </p>
+      ) : null}
       {listed.length === 0 ? (
         <p className="text-sm text-ink-muted">
           {registrations.length === 0 ? "Zatím se nikdo nepřihlásil." : "Žádná taková přihláška."}
@@ -496,6 +544,12 @@ function CampRegistrations({ camp, onChange }: { camp: ListedCamp; onChange: () 
                   {arrivalText(registration) ? (
                     <p className="text-sm font-semibold text-ink-muted">{arrivalText(registration)}</p>
                   ) : null}
+                  {registration.seenBy && registration.lessons.length > 0 && !registration.cancelledAt ? (
+                    <p className="text-sm text-ink-muted">
+                      Svoje lekce v rozpisu uvidí:{" "}
+                      {registration.seenBy.length > 0 ? registration.seenBy.join(", ") : "nikdo, podle jména jsme účet nenašli"}
+                    </p>
+                  ) : null}
                   {registration.accommodation === "own" || camp.meals.length > 0 ? (
                     <p className="text-sm text-ink-muted">
                       {registration.accommodation === "own" ? (
@@ -529,7 +583,94 @@ function CampRegistrations({ camp, onChange }: { camp: ListedCamp; onChange: () 
                   <p className="text-xs text-ink-soft">VS {registration.variableSymbol}</p>
                 </div>
               </div>
+              {renaming === registration.id ? (
+                <RegistrationNameForm
+                  onCancel={() => setRenaming(null)}
+                  onSave={async (names) => {
+                    if (await send(registration, "PATCH", { names })) {
+                      setRenaming(null);
+                    }
+                  }}
+                  registration={registration}
+                />
+              ) : null}
+              {staying === registration.id ? (
+                <RegistrationStayForm
+                  camp={camp}
+                  onCancel={() => setStaying(null)}
+                  onSave={async (stay) => {
+                    if (await send(registration, "PATCH", { stay })) {
+                      setStaying(null);
+                    }
+                  }}
+                  registration={registration}
+                />
+              ) : null}
+              {missed?.id === registration.id ? (
+                <p className={`rounded-lg border px-3 py-2 text-sm ${noticeTone.warning}`} role="status">
+                  {missed.text}
+                </p>
+              ) : null}
+              {pairing === registration.id && !registration.isCouple ? (
+                <RegistrationPartnerForm
+                  camp={camp}
+                  onCancel={() => {
+                    setPairing(null);
+                    setError("");
+                  }}
+                  onSave={async (partner) => {
+                    if (await send(registration, "PATCH", { partner })) {
+                      setPairing(null);
+                    }
+                  }}
+                  registration={registration}
+                />
+              ) : null}
+              {pairing === registration.id && error ? (
+                <p className={`rounded-lg border px-3 py-2 text-sm ${noticeTone.error}`}>{error}</p>
+              ) : null}
               <div className="flex flex-wrap gap-2">
+                {registration.isCouple || registration.cancelledAt || pairing === registration.id ? null : (
+                  <button
+                    className={chipClass(false)}
+                    onClick={() => {
+                      setRenaming(null);
+                      setStaying(null);
+                      setError("");
+                      setPairing(registration.id);
+                    }}
+                    type="button"
+                  >
+                    + Doplnit partnera/ku
+                  </button>
+                )}
+                {registration.cancelledAt || staying === registration.id ? null : (
+                  <button
+                    className={chipClass(false)}
+                    onClick={() => {
+                      setRenaming(null);
+                      setPairing(null);
+                      setMissed(null);
+                      setStaying(registration.id);
+                    }}
+                    type="button"
+                  >
+                    Upravit dny a odjezd
+                  </button>
+                )}
+                {renaming === registration.id ? null : (
+                  <button
+                    className={chipClass(false)}
+                    onClick={() => {
+                      setPairing(null);
+                      setStaying(null);
+                      setRenaming(registration.id);
+                    }}
+                    type="button"
+                  >
+                    Upravit jméno
+                  </button>
+                )}
                 {registration.cancelledAt || registration.paidAt ? null : (
                   <button className={chipClass(false)} onClick={() => askAmount(registration)} type="button">
                     {registration.isAmountOpen ? "Zadat částku" : "Změnit částku"}

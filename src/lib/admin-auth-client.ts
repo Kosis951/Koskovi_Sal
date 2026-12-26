@@ -13,13 +13,14 @@ export type AdminSession = {
   username?: string | null;
 };
 
-export async function loginAdmin(username: string, password: string) {
+// `remember`: "Zůstat přihlášen/a" – the login lasts a year instead of 8 hours.
+export async function loginAdmin(username: string, password: string, remember = false) {
   const response = await fetch("/api/auth/login", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ password, username }),
+    body: JSON.stringify({ password, remember, username }),
   });
 
   if (!response.ok) {
@@ -32,7 +33,14 @@ export async function loginAdmin(username: string, password: string) {
 }
 
 export async function logoutAdmin() {
-  await fetch("/api/auth/logout", { method: "POST" });
+  const subscription = "serviceWorker" in navigator
+    ? await navigator.serviceWorker.getRegistration()
+      .then((registration) => registration?.pushManager?.getSubscription()).catch(() => null)
+    : null;
+  await fetch("/api/auth/logout", {
+    method: "POST",
+    ...(subscription && { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ subscription }) }),
+  });
 }
 
 export async function getAdminSession() {

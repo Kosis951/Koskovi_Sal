@@ -99,7 +99,7 @@ struct HallProvider: TimelineProvider {
                 return HallEntry.Line(
                     time: "\(booking.start)–\(booking.end)",
                     title: booking.title,
-                    tone: booking.waitsForCleanup ? .cleanup : (booking.isTraining ? .closed : .busy),
+                    tone: booking.waitsForCleanup ? .cleanup : (booking.isTraining || booking.isClosed ? .closed : .busy),
                     struck: false
                 )
             case .cancelled(let notice):

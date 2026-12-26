@@ -12,7 +12,7 @@ export function ExternalNotice({
 }: {
   isSignedIn: boolean;
   // Resolves to an error message, or null when it succeeded.
-  signIn: (username: string, password: string) => Promise<string | null>;
+  signIn: (username: string, password: string, remember: boolean) => Promise<string | null>;
 }) {
   const [isSigningIn, setIsSigningIn] = useState(false);
 

@@ -11,8 +11,15 @@ struct LessonsScreen: View {
     @State private var notice: String?
     @State private var requestSlot: LessonSlot?
     @State private var isAddingGuest = false
+    // A free slot tapped in the week calendar (the lesson is written there).
+    @State private var guestSlot: LessonBlock?
+    // A lesson tapped in the week calendar: confirm, decline or cancel it.
+    @State private var blockAction: LessonBlock?
+    // Requests the trainer unticked "move it" for: confirmed at their time.
+    @State private var keepTimes: Set<String> = []
     @State private var isSigningIn = false
     @AppStorage("lessons.trainer") private var lastTrainer = ""
+    @AppStorage("lessons.trainerView") private var trainerView = "calendar"
 
     var body: some View {
         NavigationStack {
@@ -83,11 +90,30 @@ struct LessonsScreen: View {
             }
             .sheet(isPresented: $isAddingGuest) {
                 if let calendar {
-                    GuestLessonView(calendar: calendar) { message in
+                    GuestLessonView(calendar: calendar, slot: guestSlot) { message in
                         notice = message
                         Task { await loadCalendar() }
                     }
                 }
+            }
+            .confirmationDialog(
+                blockAction.map { "\($0.label) · \(Dates.dayTitle($0.date)) \($0.start)–\($0.end)" } ?? "",
+                isPresented: Binding(get: { blockAction != nil }, set: { if !$0 { blockAction = nil } }),
+                titleVisibility: .visible,
+                presenting: blockAction
+            ) { block in
+                if let lesson = block.lesson {
+                    if lesson.status == "pending" {
+                        Button("Potvrdit lekci") { change(lesson, "confirm") }
+                        if let shift = lesson.shiftTo {
+                            Button("Potvrdit bez posunu na \(shift.start)") { change(lesson, "confirm", keepTime: true) }
+                        }
+                        Button("Odmítnout", role: .destructive) { change(lesson, "decline") }
+                    } else if lesson.status == "confirmed" {
+                        Button("Zrušit lekci", role: .destructive) { change(lesson, "cancel") }
+                    }
+                }
+                Button("Zavřít", role: .cancel) {}
             }
             .fullScreenCover(isPresented: $isSigningIn) {
                 LoginView()
@@ -150,8 +176,16 @@ struct LessonsScreen: View {
                         Button {
                             requestSlot = slot
                         } label: {
-                            Text("\(slot.start)–\(slot.end)")
-                                .font(.subheadline.weight(.semibold).monospacedDigit())
+                            HStack(spacing: 4) {
+                                if slot.shiftTo != nil {
+                                    Image(systemName: "exclamationmark.circle.fill")
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(Theme.busy.ink)
+                                        .accessibilityLabel("Před tímto časem je volno")
+                                }
+                                Text("\(slot.start)–\(slot.end)")
+                                    .font(.subheadline.weight(.semibold).monospacedDigit())
+                            }
                                 .foregroundStyle(Theme.free.ink)
                                 .frame(maxWidth: .infinity, minHeight: 40)
                                 .background(RoundedRectangle(cornerRadius: 12).fill(Theme.free.background))
@@ -168,6 +202,7 @@ struct LessonsScreen: View {
     @ViewBuilder
     private func trainerContent(_ calendar: TrainerCalendar) -> some View {
         Button {
+            guestSlot = nil
             isAddingGuest = true
         } label: {
             Label("Zapsat lekci", systemImage: "plus")
@@ -179,10 +214,28 @@ struct LessonsScreen: View {
             ForEach(calendar.requests) { lesson in
                 VStack(alignment: .leading, spacing: 10) {
                     LessonSummary(lesson: lesson, showName: true)
+                    if let shift = lesson.shiftTo {
+                        Toggle(isOn: Binding(
+                            get: { !keepTimes.contains(lesson.id) },
+                            set: { move in
+                                if move { keepTimes.remove(lesson.id) } else { keepTimes.insert(lesson.id) }
+                            }
+                        )) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Posunout na \(shift.start)–\(shift.end), pokud se dřívější čas nezaplní")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(Theme.ink)
+                                Text("Když vypneš, lekce zůstane v tomhle čase a tanečník to uvidí.")
+                                    .font(.caption)
+                                    .foregroundStyle(Theme.inkMuted)
+                            }
+                        }
+                        .tint(Theme.accent)
+                    }
                     HStack(spacing: 10) {
                         Button("Odmítnout") { change(lesson, "decline") }
                             .buttonStyle(SecondaryButtonStyle())
-                        Button("Potvrdit") { change(lesson, "confirm") }
+                        Button("Potvrdit") { change(lesson, "confirm", keepTime: lesson.shiftTo != nil && keepTimes.contains(lesson.id)) }
                             .buttonStyle(PrimaryButtonStyle())
                     }
                 }
@@ -190,13 +243,26 @@ struct LessonsScreen: View {
             }
         }
 
-        SectionTitle(text: "Potvrzené lekce", systemImage: "calendar")
-        if calendar.lessons.isEmpty {
-            EmptyCard(icon: "calendar", title: "Žádné potvrzené lekce", text: "Až někdo lekci objedná a ty ji potvrdíš, bude tady.")
-        }
-        ForEach(calendar.lessons) { lesson in
-            LessonCard(lesson: lesson, showName: true) {
-                change(lesson, "cancel")
+        SectionTitle(text: trainerView == "calendar" ? "Kalendář lekcí" : "Potvrzené lekce", systemImage: "calendar")
+        ChoicePills(options: [("calendar", "Kalendář"), ("list", "Seznam")], selection: $trainerView)
+        if trainerView == "calendar" {
+            LessonsWeekView(blocks: calendar.weekBlocks) { block in
+                if block.state == "free" {
+                    guestSlot = block
+                    isAddingGuest = true
+                } else {
+                    blockAction = block
+                }
+            }
+            FieldNote(text: "Ťukni na volný čas a zapíšeš do něj lekci, na lekci a potvrdíš ji nebo zrušíš.")
+        } else {
+            if calendar.lessons.isEmpty {
+                EmptyCard(icon: "calendar", title: "Žádné potvrzené lekce", text: "Až někdo lekci objedná a ty ji potvrdíš, bude tady.")
+            }
+            ForEach(calendar.lessons) { lesson in
+                LessonCard(lesson: lesson, showName: true) {
+                    change(lesson, "cancel")
+                }
             }
         }
 
@@ -267,7 +333,7 @@ struct LessonsScreen: View {
         }
     }
 
-    private func change(_ lesson: TrainerLesson, _ action: String) {
+    private func change(_ lesson: TrainerLesson, _ action: String, keepTime: Bool = false) {
         guard let trainer = calendar?.trainer else { return }
 
         Task {
@@ -275,7 +341,7 @@ struct LessonsScreen: View {
                 let response = try await API.send(
                     "PATCH",
                     "/api/lessons/\(API.segment(trainer))/\(API.segment(lesson.id))",
-                    body: ["action": action],
+                    body: ["action": action, "keepTime": keepTime],
                     as: MessageResponse.self
                 )
                 notice = response.message
@@ -483,6 +549,18 @@ struct LessonRequestView: View {
             .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.free.background))
             .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.free.line, lineWidth: 1))
 
+            if let shift = slot.shiftTo {
+                Label(
+                    "Před tímto časem je ještě volno. Lekce se obsazují od začátku, takže pokud se dřívější čas nezaplní, posune se tvoje lekce 24 h předem na \(shift.start)–\(shift.end) a dostaneš hodinu na potvrzení.",
+                    systemImage: "exclamationmark.circle.fill"
+                )
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Theme.cleanup.ink)
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 12).fill(Theme.cleanup.background))
+            }
+
             VStack(spacing: 14) {
                 FieldBox(label: "Partner/ka (prázdné = sólo)") {
                     TextField("jméno", text: $partner)
@@ -531,6 +609,8 @@ struct LessonRequestView: View {
 // web: any free time, confirmed right away).
 struct GuestLessonView: View {
     let calendar: TrainerCalendar
+    // A free slot picked in the week calendar fills in the day and time.
+    var slot: LessonBlock? = nil
     let onDone: (String) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var guest = ""
@@ -578,6 +658,13 @@ struct GuestLessonView: View {
 
             if let error {
                 ErrorBanner(text: error)
+            }
+        }
+        .onAppear {
+            if let slot {
+                day = Dates.date(slot.date) ?? day
+                start = slot.start
+                end = slot.end
             }
         }
         .onChange(of: start) {

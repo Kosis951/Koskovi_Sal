@@ -33,9 +33,11 @@ import kotlin.coroutines.resume
 // "news" (the club's announcements in Info).
 enum class PushTopic(val title: String) {
     news("Oznámení klubu"),
+    market("Burza lekcí"),
     lessons("Moje lekce z rozpisu (hodinu předem)"),
     hall("Obsazený sál a zrušené tréninky"),
     cleanup("Sál čeká na úklid"),
+    results("Výsledky soutěží (páry z klubu)"),
 }
 
 // Notifications through Google (Firebase Cloud Messaging): the phone's token

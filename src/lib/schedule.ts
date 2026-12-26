@@ -1,6 +1,45 @@
 export type BookingStatus = "confirmed" | "maintenance";
 export type BookingKind = "hall" | "individual-lesson";
-export type HallEventType = "soustredeni" | "seminar" | "obsazeno";
+// What a hall booking is. "obsazeno" and "zavreno" close the hall (the regular
+// trainings at that time are cancelled), "akce" is a club event (in Info's
+// planned events too), "vlastni" any other event. "seminar" and "soustredeni"
+// are older club events (and what older apps still send).
+export type HallEventType = "soustredeni" | "seminar" | "obsazeno" | "zavreno" | "akce" | "vlastni";
+
+export const hallEventTypes: HallEventType[] = ["soustredeni", "seminar", "obsazeno", "zavreno", "akce", "vlastni"];
+
+export const hallEventLabels: Record<HallEventType, string> = {
+  akce: "Klubová akce",
+  obsazeno: "Obsazeno",
+  seminar: "Seminář",
+  soustredeni: "Soustředění",
+  vlastni: "Akce",
+  zavreno: "Zavřeno",
+};
+
+export function isHallEventType(value: unknown): value is HallEventType {
+  return hallEventTypes.includes(value as HallEventType);
+}
+
+// Whether the booking says that the hall is closed ("Zavřeno"), not taken.
+export function isClosedBooking(booking: Pick<Booking, "eventType" | "status">) {
+  return booking.status === "maintenance" && booking.eventType === "zavreno";
+}
+
+// "Zavřeno" with the reason, if there is one: "Zavřeno – Svátek".
+export function closedTitle(title: string) {
+  return /zavřen/i.test(title) ? title : `Zavřeno – ${title}`;
+}
+
+// "Obsazeno" and "Zavřeno" take the place of the regular trainings.
+export function closesHall(eventType: string | undefined) {
+  return eventType === "obsazeno" || eventType === "zavreno";
+}
+
+// A club event: shown in Info's planned events and marked in the calendar.
+export function isClubEvent(eventType: string | undefined) {
+  return eventType === "akce" || eventType === "seminar" || eventType === "soustredeni";
+}
 
 export type Booking = {
   cleanedAt?: string;

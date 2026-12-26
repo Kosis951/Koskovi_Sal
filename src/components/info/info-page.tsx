@@ -13,11 +13,18 @@ import {
   Tent,
   Trash2,
   type LucideIcon,
+  BellRing,
+  Check,
+  Vote,
+  X,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent, type ReactNode } from "react";
-import { MyCampLink } from "@/components/camps/my-camp-link";
+import { MyCampsSection } from "@/components/camps/my-camps-section";
+import { TeachingLink } from "@/components/camps/teaching-link";
+import { TimetableLink } from "@/components/camps/timetable-link";
+import { CompetitionsSection } from "@/components/info/competitions-section";
 import { StudentsCard } from "@/components/diary/diary-view";
 import { AppHeader, type HeaderSession } from "@/components/ui/app-header";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -31,10 +38,20 @@ import {
   announcementKinds,
   maxAnnouncementBodyLength,
   maxAnnouncementTitleLength,
+  defaultPollLessons,
+  lessonsText,
+  maxPollLessons,
+  maxPollOptionLength,
+  maxPollOptions,
+  pollPresets,
+  type PollSpec,
   type Announcement,
   type AnnouncementKind,
+  type AnnouncementPoll,
   type InfoOverview,
 } from "@/lib/announcements";
+import type { CampTeaching, CampTimetableLink } from "@/lib/camps";
+import type { WeekendCompetitions } from "@/lib/csts";
 
 const kindIcons: Record<AnnouncementKind, LucideIcon> = {
   camp: Tent,
@@ -79,27 +96,38 @@ type Draft = {
   id?: string;
   kind: AnnouncementKind;
   pinned: boolean;
+  // The vote's options or interest in lessons; null: none.
+  poll: PollSpec | null;
   push: boolean;
   title: string;
 };
 
-const emptyDraft: Draft = { audience: "all", body: "", kind: "info", pinned: false, push: true, title: "" };
+const emptyDraft: Draft = { audience: "all", body: "", kind: "info", pinned: false, poll: null, push: true, title: "" };
 
 // /info: what goes on in the club, with announcements from its managers.
 export function InfoPage({
+  competitions,
   initialSession,
   newKind,
   overview,
+  teaching,
+  timetables,
 }: {
+  competitions: WeekendCompetitions;
   initialSession: HeaderSession;
   newKind?: AnnouncementKind;
   overview: InfoOverview;
+  teaching: CampTeaching[];
+  timetables: CampTimetableLink[];
 }) {
   const router = useRouter();
   const [session, setSession] = useState(initialSession);
   const [draft, setDraft] = useState<Draft | null>(() => (newKind ? draftFor(newKind, overview) : null));
   const [deleting, setDeleting] = useState<Announcement | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  // An announcement whose notification goes out again (a reminder).
+  const [resending, setResending] = useState<Announcement | null>(null);
+  const [isResending, setIsResending] = useState(false);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const canEdit = overview.canEdit && Boolean(session);
   const isQuiet = !overview.schedule && overview.today.length === 0;
@@ -126,6 +154,28 @@ export function InfoPage({
       router.refresh();
     } finally {
       setIsDeleting(false);
+    }
+  }
+
+  async function resend() {
+    if (!resending) {
+      return;
+    }
+
+    setIsResending(true);
+
+    try {
+      const response = await fetch(`/api/info/${resending.id}`, {
+        body: JSON.stringify({ action: "notify" }),
+        headers: { "Content-Type": "application/json" },
+        method: "POST",
+      });
+      const data = (await response.json().catch(() => ({}))) as { message?: string };
+
+      setNotice({ ok: response.ok, text: data.message ?? "Upozornění se nepodařilo poslat." });
+      setResending(null);
+    } finally {
+      setIsResending(false);
     }
   }
 
@@ -185,14 +235,27 @@ export function InfoPage({
             ) : null}
           </section>
 
-          {overview.mine.length > 0 ? (
+          {timetables.length > 0 ? (
             <section className="grid gap-2.5">
-              <h2 className="text-lg font-black">Moje přihlášky</h2>
-              {overview.mine.map((item) => (
-                <MyCampLink item={item} key={item.token} />
+              <h2 className="text-lg font-black">Rozpis soustředění</h2>
+              {timetables.map((item) => (
+                <TimetableLink item={item} key={item.id} />
               ))}
             </section>
           ) : null}
+
+          {teaching.length > 0 ? (
+            <section className="grid gap-2.5">
+              <h2 className="text-lg font-black">Učím na soustředění</h2>
+              {teaching.map((item) => (
+                <TeachingLink item={item} key={item.token} />
+              ))}
+            </section>
+          ) : null}
+
+          <CompetitionsSection data={competitions} />
+
+          <MyCampsSection hidden={overview.hiddenMine} mine={overview.mine} />
 
           {overview.planned.length > 0 ? (
             <section className="grid gap-2.5">
@@ -200,7 +263,7 @@ export function InfoPage({
               {overview.planned.map((item, index) => (
                 <NowCard
                   // People without an account register on the camps' own site.
-                  href={!item.link ? undefined : session || !item.campId ? item.link : `${campsSiteUrl}/#/akce/${item.campId}`}
+                  href={!item.link ? undefined : session || item.link !== `/soustredeni/${item.campId}` ? item.link : `${campsSiteUrl}/#/akce/${item.campId}`}
                   icon={Tent}
                   isWarning={item.isWarning}
                   key={index}
@@ -226,10 +289,25 @@ export function InfoPage({
                         <button
                           aria-label={`Upravit: ${item.title}`}
                           className="inline-flex h-9 w-9 items-center justify-center rounded-full text-ink-muted transition hover:bg-subtle hover:text-ink"
-                          onClick={() => setDraft({ ...item, push: false })}
+                          onClick={() =>
+                            setDraft({
+                              ...item,
+                              poll: item.poll?.lessons ? { lessons: item.poll.lessons } : (item.poll?.options ?? null),
+                              push: false,
+                            })
+                          }
                           type="button"
                         >
                           <Pencil size={16} />
+                        </button>
+                        <button
+                          aria-label={`Poslat znovu upozornění: ${item.title}`}
+                          className="inline-flex h-9 w-9 items-center justify-center rounded-full text-ink-muted transition hover:bg-subtle hover:text-ink"
+                          onClick={() => setResending(item)}
+                          title="Poslat znovu upozornění"
+                          type="button"
+                        >
+                          <BellRing size={16} />
                         </button>
                         <button
                           aria-label={`Smazat: ${item.title}`}
@@ -242,6 +320,7 @@ export function InfoPage({
                       </>
                     ) : null
                   }
+                  isSignedIn={Boolean(session)}
                   item={item}
                   key={item.id}
                 />
@@ -275,6 +354,21 @@ export function InfoPage({
         title="Smazat oznámení?"
       >
         {deleting ? `„${deleting.title}“ zmizí z Info všem.` : null}
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        confirmLabel="Poslat"
+        isBusy={isResending}
+        onCancel={() => setResending(null)}
+        onConfirm={() => void resend()}
+        open={resending !== null}
+        title="Poslat znovu upozornění?"
+      >
+        {resending
+          ? `„${resending.title}“ přijde znovu jako upozornění do telefonů ${
+              resending.audience === "all" ? "všem, kdo je mají zapnutá" : resending.audience === "club" ? "členům klubu" : "přihlášeným"
+            }.`
+          : null}
       </ConfirmDialog>
     </div>
   );
@@ -335,7 +429,7 @@ function withLinks(text: string) {
   );
 }
 
-function AnnouncementCard({ actions, item }: { actions: ReactNode; item: Announcement }) {
+function AnnouncementCard({ actions, isSignedIn, item }: { actions: ReactNode; isSignedIn: boolean; item: Announcement }) {
   const Icon = kindIcons[item.kind];
   const href = announcementHref(item.kind);
 
@@ -364,6 +458,7 @@ function AnnouncementCard({ actions, item }: { actions: ReactNode; item: Announc
           {withLinks(item.body)}
         </p>
       ) : null}
+      {item.poll ? <PollBlock id={item.id} initial={item.poll} isSignedIn={isSignedIn} /> : null}
       {href !== "/info" ? (
         <Link className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-accent hover:underline" href={href}>
           {item.kind === "schedule" ? "Otevřít rozpis" : item.kind === "lessons" ? "Otevřít lekce" : item.kind === "camp" ? "Přihlášky na soustředění" : "Otevřít kalendář"}
@@ -386,9 +481,10 @@ function AnnouncementForm({ initial, onSaved }: { initial: Draft; onSaved: (mess
     setError("");
 
     try {
-      const { audience, body, id, kind, pinned, push, title } = draft;
+      const { audience, body, id, kind, pinned, poll, push, title } = draft;
+      const options = Array.isArray(poll) ? poll.map((option) => option.trim()).filter(Boolean) : poll;
       const response = await fetch(id ? `/api/info/${id}` : "/api/info", {
-        body: JSON.stringify({ audience, body, kind, pinned, title, ...(id ? {} : { push }) }),
+        body: JSON.stringify({ audience, body, kind, pinned, poll: options, title, ...(id ? {} : { push }) }),
         headers: { "Content-Type": "application/json" },
         method: id ? "PATCH" : "POST",
       });
@@ -461,6 +557,7 @@ function AnnouncementForm({ initial, onSaved }: { initial: Draft; onSaved: (mess
           ))}
         </div>
       </div>
+      <PollField onChange={(poll) => set({ poll })} value={draft.poll} />
       <CheckField checked={draft.pinned} label="Připnout nahoru" onChange={(pinned) => set({ pinned })} />
       {draft.id ? null : (
         <CheckField
@@ -481,6 +578,362 @@ function AnnouncementForm({ initial, onSaved }: { initial: Draft; onSaved: (mess
         {isSaving ? "Ukládám…" : draft.id ? "Uložit" : draft.push ? "Zveřejnit a upozornit" : "Zveřejnit"}
       </button>
     </form>
+  );
+}
+
+// The vote under an announcement: one tap answers, a tap on one's own answer
+// takes it back. Those who write announcements see who answered what.
+function PollBlock({ id, initial, isSignedIn }: { id: string; initial: AnnouncementPoll; isSignedIn: boolean }) {
+  const [poll, setPoll] = useState(initial);
+  const [isSending, setIsSending] = useState(false);
+  const [error, setError] = useState("");
+  const total = poll.counts.reduce((sum, count) => sum + count, 0);
+
+  async function send(url: string, body: object) {
+    setIsSending(true);
+    setError("");
+
+    try {
+      const response = await fetch(url, {
+        body: JSON.stringify(body),
+        headers: { "Content-Type": "application/json" },
+        method: "POST",
+      });
+      const data = (await response.json().catch(() => ({}))) as { message?: string; poll?: AnnouncementPoll };
+
+      if (response.ok && data.poll) {
+        setPoll(data.poll);
+      } else {
+        setError(data.message ?? "Hlas se nepodařilo uložit.");
+      }
+    } catch {
+      setError("Nepodařilo se spojit se serverem.");
+    } finally {
+      setIsSending(false);
+    }
+  }
+
+  const vote = (choice: number | null) => send(`/api/info/${id}/hlas`, { choice: poll.mine === choice ? null : choice });
+  // Those who write the announcements stop the vote or open it again.
+  const closeButton = poll.voters ? (
+    <button
+      className="justify-self-start text-sm font-semibold text-accent hover:underline disabled:opacity-60"
+      disabled={isSending}
+      onClick={() => void send(`/api/info/${id}`, { action: poll.closed ? "openPoll" : "closePoll" })}
+      type="button"
+    >
+      {poll.closed ? "Znovu otevřít hlasování" : "Ukončit hlasování (odpovědi zůstanou)"}
+    </button>
+  ) : null;
+
+  if (poll.lessons) {
+    return (
+      <LessonsPoll
+        closeButton={closeButton}
+        error={error}
+        isSending={isSending}
+        isSignedIn={isSignedIn}
+        onVote={(choice) => void vote(choice)}
+        poll={poll}
+      />
+    );
+  }
+
+  return (
+    <div className="mt-4 grid gap-2">
+      <div className="flex flex-wrap gap-2">
+        {poll.options.map((option, index) => {
+          const isMine = poll.mine === index;
+
+          return (
+            <button
+              aria-pressed={isMine}
+              className={`inline-flex min-h-10 items-center gap-2 rounded-full border px-4 text-sm font-semibold transition disabled:opacity-60 ${
+                isMine
+                  ? "border-accent bg-accent text-white"
+                  : "border-line-strong bg-surface text-ink hover:border-accent"
+              }`}
+              disabled={!isSignedIn || isSending || poll.closed}
+              key={option}
+              onClick={() => void vote(index)}
+              title={isMine ? "Klepnutím hlas zrušíš" : undefined}
+              type="button"
+            >
+              {isMine ? <Check size={15} /> : null}
+              {option}
+              <span className={`rounded-full px-2 text-xs ${isMine ? "bg-white/20" : "bg-subtle text-ink-muted"}`}>
+                {poll.counts[index] ?? 0}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <p className="text-xs text-ink-soft">
+        {poll.closed
+          ? `Hlasování je ukončené. Hlasovalo ${total}.`
+          : !isSignedIn
+          ? "Hlasovat můžeš po přihlášení."
+          : poll.mine !== null
+            ? "Tvůj hlas je uložený. Změnit ho můžeš kdykoli."
+            : `Hlasovalo ${total}.`}
+      </p>
+      {error ? <p className={`rounded-lg border px-3 py-2 text-sm ${noticeTone.error}`}>{error}</p> : null}
+      {poll.voters ? (
+        <details className="rounded-lg border border-line bg-subtle px-3 py-2 text-sm">
+          <summary className="cursor-pointer font-semibold text-ink">Kdo hlasoval ({poll.voters.length})</summary>
+          <div className="mt-2 grid gap-2">
+            {poll.options.map((option, index) => {
+              const names = poll.voters!.filter((voter) => voter.choice === index).map((voter) => voter.name);
+
+              return (
+                <p className="text-ink-muted" key={option}>
+                  <span className="font-semibold text-ink">{option} ({names.length}):</span>{" "}
+                  {names.length > 0 ? names.join(", ") : "nikdo"}
+                </p>
+              );
+            })}
+          </div>
+        </details>
+      ) : null}
+      {closeButton}
+    </div>
+  );
+}
+
+// Interest in lessons (a visiting trainer): "Mám zájem" and how many lessons;
+// those who write announcements see who wants how many, and the total.
+function LessonsPoll({
+  closeButton,
+  error,
+  isSending,
+  isSignedIn,
+  onVote,
+  poll,
+}: {
+  closeButton: ReactNode;
+  error: string;
+  isSending: boolean;
+  isSignedIn: boolean;
+  onVote: (choice: number | null) => void;
+  poll: AnnouncementPoll;
+}) {
+  const max = poll.lessons ?? 1;
+  const mine = poll.mine === null ? 0 : poll.mine + 1;
+  const people = poll.people ?? poll.counts.reduce((sum, count) => sum + count, 0);
+  const stepButton =
+    "inline-flex h-10 w-10 items-center justify-center rounded-full border border-line-strong bg-surface text-lg font-bold text-ink transition hover:border-accent disabled:opacity-40";
+
+  return (
+    <div className="mt-4 grid gap-2 rounded-xl border border-line bg-subtle p-3">
+      {poll.closed ? (
+        <p className="text-sm font-semibold text-ink">
+          Zájem se už nesbírá.{mine > 0 ? ` Máš zapsáno: ${lessonsText(mine)}.` : ""}
+        </p>
+      ) : mine === 0 ? (
+        <button
+          className="inline-flex min-h-10 items-center justify-center gap-2 justify-self-start rounded-full bg-accent px-5 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-60"
+          disabled={!isSignedIn || isSending}
+          onClick={() => onVote(0)}
+          type="button"
+        >
+          <Check size={15} />
+          Mám zájem
+        </button>
+      ) : (
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-accent">
+            <Check size={15} /> Mám zájem
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              aria-label="O lekci méně"
+              className={stepButton}
+              disabled={isSending || mine <= 1}
+              onClick={() => onVote(mine - 2)}
+              type="button"
+            >
+              −
+            </button>
+            <span className="min-w-20 text-center text-sm font-bold text-ink">{lessonsText(mine)}</span>
+            <button
+              aria-label="O lekci víc"
+              className={stepButton}
+              disabled={isSending || mine >= max}
+              onClick={() => onVote(mine)}
+              type="button"
+            >
+              +
+            </button>
+          </div>
+          <button
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-line-strong bg-surface px-4 text-sm font-semibold text-busy-ink transition hover:border-busy-ink disabled:opacity-60"
+            disabled={isSending}
+            onClick={() => onVote(null)}
+            type="button"
+          >
+            <X size={15} />
+            Zrušit zájem
+          </button>
+        </div>
+      )}
+      <p className="text-xs text-ink-soft">
+        {!isSignedIn && !poll.closed
+          ? "Zájem můžeš dát po přihlášení."
+          : `Zájem má ${people} ${people === 1 ? "člověk" : people >= 2 && people <= 4 ? "lidi" : "lidí"}, dohromady ${lessonsText(poll.totalLessons ?? 0)}.${
+              mine > 0 && !poll.closed ? " Počet lekcí můžeš kdykoli změnit." : ""
+            }`}
+      </p>
+      {poll.partner && !poll.closed ? (
+        <p className="text-xs text-ink-soft">Zájem platí pro vás oba, jako partnera/ku máš: {poll.partner}.</p>
+      ) : null}
+      {error ? <p className={`rounded-lg border px-3 py-2 text-sm ${noticeTone.error}`}>{error}</p> : null}
+      {poll.voters ? (
+        <details className="rounded-lg border border-line bg-surface px-3 py-2 text-sm">
+          <summary className="cursor-pointer font-semibold text-ink">
+            Kdo má zájem ({poll.voters.length}) · {lessonsText(poll.totalLessons ?? 0)}
+          </summary>
+          <ul className="mt-2 grid gap-1">
+            {[...poll.voters]
+              .sort((a, b) => b.choice - a.choice || a.name.localeCompare(b.name, "cs"))
+              .map((voter) => (
+                <li className="flex justify-between gap-3 text-ink-muted" key={voter.name}>
+                  <span className="text-ink">{voter.name}</span>
+                  <span className="font-semibold">{lessonsText(voter.choice + 1)}</span>
+                </li>
+              ))}
+          </ul>
+        </details>
+      ) : null}
+      {closeButton}
+    </div>
+  );
+}
+
+// Whether the announcement has a vote, and its options (a preset, own ones or
+// interest in lessons).
+function PollField({ onChange, value }: { onChange: (value: PollSpec | null) => void; value: PollSpec | null }) {
+  const lessons = value && !Array.isArray(value) ? value.lessons : null;
+  const preset = Array.isArray(value) ? pollPresets.findIndex((item) => item.join("|") === value.join("|")) : -1;
+  const [isOwn, setIsOwn] = useState(Array.isArray(value) && preset === -1);
+
+  return (
+    <div className="grid gap-2 rounded-lg border border-line bg-subtle p-3">
+      <p className="flex items-center gap-2 text-sm font-semibold text-ink">
+        <Vote size={16} />
+        Hlasování
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <button
+          aria-pressed={value === null}
+          className={chipClass(value === null)}
+          onClick={() => {
+            setIsOwn(false);
+            onChange(null);
+          }}
+          type="button"
+        >
+          Bez hlasování
+        </button>
+        <button
+          aria-pressed={lessons !== null}
+          className={chipClass(lessons !== null)}
+          onClick={() => {
+            setIsOwn(false);
+            onChange({ lessons: lessons ?? defaultPollLessons });
+          }}
+          type="button"
+        >
+          Zájem o lekce
+        </button>
+        {pollPresets.map((options, index) => (
+          <button
+            aria-pressed={!isOwn && preset === index}
+            className={chipClass(!isOwn && preset === index)}
+            key={options.join("|")}
+            onClick={() => {
+              setIsOwn(false);
+              onChange(options);
+            }}
+            type="button"
+          >
+            {options.join(" / ")}
+          </button>
+        ))}
+        <button
+          aria-pressed={isOwn}
+          className={chipClass(isOwn)}
+          onClick={() => {
+            setIsOwn(true);
+            onChange(Array.isArray(value) && value.length >= 2 ? value : ["", ""]);
+          }}
+          type="button"
+        >
+          Vlastní možnosti
+        </button>
+      </div>
+      {lessons !== null ? (
+        <label className="flex flex-wrap items-center gap-2 text-sm text-ink">
+          Nejvýš lekcí na člověka
+          <select
+            className="field-input min-h-10 w-24"
+            onChange={(event) => onChange({ lessons: Number(event.target.value) })}
+            value={lessons}
+          >
+            {Array.from({ length: maxPollLessons }, (_, index) => index + 1).map((count) => (
+              <option key={count} value={count}>
+                {count}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
+      {isOwn && Array.isArray(value) ? (
+        <div className="grid gap-2">
+          {value.map((option, index) => (
+            <div className="flex items-center gap-2" key={index}>
+              <input
+                aria-label={`Možnost ${index + 1}`}
+                className="field-input min-h-10 flex-1"
+                maxLength={maxPollOptionLength}
+                onChange={(event) => onChange(value.map((item, other) => (other === index ? event.target.value : item)))}
+                placeholder={`Možnost ${index + 1}`}
+                value={option}
+              />
+              {value.length > 2 ? (
+                <button
+                  aria-label={`Odebrat možnost ${index + 1}`}
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-full text-ink-muted hover:bg-surface"
+                  onClick={() => onChange(value.filter((_, other) => other !== index))}
+                  type="button"
+                >
+                  <X size={16} />
+                </button>
+              ) : null}
+            </div>
+          ))}
+          {value.length < maxPollOptions ? (
+            <button
+              className="inline-flex items-center gap-1 justify-self-start text-sm font-semibold text-accent hover:underline"
+              onClick={() => onChange([...value, ""])}
+              type="button"
+            >
+              <Plus size={15} />
+              Přidat možnost
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      {lessons !== null ? (
+        <p className="text-xs text-ink-muted">
+          Lidi kliknou „Mám zájem“ a vyberou počet lekcí. Kdo kolik chce a součet lekcí vidíš ty a ostatní, kdo píšou
+          oznámení.
+        </p>
+      ) : value ? (
+        <p className="text-xs text-ink-muted">
+          Hlasovat můžou přihlášení, kdo oznámení vidí. Počty vidí všichni, kdo jak hlasoval jen ty a ostatní, kdo píšou oznámení.
+        </p>
+      ) : null}
+    </div>
   );
 }
 

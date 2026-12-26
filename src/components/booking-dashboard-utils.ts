@@ -3,6 +3,8 @@ import {
   getOpeningHoursForDate,
   getPendingCleanupBooking,
   hallSettings,
+  isClosedBooking,
+  isClubEvent,
   isDepartureSlot,
   isSlotBooked,
   isSlotOpen,
@@ -40,6 +42,7 @@ export type DayAvailabilitySegment =
       kind: "booked";
       bookingId: string;
       start: string;
+      isClosed: boolean;
       status: Booking["status"];
       title: string;
       trainer?: string;
@@ -134,6 +137,7 @@ export function getDayAvailabilitySegments(
           bookingId: booking.id,
           description: formatBookingDescription(booking),
           end: minTime(booking.end, slotEnd),
+          isClosed: isClosedBooking(booking),
           kind: "booked",
           start: maxTime(booking.start, slot),
           status: booking.status,
@@ -180,9 +184,14 @@ export function getDayAvailabilitySegments(
 }
 
 function formatBookingDescription(booking: Booking) {
-  return booking.trainer
-    ? `${booking.organizer} · Trenér: ${booking.trainer}`
-    : booking.organizer;
+  return [
+    isClosedBooking(booking) && !/zavřen/i.test(booking.title) ? "Zavřeno" : null,
+    booking.status !== "maintenance" && isClubEvent(booking.eventType) ? "Klubová akce" : null,
+    booking.organizer,
+    booking.trainer ? `Trenér: ${booking.trainer}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 function canMergeSegments(

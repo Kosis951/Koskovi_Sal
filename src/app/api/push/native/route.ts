@@ -4,6 +4,7 @@ import {
   deleteNativeDevice,
   getNativeDeviceTopics,
   parseTopics,
+  saveCompetitionLiveToken,
   saveNativeDevice,
   sendToNativeDevice,
 } from "@/lib/push";
@@ -20,7 +21,8 @@ export const dynamic = "force-dynamic";
 //   POST { platform: "ios", token, topics },
 //        { platform: "android", token, topics } (Firebase) – subscribe or change
 //        topics (no topics = unsubscribe); `test: true` sends a test;
-//        `liveToken` (iPhone) starts the lesson countdown. The signed-in
+//        `liveToken` (iPhone) starts the lesson countdown, `cstsLiveToken`
+//        the competition day of the couples a trainer follows. The signed-in
 //        account is remembered for reminders of its own lessons. `known`: the
 //        topics the app offers; an older app does not know "news" and gets it
 //        with the others.
@@ -76,6 +78,11 @@ export async function POST(request: NextRequest) {
 
   if (!saveNativeDevice(device.token, device.platform, topics, username, liveToken)) {
     return NextResponse.json({ message: "Kapacita upozornění je plná." }, { status: 507 });
+  }
+
+  // The competition-day Live Activity of a trainer (iPhone).
+  if (device.platform === "ios" && body?.cstsLiveToken !== undefined) {
+    saveCompetitionLiveToken(device.token, isLiveToken(body.cstsLiveToken) ? body.cstsLiveToken : null);
   }
 
   // In `pm2 logs`: which phone (end of its token) subscribed to what.

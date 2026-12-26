@@ -1,5 +1,7 @@
 "use client";
 
+import { CstsLink } from "@/components/info/csts-link";
+import type { CompetitionMe } from "@/lib/csts";
 import { Save } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
@@ -9,6 +11,7 @@ import { can } from "@/lib/permissions";
 import { PartnerCard } from "@/components/profile/partner-card";
 import { RegisterForm } from "@/components/profile/register-form";
 import { DeleteAccountForm } from "@/components/ui/delete-account-form";
+import { FeedbackButton } from "@/components/ui/feedback-button";
 import { PasswordChangeForm } from "@/components/ui/password-change-form";
 import { buttonPrimary, eyebrow, noticeTone, pageContainer } from "@/components/ui/styles";
 import { loginAdmin, logoutAdmin } from "@/lib/admin-auth-client";
@@ -18,17 +21,20 @@ import { formatPhone } from "@/lib/whatsapp";
 // /profil: the name shown instead of the login, the usual dance partner, and
 // the password.
 export function ProfilePage({
+  csts,
   initialProfile,
   initialSession,
 }: {
+  // The link to a ČSTS member (by IDT).
+  csts: CompetitionMe | null;
   initialProfile: UserProfile;
   initialSession: HeaderSession;
 }) {
   const router = useRouter();
 
-  async function login(username: string, password: string) {
+  async function login(username: string, password: string, remember: boolean) {
     try {
-      await loginAdmin(username, password);
+      await loginAdmin(username, password, remember);
     } catch (error) {
       return error instanceof Error ? error.message : "Přihlášení se nepodařilo.";
     }
@@ -48,9 +54,12 @@ export function ProfilePage({
       <AppHeader activeTab="none" onLogout={logout} session={initialSession} />
       <main className={`${pageContainer} py-5 lg:py-8`}>
         <div className="mx-auto grid max-w-xl gap-5">
-          <div>
-            <p className={eyebrow}>Účet {initialSession?.username ?? ""}</p>
-            <h1 className="mt-1 text-2xl font-black sm:text-3xl">Můj profil</h1>
+          <div className="flex items-end justify-between gap-3">
+            <div>
+              <p className={eyebrow}>Účet {initialSession?.username ?? ""}</p>
+              <h1 className="mt-1 text-2xl font-black sm:text-3xl">Můj profil</h1>
+            </div>
+            <FeedbackButton isSignedIn={Boolean(initialSession)} />
           </div>
           {!initialSession ? (
             <>
@@ -75,6 +84,7 @@ export function ProfilePage({
                 />
               </section>
               {can.haveLessonCalendar(initialSession) ? null : <PartnerCard />}
+              <CstsLink me={csts} />
               <section className="rounded-xl border border-line bg-surface p-4 sm:p-5">
                 <h2 className="mb-3 text-lg font-black">Změna hesla</h2>
                 <PasswordChangeForm />

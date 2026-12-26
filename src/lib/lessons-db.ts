@@ -48,11 +48,13 @@ export type TrainerLesson = {
   start: string;
   status: LessonStatus;
   // Moved to fill a gap: the time before ("16:15–17:00"), until when the
-  // dancer may answer, and "asked" | "confirmed" | "declined" | "expired".
+  // dancer may answer, and "asked" | "confirmed" | "declined" | "expired";
+  // "kept" = the trainer confirmed the time as it is, it never moves.
   movedFrom?: string;
   moveState?: string;
   moveUntil?: string;
-  // Where the lesson moves if the time before it stays free (the viewer's own).
+  // Where the lesson moves if the time before it stays free (the viewer's
+  // own, or any for the trainer).
   shiftTo?: { end: string; start: string };
 };
 
@@ -70,6 +72,12 @@ export type LessonSlot = {
   lessonId?: string;
   // Only for the trainer and administrators.
   requester?: string;
+  // There is free time before the lesson in it: 24 hours ahead it moves
+  // there (the viewer's own, or any for the trainer).
+  gap?: boolean;
+  // A free time with free time before it: a lesson booked here moves there
+  // 24 hours ahead, if nobody takes the earlier time.
+  shiftTo?: { end: string; start: string };
   start: string;
   state: LessonSlotState;
 };
@@ -227,23 +235,31 @@ export function getTrainerCalendar(
   const namedIds = new Set(dayLessons.map((lesson) => lesson.lessonId));
   const generated = generateSlots(windows, now);
   const shifts = plannedShifts(generated, active);
+  const freeBefore = earlierFree(generated, active);
   const slots = generated.map((slot): LessonSlot => {
     const lesson = active.find((item) => overlaps(item, slot));
 
     if (!lesson) {
-      return { ...slot, state: "free" };
+      return { ...slot, shiftTo: freeBefore.get(`${slot.date}|${slot.start}`), state: "free" };
     }
 
     if (isMine(lesson)) {
       return {
         ...slot,
+        gap: shifts.has(lesson.id) || undefined,
         lessonId: lesson.id,
         state: lesson.status === "pending" ? "mine-pending" : "mine-confirmed",
       };
     }
 
     if (viewer.canManage) {
-      return { ...slot, lessonId: lesson.id, requester: label(lesson), state: lesson.status as "confirmed" | "pending" };
+      return {
+        ...slot,
+        gap: shifts.has(lesson.id) || undefined,
+        lessonId: lesson.id,
+        requester: label(lesson),
+        state: lesson.status as "confirmed" | "pending",
+      };
     }
 
     return namedIds.has(lesson.id)
@@ -290,6 +306,7 @@ export function getTrainerCalendar(
   );
   const forTrainer = (lesson: TrainerLesson) => ({
     ...named(lesson),
+    shiftTo: shifts.get(lesson.id),
     phone:
       viewerKey !== trainerKey
         ? undefined
@@ -526,6 +543,8 @@ export function changeLesson(input: {
   actor: string;
   canManage: boolean;
   id: string;
+  // Confirmed at this time even with free time before it: never moved.
+  keepTime?: boolean;
   trainer: string;
 }) {
   const db = getDb();
@@ -560,6 +579,10 @@ export function changeLesson(input: {
       "UPDATE trainer_lessons SET status = ?, decided_at = ?, decided_by = ? WHERE id = ?",
     ).run(status, now, input.actor, lesson.id);
 
+    if (status === "confirmed" && input.keepTime) {
+      db.prepare("UPDATE trainer_lessons SET move_state = 'kept' WHERE id = ? AND move_state IS NULL").run(lesson.id);
+    }
+
     // A lesson that no longer takes place cannot be swapped.
     if (status !== "confirmed") {
       db.prepare(
@@ -569,7 +592,13 @@ export function changeLesson(input: {
     }
   })();
 
-  return { lesson: { ...rowToLesson(lesson), status } };
+  return {
+    lesson: {
+      ...rowToLesson(lesson),
+      moveState: status === "confirmed" && input.keepTime && !lesson.move_state ? "kept" : (lesson.move_state ?? undefined),
+      status,
+    },
+  };
 }
 
 type SwapRow = { id: string; lesson_a: string; lesson_b: string };
@@ -616,6 +645,7 @@ export function requestSwap(input: {
   return db.transaction((): SwapResult => {
     const mine = readLesson(trainerKey, input.myLessonId);
     const theirs = readLesson(trainerKey, input.otherLessonId);
+    const now = getPragueNow();
 
     if (!mine || !isRequestedBy(mine, actorKey)) {
       return { error: "Prohodit můžeš jen svoji lekci.", status: 403 };
@@ -625,7 +655,7 @@ export function requestSwap(input: {
       !theirs ||
       theirs.guest ||
       isRequestedBy(theirs, actorKey) ||
-      !canSwap(mine, theirs, getPragueNow())
+      !canSwap(mine, theirs, now)
     ) {
       return { error: "Prohodit jdou jen dvě potvrzené lekce ve stejný den.", status: 409 };
     }
@@ -638,13 +668,27 @@ export function requestSwap(input: {
       return { error: "O jedné z těchto lekcí se už jedná v jiné žádosti o prohození.", status: 409 };
     }
 
+    const start = toTime(now.minutes);
+    const marketRequest = db.prepare(`
+      SELECT 1 FROM lesson_market_offers AS offer
+      JOIN trainer_lessons AS slot ON slot.id = offer.lesson_id
+      LEFT JOIN trainer_lessons AS counter ON counter.id = offer.candidate_lesson
+      WHERE offer.closed_at IS NULL AND offer.candidate_key IS NOT NULL
+        AND (slot.date, slot.start) > (?, ?)
+        AND (offer.kind = 'transfer' OR (counter.date, counter.start) > (?, ?))
+        AND (offer.lesson_id IN (?, ?) OR offer.candidate_lesson IN (?, ?))
+    `).get(now.dateKey, start, now.dateKey, start, mine.id, theirs.id, mine.id, theirs.id);
+    if (marketRequest) {
+      return { error: "O jedné z těchto lekcí už se jedná v burze.", status: 409 };
+    }
+
     db.prepare(
       `INSERT INTO lesson_swaps (id, trainer, lesson_a, lesson_b, status, created_at)
        VALUES (?, ?, ?, ?, 'pending', ?)`,
     ).run(randomUUID(), trainerKey, mine.id, theirs.id, new Date().toISOString());
 
     return { swapped: false };
-  })();
+  }).immediate();
 }
 
 // accept / decline: by the person who was asked. cancel: by the one who asked.
@@ -772,6 +816,33 @@ function rowToLesson(row: LessonRow): TrainerLesson {
 // there 24 hours before it (dancers then have an hour to confirm it). The
 // trainer's written-in lessons and those moved already stay where they are.
 // Lesson id → the time it would move to.
+// For each free time with free time before it in the same stretch: the
+// earliest of those, where a lesson booked there would move ("date|start").
+function earlierFree(slots: Array<{ date: string; end: string; start: string }>, lessons: TrainerLesson[]) {
+  const result = new Map<string, { end: string; start: string }>();
+  let previous: { date: string; end: string } | null = null;
+  let first: { end: string; start: string } | null = null;
+
+  for (const slot of slots) {
+    // A new day or a break starts a new stretch.
+    if (!previous || previous.date !== slot.date || previous.end < slot.start) {
+      first = null;
+    }
+
+    if (!lessons.some((lesson) => overlaps(lesson, slot))) {
+      if (first) {
+        result.set(`${slot.date}|${slot.start}`, { end: first.end, start: first.start });
+      } else {
+        first = slot;
+      }
+    }
+
+    previous = slot;
+  }
+
+  return result;
+}
+
 function plannedShifts(slots: Array<{ date: string; end: string; start: string }>, lessons: TrainerLesson[]) {
   const shifts = new Map<string, { end: string; start: string }>();
   let stretch: Array<{ date: string; end: string; start: string }> = [];
@@ -1002,7 +1073,7 @@ function overlaps(
 
 type PragueNow = { dateKey: string; minutes: number };
 
-function getPragueNow(): PragueNow {
+export function getPragueNow(): PragueNow {
   const parts = Object.fromEntries(
     pragueFormatter.formatToParts(new Date()).map((part) => [part.type, part.value]),
   );

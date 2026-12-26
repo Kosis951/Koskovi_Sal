@@ -162,7 +162,7 @@ export function useBookingActions(syncCalendar: () => Promise<void>) {
     return true;
   }
 
-  // Seminar, camp or "Obsazeno".
+  // "Obsazeno", "Zavřeno", a club event or any other.
   async function updateKind(bookingId: string, eventType: HallEventType) {
     setMessage("kind", "");
 
@@ -175,7 +175,14 @@ export function useBookingActions(syncCalendar: () => Promise<void>) {
       return;
     }
 
-    setMessage("kind", eventType === "obsazeno" ? "Sál je teď v tu dobu obsazený." : "Typ akce je uložený.");
+    setMessage(
+      "kind",
+      eventType === "obsazeno"
+        ? "Sál je teď v tu dobu obsazený."
+        : eventType === "zavreno"
+          ? "Sál je teď v tu dobu zavřený."
+          : "Typ akce je uložený.",
+    );
     await syncCalendar();
   }
 

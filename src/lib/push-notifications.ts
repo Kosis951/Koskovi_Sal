@@ -5,6 +5,7 @@ import {
 import { normalizeUsername, readStoredAdminUsersSync } from "@/lib/auth";
 import { rowOwners } from "@/lib/my-lessons";
 import { getPartnerMap } from "@/lib/partners-db";
+import { pragueEpoch } from "@/lib/prague-time";
 import { getPublishedScheduleDays } from "@/lib/public-schedule-db";
 import {
   getLessonReminderDevices,
@@ -16,7 +17,7 @@ import {
   writePushState,
 } from "@/lib/push";
 import { getRelayUrl } from "@/lib/push-relay";
-import type { Booking } from "@/lib/schedule";
+import { closedTitle, isClosedBooking, type Booking } from "@/lib/schedule";
 
 // When the morning summary goes out, and after which hour changes to today
 // are no longer announced (the hall closes at 22:00 at the latest).
@@ -29,6 +30,7 @@ const lessonReminderMinutes = 60;
 // and today's cancelled trainings. `signature` changes when the entry does.
 type TodayItem = {
   end: string;
+  isClosed?: boolean;
   key: string;
   kind: "block" | "cancelled";
   signature: string;
@@ -116,9 +118,7 @@ async function checkToday(now: PragueNow, bookings: Booking[]) {
       await sendToTopic("hall", {
         body: items.map(formatItem).join("\n"),
         tag: `today-${now.dateKey}`,
-        title: items.some((item) => item.kind === "block")
-          ? "Dnes je sál obsazený"
-          : "Dnes odpadá trénink",
+        title: digestTitle(items.filter((item) => item.kind === "block")),
         url: "/",
       });
     }
@@ -237,19 +237,6 @@ function lessonKey(token: string, dateKey: string, start: string) {
   return `lesson:${dateKey}:${start}:${token.slice(-24)}`;
 }
 
-// Unix seconds of a Prague date and time.
-function pragueEpoch(dateKey: string, time: string) {
-  const [year, month, day] = dateKey.split("-").map(Number);
-  const [hours, minutes] = time.split(":").map(Number);
-  const guess = Date.UTC(year, month - 1, day, hours, minutes);
-  const parts = Object.fromEntries(
-    pragueFormatter.formatToParts(new Date(guess)).map((part) => [part.type, part.value]),
-  );
-  const shown = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute);
-
-  return Math.round((guess - (shown - guess)) / 1000);
-}
-
 // Today in the hall besides the regular trainings, for Info.
 export async function getTodayItems(dateKey: string) {
   return (await readTodayItems(dateKey, await getBookings())).map(({ end, kind, start, title }) => ({
@@ -271,11 +258,12 @@ async function readTodayItems(dateKey: string, bookings: Booking[]): Promise<Tod
     .map(
       (booking): TodayItem => ({
         end: booking.end,
+        isClosed: isClosedBooking(booking),
         key: `block:${booking.id}`,
         kind: "block",
         signature: [booking.start, booking.end, booking.title, booking.status].join("|"),
         start: booking.start,
-        title: booking.title,
+        title: isClosedBooking(booking) ? closedTitle(booking.title) : booking.title,
       }),
     );
   const cancelled = (await getRecurringCancellationNotices())
@@ -320,6 +308,15 @@ function describeChanges(previous: TodayItem[], current: TodayItem[]) {
   }
 
   return lines;
+}
+
+// Closed only: not said to be taken.
+function digestTitle(blocks: TodayItem[]) {
+  if (blocks.length === 0) {
+    return "Dnes odpadá trénink";
+  }
+
+  return blocks.every((item) => item.isClosed) ? "Dnes je sál zavřený" : "Dnes je sál obsazený";
 }
 
 function formatItem(item: TodayItem) {

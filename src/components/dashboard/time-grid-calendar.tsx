@@ -23,6 +23,7 @@ export const itemKindClass: Record<CalendarItem["kind"], string> = {
   busy: "border-busy-line bg-busy text-busy-ink",
   cancelled: "border-dashed border-line-strong bg-transparent text-ink-soft line-through",
   cleanup: "pattern-cleanup border-cleanup-line text-cleanup-ink",
+  closed: "pattern-closed border-line-strong text-ink-muted",
   event: "border-event-line bg-event text-event-ink",
   training: "border-training-line bg-training text-training-ink",
 };

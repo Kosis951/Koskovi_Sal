@@ -1,5 +1,10 @@
 package cz.tkkoskovi.sal
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.border
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.CheckCircleOutline
@@ -12,6 +17,12 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.HowToVote
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,9 +37,9 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.EventNote
-import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material.icons.rounded.EmojiPeople
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -73,6 +84,43 @@ data class Announcement(
     val audience: String = "all",
     val pinned: Boolean = false,
     val createdAt: String = "",
+    // A vote under it ("Přijdu / Nepřijdu"…).
+    val poll: AnnouncementPoll? = null,
+)
+
+// counts: how many chose each option; mine: the person's own answer;
+// voters: who answered what (only for those who write announcements).
+@Serializable
+data class AnnouncementPoll(
+    val options: List<String> = emptyList(),
+    val counts: List<Int> = emptyList(),
+    val mine: Int? = null,
+    val voters: List<PollVoter>? = null,
+    // Interest in lessons: the most one may want (answer index + 1 lessons),
+    // and all of them together.
+    val lessons: Int? = null,
+    val totalLessons: Int? = null,
+    // Partners share one interest: how many people have it (a couple is two),
+    // and the name of the viewer's partner.
+    val people: Int? = null,
+    val partner: String? = null,
+    // No more answers.
+    val closed: Boolean = false,
+)
+
+// "1 lekce", "3 lekce", "5 lekcí"
+fun lessonsText(count: Int) = "$count ${if (count >= 5 || count == 0) "lekcí" else "lekce"}"
+
+@Serializable
+data class PollVoter(val choice: Int = 0, val name: String = "")
+
+@Serializable
+data class PollResponse(val message: String? = null, val poll: AnnouncementPoll? = null)
+
+private val pollPresets = listOf(
+    listOf("Přijdu", "Nepřijdu"),
+    listOf("Ano", "Ne"),
+    listOf("Přijdu", "Možná", "Nepřijdu"),
 )
 
 @Serializable
@@ -86,7 +134,8 @@ data class InfoToday(val title: String = "", val kind: String = "", val start: S
 data class InfoEvent(val title: String = "", val eventType: String = "", val from: String = "", val to: String = "")
 
 // A camp, a seminar… that is coming; label: "Přihlášky jsou spuštěné",
-// "Seminář"…; link: where it leads ("/soustredeni/<id>"), if anywhere.
+// "Seminář"…; link: where it leads ("/soustredeni/<id>",
+// "/soustredeni/<id>/rozpis"), if anywhere.
 @Serializable
 data class PlannedItem(
     val title: String = "",
@@ -157,6 +206,10 @@ data class AnnouncementDraft(
     val kind: String = "info",
     val audience: String = "all",
     val pinned: Boolean = false,
+    // The vote's options; null: none.
+    val poll: List<String>? = null,
+    // Interest in lessons instead: the most one may want.
+    val pollLessons: Int? = null,
 ) {
     companion object {
         // What Správa → Rozpis offers once the schedule is published.
@@ -194,18 +247,23 @@ fun InfoScreen(model: InfoModel, session: SessionModel) {
     val scope = rememberCoroutineScope()
     var editing by remember { mutableStateOf<AnnouncementDraft?>(null) }
     var deleting by remember { mutableStateOf<Announcement?>(null) }
+    // An announcement whose notification goes out again (a reminder).
+    var resending by remember { mutableStateOf<Announcement?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
-    // The diary open over Info: "" the own one, else a student's couple.
-    var diary by remember { mutableStateOf<Pair<String, String>?>(null) }
+    // The competitions screen open over Info.
+    var competitions by remember { mutableStateOf(false) }
     val overview = model.overview
     val canEdit = session.canEditNews && overview?.canEdit == true
 
-    diary?.let { (key, name) ->
-        DiaryScreen(key.ifEmpty { null }, name.ifEmpty { "Tréninkový deník" }) { diary = null }
+    if (competitions) {
+        CompetitionsScreen { competitions = false }
         return
     }
 
-    LaunchedEffect(Unit) { model.load() }
+    LaunchedEffect(Unit) {
+        launch { Competitions.load() }
+        model.load()
+    }
     LaunchedEffect(overview) { model.markSeen() }
 
     ScreenScaffold(
@@ -214,12 +272,54 @@ fun InfoScreen(model: InfoModel, session: SessionModel) {
                 if (canEdit) HeaderButton(Icons.Rounded.Add, "Přidat oznámení") { editing = AnnouncementDraft() }
             }
         },
-        onRefresh = { model.load() },
+        onRefresh = {
+            Competitions.load()
+            model.load()
+        },
     ) {
         notice?.let { item { NoticeBanner(it) } }
         model.error?.let { item { ErrorBanner(it) } }
 
+        if (!Tour.isActive && Camps.timetables.isNotEmpty()) {
+            item { SectionTitle("Rozpis soustředění", Icons.Rounded.EventNote) }
+            Camps.timetables.forEach { timetable ->
+                item(key = "timetable-${timetable.id}") { CampTimetableRow(timetable) { Camps.openedTimetable = timetable } }
+            }
+        }
+        if (!Tour.isActive && Camps.teaching.isNotEmpty()) {
+            item { SectionTitle("Učím na soustředění", Icons.Rounded.EventNote) }
+            Camps.teaching.forEach { teaching ->
+                item(key = "teaching-${teaching.token}") { TeachingRow(teaching) { TrainerAccess.opened = teaching.token } }
+            }
+        }
         if (overview == null) return@ScreenScaffold
+
+        item { SectionTitle("Oznámení", Icons.Rounded.Campaign) }
+        if (overview.announcements.isEmpty()) {
+            item { EmptyCard(Icons.Rounded.Campaign, "Zatím nic", "Až správce klubu něco oznámí, najdeš to tady.") }
+        }
+        overview.announcements.forEach { announcement ->
+            item(key = announcement.id) {
+                AnnouncementCard(
+                    announcement,
+                    onEdit = if (!canEdit) null else ({
+                        editing = AnnouncementDraft(
+                            announcement.id,
+                            announcement.title,
+                            announcement.body,
+                            announcement.kind,
+                            announcement.audience,
+                            announcement.pinned,
+                            announcement.poll?.options?.takeIf { announcement.poll.lessons == null },
+                            announcement.poll?.lessons,
+                        )
+                    }),
+                    onDelete = if (!canEdit) null else ({ deleting = announcement }),
+                    onResend = if (!canEdit) null else ({ resending = announcement }),
+                    isSignedIn = session.isSignedIn,
+                )
+            }
+        }
 
         item {
             Column(Modifier.tourTarget(TourTarget.Info), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -238,10 +338,8 @@ fun InfoScreen(model: InfoModel, session: SessionModel) {
                 if (overview.schedule == null && overview.today.isEmpty()) {
                     EmptyCard(Icons.Rounded.CheckCircleOutline, "Dnes nic mimořádného", "Žádný externí trenér se teď nechystá.")
                 }
-                if (!Tour.isActive && Camps.mine.isNotEmpty()) {
-                    SectionTitle("Moje přihlášky", Icons.Rounded.TaskAlt)
-                    Camps.mine.forEach { mine -> MyCampRow(mine) { Camps.pendingRegistration = mine.token } }
-                }
+                CompetitionsEntryCard { competitions = true }
+                if (!Tour.isActive) MyCampsSection()
                 if (overview.plannedItems.isNotEmpty()) SectionTitle("Plánované akce", Icons.Rounded.EventNote)
                 overview.plannedItems.forEach { event ->
                     NowCard(
@@ -255,36 +353,8 @@ fun InfoScreen(model: InfoModel, session: SessionModel) {
             }
         }
 
-        if (session.isSignedIn) {
-            item { DiaryLinkCard { diary = "" to "" } }
-            item { StudentsSection { student -> diary = student.key to student.name } }
-        }
-
         if (!session.isSignedIn) {
             item { FieldNote("Některá soustředění jsou nejdřív jen pro členy TK Koškovi nebo pro přihlášené. Přihlásíš se v Účtu.") }
-        }
-
-        item { SectionTitle("Oznámení", Icons.Rounded.Campaign) }
-        if (overview.announcements.isEmpty()) {
-            item { EmptyCard(Icons.Rounded.Campaign, "Zatím nic", "Až správce klubu něco oznámí, najdeš to tady.") }
-        }
-        overview.announcements.forEach { announcement ->
-            item(key = announcement.id) {
-                AnnouncementCard(
-                    announcement,
-                    onEdit = if (!canEdit) null else ({
-                        editing = AnnouncementDraft(
-                            announcement.id,
-                            announcement.title,
-                            announcement.body,
-                            announcement.kind,
-                            announcement.audience,
-                            announcement.pinned,
-                        )
-                    }),
-                    onDelete = if (!canEdit) null else ({ deleting = announcement }),
-                )
-            }
         }
 
         if (Push.isAvailable && PushTopic.news !in Push.topics) {
@@ -299,6 +369,24 @@ fun InfoScreen(model: InfoModel, session: SessionModel) {
             notice = message
             editing = null
             scope.launch { model.load() }
+        }
+    }
+
+    resending?.let { announcement ->
+        ConfirmDialog(
+            title = "Poslat znovu upozornění?",
+            confirm = "Poslat",
+            text = "„${announcement.title}“ přijde znovu jako upozornění do telefonů.",
+            destructive = false,
+            onDismiss = { resending = null },
+        ) {
+            scope.launch {
+                runCatching {
+                    Api.send<MessageResponse>("POST", "/api/info/${Api.segment(announcement.id)}", mapOf("action" to "notify"))
+                }
+                    .onSuccess { notice = it.message }
+                    .onFailure { model.error = it.message }
+            }
         }
     }
 
@@ -350,7 +438,13 @@ private fun NowCard(icon: ImageVector, title: String, text: String, warning: Boo
 }
 
 @Composable
-private fun AnnouncementCard(item: Announcement, onEdit: (() -> Unit)?, onDelete: (() -> Unit)?) {
+private fun AnnouncementCard(
+    item: Announcement,
+    onEdit: (() -> Unit)?,
+    onDelete: (() -> Unit)?,
+    onResend: (() -> Unit)? = null,
+    isSignedIn: Boolean = false,
+) {
     Card(
         if (item.pinned) Modifier.border(1.5.dp, P.accent, RoundedCornerShape(18.dp)) else Modifier,
     ) {
@@ -375,6 +469,11 @@ private fun AnnouncementCard(item: Announcement, onEdit: (() -> Unit)?, onDelete
                     Icon(Icons.Rounded.EditNote, contentDescription = "Upravit oznámení", tint = P.inkMuted)
                 }
             }
+            if (onResend != null) {
+                IconButton(onClick = onResend, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Rounded.NotificationsActive, contentDescription = "Poslat znovu upozornění", tint = P.inkMuted)
+                }
+            }
             if (onDelete != null) {
                 IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
                     Icon(Icons.Rounded.Delete, contentDescription = "Smazat oznámení", tint = P.inkMuted)
@@ -384,6 +483,7 @@ private fun AnnouncementCard(item: Announcement, onEdit: (() -> Unit)?, onDelete
         if (item.body.isNotEmpty()) {
             Text(withLinks(item.body, P.accent), color = P.inkMuted, fontSize = 15.sp, lineHeight = 21.sp)
         }
+        item.poll?.let { PollSection(item.id, it, isSignedIn) }
         val link = when (item.kind) {
             "schedule" -> "Otevřít rozpis" to "/rozpis"
             "lessons" -> "Otevřít lekce" to "/lekce"
@@ -401,6 +501,116 @@ private fun AnnouncementCard(item: Announcement, onEdit: (() -> Unit)?, onDelete
             )
         }
     }
+}
+
+// The vote under an announcement: a tap answers, a tap on one's own answer
+// takes it back.
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PollSection(id: String, initial: AnnouncementPoll, isSignedIn: Boolean) {
+    val scope = rememberCoroutineScope()
+    var poll by remember(initial) { mutableStateOf(initial) }
+    var sending by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var showVoters by remember { mutableStateOf(false) }
+
+    fun send(path: String, body: Map<String, Any?>) {
+        sending = true
+        error = null
+        scope.launch {
+            runCatching { Api.send<PollResponse>("POST", path, body) }
+                .onSuccess { response -> response.poll?.let { poll = it } }
+                .onFailure { error = it.message }
+            sending = false
+        }
+    }
+
+    fun vote(choice: Int?) = send("/api/info/${Api.segment(id)}/hlas", mapOf("choice" to choice))
+
+    // Those who write the announcements stop the vote or open it again.
+    fun toggleClosed() = send("/api/info/${Api.segment(id)}", mapOf("action" to if (poll.closed) "openPoll" else "closePoll"))
+
+    poll.lessons?.let { max ->
+        LessonsPoll(poll, max, isSignedIn, sending, error, showVoters, { showVoters = !showVoters }, { vote(it) }, { toggleClosed() })
+        return
+    }
+
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        poll.options.forEachIndexed { index, option ->
+            val isMine = poll.mine == index
+            Row(
+                Modifier
+                    .heightIn(min = 40.dp)
+                    .clip(RoundedCornerShape(50))
+                    .then(
+                        if (isMine) {
+                            Modifier.background(Brush.linearGradient(P.gradient))
+                        } else {
+                            Modifier.background(P.subtle).border(1.dp, P.line, RoundedCornerShape(50))
+                        },
+                    )
+                    .clickable(enabled = isSignedIn && !sending && !poll.closed && !Tour.isActive) {
+                        vote(if (isMine) null else index)
+                    }
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (isMine) {
+                    Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                }
+                Text(option, color = if (isMine) Color.White else P.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "${poll.counts.getOrElse(index) { 0 }}",
+                    color = if (isMine) Color.White else P.inkMuted,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+    }
+    Text(
+        when {
+            poll.closed -> "Hlasování je ukončené. Hlasovalo ${poll.counts.sum()}."
+            !isSignedIn -> "Hlasovat můžeš po přihlášení v Účtu."
+            poll.mine != null -> "Tvůj hlas je uložený. Klepnutím na něj ho zrušíš."
+            else -> "Hlasovalo ${poll.counts.sum()}."
+        },
+        color = P.inkSoft,
+        fontSize = 12.sp,
+    )
+    error?.let { ErrorBanner(it) }
+    poll.voters?.let { voters ->
+        Text(
+            (if (showVoters) "Skrýt, kdo hlasoval" else "Kdo hlasoval (${voters.size})"),
+            color = P.accent,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.clickable { showVoters = !showVoters }.padding(vertical = 4.dp),
+        )
+        if (showVoters) {
+            poll.options.forEachIndexed { index, option ->
+                val names = voters.filter { it.choice == index }.map { it.name }
+                Text(
+                    "$option (${names.size}): ${names.joinToString(", ").ifEmpty { "nikdo" }}",
+                    color = P.inkMuted,
+                    fontSize = 14.sp,
+                    lineHeight = 19.sp,
+                )
+            }
+        }
+        ClosePollButton(poll.closed, sending) { toggleClosed() }
+    }
+}
+
+@Composable
+private fun ClosePollButton(closed: Boolean, sending: Boolean, onClick: () -> Unit) {
+    Text(
+        if (closed) "Znovu otevřít hlasování" else "Ukončit hlasování (odpovědi zůstanou)",
+        color = P.accent,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.clickable(enabled = !sending, onClick = onClick).padding(vertical = 4.dp),
+    )
 }
 
 private val webAddress = Regex("""https?://[^\s<>"]*[^\s<>".,;:!?)]""")
@@ -427,7 +637,7 @@ private fun NewsPushCard() {
         if (granted) {
             scope.launch { Push.set(PushTopic.news, true) }
         } else {
-            Push.message = "Upozornění jsou pro aplikaci vypnutá. Zapni je v Nastavení → Aplikace → TK Koškovi → Oznámení."
+            Push.message = "Upozornění jsou pro aplikaci vypnutá. Zapni je v nastavení telefonu: Nastavení → Aplikace → TK Koškovi → Oznámení."
         }
     }
 
@@ -445,6 +655,104 @@ private fun NewsPushCard() {
     }
 }
 
+// Interest in lessons: "Mám zájem", then how many (− / +); those who write
+// announcements see who wants how many.
+@Composable
+private fun LessonsPoll(
+    poll: AnnouncementPoll,
+    max: Int,
+    isSignedIn: Boolean,
+    sending: Boolean,
+    error: String?,
+    showVoters: Boolean,
+    onToggleVoters: () -> Unit,
+    onVote: (Int?) -> Unit,
+    onToggleClosed: () -> Unit,
+) {
+    val mine = poll.mine?.plus(1) ?: 0
+    val people = poll.people ?: poll.counts.sum()
+
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(P.subtle).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (poll.closed) {
+            Text(
+                "Zájem se už nesbírá." + if (mine > 0) " Máš zapsáno: ${lessonsText(mine)}." else "",
+                color = P.ink,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        } else if (mine == 0) {
+            PrimaryButton("Mám zájem", enabled = isSignedIn && !sending && !Tour.isActive, icon = Icons.Rounded.Check) { onVote(0) }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Check, contentDescription = null, tint = P.accent, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Mám zájem", color = P.accent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                StepButton("−", "O lekci méně", !sending && mine > 1) { onVote(mine - 2) }
+                Text(
+                    lessonsText(mine),
+                    color = P.ink,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.widthIn(min = 76.dp),
+                )
+                StepButton("+", "O lekci víc", !sending && mine < max) { onVote(mine) }
+            }
+            SecondaryButton("Zrušit zájem", enabled = !sending, icon = Icons.Rounded.Close) { onVote(null) }
+        }
+        Text(
+            if (!isSignedIn && !poll.closed) {
+                "Zájem můžeš dát po přihlášení v Účtu."
+            } else {
+                val who = if (people == 1) "člověk" else if (people in 2..4) "lidi" else "lidí"
+                "Zájem má $people $who, dohromady ${lessonsText(poll.totalLessons ?: 0)}."
+            },
+            color = P.inkSoft,
+            fontSize = 12.sp,
+        )
+        if (poll.partner != null && !poll.closed) {
+            Text("Zájem platí pro vás oba, jako partnera/ku máš: ${poll.partner}.", color = P.inkSoft, fontSize = 12.sp)
+        }
+        error?.let { ErrorBanner(it) }
+        poll.voters?.let { voters ->
+            Text(
+                if (showVoters) "Skrýt, kdo má zájem" else "Kdo má zájem (${voters.size})",
+                color = P.accent,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clickable { onToggleVoters() }.padding(vertical = 4.dp),
+            )
+            if (showVoters) {
+                voters.sortedByDescending { it.choice }.forEach { voter ->
+                    Row {
+                        Text(voter.name, color = P.ink, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                        Text(lessonsText(voter.choice + 1), color = P.inkMuted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+            ClosePollButton(poll.closed, sending, onToggleClosed)
+        }
+    }
+}
+
+@Composable
+private fun StepButton(text: String, label: String, enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(38.dp)
+            .clip(CircleShape)
+            .background(P.surface)
+            .border(1.dp, P.line, CircleShape)
+            .clickable(enabled = enabled, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, color = if (enabled) P.ink else P.inkSoft, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
 // Adds an announcement or changes one.
 @Composable
 fun AnnouncementSheet(draft: AnnouncementDraft, onDismiss: () -> Unit, onDone: (String) -> Unit) {
@@ -455,6 +763,18 @@ fun AnnouncementSheet(draft: AnnouncementDraft, onDismiss: () -> Unit, onDone: (
     var kind by remember { mutableStateOf(draft.kind) }
     var audience by remember { mutableStateOf(draft.audience) }
     var pinned by remember { mutableStateOf(draft.pinned) }
+    var poll by remember { mutableStateOf(draft.poll) }
+    var pollLessons by remember { mutableStateOf(draft.pollLessons) }
+    // "none", a preset's index, "own" or "lessons".
+    var pollKind by remember {
+        mutableStateOf(
+            if (draft.pollLessons != null) {
+                "lessons"
+            } else {
+                draft.poll?.let { options -> pollPresets.indexOf(options).takeIf { it >= 0 }?.toString() ?: "own" } ?: "none"
+            },
+        )
+    }
     var push by remember { mutableStateOf(true) }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -474,6 +794,7 @@ fun AnnouncementSheet(draft: AnnouncementDraft, onDismiss: () -> Unit, onDone: (
                     put("body", body.trim())
                     put("kind", kind)
                     put("pinned", pinned)
+                    put("poll", pollLessons?.let { mapOf("lessons" to it) } ?: poll?.map { it.trim() }?.filter { it.isNotEmpty() })
                     put("title", title.trim())
                     if (isNew) put("push", push)
                 }
@@ -496,7 +817,61 @@ fun AnnouncementSheet(draft: AnnouncementDraft, onDismiss: () -> Unit, onDone: (
             Field("Text (nepovinné)", body, { body = it }, placeholder = "co mají lidé vědět", singleLine = false, minLines = 4)
         }
         Card {
+            CardTitle("Hlasování", Icons.Rounded.HowToVote)
+            ChoicePills(
+                listOf("none" to "Bez hlasování") +
+                    pollPresets.mapIndexed { index, options -> index.toString() to options.joinToString(" / ") } +
+                    listOf("own" to "Vlastní", "lessons" to "Zájem o lekce"),
+                pollKind,
+            ) { value ->
+                pollKind = value
+                pollLessons = if (value == "lessons") pollLessons ?: 4 else null
+                poll = when (value) {
+                    "none", "lessons" -> null
+                    "own" -> poll?.takeIf { it.size >= 2 } ?: listOf("", "")
+                    else -> pollPresets[value.toInt()]
+                }
+            }
+            if (pollKind == "own") {
+                poll?.forEachIndexed { index, option ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) {
+                            Field("Možnost ${index + 1}", option, { text ->
+                                poll = poll?.mapIndexed { other, item -> if (other == index) text.take(40) else item }
+                            })
+                        }
+                        if ((poll?.size ?: 0) > 2) {
+                            IconButton(onClick = { poll = poll?.filterIndexed { other, _ -> other != index } }) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Odebrat možnost ${index + 1}", tint = P.inkMuted)
+                            }
+                        }
+                    }
+                }
+                if ((poll?.size ?: 0) < 6) {
+                    Text(
+                        "+ Přidat možnost",
+                        color = P.accent,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clickable { poll = (poll ?: emptyList()) + "" }.padding(vertical = 4.dp),
+                    )
+                }
+            }
+            pollLessons?.let { lessons ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Nejvýš ${lessonsText(lessons)} na člověka", color = P.ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    StepButton("−", "Méně lekcí", lessons > 1) { pollLessons = lessons - 1 }
+                    Spacer(Modifier.width(8.dp))
+                    StepButton("+", "Víc lekcí", lessons < 10) { pollLessons = lessons + 1 }
+                }
+                FieldNote("Lidi klepnou na Mám zájem a vyberou počet lekcí. Kdo kolik chce a součet lekcí vidí jen ti, kdo píšou oznámení.")
+            }
+            if (poll != null) {
+                FieldNote("Hlasovat můžou přihlášení, kdo oznámení vidí. Počty vidí všichni, kdo jak hlasoval jen ti, kdo píšou oznámení.")
+            }
+        }
+        Card {
             Text("Kdo ho uvidí", color = P.inkMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+
             ChoicePills(listOf("all" to "Všichni", "members" to "Přihlášení", "club" to "TK Koškovi"), audience) { audience = it }
             ToggleRow("Připnout nahoru", pinned) { pinned = it }
             if (isNew) {

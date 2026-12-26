@@ -2,13 +2,15 @@ import SwiftUI
 
 struct AccountScreen: View {
     @Environment(SessionModel.self) private var session
-    @Environment(PushModel.self) private var push
     @Environment(\.refreshApp) private var refreshApp
     @State private var isSigningIn = false
     @State private var isEditingProfile = false
     @State private var isChangingPassword = false
     @State private var isConfirmingSignOut = false
     @State private var isDeletingAccount = false
+    @State private var isSendingFeedback = false
+    @State private var isShowingHelp = false
+    @State private var isShowingSettings = false
     @State private var notice: String?
 
     var body: some View {
@@ -23,6 +25,13 @@ struct AccountScreen: View {
                         profileCard
                         PartnerCard()
                             .tourTarget(.partner)
+                        if !TourModel.shared.isActive {
+                            if session.permissions.lessons == "trainer" {
+                                StudentsSection()
+                            } else {
+                                DiaryLinkCard()
+                            }
+                        }
                     } else {
                         SignInPrompt(
                             icon: "person.crop.circle",
@@ -31,8 +40,8 @@ struct AccountScreen: View {
                         ) { isSigningIn = true }
                     }
 
-                    notificationsCard
-                        .tourTarget(.notifications)
+                    settingsCard
+                        .tourTarget(.settings)
                     linksCard
 
                     // Out of the way at the very bottom, so nobody taps it by chance.
@@ -61,7 +70,11 @@ struct AccountScreen: View {
             .tourScroll(.account)
             .pageBackground()
             .safeAreaInset(edge: .top, spacing: 0) {
-                BrandHeader(title: "Účet", subtitle: session.isSignedIn ? session.displayName : "Nepřihlášen/a")
+                BrandHeader(title: "Účet", subtitle: session.isSignedIn ? session.displayName : "Nepřihlášen/a") {
+                    HeaderButton(systemImage: "questionmark", label: "Nahlásit problém nebo poslat nápad") {
+                        isSendingFeedback = true
+                    }
+                }
             }
             .toolbar(.hidden, for: .navigationBar)
             .tourOverlay(.account)
@@ -74,6 +87,15 @@ struct AccountScreen: View {
                     notice = message
                     Task { await session.refresh() }
                 }
+            }
+            .sheet(isPresented: $isSendingFeedback) {
+                FeedbackView(isSignedIn: session.isSignedIn) { message in notice = message }
+            }
+            .sheet(isPresented: $isShowingSettings) {
+                AppSettingsView()
+            }
+            .sheet(isPresented: $isShowingHelp) {
+                HelpView()
             }
             .sheet(isPresented: $isChangingPassword) {
                 PasswordView { message in notice = message }
@@ -142,58 +164,20 @@ struct AccountScreen: View {
         .card()
     }
 
-    private var notificationsCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Label("Upozornění", systemImage: "bell.badge")
-                .font(.headline)
-                .foregroundStyle(Theme.ink)
-
-            ForEach(PushTopic.allCases) { topic in
-                Toggle(isOn: Binding(
-                    get: { push.topics.contains(topic) },
-                    set: { enabled in Task { await push.set(topic, enabled: enabled) } }
-                )) {
-                    Text(topic.title).font(.subheadline.weight(.medium)).foregroundStyle(Theme.ink)
-                }
-                .tint(Theme.accent)
-            }
-
-            if push.topics.contains(.lessons) && (!session.isSignedIn || session.scheduleName == nil) {
-                FieldNote(text: session.isSignedIn
-                    ? "Pro připomínky lekcí vyplň v profilu, jak tě píše trenér v rozpisu."
-                    : "Připomínky lekcí fungují s přihlášeným účtem a jménem v rozpisu.")
-            } else if push.topics.contains(.lessons) {
-                FieldNote(text: "Hodinu před tvou lekcí (\(session.scheduleName ?? "")) přijde upozornění a na zamčené obrazovce i v Dynamic Islandu se spustí odpočet.")
-            }
-
-            if !push.topics.isEmpty && push.token != nil {
-                Button("Poslat zkušební upozornění") {
-                    Task { await push.sendTest() }
-                }
-                .buttonStyle(SecondaryButtonStyle())
-                .disabled(push.isBusy)
-            }
-
-            if let message = push.message {
-                Text(message).font(.footnote).foregroundStyle(Theme.inkMuted)
-            } else if !push.isAvailable {
-                Text("Server zatím upozornění pro aplikaci nemá zapnutá.").font(.footnote).foregroundStyle(Theme.inkMuted)
-            } else {
-                Text("Dáme vědět o novinkách v klubu, obsazeném sálu, zrušeném tréninku nebo úklidu.")
-                    .font(.footnote)
-                    .foregroundStyle(Theme.inkMuted)
-            }
+    private var settingsCard: some View {
+        AccountRow(icon: "gearshape", title: "Nastavení aplikace", detail: "Upozornění a vzhled") {
+            isShowingSettings = true
         }
-        .card()
+        .padding(.horizontal, 8)
+        .card(padding: 8)
     }
 
     private var linksCard: some View {
         VStack(spacing: 0) {
-            if session.canAdminister {
-                LinkRow(icon: "gearshape", title: "Správa sálu na webu", url: AppConfig.webURL("/admin"))
-                Divider().padding(.leading, 44)
+            AccountRow(icon: "book", title: "Návod a novinky", detail: "Jak fungují funkce aplikace, co je nového") {
+                isShowingHelp = true
             }
-            LinkRow(icon: "safari", title: "Web sal.tkkoskovi.cz", url: AppConfig.baseURL)
+            .padding(.horizontal, 8)
             Divider().padding(.leading, 44)
             LinkRow(icon: "questionmark.circle", title: "Podpora", url: URL(string: "https://app.tkkoskovi.cz/support")!)
             Divider().padding(.leading, 44)
@@ -272,6 +256,8 @@ private struct ProfileResponse: Decodable {
     }
 
     let profile: Profile
+    // The link to a ČSTS member (by IDT).
+    let csts: CompetitionMe?
 }
 
 struct ProfileView: View {
@@ -283,6 +269,8 @@ struct ProfileView: View {
     @State private var partnerName = ""
     @State private var phone = ""
     @State private var scheduleName = ""
+    @State private var cstsIdt = ""
+    @State private var csts: CompetitionMe?
     @State private var isLoaded = false
     @State private var isSaving = false
     @State private var error: String?
@@ -335,6 +323,15 @@ struct ProfileView: View {
                     FieldNote(text: "Nepovinné. Vidí ho jen trenér, u kterého máš lekci, aby ti mohl napsat přes WhatsApp.")
                 }
                 .card()
+
+                VStack(spacing: 14) {
+                    FieldBox(label: "IDT v ČSTS") {
+                        TextField("nepovinné, např. 10512345", text: $cstsIdt)
+                            .keyboardType(.numberPad)
+                    }
+                    FieldNote(text: cstsNote)
+                }
+                .card()
             }
 
             if let error {
@@ -342,6 +339,15 @@ struct ProfileView: View {
             }
         }
         .task { await load() }
+    }
+
+    private var cstsNote: String {
+        switch csts?.state {
+        case "linked": return "Propojeno s ČSTS: \(csts?.name ?? ""). Svoje soutěže, výsledky páru a porotování najdeš v Infu → Soutěže."
+        case "notFound": return "Tohle IDT v ČSTS nenacházím, zkontroluj ho."
+        case "pending": return "Hledám v ČSTS, chvilku to trvá."
+        default: return "Číslo z průkazu ČSTS. Propojí účet s tvým párem: uvidíš svoje soutěže, výsledky ti přijdou samy a trenéři uvidí, kde porotují."
+        }
     }
 
     private func load() async {
@@ -359,6 +365,8 @@ struct ProfileView: View {
             partnerName = response.profile.partnerName ?? ""
             phone = response.profile.phone ?? ""
             scheduleName = response.profile.scheduleName ?? ""
+            csts = response.csts
+            cstsIdt = response.csts.map { String($0.idt) } ?? ""
         } catch {
             self.error = error.localizedDescription
         }
@@ -384,10 +392,12 @@ struct ProfileView: View {
                     "lastName": lastName.trimmingCharacters(in: .whitespaces),
                     "phone": phone.trimmingCharacters(in: .whitespaces),
                     "scheduleName": wantedScheduleName,
+                    "cstsIdt": cstsIdt.filter(\.isNumber),
                 ],
                 as: ProfileSaveResponse.self
             )
             try response.check(scheduleName: wantedScheduleName)
+            Task { await CompetitionModel.shared.load() }
             onSaved(response.message ?? "Profil je uložený.")
             dismiss()
         } catch {

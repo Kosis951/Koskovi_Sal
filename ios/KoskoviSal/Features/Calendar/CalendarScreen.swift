@@ -250,7 +250,7 @@ struct DayItemRow: View {
                         Text(booking.start).font(.subheadline.weight(.bold).monospacedDigit())
                         Text(booking.end).font(.caption.monospacedDigit()).opacity(0.75)
                     }
-                    .frame(width: 50, alignment: .leading)
+                    .timeColumn()
 
                     VStack(alignment: .leading, spacing: 3) {
                         Text(booking.title)
@@ -289,7 +289,7 @@ struct DayItemRow: View {
                 HStack(spacing: 12) {
                     Text(notice.start)
                         .font(.subheadline.weight(.bold).monospacedDigit())
-                        .frame(width: 50, alignment: .leading)
+                        .timeColumn()
                     VStack(alignment: .leading, spacing: 2) {
                         Text(notice.title).strikethrough().font(.body.weight(.semibold))
                         Text("Trénink zrušen · \(notice.start)–\(notice.end)").font(.caption)
@@ -309,7 +309,7 @@ struct DayItemRow: View {
             HStack(spacing: 12) {
                 Text(start)
                     .font(.subheadline.weight(.bold).monospacedDigit())
-                    .frame(width: 50, alignment: .leading)
+                    .timeColumn()
                 Label("Volno do \(end)", systemImage: "checkmark.circle")
                     .font(.subheadline.weight(.semibold))
                 Spacer()

@@ -79,8 +79,15 @@ enum Theme {
         line: Color(light: 0xA9D8B9, dark: 0x2F6B47)
     )
 
+    static let closed = KindStyle(
+        background: Color(light: 0xE7EDF2, dark: 0x0A1A25),
+        ink: Color(light: 0x4F6B7E, dark: 0xA8C1D1),
+        line: Color(light: 0xD2DDE6, dark: 0x1B3448)
+    )
+
     static func style(for booking: Booking) -> KindStyle {
         if booking.isTraining { return training }
+        if booking.isClosed { return closed }
         return booking.isBusy ? busy : event
     }
 }
@@ -131,16 +138,13 @@ extension SectionHeader where Trailing == EmptyView {
 
 // White pill buttons on the gradient.
 struct HeaderButtonStyle: ButtonStyle {
-    // The chosen one of several (e.g. the trainer whose schedule is shown).
-    var isOn = false
-
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(isOn ? Theme.accent : .white)
+            .foregroundStyle(.white)
             .padding(.horizontal, 12)
             .frame(height: 30)
-            .background(Capsule().fill(isOn ? Color.white : .white.opacity(configuration.isPressed ? 0.28 : 0.16)))
+            .background(Capsule().fill(.white.opacity(configuration.isPressed ? 0.28 : 0.16)))
             .contentShape(Capsule())
     }
 }

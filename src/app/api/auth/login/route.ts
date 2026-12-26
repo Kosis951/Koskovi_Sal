@@ -4,6 +4,7 @@ import {
   createAdminSession,
   getAdminSessionCookieOptions,
   normalizeUsername,
+  sessionMaxAge,
   verifyAdminPassword,
 } from "@/lib/auth";
 import { campsSitePreflight, withCampsSite } from "@/lib/camps-site";
@@ -17,8 +18,10 @@ import {
 const maxCredentialLength = 200;
 
 async function login(request: NextRequest) {
-  const { password, username } = (await request.json()) as {
+  const { password, remember, username } = (await request.json()) as {
     password?: unknown;
+    // "Zůstat přihlášen/a" on the web (the apps always stay signed in).
+    remember?: unknown;
     username?: unknown;
   };
 
@@ -55,11 +58,12 @@ async function login(request: NextRequest) {
 
   clearLoginFailures(normalizedUsername);
 
+  const maxAge = sessionMaxAge(request, remember);
   const response = NextResponse.json({ authenticated: true });
   response.cookies.set(
     adminSessionCookie,
-    createAdminSession(username),
-    getAdminSessionCookieOptions(),
+    createAdminSession(username, maxAge),
+    getAdminSessionCookieOptions(maxAge),
   );
 
   return response;

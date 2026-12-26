@@ -14,10 +14,10 @@ export type Database = {
   exec: (source: string) => void;
   pragma: (source: string, options?: { simple?: boolean }) => unknown;
   prepare: (source: string) => Statement;
-  transaction: <T extends (...args: never[]) => unknown>(fn: T) => T;
+  transaction: <T extends (...args: never[]) => unknown>(fn: T) => T & { immediate: T };
 };
 
-const schemaVersion = 34;
+const schemaVersion = 52;
 
 // Regular trainings that existed before they became editable. `weekday` is
 // ISO (1 = Monday … 7 = Sunday); `alternate_title` is used every other week.
@@ -274,6 +274,180 @@ function migrate(db: Database) {
         DROP TABLE public_schedule;
         ALTER TABLE public_schedule_new RENAME TO public_schedule;
       `);
+    }
+
+    // A visiting trainer's own time from the schedule is no seminar (only its GROUP blocks are).
+    if (version < 35) {
+      db.exec(`
+        UPDATE bookings SET event_type = NULL
+          WHERE id LIKE 'rozpis-%' AND id NOT LIKE '%-seminar-%' AND event_type = 'seminar';
+      `);
+    }
+
+    // Problems and ideas people send from the app (feedback-db.ts).
+    if (version < 36) {
+      db.exec(`
+        CREATE TABLE feedback (
+          id TEXT PRIMARY KEY,
+          kind TEXT NOT NULL CHECK (kind IN ('problem', 'idea')),
+          message TEXT NOT NULL,
+          username TEXT,
+          author_name TEXT,
+          contact TEXT,
+          platform TEXT,
+          status TEXT NOT NULL CHECK (status IN ('new', 'done')),
+          created_at TEXT NOT NULL,
+          done_at TEXT,
+          done_by TEXT
+        );
+      `);
+    }
+
+    if (version < 37) {
+      migrateToV37(db);
+    }
+
+    // A vote under an announcement ("Přijdu / Nepřijdu"): its options as a
+    // JSON array, one answer per account (announcements-db.ts).
+    if (version < 38) {
+      db.exec(`
+        ALTER TABLE announcements ADD COLUMN poll TEXT;
+        CREATE TABLE announcement_votes (
+          announcement_id TEXT NOT NULL REFERENCES announcements(id) ON DELETE CASCADE,
+          username TEXT NOT NULL,
+          choice INTEGER NOT NULL,
+          voted_at TEXT NOT NULL,
+          PRIMARY KEY (announcement_id, username)
+        );
+      `);
+    }
+
+    // Answers of the ČSTS API (competition results of the club's couples,
+    // csts.ts), refreshed by the background job.
+    if (version < 39) {
+      db.exec("CREATE TABLE csts_cache (key TEXT PRIMARY KEY, data TEXT NOT NULL, fetched_at TEXT NOT NULL);");
+    }
+
+    // Who follows which of the club's couples at which competition (and gets
+    // a notification of their results), csts.ts.
+    if (version < 40) {
+      db.exec(`
+        CREATE TABLE csts_follows (
+          username TEXT NOT NULL,
+          event_id INTEGER NOT NULL,
+          competitor_id INTEGER NOT NULL,
+          created_at TEXT NOT NULL,
+          PRIMARY KEY (username, event_id, competitor_id)
+        );
+      `);
+    }
+
+    // An account linked to a ČSTS member (by IDT): its own couple's
+    // competitions and results, where it judges (csts.ts).
+    if (version < 41) {
+      db.exec("CREATE TABLE csts_links (username TEXT PRIMARY KEY, idt INTEGER NOT NULL, linked_at TEXT NOT NULL);");
+    }
+
+    // Couples an account keeps an eye on (followed at every competition),
+    // and its secret link to the calendar of its competitions (csts.ts).
+    if (version < 42) {
+      db.exec(`
+        CREATE TABLE csts_favourites (
+          username TEXT NOT NULL,
+          competitor_id INTEGER NOT NULL,
+          names TEXT NOT NULL,
+          idts TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          PRIMARY KEY (username, competitor_id)
+        );
+        CREATE TABLE csts_calendars (username TEXT PRIMARY KEY, token TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL);
+      `);
+    }
+
+    // A trainer's iPhone: Apple's token for starting the competition-day Live
+    // Activity, and the tokens of the running ones (csts.ts).
+    if (version < 43) {
+      db.exec(`
+        ALTER TABLE native_push_devices ADD COLUMN csts_live_token TEXT;
+        CREATE TABLE csts_activities (
+          token TEXT PRIMARY KEY,
+          username TEXT NOT NULL,
+          event_id INTEGER NOT NULL,
+          created_at TEXT NOT NULL
+        );
+      `);
+    }
+
+    // A vote under an announcement that no longer takes answers.
+    if (version < 44) {
+      db.exec("ALTER TABLE announcements ADD COLUMN poll_closed_at TEXT;");
+    }
+
+    // International (WDSF) competitions of the club's couples (wdsf.ts): the
+    // club's dancers seen at ČSTS competitions (csts.ts), the pages read from
+    // worlddancesport.org and the couples found there.
+    if (version < 45) {
+      db.exec(`
+        CREATE TABLE csts_club_dancers (name_key TEXT PRIMARY KEY, name TEXT NOT NULL, idt INTEGER, seen_at TEXT NOT NULL);
+        CREATE TABLE wdsf_cache (key TEXT PRIMARY KEY, data TEXT NOT NULL, fetched_at TEXT NOT NULL);
+        CREATE TABLE wdsf_couples (couple_id INTEGER PRIMARY KEY, path TEXT NOT NULL, names TEXT NOT NULL, found_at TEXT NOT NULL);
+      `);
+    }
+
+    // The secret links to one trainer's lessons at a camp.
+    if (version < 46) {
+      db.exec(`
+        CREATE TABLE camp_trainer_links (
+          token TEXT PRIMARY KEY,
+          camp_id TEXT NOT NULL,
+          trainer_id TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          UNIQUE (camp_id, trainer_id)
+        );
+      `);
+    }
+
+    // Couples of other clubs a trainer keeps an eye on (csts.ts, wdsf.ts):
+    // shown and announced only to those who added them.
+    if (version < 47) {
+      db.exec(`
+        ALTER TABLE csts_favourites ADD COLUMN guest INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE csts_favourites ADD COLUMN club TEXT NOT NULL DEFAULT '';
+        ALTER TABLE wdsf_couples ADD COLUMN guest INTEGER NOT NULL DEFAULT 0;
+      `);
+    }
+
+    // The account that shows a camp trainer's lessons (camp-plan-db.ts).
+    if (version < 48) {
+      db.exec("ALTER TABLE camp_trainer_links ADD COLUMN username TEXT;");
+    }
+
+    // The countdowns of camp trainers on iPhones (trainer-timer-db.ts).
+    if (version < 49) {
+      db.exec(`
+        CREATE TABLE camp_trainer_activities (
+          push_token TEXT PRIMARY KEY,
+          link_token TEXT NOT NULL,
+          sent TEXT,
+          created_at TEXT NOT NULL
+        );
+      `);
+    }
+
+    // Registrations their sender does not want in Moje přihlášky.
+    if (version < 50) {
+      db.exec("ALTER TABLE camp_registrations ADD COLUMN is_hidden INTEGER NOT NULL DEFAULT 0;");
+    }
+
+    // The secret links of couples without an account to their lessons at a
+    // camp (camp-guests-db.ts); names is a JSON array.
+    if (version < 51) {
+      db.exec("CREATE TABLE camp_guests (token TEXT PRIMARY KEY, camp_id TEXT NOT NULL, names TEXT NOT NULL, created_at TEXT NOT NULL);");
+    }
+
+    // The children whose lessons a parent's account shows (children-db.ts).
+    if (version < 52) {
+      db.exec("CREATE TABLE account_children (account TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY (account, name));");
     }
 
     db.pragma(`user_version = ${schemaVersion}`);
@@ -583,6 +757,51 @@ function migrateToV5(db: Database) {
       token TEXT NOT NULL UNIQUE,
       created_at TEXT NOT NULL
     );
+  `);
+}
+
+function migrateToV37(db: Database) {
+  db.exec(`
+    CREATE TABLE lesson_market_offers (
+      id TEXT PRIMARY KEY,
+      lesson_id TEXT NOT NULL REFERENCES trainer_lessons(id) ON DELETE CASCADE,
+      owner_key TEXT NOT NULL,
+      kind TEXT NOT NULL CHECK (kind IN ('swap', 'transfer')),
+      price INTEGER CHECK (price > 0),
+      candidate_key TEXT,
+      candidate_name TEXT,
+      request_id TEXT,
+      candidate_lesson TEXT REFERENCES trainer_lessons(id) ON DELETE SET NULL,
+      candidate_partner TEXT,
+      closed_at TEXT,
+      CHECK (kind = 'transfer' OR price IS NULL)
+    );
+    CREATE UNIQUE INDEX lesson_market_active_lesson
+      ON lesson_market_offers (lesson_id) WHERE closed_at IS NULL;
+    CREATE UNIQUE INDEX lesson_market_active_candidate
+      ON lesson_market_offers (candidate_lesson) WHERE closed_at IS NULL AND candidate_lesson IS NOT NULL;
+    CREATE TABLE lesson_market_follows (
+      username TEXT NOT NULL,
+      trainer TEXT NOT NULL,
+      PRIMARY KEY (username, trainer)
+    );
+    CREATE INDEX lesson_market_follows_trainer ON lesson_market_follows (trainer, username);
+    ALTER TABLE push_subscriptions ADD COLUMN market_user TEXT;
+
+    -- If a lesson is cancelled, reassigned or moved, the old terms can no
+    -- longer be accepted. A changed counteroffer releases the original slot.
+    CREATE TRIGGER lesson_market_changed AFTER UPDATE OF date, start, "end", status, requester, guest_name, move_state
+      ON trainer_lessons
+      WHEN OLD.date IS NOT NEW.date OR OLD.start IS NOT NEW.start OR OLD."end" IS NOT NEW."end"
+        OR OLD.status IS NOT NEW.status OR OLD.requester IS NOT NEW.requester
+        OR OLD.guest_name IS NOT NEW.guest_name OR NEW.move_state = 'asked'
+    BEGIN
+      UPDATE lesson_market_offers SET closed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+        WHERE closed_at IS NULL AND lesson_id = NEW.id;
+      UPDATE lesson_market_offers
+        SET candidate_key = NULL, candidate_name = NULL, request_id = NULL, candidate_lesson = NULL, candidate_partner = NULL
+        WHERE closed_at IS NULL AND candidate_lesson = NEW.id;
+    END;
   `);
 }
 

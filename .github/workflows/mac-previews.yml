@@ -69,8 +69,6 @@ jobs:
             sleep 1
             pkill -x KoskoviSal || true
             cat "../$name.log" 2>/dev/null || true
-            cp "../$name.log" "../shots/$name.txt" 2>/dev/null || echo "bez výpisu" > "../shots/$name.txt"
-            ps aux | grep -i [K]oskovi >> "../shots/$name.txt" || true
             test -f "../shots/$name.png" || screencapture -x "../shots/$name.png"
           }
           shot 01-kalendar -section hall
@@ -81,8 +79,8 @@ jobs:
           shot 06-soustredeni -section camps
           defaults write -g AppleInterfaceStyle Dark
           sleep 2
-          shot 07-kalendar-tmavy -section hall -dark
-          shot 08-denik-tmavy -section diary -dark
+          shot 07-kalendar-tmavy -section hall
+          shot 08-denik-tmavy -section diary
           ls -la ../shots
 
       - name: Uložení do větve mac-previews

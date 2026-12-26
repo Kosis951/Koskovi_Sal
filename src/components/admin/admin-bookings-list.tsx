@@ -16,7 +16,7 @@ const filters: Array<{ label: string; value: Filter }> = [
   { label: "Vše", value: "all" },
   { label: "Akce", value: "events" },
   { label: "Tréninky", value: "trainings" },
-  { label: "Obsazeno", value: "busy" },
+  { label: "Obsazeno a zavřeno", value: "busy" },
   { label: "Čeká na úklid", value: "cleanup" },
   { label: "Lekce", value: "lessons" },
 ];
@@ -35,7 +35,7 @@ function matchesFilter(booking: Booking, filter: Filter) {
     case "trainings":
       return kind === "training";
     case "busy":
-      return kind === "busy";
+      return kind === "busy" || kind === "closed";
     case "cleanup":
       return Boolean(booking.cleanupRequired && !booking.cleanedAt);
     case "lessons":
@@ -171,6 +171,7 @@ const kindLabel = {
   busy: { className: "bg-busy text-busy-ink", label: "Obsazeno" },
   cancelled: { className: "", label: "" },
   cleanup: { className: "", label: "" },
+  closed: { className: "bg-subtle text-ink-muted", label: "Zavřeno" },
   event: { className: "bg-event text-event-ink", label: "Akce" },
   lesson: { className: "bg-free text-free-ink", label: "Lekce" },
   training: { className: "bg-training text-training-ink", label: "Trénink" },
@@ -193,8 +194,15 @@ export function BookingRow({
   onToggle: () => void;
   showDate?: boolean;
 }) {
-  const badge =
+  const kindBadge =
     kindLabel[booking.bookingKind === "individual-lesson" ? "lesson" : getBookingKind(booking)];
+  // Blocks of a visiting trainer's schedule (seminars of it stay seminars).
+  const badge = booking.id.startsWith("rozpis-")
+    ? {
+        className: kindBadge.className,
+        label: booking.id.includes("-seminar-") ? "Seminář" : "Externí trenér",
+      }
+    : kindBadge;
 
   return (
     <li>

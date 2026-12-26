@@ -12,7 +12,44 @@ struct Announcement: Decodable, Identifiable, Hashable {
     let audience: String
     let pinned: Bool
     let createdAt: String
+    // A vote under it ("Přijdu / Nepřijdu"…).
+    var poll: AnnouncementPoll? = nil
 }
+
+// counts: how many chose each option; mine: the person's own answer;
+// voters: who answered what (only for those who write announcements).
+struct AnnouncementPoll: Decodable, Hashable {
+    let options: [String]
+    let counts: [Int]
+    let mine: Int?
+    let voters: [PollVoter]?
+    // Interest in lessons: the most one may want (answer index + 1 lessons),
+    // and all of them together.
+    var lessons: Int? = nil
+    var totalLessons: Int? = nil
+    // Partners share one interest: how many people have it (a couple is two),
+    // and the name of the viewer's partner.
+    var people: Int? = nil
+    var partner: String? = nil
+    // No more answers.
+    var closed: Bool? = nil
+
+    // "1 lekce", "3 lekce", "5 lekcí"
+    static func lessonsText(_ count: Int) -> String {
+        "\(count) \(count >= 5 || count == 0 ? "lekcí" : "lekce")"
+    }
+}
+
+struct PollVoter: Decodable, Hashable {
+    let choice: Int
+    let name: String
+}
+
+struct PollResponse: Decodable {
+    let message: String?
+    let poll: AnnouncementPoll?
+}
+
 
 struct InfoSchedule: Decodable, Hashable {
     let title: String
@@ -43,7 +80,8 @@ struct PlannedItem: Decodable, Hashable {
     // "Přihlášky jsou spuštěné", "Seminář"…
     let label: String
     var isWarning = false
-    // Where it leads ("/soustredeni/<id>"), if anywhere.
+    // Where it leads ("/soustredeni/<id>", "/soustredeni/<id>/rozpis"), if
+    // anywhere.
     var link: String?
 }
 

@@ -1,13 +1,15 @@
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 import { requireCampManager } from "@/lib/api-auth";
+import { logAdminAction } from "@/lib/audit-log";
 import { getAdminAccess } from "@/lib/auth";
+import { getTeaching, getTimetables } from "@/lib/camp-plan-db";
 import { campViewer, getActiveCamps, getCamps, getDefaultAccount, getFreePlaces, getMyCamps, getRegistrations, parseCamp, saveCamp } from "@/lib/camps-db";
 
 export const dynamic = "force-dynamic";
 
-// The camps this person can register for now (with the places left) and their
-// own registrations; with ?vse=1 all of them with the
+// The camps this person can register for now (with the places left), their
+// own registrations, where they teach and the timetables that are out; with ?vse=1 all of them with the
 // numbers of registrations, for those who manage them.
 export async function GET(request: NextRequest) {
   if (request.nextUrl.searchParams.get("vse") !== "1") {
@@ -16,7 +18,10 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(
       {
         camps: getActiveCamps(campViewer(access)).map((camp) => ({ ...camp, freePlaces: getFreePlaces(camp) })),
+        hiddenMine: access ? getMyCamps(access.username, true) : [],
         mine: access ? getMyCamps(access.username) : [],
+        teaching: access ? getTeaching(access.username) : [],
+        timetables: getTimetables(),
       },
       { headers: { "Cache-Control": "no-store" } },
     );
@@ -59,8 +64,12 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ message: input }, { status: 400 });
   }
 
+  const camp = saveCamp(null, input, auth.access.username);
+
+  logAdminAction(auth.access.username, "camp.create", input.title);
+
   return NextResponse.json({
-    camp: saveCamp(null, input, auth.access.username),
+    camp,
     message: input.isOpen ? "Soustředění je uložené a přihlášky jsou spuštěné." : "Soustředění je uložené.",
   });
 }

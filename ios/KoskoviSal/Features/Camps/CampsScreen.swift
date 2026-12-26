@@ -58,6 +58,80 @@ extension View {
     func campSheets() -> some View { modifier(CampSheets()) }
 }
 
+// Moje přihlášky. Somebody who registered others too can hide them here; the
+// registrations stay.
+struct MyCampsSection: View {
+    @State private var isOpen = false
+    @State private var isBusy = false
+    @State private var error: String?
+    private var model: CampModel { CampModel.shared }
+
+    var body: some View {
+        if !model.mine.isEmpty || !model.hiddenMine.isEmpty {
+            SectionTitle(text: "Moje přihlášky", systemImage: "checkmark.seal")
+                .padding(.top, 4)
+            if let error { ErrorBanner(text: error) }
+            ForEach(model.mine) { row($0, isHidden: false) }
+            if model.mine.filter({ model.ownTokens.contains($0.token) }).count > 1 {
+                textButton("Skrýt všechny", "eye.slash") { hide(true) }
+            }
+            if !model.hiddenMine.isEmpty {
+                textButton("Skryté přihlášky (\(model.hiddenMine.count))", isOpen ? "chevron.up" : "chevron.down") { isOpen.toggle() }
+                if isOpen {
+                    ForEach(model.hiddenMine) { row($0, isHidden: true) }
+                    if model.hiddenMine.count > 1 {
+                        textButton("Vrátit všechny", "eye") { hide(false) }
+                    }
+                }
+            }
+        }
+    }
+
+    private func row(_ item: MyCamp, isHidden: Bool) -> some View {
+        HStack(spacing: 4) {
+            Button { AppNavigation.shared.pendingRegistration = item.token } label: { MyCampRow(item: item) }
+                .buttonStyle(.plain)
+            if model.ownTokens.contains(item.token) {
+                Button { hide(!isHidden, token: item.token) } label: {
+                    Image(systemName: isHidden ? "eye" : "eye.slash")
+                        .foregroundStyle(Theme.inkMuted)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(isBusy)
+                .accessibilityLabel(isHidden ? "Vrátit přihlášku" : "Skrýt přihlášku")
+            }
+        }
+    }
+
+    private func textButton(_ text: String, _ systemImage: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(text, systemImage: systemImage)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.accent)
+                .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
+                .padding(.horizontal, 4)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(isBusy)
+    }
+
+    private func hide(_ isHidden: Bool, token: String? = nil) {
+        isBusy = true
+        Task {
+            do {
+                try await model.hide(isHidden, token: token)
+                error = nil
+            } catch {
+                self.error = error.localizedDescription
+            }
+            isBusy = false
+        }
+    }
+}
+
 struct MyCampRow: View {
     let item: MyCamp
 
@@ -65,6 +139,7 @@ struct MyCampRow: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.title).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                if let name = item.name { Text(name).font(.subheadline).foregroundStyle(Theme.ink) }
                 Text(Camp.range(item.from, item.to)).font(.footnote).foregroundStyle(Theme.inkMuted)
             }
             Spacer(minLength: 6)

@@ -77,7 +77,7 @@ import kotlin.math.roundToInt
 // in the iPhone app: it goes through the tabs, darkens the screen around one
 // thing at a time and explains it, on made-up data.
 
-enum class TourTarget { HallStatus, CalendarCard, DayCard, Lessons, ScheduleMine, Info, Notifications, Partner }
+enum class TourTarget { HallStatus, CalendarCard, DayCard, Lessons, ScheduleMine, Market, Info, Settings, Partner }
 
 data class TourStep(
     // The screen, by its web address.
@@ -148,57 +148,15 @@ object Tour {
             path == "/api/lessons" -> SampleData.TRAINERS
             path.startsWith("/api/lessons/") -> SampleData.calendar(manage = false)
             path == "/api/rozpis" -> SampleData.schedule(mine = true)
+            path == "/api/lesson-market" -> SampleData.market()
             path == "/api/info" -> SampleData.info(canEdit = false)
             path == "/api/account/partners" -> SampleData.PARTNERS
             else -> null
         }
     }
 
-    private val steps = listOf(
-        TourStep(
-            "/", null, "Vítej v TK Koškovi!",
-            "Za minutku ti ukážu, kde co najdeš – na smyšlených ukázkových datech, tvoje skutečná se vrátí hned po průvodci. Můžeš ho kdykoli přeskočit a pustit si ho znovu v Účtu.",
-            "12:00",
-        ),
-        TourStep(
-            "/", TourTarget.HallStatus, "Je sál volný?",
-            "Tady hned vidíš, co je v sále právě teď. Zelená = sál je volný a můžeš přijít trénovat. Červená = obsazeno, šedá = zavřeno.",
-            "12:00",
-        ),
-        TourStep(
-            "/", TourTarget.HallStatus, "A co je „Čeká na úklid“?",
-            "Tohle není obsazeno! Akce už skončila a sál je volný, klidně můžeš trénovat. Jen po ní ještě nikdo nepotvrdil úklid – kdo sál uklidí, klepne na „Uklidil jsem sál“.",
-        ),
-        TourStep(
-            "/", TourTarget.CalendarCard, "Kalendář sálu",
-            "Klepni na den a uvidíš jeho program. Přetažením prstem doleva nebo doprava přepneš týden či měsíc.",
-        ),
-        TourStep(
-            "/", TourTarget.DayCard, "Program dne",
-            "Akce, tréninky i volné časy vybraného dne. Štítek „Čeká na úklid“ u akce neznamená obsazeno – po jejím konci je sál volný.",
-        ),
-        TourStep(
-            "/lekce", TourTarget.Lessons, "Lekce u trenérů",
-            "Volné termíny tvého trenéra. Klepni na termín, objednej si lekci a trenér ji potvrdí.",
-        ),
-        TourStep(
-            "/rozpis", TourTarget.ScheduleMine, "Rozpis externího trenéra",
-            "Když přijede externí trenér, přepni nahoře v Lekcích na jeho rozpis. Tvoje lekce najdeme podle příjmení, zvýrazní se a připomeneme ti je hodinu předem.",
-        ),
-        TourStep(
-            "/info", TourTarget.Info, "Info z klubu",
-            "Co se právě děje: externí trenér, akce v sále, soustředění a oznámení od klubu. Klepnutím se dostaneš rovnou tam.",
-        ),
-        TourStep(
-            "/profil", TourTarget.Notifications, "Upozornění",
-            "Zapni si, co chceš vědět: oznámení klubu, obsazený sál, úklid, nebo připomínku své lekce s odpočtem.",
-        ),
-        TourStep(
-            "/profil", TourTarget.Partner, "Partner/ka",
-            "Tančíte každý na svůj účet? Najdi partnera nebo partnerku a uvidíte lekce společně.",
-        ),
-        TourStep("/profil", null, "Hotovo!", "Průvodce najdeš kdykoli v Účtu. Ať se ti dobře tančí!"),
-    )
+    // From navod/navod.json (TourSteps.kt).
+    private val steps get() = tourSteps
 }
 
 // A thing the guide can point at (and scroll to).

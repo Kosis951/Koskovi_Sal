@@ -1,5 +1,8 @@
 package cz.tkkoskovi.sal
 
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.material.icons.rounded.Email
+
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -39,6 +42,7 @@ import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.EventNote
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Inbox
+import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.ManageAccounts
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Repeat
@@ -82,6 +86,7 @@ enum class AdminPage(val title: String) {
     Camps("Soustředění"),
     Users("Uživatelé"),
     History("Historie změn"),
+    Feedback("Problémy a nápady"),
 }
 
 @Composable
@@ -101,6 +106,7 @@ fun AdminScreen(session: SessionModel) {
         AdminPage.Camps -> AdminCamps(back)
         AdminPage.Users -> AdminUsers(back)
         AdminPage.History -> AdminHistory(back)
+        AdminPage.Feedback -> AdminFeedback(back)
     }
 }
 
@@ -143,6 +149,8 @@ private fun AdminHome(session: SessionModel, open: (AdminPage) -> Unit) {
                 Card(padding = 6) { Column {
                     if (session.canManageUsers) {
                         AdminLink(Icons.Rounded.ManageAccounts, "Uživatelé", "Práva, žádosti trenérů, hesla") { open(AdminPage.Users) }
+                        AdminDivider()
+                        AdminLink(Icons.Rounded.Lightbulb, "Problémy a nápady", "Co lidé poslali otazníkem v Účtu") { open(AdminPage.Feedback) }
                     }
                     if (session.canManageUsers && session.canSeeStats) AdminDivider()
                     if (session.canSeeStats) {
@@ -948,7 +956,9 @@ private fun AdminRequests(onBack: () -> Unit) {
                         fontWeight = FontWeight.SemiBold,
                     )
                     Muted("Žádá: ${request.requesterName}")
-                    request.preferred?.takeIf { it.isNotBlank() }?.let { Muted("Hodilo by se: $it") }
+                    if (request.kind == "move") {
+                        Muted("Kam: ${request.preferred?.takeIf { it.isNotBlank() } ?: "neuvedeno, zeptej se"}")
+                    }
                     request.note?.takeIf { it.isNotBlank() }?.let { Muted(it, 13) }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         val phone = request.phone?.filter { it.isDigit() }.orEmpty()
@@ -999,10 +1009,16 @@ private fun AdminUsers(onBack: () -> Unit) {
     var requests by remember { mutableStateOf<List<TrainerRequest>>(emptyList()) }
     val query = search.trim().lowercase()
     val found = if (query.isEmpty()) users else users.filter {
-        listOf(it.username, it.displayName.orEmpty(), it.email.orEmpty()).joinToString(" ").lowercase().contains(query)
+        listOf(it.username, it.displayName.orEmpty(), it.firstName.orEmpty(), it.lastName.orEmpty(), it.email.orEmpty())
+            .joinToString(" ").lowercase().contains(query)
     }
     var group by remember { mutableStateOf("all") }
-    fun matches(user: AdminUser, value: String) = value == "all" || (user.clubMember == true) == (value == "club")
+    var mailOn by remember { mutableStateOf(false) }
+    fun matches(user: AdminUser, value: String) = when (value) {
+        "all" -> true
+        "noSurname" -> user.lacksSurname
+        else -> (user.clubMember == true) == (value == "club")
+    }
     val filtered = found.filter { matches(it, group) }
 
     suspend fun load() {
@@ -1011,6 +1027,7 @@ private fun AdminUsers(onBack: () -> Unit) {
             .onSuccess {
                 users = it.users
                 requests = it.trainerRequests
+                mailOn = it.mailOn == true
                 error = null
             }
             .onFailure { error = it.message }
@@ -1062,11 +1079,11 @@ private fun AdminUsers(onBack: () -> Unit) {
                 }
             }
         }
-        // To find who still lacks the label.
+        // To find who still lacks the label or the surname.
         if (users.any { it.clubMember != null }) {
             item {
                 ChoicePills(
-                    listOf("all" to "Všichni", "club" to "TK", "others" to "Bez TK")
+                    listOf("all" to "Všichni", "club" to "TK", "others" to "Bez TK", "noSurname" to "Bez příjmení")
                         .map { (value, label) -> value to "$label (${found.count { matches(it, value) }})" },
                     group,
                 ) { group = it }
@@ -1088,17 +1105,24 @@ private fun AdminUsers(onBack: () -> Unit) {
                         Modifier.size(40.dp).clip(CircleShape).background(Brush.linearGradient(P.gradient)),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text((user.displayName ?: user.username).take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
+                        Text(user.fullName.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(user.displayName ?: user.username, color = P.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text(user.fullName, color = P.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                         Text(
                             listOfNotNull(user.username, user.email).joinToString(" · "),
                             color = P.inkMuted,
                             fontSize = 12.sp,
                             maxLines = 1,
                         )
+                        user.partner?.let { Text("v páru: ${it.name}", color = P.inkMuted, fontSize = 12.sp, maxLines = 1) }
+                        user.children?.takeIf { it.isNotEmpty() }?.let {
+                            Text("děti: ${it.joinToString(", ")}", color = P.inkMuted, fontSize = 12.sp, maxLines = 1)
+                        }
+                        if (user.lacksSurname) {
+                            Text("bez příjmení", color = P.cleanup.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
                     }
                     if (user.clubMember == true) {
                         Badge("TK", P.training)
@@ -1121,8 +1145,8 @@ private fun AdminUsers(onBack: () -> Unit) {
         scope.launch { load() }
     }
 
-    editing?.let { user -> UserSheet(user, onDismiss = { editing = null }, onDone = done) }
-    if (adding) UserSheet(null, onDismiss = { adding = false }, onDone = done)
+    editing?.let { user -> UserSheet(user, users, mailOn, onDismiss = { editing = null }, onDone = done) }
+    if (adding) UserSheet(null, users, mailOn, onDismiss = { adding = false }, onDone = done)
 }
 
 @Composable
@@ -1135,7 +1159,7 @@ private fun roleStyle(role: Role?): KindStyle = when (role) {
 
 // Edit an account (role, new password, delete) or add one (user == null).
 @Composable
-private fun UserSheet(user: AdminUser?, onDismiss: () -> Unit, onDone: (String) -> Unit) {
+private fun UserSheet(user: AdminUser?, users: List<AdminUser>, mailOn: Boolean, onDismiss: () -> Unit, onDone: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     var username by remember { mutableStateOf("") }
     var role by remember { mutableStateOf(user?.role ?: "viewer") }
@@ -1146,10 +1170,20 @@ private fun UserSheet(user: AdminUser?, onDismiss: () -> Unit, onDone: (String) 
     var confirmingDelete by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var clubMember by remember { mutableStateOf(user?.clubMember == true) }
+    var email by remember { mutableStateOf(user?.email.orEmpty()) }
+    var firstName by remember { mutableStateOf(user?.firstName.orEmpty()) }
+    var lastName by remember { mutableStateOf(user?.lastName.orEmpty()) }
+    // The account's partner once saved (empty: none).
+    val currentPartner = user?.partner?.username.orEmpty()
+    var partner by remember { mutableStateOf(currentPartner) }
+    // The children's names, separated by commas.
+    val currentChildren = user?.children.orEmpty().joinToString(", ")
+    var children by remember { mutableStateOf(currentChildren) }
+    var linkMessage by remember { mutableStateOf<String?>(null) }
     val isMainAdmin = user?.roleValue == Role.admin
 
     BrandSheet(
-        title = if (user == null) "Nový uživatel" else user.displayName ?: user.username,
+        title = if (user == null) "Nový uživatel" else user.fullName,
         subtitle = user?.username,
         onDismiss = onDismiss,
         primaryTitle = "Uložit",
@@ -1161,13 +1195,21 @@ private fun UserSheet(user: AdminUser?, onDismiss: () -> Unit, onDone: (String) 
             // preset with its password (POST).
             val changesRights = user != null && !isMainAdmin && (role != user.role || permissions != initialPermissions)
             val changesMember = user?.clubMember != null && clubMember != user.clubMember
+            val wantedEmail = email.trim().lowercase()
+            val changesEmail = user != null && !isMainAdmin && wantedEmail != user.email.orEmpty()
+            val wantedFirst = firstName.trim().replace(Regex("\\s+"), " ")
+            val wantedLast = lastName.trim().replace(Regex("\\s+"), " ")
+            val changesName = user != null && (wantedFirst != user.firstName.orEmpty() || wantedLast != user.lastName.orEmpty())
+            val changesPartner = user?.partnerAsked != null && partner != currentPartner
+            val wantedChildren = children.trim().replace(Regex("\\s+"), " ")
+            val changesChildren = user?.children != null && wantedChildren != currentChildren
             val post = mutableMapOf<String, Any?>("username" to name)
             if (user == null) post["role"] = role
             if (password.isNotEmpty()) post["password"] = password
 
             if (password.isNotEmpty() && password.length < 8) {
                 error = "Heslo musí mít aspoň 8 znaků."
-            } else if (!changesRights && !changesMember && post.size == 1) {
+            } else if (!changesRights && !changesMember && !changesEmail && !changesName && !changesPartner && !changesChildren && post.size == 1) {
                 onDismiss()
             } else {
                 working = true
@@ -1188,6 +1230,37 @@ private fun UserSheet(user: AdminUser?, onDismiss: () -> Unit, onDone: (String) 
                                 mapOf("clubMember" to clubMember, "username" to name),
                             ).message ?: "Označení je uložené."
                         }
+                        if (changesName) {
+                            messages += Api.send<MessageResponse>(
+                                "PATCH",
+                                "/api/admin-users",
+                                mapOf("firstName" to wantedFirst, "lastName" to wantedLast, "username" to name),
+                            ).message ?: "Jméno je uložené."
+                        }
+                        if (changesEmail) {
+                            messages += Api.send<MessageResponse>(
+                                "PATCH",
+                                "/api/admin-users",
+                                mapOf("email" to wantedEmail, "username" to name),
+                            ).message ?: "E-mail je uložený."
+                        }
+                        if (changesPartner) {
+                            // Apart first, then together with the other one.
+                            listOfNotNull("".takeIf { currentPartner.isNotEmpty() }, partner.takeIf { it.isNotEmpty() }).forEach { wanted ->
+                                messages += Api.send<MessageResponse>(
+                                    "PATCH",
+                                    "/api/admin-users",
+                                    mapOf("partner" to wanted, "username" to name),
+                                ).message ?: "Pár je uložený."
+                            }
+                        }
+                        if (changesChildren) {
+                            messages += Api.send<MessageResponse>(
+                                "PATCH",
+                                "/api/admin-users",
+                                mapOf("children" to wantedChildren, "username" to name),
+                            ).message ?: "Děti jsou uložené."
+                        }
                         if (post.size > 1) {
                             messages += Api.send<MessageResponse>("POST", "/api/admin-users", post).message ?: "Uloženo."
                         }
@@ -1203,12 +1276,47 @@ private fun UserSheet(user: AdminUser?, onDismiss: () -> Unit, onDone: (String) 
         if (user != null) {
             Card {
                 InfoLine("Přihlašovací jméno", user.username)
-                user.email?.let { InfoLine("E-mail", it) }
+                if (isMainAdmin) user.email?.let { InfoLine("E-mail", it) }
                 user.createdAt?.let { InfoLine("Vytvořen", Dates.dateTime(it)) }
                 user.createdBy?.let { InfoLine("Kým / jak", it) }
             }
+            Card {
+                Field("Jméno", firstName, { firstName = it }, placeholder = "Jana")
+                Field("Příjmení", lastName, { lastName = it }, placeholder = "Nováková")
+                if (user.lacksSurname) FieldNote("Účet nemá vyplněné příjmení.")
+            }
         } else {
             Card { Field("Přihlašovací jméno", username, { username = it }, placeholder = "jméno") }
+        }
+        if (user?.partnerAsked != null) PartnerPicker(user, users, partner) { partner = it }
+        if (user?.children != null) {
+            Card {
+                Field("Děti (jméno a příjmení)", children, { children = it }, placeholder = "Jana Malá, Petr Malý")
+                FieldNote("Rodič uvidí v rozpisu soustředění i lekce svých dětí, druhý účet nepotřebuje. Jméno napiš tak, jak je v přihlášce, víc dětí odděl čárkou.")
+            }
+        }
+        if (user != null && !isMainAdmin) {
+            Card {
+                Field("E-mail", email, { email = it }, placeholder = "jana@seznam.cz", keyboard = KeyboardType.Email)
+                if (user.email.isNullOrBlank()) FieldNote("Účet nemá e-mail, odkaz na nové heslo mu nepůjde poslat.")
+                SecondaryButton(
+                    "Poslat odkaz na nové heslo",
+                    enabled = mailOn && !user.email.isNullOrBlank(),
+                    icon = Icons.Rounded.Email,
+                ) {
+                    scope.launch {
+                        runCatching {
+                            Api.send<MessageResponse>("POST", "/api/admin-users/odkaz", mapOf("username" to user.username))
+                        }
+                            .onSuccess { linkMessage = it.message ?: "Odkaz je odeslaný." }
+                            .onFailure { linkMessage = it.message }
+                    }
+                }
+                when {
+                    linkMessage != null -> FieldNote(linkMessage.orEmpty())
+                    !mailOn -> FieldNote("Půjde to, až bude na serveru zapnuté posílání e-mailů.")
+                }
+            }
         }
         if (user?.clubMember != null) {
             Card {
@@ -1261,6 +1369,63 @@ private fun UserSheet(user: AdminUser?, onDismiss: () -> Unit, onDone: (String) 
                     .onSuccess { onDone(it.message ?: "Účet je smazaný.") }
                     .onFailure { error = it.message }
             }
+        }
+    }
+}
+
+private fun folded(text: String) =
+    java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase().trim()
+
+// Whose partner the account is: found by name and put together on saving,
+// without their request and confirmation.
+@Composable
+private fun PartnerPicker(user: AdminUser, users: List<AdminUser>, partner: String, onChange: (String) -> Unit) {
+    var query by remember { mutableStateOf("") }
+    val asked = user.partnerAsked.orEmpty().map { it.username }
+    val words = folded(query).split(" ").filter { it.isNotEmpty() }
+    // Before anything is typed: those with a request that nobody confirmed.
+    val found = users
+        .filter { other ->
+            other.username != user.username &&
+                if (words.isEmpty()) other.username in asked else words.all { it in folded("${other.fullName} ${other.username}") }
+        }
+        .sortedBy { folded(it.lastName.orEmpty()) }
+        .take(8)
+
+    Card {
+        CardHead("Partner / partnerka")
+        if (partner.isNotEmpty()) {
+            val known = user.partner?.takeIf { it.username == partner }?.name
+            InfoLine("V páru", known ?: users.firstOrNull { it.username == partner }?.fullName ?: partner)
+            SecondaryButton("Rozpojit") { onChange("") }
+            if (known == null) FieldNote("Spojí se po uložení.")
+        } else {
+            user.partner?.let { FieldNote("Po uložení se rozpojí: ${it.name}. Přestanou vidět lekce toho druhého a společný deník.") }
+            Field("Najít partnera", query, { query = it }, placeholder = "Jméno nebo příjmení", icon = Icons.Rounded.Search)
+            found.forEach { other ->
+                val theirs = other.partner?.takeIf { it.username != user.username }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(other.fullName, color = P.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Muted(
+                            when {
+                                theirs != null -> "už je v páru: ${theirs.name}"
+                                other.username in asked -> "žádost čeká na potvrzení"
+                                else -> other.username
+                            },
+                            12,
+                        )
+                    }
+                    if (theirs == null) {
+                        TextButton(onClick = {
+                            onChange(other.username)
+                            query = ""
+                        }) { Text("Spárovat", color = P.accent, fontWeight = FontWeight.Bold) }
+                    }
+                }
+            }
+            if (found.isEmpty() && words.isNotEmpty()) FieldNote("Takový účet tu není.")
+            FieldNote("Nikdo nic nepotvrzuje. Oba pak vidí lekce toho druhého a mají společný tréninkový deník.")
         }
     }
 }

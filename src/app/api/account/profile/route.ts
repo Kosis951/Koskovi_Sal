@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getUserProfile, isEmailTaken, updateUserProfile } from "@/lib/admin-users-db";
 import { requireSession } from "@/lib/api-auth";
 import { withCampsSite } from "@/lib/camps-site";
+import { getCompetitionMe, getLinkedIdt, runCstsCheck, setLinkedIdt } from "@/lib/csts";
 import { emailMessage, isEmail } from "@/lib/registration";
 import { maxPhoneInputLength, normalizePhone } from "@/lib/whatsapp";
 
@@ -19,12 +20,17 @@ async function readProfile() {
   }
 
   return NextResponse.json(
-    { profile: getUserProfile(auth.access.username), username: auth.access.username },
+    {
+      // The link to a ČSTS member (by IDT), also in Soutěže → Můj ČSTS.
+      csts: getCompetitionMe(auth.access.username),
+      profile: getUserProfile(auth.access.username),
+      username: auth.access.username,
+    },
     { headers: { "Cache-Control": "no-store" } },
   );
 }
 
-// { displayName?, firstName?, lastName?, email?, partnerName?, phone?, scheduleName? } – empty values clear the field. The
+// { displayName?, firstName?, lastName?, email?, partnerName?, phone?, scheduleName?, cstsIdt? } – empty values clear the field. The
 // phone is only for the trainer's WhatsApp messages.
 export async function PUT(request: NextRequest) {
   const auth = await requireSession();
@@ -78,6 +84,14 @@ export async function PUT(request: NextRequest) {
     );
   }
 
+  // ČSTS member's IDT: "" unlinks, not sent keeps the stored one.
+  const cstsValue = payload?.cstsIdt;
+  const cstsText = typeof cstsValue === "number" ? String(cstsValue) : typeof cstsValue === "string" ? cstsValue.replace(/\s/g, "") : null;
+
+  if (cstsValue !== undefined && cstsValue !== null && (cstsText === null || !/^\d{0,8}$/.test(cstsText) || cstsText === "0")) {
+    return NextResponse.json({ message: "IDT je číslo z průkazu ČSTS (až 8 číslic)." }, { status: 400 });
+  }
+
   const email = payload?.email === undefined ? undefined : text("email").toLowerCase();
 
   if (email && !isEmail(email)) {
@@ -98,7 +112,16 @@ export async function PUT(request: NextRequest) {
     phone: phone || undefined,
   });
 
-  return NextResponse.json({ message: "Profil je uložený.", profile });
+  if (cstsValue !== undefined) {
+    const idt = cstsText ? Number(cstsText) : null;
+
+    if (idt !== getLinkedIdt(auth.access.username)) {
+      setLinkedIdt(auth.access.username, idt);
+      void runCstsCheck();
+    }
+  }
+
+  return NextResponse.json({ csts: getCompetitionMe(auth.access.username), message: "Profil je uložený.", profile });
 }
 
 export const GET = withCampsSite(readProfile);

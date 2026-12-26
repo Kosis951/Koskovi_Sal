@@ -55,6 +55,13 @@ fun LessonsScreen(session: SessionModel, onSignIn: () -> Unit) {
     var requesting by remember { mutableStateOf<LessonSlot?>(null) }
     var addingWindow by remember { mutableStateOf(false) }
     var addingGuest by remember { mutableStateOf(false) }
+    // A free slot tapped in the week calendar (the lesson is written there).
+    var guestSlot by remember { mutableStateOf<LessonBlock?>(null) }
+    // A lesson tapped in the week calendar: confirm, decline or cancel it.
+    var blockAction by remember { mutableStateOf<LessonBlock?>(null) }
+    // Requests the trainer unticked "move it" for: confirmed at their time.
+    var keepTimes by remember { mutableStateOf(setOf<String>()) }
+    var trainerView by remember { mutableStateOf(prefs.getString("lessons.trainerView", null) ?: "calendar") }
     var deletingWindow by remember { mutableStateOf<TrainerWindow?>(null) }
 
     suspend fun loadCalendar() {
@@ -83,14 +90,14 @@ fun LessonsScreen(session: SessionModel, onSignIn: () -> Unit) {
         loading = false
     }
 
-    fun change(lesson: TrainerLesson, action: String) {
+    fun change(lesson: TrainerLesson, action: String, keepTime: Boolean = false) {
         val trainer = calendar?.trainer ?: return
         scope.launch {
             runCatching {
                 Api.send<MessageResponse>(
                     "PATCH",
                     "/api/lessons/${Api.segment(trainer)}/${Api.segment(lesson.id)}",
-                    mapOf("action" to action),
+                    mapOf("action" to action, "keepTime" to keepTime),
                 )
             }
                 .onSuccess { notice = it.message; error = null }
@@ -137,7 +144,12 @@ fun LessonsScreen(session: SessionModel, onSignIn: () -> Unit) {
         val data = calendar ?: return@ScreenScaffold
 
         if (data.canManage) {
-            item { PrimaryButton("Zapsat lekci", icon = Icons.Rounded.Add) { addingGuest = true } }
+            item {
+                PrimaryButton("Zapsat lekci", icon = Icons.Rounded.Add) {
+                    guestSlot = null
+                    addingGuest = true
+                }
+            }
         }
 
         if (data.canManage && data.requests.isNotEmpty()) {
@@ -145,9 +157,18 @@ fun LessonsScreen(session: SessionModel, onSignIn: () -> Unit) {
             data.requests.forEach { lesson ->
                 item(key = "request-${lesson.id}") {
                     LessonCard(lesson, showRequester = true) {
+                        lesson.shiftTo?.let { shift ->
+                            ToggleRow(
+                                "Posunout na ${shift.start}–${shift.end}, pokud se dřívější čas nezaplní",
+                                lesson.id !in keepTimes,
+                                "Když vypneš, lekce zůstane v tomhle čase a tanečník to uvidí.",
+                            ) { move -> keepTimes = if (move) keepTimes - lesson.id else keepTimes + lesson.id }
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                             SecondaryButton("Odmítnout", Modifier.weight(1f)) { change(lesson, "decline") }
-                            PrimaryButton("Potvrdit", Modifier.weight(1f)) { change(lesson, "confirm") }
+                            PrimaryButton("Potvrdit", Modifier.weight(1f)) {
+                                change(lesson, "confirm", keepTime = lesson.shiftTo != null && lesson.id in keepTimes)
+                            }
                         }
                     }
                 }
@@ -155,9 +176,34 @@ fun LessonsScreen(session: SessionModel, onSignIn: () -> Unit) {
         }
 
         if (data.canManage) {
+            item { SectionTitle(if (trainerView == "calendar") "Kalendář lekcí" else "Potvrzené lekce", Icons.Rounded.CalendarMonth) }
+            item {
+                ChoicePills(listOf("calendar" to "Kalendář", "list" to "Seznam"), trainerView) {
+                    trainerView = it
+                    prefs.edit().putString("lessons.trainerView", it).apply()
+                }
+            }
+        }
+
+        if (data.canManage && trainerView == "calendar") {
+            item(key = "week") {
+                LessonsWeek(data.weekBlocks()) { block ->
+                    if (block.state == "free") {
+                        guestSlot = block
+                        addingGuest = true
+                    } else {
+                        blockAction = block
+                    }
+                }
+            }
+            item { FieldNote("Ťukni na volný čas a zapíšeš do něj lekci, na lekci a potvrdíš ji nebo zrušíš.") }
+        }
+
+        if (data.canManage && trainerView == "list") {
             val upcoming = data.lessons.filter { it.status == "confirmed" && it.date >= Dates.todayKey() }
-            if (upcoming.isNotEmpty()) {
-                item { SectionTitle("Potvrzené lekce", Icons.Rounded.CalendarMonth) }
+            if (upcoming.isEmpty()) {
+                item { EmptyCard(Icons.Rounded.CalendarMonth, "Žádné potvrzené lekce", "Až někdo lekci objedná a ty ji potvrdíš, bude tady.") }
+            } else {
                 upcoming.forEach { lesson ->
                     item(key = "lesson-${lesson.id}") {
                         LessonCard(lesson, showRequester = true) { CancelLesson(lesson) { change(lesson, "cancel") } }
@@ -228,7 +274,7 @@ fun LessonsScreen(session: SessionModel, onSignIn: () -> Unit) {
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Text(
-                                            "${slot.start}–${slot.end}",
+                                            (if (slot.shiftTo != null) "❗" else "") + "${slot.start}–${slot.end}",
                                             color = P.free.ink,
                                             fontSize = 15.sp,
                                             fontWeight = FontWeight.SemiBold,
@@ -247,10 +293,15 @@ fun LessonsScreen(session: SessionModel, onSignIn: () -> Unit) {
 
     val trainerKey = calendar?.trainer
     if (addingGuest && trainerKey != null) {
-        GuestLessonSheet(trainerKey, onDismiss = { addingGuest = false }) { message ->
+        GuestLessonSheet(trainerKey, guestSlot, onDismiss = { addingGuest = false }) { message ->
             notice = message
             addingGuest = false
             scope.launch { loadCalendar() }
+        }
+    }
+    blockAction?.let { block ->
+        LessonBlockDialog(block, onDismiss = { blockAction = null }) { lesson, action ->
+            if (action == "confirm-keep") change(lesson, "confirm", keepTime = true) else change(lesson, action)
         }
     }
     if (addingWindow && trainerKey != null) {
@@ -343,8 +394,14 @@ private fun LessonCard(lesson: TrainerLesson, showRequester: Boolean, actions: @
 // free time before it moves there 24 hours ahead; the dancer confirms it
 // within an hour.
 private fun moveText(lesson: TrainerLesson, isTrainer: Boolean): String? {
+    if (lesson.moveState == "kept") {
+        return if (isTrainer) "Potvrzeno bez posunu." else "Trenér ti potvrdil tenhle čas, lekce se posouvat nebude."
+    }
     lesson.shiftTo?.takeIf { !isTrainer }?.let {
         return "Vaše lekce bude posunuta na ${it.start}–${it.end}, pokud se dřívější časy nezaplní (rozhodne se 24 h předem)."
+    }
+    lesson.shiftTo?.takeIf { isTrainer }?.let {
+        return "Před lekcí je volno – 24 h předem se posune na ${it.start}–${it.end}, pokud se dřívější časy nezaplní."
     }
     val from = lesson.movedFrom ?: return null
     return when {
@@ -411,6 +468,12 @@ private fun LessonRequestSheet(slot: LessonSlot, calendar: TrainerCalendar, onDi
         },
     ) {
         HeroCard(P.free, "Volný termín", "${slot.start}–${slot.end}", dayTitleCapital(slot.date))
+        slot.shiftTo?.let { shift ->
+            WarningBanner(
+                "Před tímto časem je ještě volno. Lekce se obsazují od začátku, takže pokud se dřívější čas nezaplní, " +
+                    "posune se tvoje lekce 24 h předem na ${shift.start}–${shift.end} a dostaneš hodinu na potvrzení.",
+            )
+        }
         Card {
             Field("Partner/ka (prázdné = sólo)", partner, { partner = it }, placeholder = "jméno")
             Field("Poznámka pro trenéra", note, { note = it }, placeholder = "na čem chcete pracovat", singleLine = false, minLines = 2)
@@ -423,15 +486,16 @@ private fun LessonRequestSheet(slot: LessonSlot, calendar: TrainerCalendar, onDi
 // The trainer writes a lesson in for somebody without an account (as on the
 // web: any free time, confirmed right away).
 @Composable
-private fun GuestLessonSheet(trainer: String, onDismiss: () -> Unit, onDone: (String) -> Unit) {
+private fun GuestLessonSheet(trainer: String, slot: LessonBlock?, onDismiss: () -> Unit, onDone: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     var guest by remember { mutableStateOf("") }
     var partner by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
-    var day by remember { mutableStateOf(Dates.todayKey()) }
-    var start by remember { mutableStateOf("17:00") }
-    var end by remember { mutableStateOf("17:45") }
+    // A free slot picked in the week calendar fills in the day and time.
+    var day by remember { mutableStateOf(slot?.date ?: Dates.todayKey()) }
+    var start by remember { mutableStateOf(slot?.start ?: "17:00") }
+    var end by remember { mutableStateOf(slot?.end ?: "17:45") }
     var working by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 

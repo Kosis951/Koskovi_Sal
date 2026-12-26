@@ -90,12 +90,13 @@ const sections = [
   { id: "schedule", title: "Rozpis" },
   { id: "info", title: "Info" },
   { id: "diary", title: "Deník", signedIn: true },
-  { id: "lessons", title: "Lekce s trenéry", web: "/lekce", head: "Na webu" },
-  { id: "camps", title: "Soustředění", web: "/soustredeni" },
-  { id: "admin", title: "Správa", web: "/admin", manager: true },
+  { id: "lessons", title: "Lekce s trenéry" },
+  { id: "camps", title: "Soustředění" },
+  { id: "admin", title: "Správa", manager: true },
 ];
 
 const state = {
+  appVersion: "",
   bookings: [],
   diary: null,
   diaryError: "",
@@ -111,6 +112,10 @@ const state = {
   selected: todayKey(),
   session: null,
   students: [],
+  // A newer version of the app ({ version, url, sha256 }) and how far its
+  // installation got ("", "downloading", "failed: …").
+  update: null,
+  updateStep: "",
   weekStart: weekStart(todayKey()),
 };
 
@@ -125,8 +130,8 @@ if (sections.some((section) => section.id === savedSection) || savedSection === 
 }
 
 const isSignedIn = () => Boolean(state.session?.authenticated);
-const isManager = () =>
-  isSignedIn() && (state.session.role === "admin" || Object.values(state.session.permissions ?? {}).includes("manage"));
+// Any part of Správa (admin.js).
+const isManager = () => canAdminister();
 
 // --- Loading ---
 
@@ -144,6 +149,7 @@ async function loadHall() {
 
   state.bookings = (answer.body.bookings ?? []).filter((booking) => booking.status !== "cancelled" && booking.status !== "declined");
   state.hours = answer.body.hall?.openingHours ?? [];
+  state.cancellations = answer.body.recurringCancellations ?? [];
 }
 
 async function loadInfo() {
@@ -185,12 +191,81 @@ async function loadAll() {
 
   try {
     await loadSession();
-    await Promise.all([loadHall(), loadInfo(), loadSchedule(), loadDiary()]);
+    // Lessons and camps: lessons.js, camps.js.
+    await Promise.all([loadHall(), loadInfo(), loadSchedule(), loadDiary(), loadLessons(), loadCamps()]);
+    // Správa loads its tab when shown (admin.js).
+    for (const key of Object.keys(adminSources)) admin[key] = null;
   } catch (error) {
     state.error = error?.message || String(error);
   }
 
   render();
+}
+
+// --- Updates ---
+
+// A newer version pops up once per version; later it waits in the sidebar.
+async function checkUpdate() {
+  if (!tauri) return;
+  const answer = await tauri.core.invoke("update_check").catch(() => null);
+  if (!answer) return;
+
+  state.appVersion = answer.version;
+  state.update = answer.update ?? null;
+  renderNav();
+
+  let offered = "";
+  try {
+    offered = sessionStorage.getItem("update-offered") || "";
+  } catch {
+    offered = "";
+  }
+
+  if (state.update && offered !== state.update.version && !modal.innerHTML) {
+    try {
+      sessionStorage.setItem("update-offered", state.update.version);
+    } catch {
+      // Only a convenience.
+    }
+    updateDialog();
+  }
+}
+
+function updateDialog() {
+  const update = state.update;
+  if (!update) return;
+  const busy = state.updateStep === "downloading";
+  const failed = state.updateStep.startsWith("failed:") ? state.updateStep.slice(7) : "";
+
+  modal.innerHTML = `<div class="overlay"><div class="dialog" style="width:440px">
+    <div class="header"><div class="grow"><h1 style="font-size:20px">Nová verze aplikace</h1>
+      <p>${esc(state.appVersion)} → ${esc(update.version)}</p></div></div>
+    <div style="padding:18px 22px 20px">
+      ${failed ? `<div class="error">${esc(failed)}</div>` : ""}
+      <p style="margin:0 0 6px">${
+        busy
+          ? "Stahuji novou verzi… Aplikace se pak sama zavře, nainstaluje a znovu otevře."
+          : "Aktualizace trvá chvilku. Aplikace se zavře, nainstaluje novou verzi a sama se znovu otevře."
+      }</p>
+      ${busy ? `<div class="update-progress"><i></i></div>` : ""}
+      <div class="actions">
+        ${busy ? "" : `<button type="button" class="btn secondary" data-action="close">Později</button>`}
+        <button type="button" class="btn" data-action="update" ${busy ? "disabled" : ""}>${busy ? "Stahuji…" : "Aktualizovat"}</button>
+      </div>
+    </div></div></div>`;
+}
+
+async function installUpdate() {
+  state.updateStep = "downloading";
+  updateDialog();
+
+  try {
+    await tauri.core.invoke("update_install");
+  } catch (error) {
+    state.updateStep = `failed:${error?.message || String(error)}`;
+    updateDialog();
+    state.updateStep = "";
+  }
 }
 
 // --- Rendering ---
@@ -231,7 +306,11 @@ function renderNav() {
     .join("");
 
   const name = state.session?.displayName || state.session?.username || "";
-  account.innerHTML = isSignedIn()
+  const update = state.update
+    ? `<button class="update-box" data-action="update-show">${icon("refresh").replace("<svg", '<svg style="width:16px;height:16px"')}
+        <span><b>Aktualizovat</b><small>Nová verze ${esc(state.update.version)}</small></span></button>`
+    : "";
+  account.innerHTML = update + (isSignedIn()
     ? `<button class="account-box ${state.section === "account" ? "on" : ""}" data-go="account">
         <span class="avatar">${esc(name.charAt(0).toUpperCase() || "?")}</span>
         <span style="min-width:0"><div class="account-name">${esc(name)}</div><div class="account-note">Účet</div></span>
@@ -239,7 +318,7 @@ function renderNav() {
     : `<button class="account-box" data-go="account">
         <span class="avatar">${icon("account").replace("<svg", '<svg style="width:18px;height:18px"')}</span>
         <span><div class="account-name">Přihlásit se</div><div class="account-note">Deník, lekce a další</div></span>
-      </button>`;
+      </button>`);
 }
 
 function header(title, subtitle, buttons = "") {
@@ -254,7 +333,10 @@ const errorBox = () => (state.error ? `<div class="error">${esc(state.error)}</d
 
 function render() {
   renderNav();
-  const view = { account: viewAccount, diary: viewDiary, hall: viewHall, info: viewInfo, schedule: viewSchedule }[state.section] ?? viewHall;
+  const view =
+    { account: viewAccount, admin: viewAdmin, camps: viewCamps, diary: viewDiary, hall: viewHall, info: viewInfo, lessons: viewLessons, schedule: viewSchedule }[
+      state.section
+    ] ?? viewHall;
   main.innerHTML = view();
 
   // The hall calendar starts at the current hour.
@@ -276,8 +358,16 @@ function bookingKind(booking) {
     return { label: "Trénink", style: "training" };
   }
 
+  // A block of a visiting trainer's schedule (its seminars stay seminars).
+  if (booking.id.startsWith("rozpis-")) {
+    return {
+      label: booking.id.includes("-seminar-") ? "Seminář" : "Externí trenér",
+      style: booking.status === "maintenance" ? "busy" : "event",
+    };
+  }
+
   if (booking.status === "maintenance") {
-    return { label: "Obsazeno", style: "busy" };
+    return booking.eventType === "zavreno" ? { label: "Zavřeno", style: "closed" } : { label: "Obsazeno", style: "busy" };
   }
 
   if (booking.cleanupRequired && !booking.cleanedAt) {
@@ -322,7 +412,7 @@ function viewHall() {
           const top = Math.max(y(booking.start), 0) + 1;
           const size = Math.max(y(booking.end) - y(booking.start) - 2, 18);
 
-          return `<button class="ev" data-day="${day}" style="top:${top}px;height:${size}px;${kindStyle(kind.style)}">
+          return `<button class="ev" data-day="${day}" data-hx="booking" data-id="${esc(booking.id)}" title="${esc(booking.title)}" style="top:${top}px;height:${size}px;${kindStyle(kind.style)}">
             <b>${esc(booking.title)}</b>${esc(booking.start)}–${esc(booking.end)}</button>`;
         })
         .join("");
@@ -331,7 +421,7 @@ function viewHall() {
           ? `<div class="nowline" style="top:${y(nowTime())}px"></div>`
           : "";
 
-      return `<div class="col ${day === state.selected ? "sel" : ""}" style="height:${height}px">${closed}${events}${now}</div>`;
+      return `<div class="col ${day === state.selected ? "sel" : ""}" data-date="${day}" style="height:${height}px">${closed}${events}${now}</div>`;
     })
     .join("");
 
@@ -347,13 +437,15 @@ function viewHall() {
   return `${header(
     "Kalendář sálu",
     capital(monthTitle(state.weekStart)),
-    `<button class="hbtn" data-action="week" data-step="-7">${icon("left").replace("<svg", '<svg style="width:15px;height:15px"')}</button>
+    `${canAddHall() ? `<button class="hbtn" data-hx="add">${icon("plus").replace("<svg", '<svg style="width:15px;height:15px"')}Přidat akci</button>` : ""}
+     <button class="hbtn" data-action="week" data-step="-7">${icon("left").replace("<svg", '<svg style="width:15px;height:15px"')}</button>
      <button class="hbtn" data-action="today">Dnes</button>
      <button class="hbtn" data-action="week" data-step="7">${icon("right").replace("<svg", '<svg style="width:15px;height:15px"')}</button>`,
   )}
   <div class="split">
     <div style="flex:1;display:flex;flex-direction:column;min-width:0">
       ${state.error ? `<div style="padding:12px 16px 0">${errorBox()}</div>` : ""}
+      ${hallNotice ? `<div style="padding:12px 16px 0"><div class="notice" style="margin:0">${esc(hallNotice)}</div></div>` : ""}
       <div class="week-head"><div></div>${heads}</div>
       <div class="week-body"><div class="week-grid"><div class="hours">${hours}</div>${columns}</div></div>
     </div>
@@ -363,19 +455,30 @@ function viewHall() {
 
 function dayDetail(day) {
   const open = hoursOn(day);
-  const items = bookingsOn(day);
+  const cancelled = (state.cancellations ?? []).filter((item) => item.date === day);
+  const items = [
+    ...bookingsOn(day).map((booking) => ({ booking, start: booking.start })),
+    ...cancelled.map((notice) => ({ notice, start: notice.start })),
+  ].sort((a, b) => a.start.localeCompare(b.start));
   const list = items.length
     ? items
-        .map((booking) => {
+        .map(({ booking, notice }) => {
+          if (notice) {
+            return `<button class="card day-item" data-hx="cancelled" data-id="${esc(notice.id)}" style="border-left:4px solid var(--line);opacity:.75">
+              <div class="small muted" style="font-weight:700;text-decoration:line-through">${esc(notice.start)}–${esc(notice.end)}</div>
+              <div style="font-weight:700;margin:2px 0;text-decoration:line-through">${esc(notice.title)}</div>
+              <span class="pill" style="background:var(--subtle);color:var(--muted);border-color:var(--line)">Trénink zrušen</span>
+            </button>`;
+          }
           const kind = bookingKind(booking);
 
-          return `<div class="card" style="border-left:4px solid var(--${kind.style}-line);padding:12px">
+          return `<button class="card day-item" data-hx="booking" data-id="${esc(booking.id)}" style="border-left:4px solid var(--${kind.style}-line)">
             <div class="small muted" style="font-weight:700">${esc(booking.start)}–${esc(booking.end)}</div>
             <div style="font-weight:700;margin:2px 0">${esc(booking.title)}</div>
             <span class="pill" style="${kindStyle(kind.style)};border-color:var(--${kind.style}-line)">${esc(kind.label)}</span>
             ${booking.trainer ? `<div class="small muted" style="margin-top:6px">Trenér: ${esc(booking.trainer)}</div>` : ""}
             ${booking.organizer && !booking.id.startsWith("recurring-") ? `<div class="small muted">${esc(booking.organizer)}</div>` : ""}
-          </div>`;
+          </button>`;
         })
         .join("")
     : `<p class="muted">Sál je celý den volný.</p>`;
@@ -383,22 +486,87 @@ function dayDetail(day) {
   return `<div style="font-size:17px;font-weight:800;margin-bottom:2px">${esc(capital(dayLong(day)))}</div>
     <div class="small muted" style="margin-bottom:14px">${open ? `Otevřeno ${esc(open.start)}–${esc(open.end)}` : "Zavřeno"}</div>
     ${list}
-    <div style="margin-top:16px"><button class="btn secondary" data-web="/">Rezervovat na webu</button></div>`;
+    ${
+      canAddHall()
+        ? `<div style="margin-top:16px"><button class="btn" data-hx="add">Přidat akci</button></div>
+           <p class="small muted">Nebo dvakrát klikni do kalendáře na čas, kdy akce začíná.</p>`
+        : isSignedIn()
+          ? ""
+          : `<p class="small muted" style="margin-top:16px">Akce do kalendáře přidávají přihlášení trenéři a správci.</p>`
+    }`;
 }
 
 // --- Rozpis ---
 
-// "4.12." → the nearest such date ("2026-12-04").
-function scheduleDayKey(title) {
-  const match = title.match(/^(\d{1,2})\.\s*(\d{1,2})\./);
-  if (!match) return "";
+// The schedule's text, read the same way as on the web (public-schedule.ts):
+// a line with a date ("Pátek 4.12", "5.12.") starts a day, "from–to name"
+// lines are rows (any dash, the dash before the name optional), anything else
+// is a note.
+const scheduleDateLine = /^\s*(?:[\p{L}]+\s+)?(\d{1,2})\.\s*(\d{1,2})\.?(?:\s*(\d{4}))?\s*:?\s*$/u;
+const scheduleTimeLine = /^\s*(\d{1,2})[:.](\d{2})\s*[-–—]\s*(\d{1,2})[:.](\d{2})\s*(?:[-–—:]\s*)?(.*)$/;
+const scheduleBreak = /oběd|obed|coffee|káva|kafe|pauza|přestávka|prestavka|break|svačina/i;
+const scheduleGroup = /group|skupin|semin[aá][rř]/i;
+
+// The date nearest to today when the year is missing; "" when there is none.
+function scheduleDateKey(day, month, year) {
+  if (month < 1 || month > 12 || day < 1 || day > 31) return "";
   const today = todayKey();
-  const year = Number(today.slice(0, 4));
-  const keys = [year - 1, year, year + 1].map(
-    (candidate) => `${candidate}-${match[2].padStart(2, "0")}-${match[1].padStart(2, "0")}`,
-  );
-  const distance = (key) => Math.abs(Date.parse(`${key}T12:00:00`) - Date.parse(`${today}T12:00:00`));
-  return keys.sort((left, right) => distance(left) - distance(right))[0];
+  const thisYear = Number(today.slice(0, 4));
+  const keys = (year ? [year] : [thisYear - 1, thisYear, thisYear + 1])
+    .map((candidate) => `${candidate}-${pad(month)}-${pad(day)}`)
+    // 31.11. and the like do not exist.
+    .filter((key) => dateOf(key).getDate() === day);
+  const distance = (key) => Math.abs(dateOf(key) - dateOf(today));
+  return keys.sort((left, right) => distance(left) - distance(right))[0] ?? "";
+}
+
+function parseSchedule(body) {
+  const days = [];
+  let current = null;
+  const time = (h, m) => Number(h) < 24 && Number(m) < 60;
+
+  for (const raw of String(body ?? "").split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) continue;
+
+    const date = scheduleDateLine.exec(line);
+    const key = date ? scheduleDateKey(Number(date[1]), Number(date[2]), date[3] ? Number(date[3]) : 0) : "";
+    if (key) {
+      current = { key, rows: [] };
+      days.push(current);
+      continue;
+    }
+
+    if (!current) {
+      current = { key: "", rows: [] };
+      days.push(current);
+    }
+
+    const row = scheduleTimeLine.exec(line);
+    if (row && time(row[1], row[2]) && time(row[3], row[4])) {
+      const text = row[5].trim();
+      current.rows.push({
+        end: `${pad(row[3])}:${row[4]}`,
+        kind: scheduleBreak.test(text) ? "break" : scheduleGroup.test(text) ? "group" : "lesson",
+        start: `${pad(row[1])}:${row[2]}`,
+        text: scheduleGroup.test(text) ? text.replace(/\bgroup\b/gi, "Seminář") : text,
+      });
+    } else {
+      current.rows.push({ kind: "note", text: line });
+    }
+  }
+
+  return days.filter((day) => day.rows.length || day.key);
+}
+
+// The couple's name as a whole word, without case and diacritics ("Novák"
+// finds "Novák / Dvořáková", not "Nováková").
+function rowBelongsTo(text, name) {
+  const fold = (value) => value.normalize("NFD").replace(/\p{M}+/gu, "").toLowerCase();
+  const target = fold(name).trim().replace(/\s+/g, " ");
+  if (!target) return false;
+  const escaped = target.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(^|[^\\p{L}])${escaped}($|[^\\p{L}])`, "u").test(fold(text));
 }
 
 function viewSchedule() {
@@ -414,25 +582,10 @@ function viewSchedule() {
       <div class="body">${errorBox()}<div class="empty"><strong>Rozpis zatím není zveřejněný</strong>Jakmile ho trenéři vydají, objeví se tady.</div></div>`;
   }
 
-  // "4.12." starts a day, the other lines are lessons ("17:00–17:45 – Pár").
-  const days = [];
-  for (const raw of schedule.body.split("\n")) {
-    const line = raw.trim();
-    if (!line) continue;
-    const lesson = line.match(/^(\d{1,2}:\d{2})\s*[–-]\s*(\d{1,2}:\d{2})\s*[–-]\s*(.*)$/);
-
-    if (!lesson || days.length === 0) {
-      days.push({ lines: [], title: line });
-      if (!lesson) continue;
-    }
-
-    days.at(-1).lines.push(lesson ? { end: lesson[2], start: lesson[1], text: lesson[3] } : { text: line });
-  }
-
-  const isMine = (text) => name && text.toLocaleLowerCase("cs").includes(name.toLocaleLowerCase("cs"));
+  const days = parseSchedule(schedule.body);
+  const isMine = (row) => row.kind === "lesson" && rowBelongsTo(row.text, name);
   const swaps = (answer.swaps ?? []).filter((swap) => swap.status === "pending");
   // One day at a time: today, or the next day of the schedule.
-  days.forEach((day) => (day.key = scheduleDayKey(day.title)));
   const canPick = days.length > 1 && days.every((day) => day.key);
   const today = todayKey();
   const shown = !canPick
@@ -463,7 +616,7 @@ function viewSchedule() {
       ${
         swaps.length
           ? `<div class="coach"><div class="card-title" style="color:inherit">Prohození čekají na potvrzení</div>
-            ${swaps.map((swap) => `<div class="small">${esc(swap.a.start)} ${esc(swap.a.text)} ⇄ ${esc(swap.b.start)} ${esc(swap.b.text)}</div>`).join("")}
+            ${swaps.map((swap) => `<div class="small">${esc(weekdayShort(swap.a.date))} ${esc(swap.a.start)} ${esc(swap.a.text)} ⇄ ${esc(weekdayShort(swap.b.date))} ${esc(swap.b.start)} ${esc(swap.b.text)}</div>`).join("")}
             <button class="link" data-web="/rozpis" style="margin-top:8px">Potvrdit na webu</button></div>`
           : ""
       }
@@ -472,13 +625,23 @@ function viewSchedule() {
         ${days
           .filter((day) => shown === "all" || day.key === shown)
           .map(
-            (day) => `<div class="card"><div class="card-title">${icon("schedule")}${esc(day.title)}</div>
-              ${day.lines
-                .map((line) => {
-                  const mine = isMine(line.text);
+            (day) => `<div class="card"><div class="card-title">${icon("schedule")}${esc(day.key ? capital(dayLong(day.key)) : "Bez data")}</div>
+              ${day.rows
+                .map((row) => {
+                  if (row.kind === "note") {
+                    return `<div class="small muted" style="padding:4px 10px">${esc(row.text)}</div>`;
+                  }
 
-                  return `<div class="row" style="${mine ? "background:var(--training-bg);color:var(--training-ink);font-weight:700" : ""}">
-                    <time>${line.start ? `${esc(line.start)}–${esc(line.end)}` : ""}</time><span>${esc(line.text)}</span></div>`;
+                  const style =
+                    row.kind === "break"
+                      ? "color:var(--muted);font-style:italic"
+                      : row.kind === "group"
+                        ? `${kindStyle("event")};font-weight:700`
+                        : isMine(row)
+                          ? "background:var(--training-bg);color:var(--training-ink);font-weight:700"
+                          : "";
+
+                  return `<div class="row" style="${style}"><time>${esc(row.start)}–${esc(row.end)}</time><span>${esc(row.text)}</span></div>`;
                 })
                 .join("")}</div>`,
           )
@@ -498,55 +661,90 @@ function viewInfo() {
   }
 
   const audience = { club: "Jen TK Koškovi", members: "Jen pro přihlášené" };
-  const news = (info.announcements ?? [])
+  // Web addresses in the text open in the browser.
+  const linked = (text) =>
+    String(text)
+      .split(/(https?:\/\/[^\s]+)/)
+      .map((part, index) => (index % 2 ? `<button class="link" data-web="${esc(part)}">${esc(part)}</button>` : esc(part)))
+      .join("");
+  const announcements = [...(info.announcements ?? [])].sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
+  const news = announcements
     .map(
-      (item) => `<div class="card">
-        <div class="entry-top"><div class="grow">
-          <div style="font-weight:700;font-size:15px">${item.pinned ? `<span style="color:var(--accent)">${icon("pin").replace("<svg", '<svg style="width:13px;height:13px"')}</span> ` : ""}${esc(item.title)}</div>
-          <div class="small muted">${esc(fmt({ day: "numeric", month: "numeric", year: "numeric" }).format(new Date(item.createdAt)))}
-            ${audience[item.audience] ? ` · ${audience[item.audience]}` : ""}</div>
-        </div></div>
-        ${item.body ? `<div class="note">${esc(item.body)}</div>` : ""}
-      </div>`,
+      (item) => `<article class="news ${item.pinned ? "pinned" : ""}">
+        <div class="news-meta">${item.pinned ? `${icon("pin").replace("<svg", '<svg style="width:12px;height:12px"')} Připnuté · ` : ""}${esc(
+          fmt({ day: "numeric", month: "long", year: "numeric" }).format(new Date(item.createdAt)),
+        )}${audience[item.audience] ? ` · ${audience[item.audience]}` : ""}</div>
+        <h2>${esc(item.title)}</h2>
+        ${item.body ? `<div class="news-body">${linked(item.body)}</div>` : ""}
+      </article>`,
     )
     .join("");
 
   const today = [...(info.today ?? []), ...(info.mine ?? [])];
   const planned = (info.planned ?? [])
     .map(
-      (item) => `<div class="row" style="background:var(--subtle)">
-        <time>${esc(dayShort(item.from))}${item.to && item.to !== item.from ? `–${esc(dayShort(item.to))}` : ""}</time>
-        <span style="flex:1"><b>${esc(item.title)}</b><br><span class="small muted">${esc(item.label ?? "")}</span></span>
-        ${item.link ? `<button class="link" data-web="${esc(item.link)}">Otevřít</button>` : ""}
+      (item) => `<div class="side-item">
+        <div class="side-date">${esc(dayShort(item.from))}${item.to && item.to !== item.from ? ` – ${esc(dayShort(item.to))}` : ""}</div>
+        <b>${esc(item.title)}</b>${item.label ? `<div class="small muted">${esc(item.label)}</div>` : ""}
+        ${
+          item.link?.startsWith("/soustredeni/")
+            ? `<button class="link" data-cx="register" data-id="${esc(item.link.slice(13))}">Přihláška</button>`
+            : item.link
+              ? `<button class="link" data-web="${esc(item.link)}">Otevřít</button>`
+              : ""
+        }
       </div>`,
     )
     .join("");
 
+  // Every published trainer's schedule, with its days.
+  const schedules = (state.schedule?.schedules ?? [])
+    .filter((item) => item.published && item.body)
+    .map((item) => {
+      const keys = parseSchedule(item.body).map((day) => day.key).filter(Boolean).sort();
+      return { id: item.id, range: keys.length ? range(keys[0], keys.at(-1)) : "", title: item.title };
+    });
+  if (!schedules.length && info.schedule) {
+    schedules.push({ id: null, range: range(info.schedule.from, info.schedule.to), title: info.schedule.title });
+  }
+
+  const section = (title, iconName, content) =>
+    `<section class="side-section"><div class="card-title">${icon(iconName)}${esc(title)}</div>${content}</section>`;
+
   return `${header("Info", "Oznámení a akce klubu")}
-    <div class="body">${errorBox()}
-      <div class="cols">
-        <div>
-          <div class="card-title">${icon("info")}Oznámení</div>
-          ${news || `<p class="muted">Zatím žádné oznámení.</p>`}
-        </div>
-        <div>
-          ${
-            today.length
-              ? `<div class="card"><div class="card-title">${icon("hall")}Dnes a moje</div>
-                ${today.map((item) => `<div class="row" style="background:var(--subtle)"><time>${esc(item.start ?? "")}${item.end ? `–${esc(item.end)}` : ""}</time><span>${esc(item.title ?? "")}</span></div>`).join("")}</div>`
-              : ""
-          }
-          ${
-            info.schedule
-              ? `<div class="card"><div class="card-title">${icon("schedule")}Rozpis</div>
-                <b>${esc(info.schedule.title)}</b><div class="small muted">${esc(range(info.schedule.from, info.schedule.to))}</div>
-                <button class="link" data-go="schedule" style="margin-top:8px">Zobrazit rozpis</button></div>`
-              : ""
-          }
-          <div class="card"><div class="card-title">${icon("camps")}Plánované akce</div>
-            ${planned || `<p class="muted">Nic naplánovaného.</p>`}
-          </div>
-        </div>
+    <div class="split">
+      <div class="body">${errorBox()}
+        <div class="news-list">${news || `<div class="empty"><strong>Zatím žádné oznámení</strong>Novinky od klubu se objeví tady.</div>`}</div>
+      </div>
+      <div class="side">
+        ${
+          today.length
+            ? section(
+                "Dnes a moje",
+                "hall",
+                today
+                  .map((item) => `<div class="side-item"><div class="side-date">${esc(item.start ?? "")}${item.end ? `–${esc(item.end)}` : ""}</div><b>${esc(item.title ?? "")}</b></div>`)
+                  .join(""),
+              )
+            : ""
+        }
+        ${
+          schedules.length
+            ? section(
+                schedules.length > 1 ? "Rozpisy" : "Rozpis",
+                "schedule",
+                schedules
+                  .map(
+                    (item) => `<button class="side-item side-link" data-open-schedule="${item.id ?? ""}">
+                      <b>${esc(item.title)}</b>${item.range ? `<div class="small muted">${esc(item.range)}</div>` : ""}
+                      <span class="link">Zobrazit rozpis</span></button>`,
+                  )
+                  .join(""),
+              )
+            : ""
+        }
+        ${myCamps.length ? section("Moje přihlášky", "camps", myCamps.map((item) => `<button class="side-item side-link" data-cx="payment" data-token="${esc(item.token)}"><b>${esc(item.title)}</b><div class="small muted">${esc(myCampState(item)[0])}</div></button>`).join("")) : ""}
+        ${section("Plánované akce", "camps", planned || `<p class="muted small" style="margin:0">Nic naplánovaného.</p>`)}
       </div>
     </div>`;
 }
@@ -810,7 +1008,7 @@ function viewAccount() {
       </div>
       <div class="card">
         <div class="card-title">${icon("info")}O aplikaci</div>
-        <div class="small muted">TK Koškovi pro Windows 1.1.0 · data ze sal.tkkoskovi.cz</div>
+        <div class="small muted">TK Koškovi pro Windows ${esc(state.appVersion || "1.1.0")} · data ze sal.tkkoskovi.cz</div>
         <button class="link" data-web="https://app.tkkoskovi.cz" style="margin-top:8px">Aplikace pro telefony</button>
       </div>
     </div></div>`;
@@ -820,11 +1018,16 @@ function viewAccount() {
 
 document.addEventListener("click", async (event) => {
   const target = event.target.closest(
-    "[data-go],[data-day],[data-action],[data-web],[data-par],[data-edit],[data-delete],[data-schedule],[data-sday]",
+    "[data-go],[data-day],[data-action],[data-web],[data-par],[data-edit],[data-delete],[data-schedule],[data-sday],[data-open-schedule]",
   );
   if (!target) return;
 
-  if (target.dataset.schedule !== undefined) {
+  if (target.dataset.openSchedule !== undefined) {
+    // From Info: that trainer's schedule.
+    state.scheduleId = target.dataset.openSchedule ? Number(target.dataset.openSchedule) : null;
+    state.scheduleDay = "";
+    go("schedule");
+  } else if (target.dataset.schedule !== undefined) {
     state.scheduleId = Number(target.dataset.schedule);
     state.scheduleDay = "";
     render();
@@ -868,6 +1071,10 @@ document.addEventListener("click", async (event) => {
       diaryDialog(null);
     } else if (action === "close") {
       modal.innerHTML = "";
+    } else if (action === "update-show") {
+      updateDialog();
+    } else if (action === "update") {
+      await installUpdate();
     } else if (action === "logout") {
       await api("POST", "/api/auth/logout").catch(() => null);
       state.session = null;
@@ -881,7 +1088,7 @@ document.addEventListener("click", async (event) => {
 });
 
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape") modal.innerHTML = "";
+  if (event.key === "Escape" && state.updateStep !== "downloading") modal.innerHTML = "";
   if (event.key === "F5") {
     event.preventDefault();
     void loadAll();
@@ -914,3 +1121,6 @@ document.addEventListener("visibilitychange", () => {
 });
 
 void loadAll();
+void checkUpdate();
+// A long-open app finds a new version too.
+setInterval(() => void checkUpdate(), 3 * 60 * 60_000);

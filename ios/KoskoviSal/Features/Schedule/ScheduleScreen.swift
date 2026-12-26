@@ -37,8 +37,23 @@ final class ScheduleModel {
         return Dates.todayKey() <= cancelUntil
     }
 
-    func canMove(_ date: String) -> Bool {
-        Dates.todayKey() <= Dates.addDays(-2, to: date)
+    // Minutes from now to `start` on `date` (as minutesUntil on the web).
+    static func minutesUntil(_ date: String, _ start: String) -> Int {
+        let today = Dates.todayKey()
+        let days = Dates.date(today).flatMap { from in
+            Dates.date(date).flatMap { Calendar.current.dateComponents([.day], from: from, to: $0).day }
+        } ?? 0
+        return days * 24 * 60 + Dates.minutes(start) - Dates.minutes(Dates.nowTime())
+    }
+
+    // Moving or swapping a lesson can be asked for until 4 hours before it.
+    static func canMove(_ date: String, start: String?) -> Bool {
+        guard let start else { return false }
+        return minutesUntil(date, start) >= 4 * 60
+    }
+
+    func canMove(_ date: String, start: String?) -> Bool {
+        Self.canMove(date, start: start)
     }
 
     func load() async {
@@ -251,8 +266,9 @@ struct ScheduleScreen: View {
                 ScheduleRequestView(
                     date: target.date,
                     row: target.row,
+                    days: model.days,
                     canCancel: model.canCancel,
-                    canMove: model.canMove(target.date)
+                    canMove: model.canMove(target.date, start: target.row.start)
                 ) { message in
                     notice = message
                 }
@@ -480,7 +496,7 @@ struct ScheduleScreen: View {
 
     private func canAsk(day: String?, row: ScheduleRow) -> Bool {
         guard model.isPublished, let day, row.kind == .lesson, !isPast(day: day, row: row) else { return false }
-        return model.canCancel || model.canMove(day)
+        return model.canCancel || model.canMove(day, start: row.start)
     }
 
     private var requestRules: String {
@@ -488,7 +504,7 @@ struct ScheduleScreen: View {
         let start = model.canCancel
             ? "Nemůžeš na lekci? Klepni na svůj řádek: zrušit ji jde do \(cancel) (týden před příjezdem trenéra), "
             : "Zrušit lekci už přes rozpis nejde (šlo týden před příjezdem trenéra). "
-        return start + "o přesun můžeš požádat nejpozději 2 dny před lekcí – nemusí ale vyjít. Potom už jen po osobní domluvě s organizátorem."
+        return start + "o přesun nebo prohození můžeš požádat nejpozději 4 hodiny před lekcí (prohození pak ostatní potvrdí do 2 hodin před) – nemusí ale vyjít. Potom už jen po osobní domluvě s organizátorem."
     }
 }
 
@@ -520,7 +536,7 @@ struct ScheduleRowView: View {
                     Text(row.start ?? "").font(.subheadline.weight(.bold).monospacedDigit())
                     Text(row.end ?? "").font(.caption.monospacedDigit()).opacity(0.75)
                 }
-                .frame(width: 50, alignment: .leading)
+                .timeColumn()
 
                 switch row.kind {
                 case .group:
@@ -561,6 +577,8 @@ struct ScheduleRowView: View {
 struct ScheduleRequestView: View {
     let date: String
     let row: ScheduleRow
+    // The whole schedule, to pick where to move the lesson.
+    let days: [ScheduleDay]
     let canCancel: Bool
     let canMove: Bool
     let onDone: (String) -> Void
@@ -568,14 +586,17 @@ struct ScheduleRequestView: View {
     @State private var kind: String
     @State private var name: String
     @State private var preferred = ""
+    // Another couple's lesson to swap with ("date|start").
+    @State private var target: String?
     @State private var phone = ""
     @State private var note = ""
     @State private var isSending = false
     @State private var error: String?
 
-    init(date: String, row: ScheduleRow, canCancel: Bool, canMove: Bool, onDone: @escaping (String) -> Void) {
+    init(date: String, row: ScheduleRow, days: [ScheduleDay], canCancel: Bool, canMove: Bool, onDone: @escaping (String) -> Void) {
         self.date = date
         self.row = row
+        self.days = days
         self.canCancel = canCancel
         self.canMove = canMove
         self.onDone = onDone
@@ -587,12 +608,90 @@ struct ScheduleRequestView: View {
         (canCancel ? [("cancel", "Zrušit")] : []) + (canMove ? [("move", "Přesunout")] : [])
     }
 
+    private struct Option: Identifiable {
+        let date: String
+        let start: String
+        let text: String
+        var id: String { "\(date)|\(start)" }
+    }
+
+    // The other lessons still ahead, to swap with.
+    private var options: [Option] {
+        let today = Dates.todayKey()
+        return days.flatMap { day -> [Option] in
+            guard let key = day.dateKey, key >= today else { return [] }
+            return day.rows.compactMap { item in
+                guard item.kind == .lesson, let start = item.start, !(key == date && start == row.start),
+                      ScheduleModel.canMove(key, start: start) else { return nil }
+                return Option(date: key, start: start, text: item.text)
+            }
+        }
+    }
+
+    // What the managers read: the picked lesson, or the time written by hand.
+    private var wish: String {
+        if let target, let option = options.first(where: { $0.id == target }) {
+            return String("prohodit s \(option.text) (\(Dates.shortDay(option.date)) \(option.start))".prefix(120))
+        }
+        return preferred.trimmingCharacters(in: .whitespaces)
+    }
+
+    private var picker: some View {
+        let dates = options.map(\.date).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+
+        return VStack(alignment: .leading, spacing: 10) {
+            ForEach(dates, id: \.self) { key in
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(Dates.shortDay(key).uppercased())
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(Theme.inkMuted)
+                    ForEach(options.filter { $0.date == key }) { option in
+                        let isOn = option.id == target
+
+                        Button {
+                            withAnimation(.snappy) {
+                                target = isOn ? nil : option.id
+                                preferred = ""
+                            }
+                        } label: {
+                            HStack(spacing: 12) {
+                                Text(option.start)
+                                    .font(.subheadline.weight(.semibold).monospacedDigit())
+                                    .foregroundStyle(isOn ? Color.white : Theme.inkMuted)
+                                    .timeColumn(width: 48)
+                                Text(option.text)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(isOn ? Color.white : Theme.ink)
+                                    .multilineTextAlignment(.leading)
+                                Spacer(minLength: 0)
+                                if isOn {
+                                    Image(systemName: "checkmark").font(.subheadline.weight(.bold)).foregroundStyle(.white)
+                                }
+                            }
+                            .padding(.horizontal, 12)
+                            .frame(minHeight: 42)
+                            .background(
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .fill(isOn ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(Theme.surface))
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .stroke(isOn ? Color.clear : Theme.line, lineWidth: 1)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+
     var body: some View {
         BrandSheet(
             title: canCancel ? "Zrušit nebo přesunout" : "Přesunout lekci",
             subtitle: row.text,
             primaryTitle: "Odeslat žádost",
-            primaryDisabled: name.trimmingCharacters(in: .whitespaces).isEmpty,
+            primaryDisabled: name.trimmingCharacters(in: .whitespaces).isEmpty || (kind == "move" && wish.isEmpty),
             isWorking: isSending,
             onPrimary: { Task { await send() } }
         ) {
@@ -621,8 +720,18 @@ struct ScheduleRequestView: View {
                         .padding(12)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(RoundedRectangle(cornerRadius: 12).fill(Theme.cleanup.background))
-                    FieldBox(label: "Kdy by ti to šlo") {
+                    if !options.isEmpty {
+                        Text("Kam přesunout")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.ink)
+                        FieldNote(text: "Ťukni na lekci, se kterou by ses prohodil/a, nebo dole napiš jiný čas.")
+                        picker
+                    }
+                    FieldBox(label: options.isEmpty ? "Kam přesunout" : "Nebo jiný čas") {
                         TextField("např. odpoledne po 15:00", text: $preferred)
+                            .onChange(of: preferred) { _, value in
+                                if !value.isEmpty { target = nil }
+                            }
                     }
                 }
             }
@@ -662,7 +771,7 @@ struct ScheduleRequestView: View {
                     "lessonName": row.text,
                     "note": note.trimmingCharacters(in: .whitespacesAndNewlines),
                     "phone": phone.trimmingCharacters(in: .whitespaces),
-                    "preferred": preferred.trimmingCharacters(in: .whitespaces),
+                    "preferred": kind == "move" ? wish : "",
                     "requesterName": name.trimmingCharacters(in: .whitespaces),
                     "start": row.start ?? "",
                 ],

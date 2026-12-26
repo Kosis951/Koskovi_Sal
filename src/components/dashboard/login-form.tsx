@@ -10,10 +10,11 @@ export function LoginForm({
   onLogin,
 }: {
   forgotHref?: string;
-  onLogin: (username: string, password: string) => Promise<string | null>;
+  onLogin: (username: string, password: string, remember: boolean) => Promise<string | null>;
 }) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [remember, setRemember] = useState(true);
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -23,7 +24,7 @@ export function LoginForm({
     setIsSubmitting(true);
 
     try {
-      const loginError = await onLogin(username, password);
+      const loginError = await onLogin(username, password, remember);
 
       if (loginError) {
         setError(loginError);
@@ -60,6 +61,16 @@ export function LoginForm({
           type="password"
           value={password}
         />
+      </label>
+
+      <label className="flex items-center gap-2 text-sm text-ink-muted">
+        <input
+          checked={remember}
+          className="h-4 w-4 accent-[var(--k-brand)]"
+          onChange={(event) => setRemember(event.target.checked)}
+          type="checkbox"
+        />
+        Zůstat přihlášen/a
       </label>
 
       {error ? (

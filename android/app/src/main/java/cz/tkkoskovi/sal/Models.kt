@@ -109,12 +109,17 @@ data class Booking(
 ) {
     val isTraining get() = id.startsWith("recurring-")
     val isBusy get() = status == "maintenance"
+    // "Zavřeno": the hall is closed, not taken.
+    val isClosed get() = isBusy && eventType == "zavreno"
     val waitsForCleanup get() = cleanupRequired == true && cleanedAt == null
 
     val kindLabel: String
         get() = when {
             isTraining -> "Trénink"
-            isBusy -> "Obsazeno"
+            // A block of a visiting trainer's schedule (its seminars stay seminars).
+            id.startsWith("rozpis-") -> if ("-seminar-" in id) "Seminář" else "Externí trenér"
+            isBusy -> if (isClosed) "Zavřeno" else "Obsazeno"
+            eventType == "akce" -> "Klubová akce"
             eventType == "soustredeni" -> "Soustředění"
             eventType == "seminar" -> "Seminář"
             bookingKind == "individual-lesson" -> "Lekce"
@@ -195,6 +200,11 @@ data class LessonSlot(
     val state: String,
     val lessonId: String? = null,
     val requester: String? = null,
+    // Free time before the lesson in it: it moves there 24 hours ahead.
+    val gap: Boolean? = null,
+    // A free time with free time before it: a lesson booked here moves there
+    // 24 hours ahead, if nobody takes the earlier time.
+    val shiftTo: LessonTime? = null,
 )
 
 // A time the trainer teaches: every week (weekday 1 = Monday … 7) or one day.
@@ -238,10 +248,32 @@ data class PublicScheduleResponse(
     // until they answer, a row found by their name to confirm.
     val mine: List<String>? = null,
     val linkSuggestion: String? = null,
+    // Swaps of lessons between couples (schedule-swaps-db.ts on the web).
+    val swaps: List<ScheduleSwap>? = null,
     // Every trainer's schedule (more can come at once); null: an older web,
     // then the fields above are the only one.
     val schedules: List<ScheduleEntry>? = null,
 )
+
+// A swap of two lessons: valid once everybody with an account confirmed it.
+@Serializable
+data class ScheduleSwap(
+    val id: String,
+    val a: Side,
+    val b: Side,
+    val canAnswer: Boolean = false,
+    val isRequester: Boolean = false,
+    val people: List<Person> = emptyList(),
+    val requesterName: String = "",
+    // "pending" | "done" | "declined" | "cancelled"
+    val status: String = "pending",
+) {
+    @Serializable
+    data class Side(val date: String, val start: String, val end: String, val text: String = "")
+
+    @Serializable
+    data class Person(val name: String, val isConfirmed: Boolean = false)
+}
 
 @Serializable
 data class ScheduleEntry(
@@ -266,4 +298,8 @@ data class Profile(
 )
 
 @Serializable
-data class ProfileResponse(val profile: Profile = Profile())
+data class ProfileResponse(
+    val profile: Profile = Profile(),
+    // The link to a ČSTS member (by IDT).
+    val csts: CompetitionMe? = null,
+)
