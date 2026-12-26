@@ -39,7 +39,8 @@ jobs:
       - name: Projekt
         working-directory: ios
         run: |
-          brew install xcodegen
+          # The download sometimes fails; once more is enough.
+          brew install xcodegen || { sleep 30; brew install xcodegen; }
           xcodegen generate
 
       - name: Sestavení
@@ -118,7 +119,8 @@ jobs:
             echo "::error::Na tomhle Macu GitHubu je staré Xcode $major, App Store Connect by build odmítl."
             exit 1
           fi
-          brew install xcodegen
+          # The download sometimes fails; once more is enough.
+          brew install xcodegen || { sleep 30; brew install xcodegen; }
           xcodegen generate
           key="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
           printf '%s\n' "$ASC_KEY_P8" > "$key"
