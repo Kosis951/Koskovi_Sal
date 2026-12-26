@@ -104,7 +104,7 @@ object SampleData {
         "trainers":[{"id":"t1","name":"Jirka Novák","price":900,"days":["${day(20)}","${day(21)}","${day(22)}"]},{"id":"t2","name":"Massimo","price":80,"currency":"EUR","days":["${day(21)}"]}],"maxLessons":5,"eurRate":25.5,"externalMode":"price","externalDay":1400,
         "meals":[{"id":"obedy","name":"Obědy"},{"id":"svaciny","name":"Svačiny"},{"id":"vecere","name":"Večeře"}],
         "pricePerDay":3200,"pricePeriod":"camp","pricePer":"person","arrivalInfo":"v pátek do 14:15, seminář od 14:45","departureInfo":"v neděli asi v 18:30",
-        "notice":"Vstup do haly je povolen pouze po přezutí!","asksHealth":true,"payBy":"${day(12)}",
+        "notice":"Vstup do haly je povolen pouze po přezutí!","asksHealth":true,"takesLogin":true,"payBy":"${day(12)}",
         "sections":[{"id":"s1","title":"Co s sebou","text":"Obuv na pohybovou průpravu, švihadlo, karimatka"},{"id":"s2","title":"Podmínky účasti","text":"Dodržovat stanovený plán."}],"ownAccommodation":"full","places":40,"audience":"club","isOpen":true,"deadline":"${day(10)}",
         "cancelFees":[{"daysBefore":14,"percent":50},{"daysBefore":1,"percent":100}],
         "registrationCount":3,"paidCount":1,"account":"19-2000145399/0800",

@@ -10,7 +10,7 @@ import {
   type StoredAdminUser,
 } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { presetOf, rolePermissions, type Permissions } from "@/lib/permissions";
+import { campGuestPermissions, presetOf, rolePermissions, type Permissions } from "@/lib/permissions";
 
 let usersQueue = Promise.resolve();
 
@@ -201,7 +201,14 @@ export function isEmailTaken(email: string, exceptUsername?: string) {
 
 const invitedByPrefix = "pozvánka: ";
 const registeredBy = "registrace";
+const registeredAtCamp = "přihláška na soustředění";
 const maxInvitedUsers = 300;
+
+// No longer deleted after the camp (temporary-accounts-db.ts); false when it
+// was an ordinary account all along.
+function makePermanent(username: string) {
+  return getDb().prepare("DELETE FROM temporary_accounts WHERE account = ?").run(normalizeUsername(username)).changes > 0;
+}
 
 // Self-registration through a trainer's invite link: a new read-only account.
 // Never touches an existing name – not even a deleted trainer's or one from the
@@ -216,6 +223,8 @@ export async function registerUser(input: {
   invitedBy?: string;
   password: string;
   scheduleName?: string;
+  // From a camp's registration: the account goes after this day.
+  temporaryUntil?: string;
   // Asks to be a trainer; the account is a dancer's until approved.
   trainerRequest?: boolean;
   username: string;
@@ -237,10 +246,14 @@ export async function registerUser(input: {
       return { error: "email" as const };
     }
 
+    // Those from the camps' registrations have a limit of their own.
     if (
       users.filter(
         (user) =>
-          !user.deleted && (user.createdBy?.startsWith(invitedByPrefix) || user.createdBy === registeredBy),
+          !user.deleted &&
+          (input.temporaryUntil
+            ? user.createdBy === registeredAtCamp
+            : user.createdBy?.startsWith(invitedByPrefix) || user.createdBy === registeredBy),
       ).length >= maxInvitedUsers
     ) {
       return { error: "full" as const };
@@ -257,7 +270,11 @@ export async function registerUser(input: {
     await writeStoredUsers([
       {
         createdAt: now,
-        createdBy: input.invitedBy ? `${invitedByPrefix}${input.invitedBy}` : registeredBy,
+        createdBy: input.temporaryUntil
+          ? registeredAtCamp
+          : input.invitedBy
+            ? `${invitedByPrefix}${input.invitedBy}`
+            : registeredBy,
         deleted: false,
         displayName: input.displayName || undefined,
         email: input.email ? input.email.trim().toLowerCase() : undefined,
@@ -265,6 +282,7 @@ export async function registerUser(input: {
         lastName: input.lastName || undefined,
         scheduleName: input.scheduleName || undefined,
         passwordHash: await hashPassword(input.password),
+        permissions: input.temporaryUntil ? campGuestPermissions : undefined,
         role: "viewer",
         trainerRequest: input.trainerRequest ? "pending" : undefined,
         trainerRequestAt: input.trainerRequest ? now : undefined,
@@ -273,6 +291,12 @@ export async function registerUser(input: {
         username,
       },
     ]);
+
+    if (input.temporaryUntil) {
+      getDb()
+        .prepare("INSERT OR REPLACE INTO temporary_accounts (account, until) VALUES (?, ?)")
+        .run(normalizedUsername, input.temporaryUntil);
+    }
 
     return { username };
   });
@@ -313,6 +337,7 @@ export async function upsertAdminUserRole(input: {
     }
 
     await writeStoredUsers(users);
+    makePermanent(nextUser.username);
 
     return { role: getAdminRole(nextUser.username, users), username: nextUser.username };
   });
@@ -348,7 +373,11 @@ export async function setUserPermissions(input: {
       },
     ]);
 
-    return { permissions: getPermissions(input.username), username: previousUser?.username ?? input.username };
+    return {
+      isKept: makePermanent(input.username),
+      permissions: getPermissions(input.username),
+      username: previousUser?.username ?? input.username,
+    };
   });
 }
 
@@ -364,9 +393,13 @@ export async function setClubMember(input: { actor: string; clubMember: boolean;
       return false;
     }
 
+    // A member's account stays after the camp, with what every member sees.
+    const isKept = input.clubMember && makePermanent(input.username);
+
     await writeStoredUsers([
       {
         ...previousUser,
+        ...(isKept && { permissions: undefined }),
         clubMember: input.clubMember,
         createdAt: previousUser?.createdAt ?? now,
         createdBy: previousUser?.createdBy ?? input.actor,
@@ -466,6 +499,10 @@ export async function decideTrainerRequest(input: { actor: string; approve: bool
         updatedBy: input.actor,
       },
     ]);
+
+    if (input.approve) {
+      makePermanent(previousUser.username);
+    }
 
     return { username: previousUser.username };
   });
@@ -580,6 +617,7 @@ function removeAccountData(key: string, name: string) {
   }
 
   db.prepare("DELETE FROM account_children WHERE account = ?").run(key);
+  db.prepare("DELETE FROM temporary_accounts WHERE account = ?").run(key);
 
   // The diaries of their couples, and the trainer's access to others'.
   for (const row of db.prepare("SELECT DISTINCT couple FROM diary_entries UNION SELECT DISTINCT couple FROM diary_trainers").all() as {

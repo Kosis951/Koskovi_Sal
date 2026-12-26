@@ -15,6 +15,8 @@ struct SessionInfo: Decodable {
     var trainerRequest: String?
     // Labelled "TK Koškovi": a member of the club.
     var clubMember: Bool?
+    // From a camp's registration: the last day before it is deleted.
+    var temporaryUntil: String?
 }
 
 // What an account may do, section by section (as permissions.ts on the web).
@@ -22,7 +24,7 @@ struct Permissions: Codable, Hashable {
     var hall: String
     var lessons: String
     var schedule: String
-    // Announcements in Info.
+    // Announcements in Info ("none": only the camps there).
     var news: String
     var users: String
     var stats: String
@@ -53,7 +55,7 @@ struct Permissions: Codable, Hashable {
         Section(key: \.hall, label: "Kalendář sálu", options: [("view", "Vidí"), ("own", "Přidává své akce"), ("all", "Upravuje vše")]),
         Section(key: \.lessons, label: "Lekce", options: [("none", "Nevidí"), ("view", "Vidí trenéry"), ("trainer", "Vlastní kalendář"), ("all", "Spravuje všechny")]),
         Section(key: \.schedule, label: "Rozpis", options: [("view", "Vidí"), ("edit", "Upravuje")]),
-        Section(key: \.news, label: "Info (oznámení)", options: [("view", "Vidí"), ("edit", "Přidává a upravuje")]),
+        Section(key: \.news, label: "Info (oznámení)", options: [("none", "Jen soustředění"), ("view", "Vidí"), ("edit", "Přidává a upravuje")]),
         Section(key: \.camps, label: "Soustředění", options: [("none", "Nespravuje"), ("manage", "Spravuje přihlášky")]),
         Section(key: \.users, label: "Uživatelé", options: [("none", "Nevidí"), ("manage", "Spravuje")]),
         Section(key: \.stats, label: "Přehled a historie", options: [("none", "Nevidí"), ("view", "Vidí")]),

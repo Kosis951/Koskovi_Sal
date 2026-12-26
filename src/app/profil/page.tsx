@@ -4,6 +4,7 @@ import { ProfilePage } from "@/components/profile/profile-page";
 import { getUserProfile } from "@/lib/admin-users-db";
 import { getAdminAccess } from "@/lib/auth";
 import { getCompetitionMe } from "@/lib/csts";
+import { temporaryUntil } from "@/lib/temporary-accounts-db";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +17,7 @@ export default async function ProfileRoute() {
     <ProfilePage
       csts={access ? getCompetitionMe(access.username) : null}
       initialProfile={access ? getUserProfile(access.username) : {}}
+      temporaryUntil={temporaryUntil(access?.username)}
       initialSession={access ? { permissions: access.permissions, role: access.role, username: access.username } : null}
     />
   );

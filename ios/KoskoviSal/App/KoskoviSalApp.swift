@@ -58,7 +58,9 @@ struct RootView: View {
                 .tag(AppTab.lessons)
 
             InfoScreen()
-                .tabItem { Label("Info", systemImage: "megaphone") }
+                .tabItem {
+                    Label(session.seesNews ? "Info" : "Soustředění", systemImage: session.seesNews ? "megaphone" : "tent")
+                }
                 .badge(info.unread)
                 .tag(AppTab.info)
 

@@ -20,6 +20,7 @@ import {
   type PermissionRole,
   type Permissions,
 } from "@/lib/permissions";
+import { formatCampDay } from "@/lib/camps";
 
 type AssignableRole = Exclude<AdminRole, "admin">;
 export type AdminUser = {
@@ -39,6 +40,8 @@ export type AdminUser = {
   // The role whose preset the sections match; null: custom sections.
   preset: PermissionRole | null;
   role: AdminRole;
+  // From a camp's registration: the last day before it is deleted.
+  temporaryUntil?: string;
   trainerRequest?: "pending" | "declined";
   username: string;
 };
@@ -343,6 +346,11 @@ function UserRow({
                 <span className="md:hidden">{badge.label}</span>
                 {user.trainerRequest === "pending" ? " · žádá o trenéra" : ""}
               </span>
+              {user.temporaryUntil ? (
+                <span className="block text-xs font-semibold text-cleanup-ink">
+                  dočasný, smaže se po {formatCampDay(user.temporaryUntil)}
+                </span>
+              ) : null}
               {user.partner ? <span className="block truncate text-xs text-ink-muted">v páru: {user.partner.name}</span> : null}
               {user.children?.length ? <span className="block truncate text-xs text-ink-muted">děti: {user.children.join(", ")}</span> : null}
               {user.role !== "admin" && canManage && !user.lastName ? (

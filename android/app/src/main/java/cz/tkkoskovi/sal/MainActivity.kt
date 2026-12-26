@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.EmojiPeople
+import androidx.compose.material.icons.rounded.EventNote
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -123,6 +124,8 @@ class SessionModel {
     val canManageHall get() = isSignedIn && permissions.hall == "all"
     val canAddHallEvents get() = isSignedIn && permissions.hall != "view"
     val seesLessons get() = !isSignedIn || permissions.lessons != "none"
+    // Those here only for a camp see the camps instead of Info.
+    val seesNews get() = !isSignedIn || permissions.news != "none"
     val canEditSchedule get() = isSignedIn && permissions.schedule == "edit"
     val canEditNews get() = isSignedIn && permissions.news == "edit"
     val canManageCamps get() = isSignedIn && permissions.camps == "manage"
@@ -296,7 +299,7 @@ fun App() {
             }
         }
         if (!Tour.isActive) UpdateBar()
-        TabBar(tabs, tab, info.unread) {
+        TabBar(tabs, tab, info.unread, session.seesNews) {
             TrainerAccess.opened = null
             Camps.openedTimetable = null
             tab = it
@@ -315,7 +318,7 @@ fun App() {
 
 // The bottom bar as on the iPhone: icon and name, the open one in colour.
 @Composable
-private fun TabBar(tabs: List<Tab>, selected: Tab, unread: Int, onSelect: (Tab) -> Unit) {
+private fun TabBar(tabs: List<Tab>, selected: Tab, unread: Int, seesNews: Boolean, onSelect: (Tab) -> Unit) {
     Column(Modifier.fillMaxWidth().background(P.surface)) {
         HorizontalDivider(color = P.line, thickness = 0.5.dp)
         Row(Modifier.fillMaxWidth().navigationBarsPadding().height(56.dp)) {
@@ -339,10 +342,12 @@ private fun TabBar(tabs: List<Tab>, selected: Tab, unread: Int, onSelect: (Tab) 
                             androidx.compose.material3.Badge(containerColor = P.now, contentColor = Color.White) { Text("$unread") }
                         }
                     }) {
-                        Icon(item.icon, contentDescription = null, tint = color, modifier = Modifier.size(25.dp))
+                        val icon = if (item == Tab.Info && !seesNews) Icons.Rounded.EventNote else item.icon
+                        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(25.dp))
                     }
                     Spacer(Modifier.height(2.dp))
-                    Text(item.title, color = color, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                    val title = if (item == Tab.Info && !seesNews) "Soustředění" else item.title
+                    Text(title, color = color, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
                 }
             }
         }

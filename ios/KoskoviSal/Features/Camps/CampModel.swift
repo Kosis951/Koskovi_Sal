@@ -111,6 +111,9 @@ struct Camp: Decodable, Identifiable, Hashable {
     var eurRate: Double?
     // The prices are the higher ones, for people outside the club.
     var isExternal: Bool?
+    // Whoever is not signed in chooses a login in the registration (nil: a
+    // server that does not take it yet).
+    var takesLogin: Bool?
     // Only for the camps' managers: "none", "price" or "surcharge", and the
     // prices or surcharges.
     var externalMode: String?

@@ -14,8 +14,9 @@ export type Permissions = {
   // The visiting trainer's schedule: "edit" writes and publishes it and
   // handles the dancers' requests.
   schedule: "view" | "edit";
-  // Announcements in Info (and the notifications about them).
-  news: "view" | "edit";
+  // Announcements in Info (and the notifications about them); "none" sees only
+  // the camps there.
+  news: "none" | "view" | "edit";
   // Training camps and the registrations for them.
   camps: "none" | "manage";
   // Accounts: their sections, approving trainers, passwords.
@@ -62,6 +63,7 @@ export const permissionSections: Array<{
     key: "news",
     label: "Info (oznámení)",
     options: [
+      { label: "Jen soustředění", value: "none" },
       { label: "Vidí", value: "view" },
       { label: "Přidává a upravuje", value: "edit" },
     ],
@@ -99,6 +101,9 @@ const presets: Record<PermissionRole, Permissions> = {
   trainer: { camps: "none", hall: "own", lessons: "trainer", news: "view", schedule: "view", stats: "none", users: "none" },
   viewer: { camps: "none", hall: "view", lessons: "view", news: "view", schedule: "view", stats: "none", users: "none" },
 };
+
+// People from outside the club, for the camp they registered for.
+export const campGuestPermissions: Permissions = { ...presets.viewer, lessons: "none", news: "none" };
 
 export function rolePermissions(role: PermissionRole | null | undefined): Permissions {
   return { ...presets[role ?? "viewer"] };
@@ -149,6 +154,8 @@ export const can = {
   manageAllLessons: (holder: Holder) => Boolean(holder) && of(holder).lessons === "all",
   editSchedule: (holder: Holder) => Boolean(holder) && of(holder).schedule === "edit",
   manageCamps: (holder: Holder) => Boolean(holder) && of(holder).camps === "manage",
+  // What goes on in the club; nobody signed in sees the public part of it.
+  seeNews: (holder: Holder) => !holder || of(holder).news !== "none",
   editNews: (holder: Holder) => Boolean(holder) && of(holder).news === "edit",
   manageUsers: (holder: Holder) => Boolean(holder) && of(holder).users === "manage",
   // The list of accounts, without e-mails and changes.

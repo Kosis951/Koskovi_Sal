@@ -120,6 +120,16 @@ shot("10-ucet")
 scroll()
 shot("11-ucet-dole")
 
+# An account from a camp's registration: the camps instead of Info.
+start("guest", "/info")
+shot("11b-docasny-soustredeni")
+tap("Účet")
+shot("11c-docasny-ucet")
+start("anonymous", "/soustredeni/zima")
+for step in range(1, 6):
+    scroll()
+    shot(f"11d-prihlaska-login-{step}")
+
 start("anonymous", "/profil")
 shot("12-neprihlaseny")
 tap("Přihlásit se")

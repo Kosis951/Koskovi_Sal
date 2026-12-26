@@ -23,9 +23,12 @@ struct AccountScreen: View {
 
                     if session.isSignedIn {
                         profileCard
-                        PartnerCard()
-                            .tourTarget(.partner)
-                        if !TourModel.shared.isActive {
+                        // An account from a camp's registration: nobody's partner, no diary.
+                        if session.info?.temporaryUntil == nil || TourModel.shared.isActive {
+                            PartnerCard()
+                                .tourTarget(.partner)
+                        }
+                        if !TourModel.shared.isActive && session.info?.temporaryUntil == nil {
                             if session.permissions.lessons == "trainer" {
                                 StudentsSection()
                             } else {
@@ -136,6 +139,15 @@ struct AccountScreen: View {
 
             if session.hasTrainerRequest {
                 Label("Žádost o trenérský účet čeká na schválení správcem. Do té doby máš účet tanečníka.", systemImage: "hourglass")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Theme.cleanup.ink)
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(Theme.cleanup.background))
+            }
+
+            if let until = session.info?.temporaryUntil {
+                Label("Účet máš z přihlášky na soustředění. Po jeho skončení (\(Dates.shortDay(until))) se sám smaže.", systemImage: "hourglass")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(Theme.cleanup.ink)
                     .padding(12)

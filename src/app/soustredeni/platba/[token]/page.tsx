@@ -7,6 +7,7 @@ import { paymentOf } from "@/lib/camp-payment";
 import { getOwnPlanLessons } from "@/lib/camp-plan-db";
 import { cancellationOf } from "@/lib/camps";
 import { campTodayKey, getRegistrationByToken, toPublicCamp } from "@/lib/camps-db";
+import { temporaryUntil } from "@/lib/temporary-accounts-db";
 
 export const dynamic = "force-dynamic";
 
@@ -35,6 +36,7 @@ export default async function Page({ params }: { params: Promise<{ token: string
       lessonPlan={getOwnPlanLessons(found.camp, found.registration)}
       payment={await paymentOf(found.camp, found.registration)}
       registration={found.registration}
+      temporaryUntil={temporaryUntil(found.registration.username)}
       token={token}
     />
   );

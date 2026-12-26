@@ -34,6 +34,7 @@ export function CampForm({
   camp,
   freePlaces,
   isClosed,
+  isSignedIn,
   onFull,
   onSent,
   profile,
@@ -44,6 +45,8 @@ export function CampForm({
   freePlaces: FreePlaces;
   // Only to look at.
   isClosed: boolean;
+  // Nobody signed in chooses a login for the timetable.
+  isSignedIn: boolean;
   // The places changed meanwhile.
   onFull: () => void;
   // With the secret address of the payment.
@@ -61,6 +64,8 @@ export function CampForm({
   const [departure, setDeparture] = useState<string>("day");
   const [health, setHealth] = useState("");
   const [consent, setConsent] = useState(false);
+  const [login, setLogin] = useState({ again: "", password: "", username: "" });
+  const asksLogin = !isSignedIn && camp.takesLogin === true;
   const [error, setError] = useState("");
   const [isSending, setIsSending] = useState(false);
   const chosenDays = days.map((day) => day.date).filter((date) => chosen.has(date));
@@ -100,6 +105,12 @@ export function CampForm({
 
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+
+    if (asksLogin && login.password !== login.again) {
+      setError("Hesla do aplikace se neshodují.");
+      return;
+    }
+
     setError("");
     setIsSending(true);
 
@@ -116,6 +127,7 @@ export function CampForm({
           isCouple,
           lessons: Object.fromEntries(trainers.map((trainer) => [trainer.id, trainer.count])),
           meals: camp.meals.map((meal) => meal.id).filter((id) => meals.has(id)),
+          ...(asksLogin && { password: login.password, username: login.username.trim() }),
         }),
         credentials: apiBase ? "include" : "same-origin",
         headers: { "Content-Type": "application/json" },
@@ -452,6 +464,48 @@ export function CampForm({
             value={person.website}
           />
         </Card>
+
+        {asksLogin ? (
+          <Card title="Přihlášení do aplikace">
+            <p className="text-sm text-ink-muted">
+              Zvol si jméno a heslo. V aplikaci TK Koškovi i na webu pod nimi pak uvidíš rozpis soustředění a svoje lekce
+              {isCouple ? ", stačí jeden účet pro oba" : ""}. Účet je jen na tohle soustředění, po jeho skončení (
+              {formatCampDay(days[days.length - 1].date)}) se sám smaže.
+            </p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field
+                autoComplete="username"
+                label="Přihlašovací jméno"
+                maxLength={40}
+                minLength={3}
+                onChange={(username) => setLogin((current) => ({ ...current, username }))}
+                required
+                value={login.username}
+              />
+              <span className="max-sm:hidden" />
+              <Field
+                autoComplete="new-password"
+                label="Heslo (aspoň 8 znaků)"
+                maxLength={200}
+                minLength={8}
+                onChange={(password) => setLogin((current) => ({ ...current, password }))}
+                required
+                type="password"
+                value={login.password}
+              />
+              <Field
+                autoComplete="new-password"
+                label="Heslo znovu"
+                maxLength={200}
+                minLength={8}
+                onChange={(again) => setLogin((current) => ({ ...current, again }))}
+                required
+                type="password"
+                value={login.again}
+              />
+            </div>
+          </Card>
+        ) : null}
       </div>
 
       <aside className="grid gap-4 rounded-xl border border-line bg-surface p-5 lg:sticky lg:top-[calc(var(--app-header-h)+1rem)]">
@@ -580,15 +634,19 @@ function Row({ label, muted = false, value }: { label: string; muted?: boolean; 
 }
 
 function Field({
+  autoComplete,
   label,
   maxLength,
+  minLength,
   onChange,
   required = false,
   type = "text",
   value,
 }: {
+  autoComplete?: string;
   label: string;
   maxLength: number;
+  minLength?: number;
   onChange: (value: string) => void;
   required?: boolean;
   type?: string;
@@ -598,8 +656,10 @@ function Field({
     <label className="field-label">
       {label}
       <input
+        autoComplete={autoComplete}
         className="field-input mt-1"
         maxLength={maxLength}
+        minLength={minLength}
         onChange={(event) => onChange(event.target.value)}
         required={required}
         type={type}

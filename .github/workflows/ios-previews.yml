@@ -119,6 +119,8 @@ jobs:
           shot 13-denik -tab info -open diary
           shot 13-denik-zapis -tab info -open diary -part entry
           shot 14-info -tab info
+          shot 15-docasny-ucet -tab info -part guest
+          shot 15-docasny-ucet-ucet -tab account -part guest
           shot 12-rozpis-casy -tab admin -open admin-plan -part settings
           for part in days trainers price places meals info cancel publish; do
             shot "10-upravit-$part" -tab admin -open admin-edit -part "$part"

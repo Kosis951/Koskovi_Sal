@@ -170,6 +170,9 @@ data class Camp(
     val eurRate: Double? = null,
     // The prices are the higher ones, for people outside the club.
     val isExternal: Boolean = false,
+    // Whoever is not signed in chooses a login in the registration (an older
+    // server does not take it).
+    val takesLogin: Boolean = false,
     // Only for the camps' managers: "none", "price" or "surcharge", and the
     // prices or surcharges.
     val externalMode: String = "none",
@@ -729,6 +732,11 @@ private fun CampRegisterSheet(initial: Camp, session: SessionModel, onDismiss: (
     var diet by remember { mutableStateOf("") }
     var health by remember { mutableStateOf("") }
     var consent by remember { mutableStateOf(false) }
+    // For the timetable in the app; the account goes after the camp.
+    var username by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var passwordAgain by remember { mutableStateOf("") }
+    val asksLogin = camp.takesLogin && !session.isSignedIn
     var sending by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -744,7 +752,8 @@ private fun CampRegisterSheet(initial: Camp, session: SessionModel, onDismiss: (
     val lessonsText = camp.lessonsTotal(camp.trainers.map { CampLesson(count(it), it.name, it.price, it.id, it.currency) })
     val ready = days.isNotEmpty() && accommodation != null && consent && (!camp.asksHealth || health.isNotEmpty()) &&
         (!camp.phoneRequired || phone.count { it.isDigit() } >= 9) && firstName.isNotBlank() && lastName.isNotBlank() &&
-        "@" in email && (!isCouple || partnerName.isNotBlank())
+        "@" in email && (!isCouple || partnerName.isNotBlank()) &&
+        (!asksLogin || (username.trim().length >= 3 && password.length >= 8 && passwordAgain.isNotEmpty()))
 
     // The places left now.
     suspend fun refreshCamp() {
@@ -771,7 +780,12 @@ private fun CampRegisterSheet(initial: Camp, session: SessionModel, onDismiss: (
         primaryTitle = if (accommodation == null) "Obsazeno" else if (isOwn) "Odeslat (vlastní ubytování)" else "Odeslat přihlášku",
         primaryEnabled = ready,
         working = sending,
-        onPrimary = {
+        onPrimary = send@{
+            if (asksLogin && password != passwordAgain) {
+                error = "Hesla do aplikace se neshodují."
+                return@send
+            }
+            val login: Map<String, String> = if (asksLogin) mapOf("username" to username.trim(), "password" to password) else emptyMap()
             sending = true
             scope.launch {
                 runCatching {
@@ -796,7 +810,7 @@ private fun CampRegisterSheet(initial: Camp, session: SessionModel, onDismiss: (
                             "note" to note,
                             "partnerName" to partnerName,
                             "phone" to phone,
-                        ),
+                        ) + login,
                     )
                 }
                     .onSuccess { response ->
@@ -805,6 +819,8 @@ private fun CampRegisterSheet(initial: Camp, session: SessionModel, onDismiss: (
                             error = response.message
                         } else {
                             Camps.remember(token)
+                            // Signed in with the new login.
+                            if (login.isNotEmpty()) session.refresh()
                             Camps.load()
                             onSent(token)
                         }
@@ -966,6 +982,18 @@ private fun CampRegisterSheet(initial: Camp, session: SessionModel, onDismiss: (
                 singleLine = false,
                 minLines = 2,
             )
+        }
+
+        if (asksLogin) {
+            Card {
+                CardHead("Přihlášení do aplikace")
+                val lastDay = camp.sortedDays.lastOrNull()?.let { " (${Dates.shortDay(it.date)})" }.orEmpty()
+                FieldNote("Zvol si jméno a heslo. V aplikaci pak uvidíš rozpis soustředění a svoje lekce${if (isCouple) ", stačí jeden účet pro oba" else ""}. Účet je jen na tohle soustředění, po jeho skončení$lastDay se sám smaže.")
+                Field("Přihlašovací jméno", username, { username = it }, placeholder = "jméno")
+                Field("Heslo (aspoň 8 znaků)", password, { password = it }, password = true)
+                Field("Heslo znovu", passwordAgain, { passwordAgain = it }, password = true)
+                FieldNote("Účet TK Koškovi už máš? Zavři přihlášku a nejdřív se přihlas v záložce Účet.")
+            }
         }
 
         Card {

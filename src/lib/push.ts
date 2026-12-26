@@ -1,6 +1,7 @@
 import webpush from "web-push";
-import { isClubMember, normalizeUsername } from "@/lib/auth";
+import { getPermissions, isClubMember, normalizeUsername } from "@/lib/auth";
 import { getDb } from "@/lib/db";
+import { can } from "@/lib/permissions";
 import { getRelayUrl, sendThroughRelay, type NativePlatform } from "@/lib/push-relay";
 
 // What a device can subscribe to: "hall" = the hall is taken today (other
@@ -215,6 +216,8 @@ export async function sendToTopic(
           row.topics.split(",").includes(topic) &&
           (!membersOnly || row.username) &&
           (row.username === null || !except.has(normalizeUsername(row.username))) &&
+          // Those here only for a camp do not see Info.
+          (topic !== "news" || row.username === null || can.seeNews({ permissions: getPermissions(row.username) })) &&
           (!clubOnly || (row.username !== null && isClubMember(row.username))),
       )
     : [];

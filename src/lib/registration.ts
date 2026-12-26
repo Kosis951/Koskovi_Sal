@@ -18,6 +18,24 @@ export function emailMessage() {
   return "Zadej platný e-mail, např. jana@seznam.cz.";
 }
 
+// What is wrong with the chosen login, or null.
+export function loginMessage(username: string, password: string) {
+  if (!usernamePattern.test(username)) {
+    return "Přihlašovací jméno musí mít 3 až 40 znaků (písmena, číslice, mezera, tečka, pomlčka).";
+  }
+
+  return password.length < 8 || password.length > maxPasswordLength ? "Heslo musí mít aspoň 8 znaků." : null;
+}
+
+// Why registerUser did not create the account.
+export function registerErrorMessage(error: "email" | "full" | "taken") {
+  return error === "taken"
+    ? "Toto přihlašovací jméno už někdo používá, zvol jiné."
+    : error === "email"
+      ? "S tímto e-mailem už účet existuje. Přihlas se."
+      : "Registrace je teď pozastavená, ozvi se správcům sálu.";
+}
+
 // Checks the registration form ({ username, password, firstName?, lastName?,
 // displayName?, email? })
 // and creates the dancer's account, signed in right away. `requireEmail` for
@@ -37,15 +55,10 @@ export async function registerFromPayload(
   // "I am a trainer": the main administrator approves it later.
   const trainerRequest = payload?.trainerRequest === true;
 
-  if (!usernamePattern.test(username)) {
-    return NextResponse.json(
-      { message: "Přihlašovací jméno musí mít 3 až 40 znaků (písmena, číslice, mezera, tečka, pomlčka)." },
-      { status: 400 },
-    );
-  }
+  const wrong = loginMessage(username, password);
 
-  if (password.length < 8 || password.length > maxPasswordLength) {
-    return NextResponse.json({ message: "Heslo musí mít aspoň 8 znaků." }, { status: 400 });
+  if (wrong) {
+    return NextResponse.json({ message: wrong }, { status: 400 });
   }
 
   // The apps ask for the name and surname: lessons in the visiting trainer's
@@ -68,7 +81,7 @@ export async function registerFromPayload(
   }
 
   if (email && isEmailTaken(email)) {
-    return NextResponse.json({ message: "S tímto e-mailem už účet existuje. Přihlas se." }, { status: 409 });
+    return NextResponse.json({ message: registerErrorMessage("email") }, { status: 409 });
   }
 
   const result = await registerUser({
@@ -83,15 +96,8 @@ export async function registerFromPayload(
     username,
   });
 
-  if ("error" in result) {
-    const message =
-      result.error === "taken"
-        ? "Toto přihlašovací jméno už někdo používá, zvol jiné."
-        : result.error === "email"
-          ? "S tímto e-mailem už účet existuje. Přihlas se."
-          : "Registrace je teď pozastavená, ozvi se správcům sálu.";
-
-    return NextResponse.json({ message }, { status: 409 });
+  if (result.error) {
+    return NextResponse.json({ message: registerErrorMessage(result.error) }, { status: 409 });
   }
 
   // Whoever manages the accounts learns about a trainer request on their phone.
