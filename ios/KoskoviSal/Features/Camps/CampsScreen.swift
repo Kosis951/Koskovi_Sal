@@ -228,6 +228,10 @@ struct CampRegisterView: View {
     @State private var diet = ""
     @State private var health = ""
     @State private var consent = false
+    // For the timetable in the app; the account goes after the camp.
+    @State private var username = ""
+    @State private var password = ""
+    @State private var passwordAgain = ""
     @State private var isPrefilled = false
     @State private var isSending = false
     @State private var error: String?
@@ -254,8 +258,14 @@ struct CampRegisterView: View {
 
     private var lessonsText: String? { camp.lessonsTotal(camp.trainers.map { (count($0), $0.price, $0.currency) }) }
 
+    private var asksLogin: Bool { camp.takesLogin == true && !session.isSignedIn }
+
+    private var isLoginReady: Bool {
+        !asksLogin || (username.trimmingCharacters(in: .whitespaces).count >= 3 && password.count >= 8 && !passwordAgain.isEmpty)
+    }
+
     private var isReady: Bool {
-        !days.isEmpty && accommodation != nil && consent && (camp.asksHealth != true || !health.isEmpty)
+        isLoginReady && !days.isEmpty && accommodation != nil && consent && (camp.asksHealth != true || !health.isEmpty)
             && (camp.phoneRequired != true || phone.filter(\.isNumber).count >= 9)
             && !firstName.trimmingCharacters(in: .whitespaces).isEmpty
             && !lastName.trimmingCharacters(in: .whitespaces).isEmpty
@@ -332,6 +342,7 @@ struct CampRegisterView: View {
             if !camp.meals.isEmpty { mealsCard }
             if !camp.trainers.isEmpty { trainersCard }
             personCard
+            if asksLogin { loginCard }
             summaryCard
             if let error { ErrorBanner(text: error) }
         }
@@ -512,6 +523,29 @@ struct CampRegisterView: View {
         .card()
     }
 
+    private var loginCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            CardHead(title: "Přihlášení do aplikace")
+            FieldNote(text: "Zvol si jméno a heslo. V aplikaci pak uvidíš rozpis soustředění a svoje lekce\(isCouple ? ", stačí jeden účet pro oba" : ""). Účet je jen na tohle soustředění, po jeho skončení\(lastDay) se sám smaže.")
+            FieldBox(label: "Přihlašovací jméno") {
+                TextField("jana", text: $username)
+                    .textContentType(.username)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+            }
+            FieldBox(label: "Heslo (aspoň 8 znaků)") {
+                SecureField("heslo", text: $password).textContentType(.newPassword)
+            }
+            FieldBox(label: "Heslo znovu") {
+                SecureField("pro kontrolu", text: $passwordAgain).textContentType(.newPassword)
+            }
+            FieldNote(text: "Účet TK Koškovi už máš? Zavři přihlášku a nejdřív se přihlas v záložce Účet.")
+        }
+        .card()
+    }
+
+    private var lastDay: String { camp.sortedDays.last.map { " (\(Dates.shortDay($0.date)))" } ?? "" }
+
     private var summaryCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             CardHead(title: "Souhrn")
@@ -564,6 +598,12 @@ struct CampRegisterView: View {
     }
 
     private func send() async {
+        let hasLogin = asksLogin
+        if hasLogin && password != passwordAgain {
+            error = "Hesla do aplikace se neshodují."
+            return
+        }
+
         isSending = true
         defer { isSending = false }
 
@@ -572,6 +612,8 @@ struct CampRegisterView: View {
                 "POST",
                 "/api/soustredeni/\(API.segment(camp.id))/prihlasky",
                 body: [
+                    "username": hasLogin ? username.trimmingCharacters(in: .whitespaces) : "",
+                    "password": hasLogin ? password : "",
                     "accommodation": accommodation ?? "camp",
                     "arrival": arrival,
                     "departure": departure,
@@ -596,6 +638,8 @@ struct CampRegisterView: View {
                 CampModel.shared.remember(token)
                 onSent(token)
             }
+            // Signed in with the new login.
+            if hasLogin { await session.refresh() }
             await CampModel.shared.load()
             dismiss()
         } catch {

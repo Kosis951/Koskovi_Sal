@@ -64,7 +64,7 @@ export function CampTimetablePage({
               ) : null}
             </section>
           ) : (
-            <BackToInfo />
+            <BackToInfo session={session} />
           )}
           {timetable ? (
             <CampTimetableContent timetable={timetable} today={today} />

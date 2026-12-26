@@ -4,6 +4,7 @@ import { paymentOf } from "@/lib/camp-payment";
 import { arrivalText, formatCampDay, formatCampRange, formatCzk, lessonsTotal } from "@/lib/camps";
 import { getRegistrationByToken } from "@/lib/camps-db";
 import { isMailOn, sendMail, siteUrl } from "@/lib/mail";
+import { temporaryUntil } from "@/lib/temporary-accounts-db";
 
 // After a registration: what was sent and how to pay, to the e-mail in the
 // registration and to the account's e-mail (when it is another one).
@@ -25,6 +26,8 @@ export async function sendRegistrationMail(token: string) {
   }
 
   const payment = await paymentOf(camp, registration);
+  // The account chosen in the registration.
+  const isTemporary = temporaryUntil(registration.username) !== null;
   const lessons = lessonsTotal(registration.lessons, camp.eurRate);
   const details: Array<[string, string]> = [
     ["Kdo", registration.isCouple ? `${registration.firstName} ${registration.lastName} a ${registration.partnerName}` : `${registration.firstName} ${registration.lastName}`],
@@ -63,7 +66,12 @@ export async function sendRegistrationMail(token: string) {
         : registration.isAmountOpen
           ? ["Částku ti doplní organizátor, pak se u přihlášky objeví QR kód."]
           : []),
-      "Přihlášku najdeš i v aplikaci v Info → Moje přihlášky. Potřebuješ něco změnit? Ozvi se organizátorovi.",
+      ...(isTemporary
+        ? [
+            `Rozpis a svoje lekce uvidíš v aplikaci TK Koškovi nebo na webu. Přihlašovací jméno je ${account?.username ?? registration.username}, heslo máš z přihlášky. Po skončení soustředění se účet sám smaže.`,
+          ]
+        : []),
+      `Přihlášku najdeš i v aplikaci v ${isTemporary ? "záložce Soustředění" : "Info → Moje přihlášky"}. Potřebuješ něco změnit? Ozvi se organizátorovi.`,
     ],
     subject: camp.title,
     to,

@@ -16,6 +16,7 @@ import { PasswordChangeForm } from "@/components/ui/password-change-form";
 import { buttonPrimary, eyebrow, noticeTone, pageContainer } from "@/components/ui/styles";
 import { loginAdmin, logoutAdmin } from "@/lib/admin-auth-client";
 import type { UserProfile } from "@/lib/admin-users-db";
+import { formatCampDay } from "@/lib/camps";
 import { formatPhone } from "@/lib/whatsapp";
 
 // /profil: the name shown instead of the login, the usual dance partner, and
@@ -24,11 +25,14 @@ export function ProfilePage({
   csts,
   initialProfile,
   initialSession,
+  temporaryUntil,
 }: {
   // The link to a ČSTS member (by IDT).
   csts: CompetitionMe | null;
   initialProfile: UserProfile;
   initialSession: HeaderSession;
+  // An account from a camp's registration: its last day.
+  temporaryUntil: string | null;
 }) {
   const router = useRouter();
 
@@ -77,14 +81,19 @@ export function ProfilePage({
             </>
           ) : (
             <>
+              {temporaryUntil ? (
+                <p className={`rounded-lg border px-3 py-2 text-sm font-semibold ${noticeTone.warning}`}>
+                  Účet máš z přihlášky na soustředění. Po jeho skončení ({formatCampDay(temporaryUntil)}) se sám smaže.
+                </p>
+              ) : null}
               <section className="rounded-xl border border-line bg-surface p-4 sm:p-5">
                 <ProfileForm
                   initialProfile={initialProfile}
                   isTrainer={can.haveLessonCalendar(initialSession)}
                 />
               </section>
-              {can.haveLessonCalendar(initialSession) ? null : <PartnerCard />}
-              <CstsLink me={csts} />
+              {can.haveLessonCalendar(initialSession) || temporaryUntil ? null : <PartnerCard />}
+              {temporaryUntil ? null : <CstsLink me={csts} />}
               <section className="rounded-xl border border-line bg-surface p-4 sm:p-5">
                 <h2 className="mb-3 text-lg font-black">Změna hesla</h2>
                 <PasswordChangeForm />

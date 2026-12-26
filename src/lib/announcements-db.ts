@@ -306,15 +306,19 @@ export function deleteAnnouncement(id: string) {
 // coming and the announcements.
 export async function getInfoOverview(access: AdminAccess | null): Promise<InfoOverview> {
   const todayKey = pragueDate.format(new Date());
-  const upcoming = await upcomingEvents(todayKey);
+  // People here only for a camp get the camps, nothing about the club.
+  const seesNews = can.seeNews(access);
+  const upcoming = seesNews ? await upcomingEvents(todayKey) : [];
 
   return {
-    announcements: getAnnouncements({
-      canSeeVoters: can.editNews(access),
-      isClub: access !== null && (isClubMember(access.username) || can.editNews(access)),
-      isSignedIn: access !== null,
-      username: access?.username ?? null,
-    }),
+    announcements: seesNews
+      ? getAnnouncements({
+          canSeeVoters: can.editNews(access),
+          isClub: access !== null && (isClubMember(access.username) || can.editNews(access)),
+          isSignedIn: access !== null,
+          username: access?.username ?? null,
+        })
+      : [],
     camps: getActiveCamps(campViewer(access)).map((camp) => {
       const days = sortedDays(camp);
       const free = Object.values(getFreePlaces(camp));
@@ -328,8 +332,8 @@ export async function getInfoOverview(access: AdminAccess | null): Promise<InfoO
       };
     }),
     canEdit: can.editNews(access),
-    schedule: scheduleNow(todayKey),
-    today: await getTodayItems(todayKey),
+    schedule: seesNews ? scheduleNow(todayKey) : null,
+    today: seesNews ? await getTodayItems(todayKey) : [],
     hiddenMine: access ? getMyCamps(access.username, true) : [],
     mine: access ? getMyCamps(access.username) : [],
     planned: plannedItems(access, upcoming),
@@ -339,7 +343,7 @@ export async function getInfoOverview(access: AdminAccess | null): Promise<InfoO
 
 // Everything that is coming, for that person.
 export async function getPlanned(access: AdminAccess | null) {
-  return plannedItems(access, await upcomingEvents(pragueDate.format(new Date())));
+  return plannedItems(access, can.seeNews(access) ? await upcomingEvents(pragueDate.format(new Date())) : []);
 }
 
 function plannedItems(access: AdminAccess | null, upcoming: InfoOverview["upcoming"]): PlannedItem[] {

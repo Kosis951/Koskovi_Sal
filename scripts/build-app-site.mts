@@ -263,9 +263,14 @@ writeFileSync(
 `,
 );
 execSync(
-  `npx --yes esbuild@0.25.9 ${JSON.stringify(path.join(root, "nas/push-relay/camps-src/app.tsx"))} --bundle --minify --jsx=automatic --target=es2020 --legal-comments=none --define:process.env.NODE_ENV=\\"production\\" --tsconfig=${JSON.stringify(path.join(root, "tsconfig.json"))} --outfile=${JSON.stringify(path.join(out, "camps.js"))}`,
+  `npx --yes esbuild@0.25.9 ${JSON.stringify(path.join(root, "nas/push-relay/camps-src/app.tsx"))} --bundle --minify --jsx=automatic --target=es2020 --legal-comments=none --define:process.env.NODE_ENV=\\"production\\" --define:process.env.NEXT_PUBLIC_APP_SITE_URL=undefined --define:process.env.NEXT_PUBLIC_CAMPS_SITE_URL=undefined --tsconfig=${JSON.stringify(path.join(root, "tsconfig.json"))} --outfile=${JSON.stringify(path.join(out, "camps.js"))}`,
   { stdio: "inherit" },
 );
+
+// There is no process in the browser: the page would stay empty.
+if (/\bprocess\.env\b/.test(readFileSync(path.join(out, "camps.js"), "utf8"))) {
+  throw new Error("camps.js používá process.env, doplň --define.");
+}
 
 // The web's CSS; Tailwind finds the classes in the whole repository, the
 // generated pages included.

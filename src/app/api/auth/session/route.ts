@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getUserProfile } from "@/lib/admin-users-db";
 import { readStoredAdminUsersSync, normalizeUsername } from "@/lib/auth";
 import { appSiteCors } from "@/lib/app-site";
+import { temporaryUntil } from "@/lib/temporary-accounts-db";
 import {
   adminSessionCookie,
   createNameLookup,
@@ -30,6 +31,8 @@ export async function GET(request: Request) {
       trainerRequest: access ? trainerRequestOf(access.username) : null,
       // How the dancer is written in the visiting trainer's schedule.
       scheduleName: access ? getUserProfile(access.username).scheduleName ?? null : null,
+      // From a camp's registration: the last day before it is deleted.
+      temporaryUntil: temporaryUntil(access?.username),
       username: access?.username ?? null,
     },
     { headers: { ...appSiteCors(request), "Cache-Control": "no-store" } },

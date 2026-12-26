@@ -30,6 +30,8 @@ data class AdminUser(
     // Whose lessons at the camps the parent's account shows too (null: a
     // server that does not know it yet).
     val children: List<String>? = null,
+    // From a camp's registration: the last day before it is deleted.
+    val temporaryUntil: String? = null,
 ) {
     val roleValue get() = Role.of(role)
 

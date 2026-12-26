@@ -39,7 +39,7 @@ export function CampPage({
       <AppHeader activeTab="info" onLogout={logout} session={session} />
       <main className={`${pageContainer} py-5 lg:py-8`}>
         <div className="mx-auto grid max-w-5xl grid-cols-1 gap-5">
-          <BackToInfo />
+          <BackToInfo session={session} />
           <div>
             <div className="flex items-center gap-3">
               <p className={eyebrow}>Přihláška na soustředění</p>
@@ -59,8 +59,9 @@ export function CampPage({
             </p>
           ) : null}
 
-          {camp.isExternal ? (
+          {camp.isExternal || !session ? (
             <ExternalNotice
+              hasExternalPrices={camp.isExternal}
               isSignedIn={Boolean(session)}
               signIn={async (username, password, remember) => {
                 try {
@@ -80,6 +81,7 @@ export function CampPage({
             camp={camp}
             freePlaces={freePlaces}
             isClosed={isPreview}
+            isSignedIn={Boolean(session)}
             onFull={() => router.refresh()}
             onSent={(token) => router.push(`/soustredeni/platba/${token}`)}
             profile={profile}

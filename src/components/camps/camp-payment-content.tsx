@@ -1,9 +1,10 @@
 "use client";
 
-import { CircleCheck, Copy } from "lucide-react";
+import { CircleCheck, Copy, Smartphone } from "lucide-react";
 import { useState } from "react";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { buttonDanger, noticeTone } from "@/components/ui/styles";
+import { appSiteUrl } from "@/lib/app-site";
 import type { OwnPlanLesson } from "@/lib/camp-plan";
 import type { CampPayment } from "@/lib/camp-payment";
 import {
@@ -27,6 +28,7 @@ export function CampPaymentContent({
   onCancelled,
   payment,
   registration,
+  temporaryUntil,
   token,
 }: {
   // The web's address, when the page is elsewhere.
@@ -42,6 +44,8 @@ export function CampPaymentContent({
   lessonPlan?: OwnPlanLesson[];
   payment: CampPayment | null;
   registration: CampRegistration;
+  // The account chosen in the registration: its last day.
+  temporaryUntil?: string | null;
   token: string;
 }) {
   const [isCancelling, setIsCancelling] = useState(false);
@@ -120,6 +124,22 @@ export function CampPaymentContent({
           Za soustředění se předem nic neplatí.
         </p>
       )}
+
+      {temporaryUntil && !registration.cancelledAt ? (
+        <section className="flex items-start gap-3 rounded-xl border border-accent bg-surface p-5 ring-1 ring-accent">
+          <Smartphone className="mt-0.5 shrink-0 text-accent" size={22} />
+          <div className="min-w-0">
+            <h2 className="font-semibold">Rozpis a svoje lekce uvidíš v aplikaci</h2>
+            <p className="mt-1 text-sm text-ink-muted">
+              Přihlas se jménem <strong className="text-ink">{registration.username}</strong> a heslem z přihlášky. Po
+              skončení soustředění ({formatCampDay(temporaryUntil)}) se účet sám smaže.
+            </p>
+            <a className="mt-2 inline-block text-sm font-semibold text-accent hover:underline" href={appSiteUrl}>
+              Stáhnout aplikaci
+            </a>
+          </div>
+        </section>
+      ) : null}
 
       {lessonPlan && lessonPlan.length > 0 ? (
         <section className="rounded-xl border border-line bg-surface p-5">

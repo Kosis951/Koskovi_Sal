@@ -4,6 +4,7 @@ import { getOwnPlanLessons } from "@/lib/camp-plan-db";
 import { cancellationOf } from "@/lib/camps";
 import { campTodayKey, toPublicCamp, getRegistrationByToken } from "@/lib/camps-db";
 import { campsSitePreflight, withCampsSite } from "@/lib/camps-site";
+import { temporaryUntil } from "@/lib/temporary-accounts-db";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +23,8 @@ async function read(_request: NextRequest, context: { params: Promise<{ token: s
       lessonPlan: getOwnPlanLessons(found.camp, found.registration),
       payment: await paymentOf(found.camp, found.registration),
       registration: found.registration,
+      // The account chosen in the registration is deleted after this day.
+      temporaryUntil: temporaryUntil(found.registration.username),
     },
     { headers: { "Cache-Control": "no-store" } },
   );

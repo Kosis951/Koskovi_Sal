@@ -171,7 +171,12 @@ export type Camp = {
 export type PublicCamp = Omit<
   Camp,
   "account" | "externalDay" | "externalLesson" | "externalMode" | "externalOwnDay" | "vsPrefix"
-> & { isExternal: boolean };
+> & {
+  isExternal: boolean;
+  // Whoever is not signed in chooses a login in the registration (an older web
+  // does not take it).
+  takesLogin?: boolean;
+};
 
 export type CampLesson = { count: number; currency: CampCurrency; name: string; price: number; trainerId: string };
 

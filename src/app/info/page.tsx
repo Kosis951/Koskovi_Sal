@@ -10,7 +10,9 @@ import { can } from "@/lib/permissions";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = { title: "Info | Koškovi" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: can.seeNews(getAdminAccess(await cookies())) ? "Info | Koškovi" : "Soustředění | Koškovi" };
+}
 
 // What goes on in the club. `?nove=schedule` opens a new announcement of that
 // kind (from Správa → Rozpis), for those who may add one.
@@ -21,7 +23,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ n
 
   return (
     <InfoPage
-      competitions={getWeekendCompetitions(access?.username, new Date(), can.watchCouples(access))}
+      // People here only for a camp see the camps alone.
+      competitions={
+        can.seeNews(access) ? getWeekendCompetitions(access?.username, new Date(), can.watchCouples(access)) : null
+      }
       initialSession={access ? { permissions: access.permissions, role: access.role, username: access.username } : null}
       newKind={canEdit ? announcementKinds.find((kind) => kind.value === nove)?.value : undefined}
       overview={await getInfoOverview(access)}

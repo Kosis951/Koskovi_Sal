@@ -80,6 +80,9 @@ struct InfoScreen: View {
         session.canEditNews && model.overview?.canEdit == true && !TourModel.shared.isActive
     }
 
+    // An account from a camp's registration has only the camps here.
+    private var seesNews: Bool { session.seesNews || TourModel.shared.isActive }
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -98,6 +101,13 @@ struct InfoScreen: View {
                                 .buttonStyle(.plain)
                         }
                     }
+                    if !seesNews && CampModel.shared.timetables.isEmpty {
+                        EmptyCard(
+                            icon: "calendar.badge.clock",
+                            title: "Rozpis zatím není",
+                            text: "Až ho organizátor zveřejní, najdeš ho tady i se svými lekcemi."
+                        )
+                    }
                     if !TourModel.shared.isActive && !CampModel.shared.teaching.isEmpty {
                         SectionTitle(text: "Učím na soustředění", systemImage: "figure.dance")
                         ForEach(CampModel.shared.teaching) { item in
@@ -107,23 +117,13 @@ struct InfoScreen: View {
                     }
 
                     if let overview = model.overview {
-                        SectionTitle(text: "Oznámení", systemImage: "megaphone")
-                        if overview.announcements.isEmpty {
-                            EmptyCard(icon: "megaphone", title: "Zatím nic", text: "Až správce klubu něco oznámí, najdeš to tady.")
-                        }
-                        ForEach(overview.announcements) { item in
-                            AnnouncementCard(
-                                item: item,
-                                onEdit: canEdit ? { editing = AnnouncementDraft(item) } : nil,
-                                onDelete: canEdit ? { deleting = item } : nil,
-                                onResend: canEdit ? { resending = item } : nil,
-                                isSignedIn: session.isSignedIn && !TourModel.shared.isActive
-                            )
-                        }
+                        if seesNews { announcements(overview) }
 
                         VStack(spacing: 14) {
-                            nowCards(overview)
-                            CompetitionsEntryCard()
+                            if seesNews {
+                                nowCards(overview)
+                                CompetitionsEntryCard()
+                            }
                             if !TourModel.shared.isActive {
                                 MyCampsSection()
                             }
@@ -147,7 +147,7 @@ struct InfoScreen: View {
                             FieldNote(text: "Některá soustředění jsou nejdřív jen pro členy TK Koškovi nebo pro přihlášené. Přihlásíš se v Účtu.")
                         }
 
-                        if !push.topics.contains(.news) && !Demo.isOn {
+                        if seesNews && !push.topics.contains(.news) && !Demo.isOn {
                             pushCard
                         }
                     } else if model.isLoading {
@@ -160,7 +160,7 @@ struct InfoScreen: View {
             .tourScroll(.info)
             .pageBackground()
             .safeAreaInset(edge: .top, spacing: 0) {
-                BrandHeader(title: "Info", subtitle: "Co se děje v klubu") {
+                BrandHeader(title: seesNews ? "Info" : "Soustředění", subtitle: seesNews ? "Co se děje v klubu" : "Rozpis a tvoje lekce") {
                     if canEdit {
                         HeaderButton(systemImage: "plus", label: "Přidat oznámení") {
                             editing = AnnouncementDraft()
@@ -209,6 +209,23 @@ struct InfoScreen: View {
             } message: { item in
                 Text("„\(item.title)“ přijde znovu jako upozornění do telefonů.")
             }
+        }
+    }
+
+    @ViewBuilder
+    private func announcements(_ overview: InfoOverview) -> some View {
+        SectionTitle(text: "Oznámení", systemImage: "megaphone")
+        if overview.announcements.isEmpty {
+            EmptyCard(icon: "megaphone", title: "Zatím nic", text: "Až správce klubu něco oznámí, najdeš to tady.")
+        }
+        ForEach(overview.announcements) { item in
+            AnnouncementCard(
+                item: item,
+                onEdit: canEdit ? { editing = AnnouncementDraft(item) } : nil,
+                onDelete: canEdit ? { deleting = item } : nil,
+                onResend: canEdit ? { resending = item } : nil,
+                isSignedIn: session.isSignedIn && !TourModel.shared.isActive
+            )
         }
     }
 

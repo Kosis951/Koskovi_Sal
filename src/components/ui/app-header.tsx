@@ -12,6 +12,7 @@ import {
   LogOut,
   Megaphone,
   Smartphone,
+  Tent,
   UserRound,
   Users,
 } from "lucide-react";
@@ -53,6 +54,9 @@ export function AppHeader({
   // Lekce holds the trainers' calendars (for signed-in people) and the
   // visiting trainer's public schedule.
   const lessonsHref = session?.username && can.seeLessons(session) ? "/lekce" : "/rozpis";
+  // An account from a camp's registration: the camps instead of Info, no diary.
+  const seesNews = can.seeNews(session?.username ? session : null);
+  const infoLabel = seesNews ? "Info" : "Soustředění";
   // From 640px the sections are tabs; phones get them as a dropdown.
   const tabClass = (isActive: boolean) =>
     `inline-flex h-9 shrink-0 items-center whitespace-nowrap rounded-full px-3.5 text-sm font-semibold transition ${
@@ -61,8 +65,8 @@ export function AppHeader({
   const phoneSections = [
     { active: activeTab === "hall", href: "/", icon: CalendarDays, label: "Kalendář sálu" },
     { active: activeTab === "lessons", href: lessonsHref, icon: GraduationCap, label: "Lekce" },
-    { active: activeTab === "info", href: "/info", icon: Megaphone, label: "Info" },
-    ...(session?.username ? [{ active: activeTab === "diary", href: "/denik", icon: NotebookPen, label: "Deník" }] : []),
+    { active: activeTab === "info", href: "/info", icon: seesNews ? Megaphone : Tent, label: infoLabel },
+    ...(session?.username && seesNews ? [{ active: activeTab === "diary", href: "/denik", icon: NotebookPen, label: "Deník" }] : []),
     {
       active: activeTab === "app",
       // Not needed inside the installed app.
@@ -106,9 +110,9 @@ export function AppHeader({
             Lekce
           </Link>
           <Link className={tabClass(activeTab === "info")} href="/info">
-            Info
+            {infoLabel}
           </Link>
-          {session?.username ? (
+          {session?.username && seesNews ? (
             <Link className={tabClass(activeTab === "diary")} href="/denik">
               Deník
             </Link>
