@@ -473,6 +473,17 @@ final class CampModel {
         UserDefaults.standard.set(Array(tokens.prefix(8)), forKey: Self.tokensKey)
     }
 
+    // "tkkoskovi://par/<camp>/<token>", the link of a couple without an account:
+    // the camp's timetable with their lessons, until the camp is over.
+    func openGuest(_ url: URL) -> Bool {
+        let parts = url.pathComponents.filter { $0 != "/" }
+        guard url.host == "par", parts.count == 2 else { return false }
+        remember(parts[1])
+        TrainerAccess.shared.isOnly = false
+        AppNavigation.shared.open("/soustredeni/\(parts[0])/rozpis")
+        return true
+    }
+
     // The lessons opened from a trainer's link belong here too.
     private func withLinks(_ own: [CampTeaching]) async -> [CampTeaching] {
         var result = own

@@ -2,6 +2,7 @@
 
 import { Ban, Copy, Download, ExternalLink, FileDown, GripVertical, ImageDown, Link2, ListPlus, Lock, LockOpen, Plus, Printer, RotateCcw, Sparkles, Trash2, TriangleAlert } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { CampGuests } from "@/components/admin/camp-guests";
 import { CampLessonSearch } from "@/components/admin/camp-lesson-search";
 import { CampPlanBlocks } from "@/components/admin/camp-plan-blocks";
 import { useLessonMove } from "@/components/admin/use-lesson-move";
@@ -904,6 +905,7 @@ export function CampPlanEditor({
               </ul>
             ) : null}
           </section>
+          <CampGuests camp={camp} registrations={registrations} savedAt={savedAt} />
           <div className="flex flex-wrap gap-2">
             <button className={buttonSecondary} disabled={isWorking} onClick={() => void sheet("print")} type="button">
               <Printer size={15} />

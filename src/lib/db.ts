@@ -17,7 +17,7 @@ export type Database = {
   transaction: <T extends (...args: never[]) => unknown>(fn: T) => T & { immediate: T };
 };
 
-const schemaVersion = 50;
+const schemaVersion = 51;
 
 // Regular trainings that existed before they became editable. `weekday` is
 // ISO (1 = Monday … 7 = Sunday); `alternate_title` is used every other week.
@@ -437,6 +437,12 @@ function migrate(db: Database) {
     // Registrations their sender does not want in Moje přihlášky.
     if (version < 50) {
       db.exec("ALTER TABLE camp_registrations ADD COLUMN is_hidden INTEGER NOT NULL DEFAULT 0;");
+    }
+
+    // The secret links of couples without an account to their lessons at a
+    // camp (camp-guests-db.ts); names is a JSON array.
+    if (version < 51) {
+      db.exec("CREATE TABLE camp_guests (token TEXT PRIMARY KEY, camp_id TEXT NOT NULL, names TEXT NOT NULL, created_at TEXT NOT NULL);");
     }
 
     db.pragma(`user_version = ${schemaVersion}`);

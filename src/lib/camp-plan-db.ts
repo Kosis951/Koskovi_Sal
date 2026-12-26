@@ -1,11 +1,11 @@
 import { randomBytes } from "node:crypto";
 import { getAdminUsers } from "@/lib/admin-users-db";
 import { createNameLookup, normalizeUsername, type AdminAccess } from "@/lib/auth";
-import { registrationsByName } from "@/lib/camp-names-db";
-import { isPresent, nameless, ownPlanLessons, parsePlan, trainerDays, type CampPlan } from "@/lib/camp-plan";
+import { getCampGuests, registrationsAtCamp } from "@/lib/camp-guests-db";
+import { isPresent, nameless, ownPlanLessons, parsePlan, planName, trainerDays, type CampPlan } from "@/lib/camp-plan";
 import { daySheets } from "@/lib/camp-sheet";
 import { campTimetable, oneLessonPerTime, type SeenTimetable } from "@/lib/camp-timetable";
-import { sortedDays, type Camp, type CampRegistration, type CampTeaching, type CampTimetableLink } from "@/lib/camps";
+import { plural, sortedDays, type Camp, type CampRegistration, type CampTeaching, type CampTimetableLink } from "@/lib/camps";
 import { campTodayKey, getCamp, getCamps, getPaymentTokens, getRegistrations } from "@/lib/camps-db";
 import { getDb } from "@/lib/db";
 import { siteUrl } from "@/lib/mail";
@@ -138,8 +138,37 @@ export function getTrainerSchedule(token: string) {
   };
 }
 
+export type GuestLink = { id: string; lessons: number; link: string; name: string; names: string[]; note: string };
+
+// The links of the couples without an account, and whose lessons they show in
+// the timetable saved last.
+export function getGuestLinks(camp: Camp): GuestLink[] {
+  const guests = getCampGuests(camp.id);
+  const registrations = getRegistrations(camp.id).filter((registration) => !registration.cancelledAt);
+  const { ofGuest } = registrationsAtCamp(registrations, guests);
+  const planned = getCampPlan(camp)?.lessons ?? [];
+
+  return guests.map((guest) => {
+    const own = registrations.filter(({ id }) => ofGuest(guest).includes(id));
+    const lessons = planned.filter((lesson) => own.some(({ id }) => id === lesson.registrationId)).length;
+
+    return {
+      id: guest.token,
+      lessons,
+      link: siteUrl(`/soustredeni/par/${guest.token}`),
+      name: guest.names.join(" a "),
+      names: guest.names,
+      note:
+        own.length === 0
+          ? "V přihláškách tahle jména nejsou, zkontroluj příjmení."
+          : `V rozpisu ${own.map(planName).join(", ")}: ${lessons > 0 ? `${lessons} ${plural(lessons, "lekce", "lekce", "lekcí")}` : "zatím žádná lekce"}`,
+    };
+  });
+}
+
 // Who looks at the published timetable: the account, and the tokens of the
-// registrations sent without one (the browser or the app remembers them).
+// registrations sent without one (the browser or the app remembers them) or of
+// a couple's link.
 export type TimetableViewer = { access: AdminAccess | null; tokens?: string[] };
 
 // The published timetable for that person. Until the camp starts, people see
@@ -160,8 +189,12 @@ function publishedPlan(campId: string, { access, tokens = [] }: TimetableViewer)
   const isManager = can.manageCamps(access);
   const key = access ? normalizeUsername(access.username) : null;
   const tokenOf = getPaymentTokens(camp.id);
+  const guests = getCampGuests(camp.id);
+  const opened = guests.filter(({ token }) => tokens.includes(token));
+  const { ofAccount, ofGuest } = registrationsAtCamp(registrations, guests);
   const mine = new Set([
-    ...(access ? registrationsByName(registrations, access.username) : []),
+    ...(access ? ofAccount(access.username) : []),
+    ...opened.flatMap(ofGuest),
     ...registrations
       .filter(
         ({ id, username }) =>
@@ -182,6 +215,8 @@ function publishedPlan(campId: string, { access, tokens = [] }: TimetableViewer)
         ? `Tvoje lekce jsou zvýrazněné. ${whole}`
         : mine.size > 0
           ? `V rozpisu teď žádnou lekci nemáš. ${whole}`
+          : opened.length > 0
+            ? `Tvoje lekce v rozpisu nejsou, napiš organizátorovi soustředění. ${whole}`
           : teaches
             ? `Koho učíš, najdeš v Infu pod Učím na soustředění. ${whole}`
             : access

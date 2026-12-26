@@ -97,6 +97,13 @@ class MainActivity : ComponentActivity() {
     // A tapped notification says which screen it is about.
     private fun openFrom(intent: Intent?) {
         intent?.getStringExtra("url")?.takeIf { it.startsWith("/") }?.let { AppNavigation.open(it) }
+        // The link of a couple without an account (tkkoskovi://par/<camp>/<token>):
+        // the camp's timetable with their lessons, until the camp is over.
+        intent?.data?.takeIf { it.host == "par" && it.pathSegments.size == 2 }?.pathSegments?.let { (camp, token) ->
+            Camps.remember(token)
+            TrainerAccess.showOnly(false)
+            AppNavigation.open("/soustredeni/$camp/rozpis")
+        }
         // A trainer's link from the web (tkkoskovi://trener/<token>).
         intent?.dataString?.let { TrainerAccess.tokenIn(it) }?.let { TrainerAccess.arriving = it }
     }

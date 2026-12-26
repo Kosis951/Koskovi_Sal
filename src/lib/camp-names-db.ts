@@ -20,6 +20,9 @@ export function isSamePerson(left: string, right: string) {
   return short.length > 1 && hasAll(long, short);
 }
 
+// The last word of the name is among the words of the text.
+export const hasSurname = (text: string, name: string) => hasAll(words(text), words(name).slice(-1));
+
 // Short forms that do not start like the whole name.
 const shortForms = [
   ["honza", "jan"],

@@ -51,6 +51,7 @@ const actionLabels: Record<string, { className: string; label: string }> = {
   "camp.registration": { className: "bg-training text-training-ink", label: "upravil přihlášku" },
   "camp.registration.delete": { className: "bg-busy text-busy-ink", label: "smazal přihlášku" },
   "camp.remind": { className: "bg-subtle text-ink-muted", label: "připomněl platbu" },
+  "camp.guest": { className: "bg-training text-training-ink", label: "upravil odkaz pro pár" },
   "camp.trainer": { className: "bg-training text-training-ink", label: "nastavil účet trenéra" },
   "camp.update": { className: "bg-training text-training-ink", label: "upravil soustředění" },
   "holiday.create": { className: "bg-event text-event-ink", label: "přidal prázdniny" },

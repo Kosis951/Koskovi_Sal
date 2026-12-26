@@ -254,6 +254,7 @@ struct AdminCampPlanView: View {
                         timetable(plan, view)
                         if !plan.lessons.isEmpty {
                             linksCard(view)
+                            CampGuestsCard(campId: camp.id, updatedAt: updatedAt)
                             peopleCard(plan, view)
                         }
                     }

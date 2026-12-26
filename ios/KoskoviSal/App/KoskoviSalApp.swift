@@ -17,8 +17,10 @@ struct KoskoviSalApp: App {
                 .onAppear { Appearance.apply(Appearance(rawValue: appearance) ?? .system) }
                 .onChange(of: appearance) { _, value in Appearance.apply(Appearance(rawValue: value) ?? .system) }
                 .task { await session.refresh() }
-                // A trainer's link from the web.
+                // The link of a couple without an account, or a trainer's one,
+                // from the web.
                 .onOpenURL { url in
+                    if CampModel.shared.openGuest(url) { return }
                     guard let token = TrainerAccess.token(in: url.absoluteString) else { return }
                     Task { await TrainerAccess.shared.open(token, session: session) }
                 }

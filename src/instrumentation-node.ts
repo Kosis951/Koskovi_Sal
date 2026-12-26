@@ -1,3 +1,4 @@
+import { deletePastGuests } from "@/lib/camp-guests-db";
 import { clubDancerKeys, createWatcherLookup, dancerKey, runCstsCheck, runCstsLive, runCstsReminders } from "@/lib/csts";
 import { runWdsfCheck } from "@/lib/wdsf";
 import { runLessonShifts } from "@/lib/lessons-db";
@@ -36,6 +37,15 @@ setInterval(() => void runCstsLive().catch((error) => console.error("[csts] živ
 if (getRelayUrl()) {
   setInterval(() => void runTrainerTimers().catch((error) => console.error("[soustředění] odpočet:", error)), 10_000);
 }
+
+// The accesses of couples from other clubs, once their camp is over.
+setInterval(() => {
+  try {
+    deletePastGuests();
+  } catch (error) {
+    console.error("[soustředění] odkazy párů:", error);
+  }
+}, 60 * 60_000);
 
 if (isPushConfigured() || getRelayUrl()) {
   setTimeout(() => void runPushChecks(), 15_000);
