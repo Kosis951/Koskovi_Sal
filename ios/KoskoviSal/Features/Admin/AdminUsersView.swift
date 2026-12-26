@@ -101,6 +101,9 @@ struct AdminUsersView: View {
                                 if let partner = user.partner {
                                     Text("v páru: \(partner.name)").font(.caption).foregroundStyle(Theme.inkMuted).lineLimit(1)
                                 }
+                                if let children = user.children, !children.isEmpty {
+                                    Text("děti: \(children.joined(separator: ", "))").font(.caption).foregroundStyle(Theme.inkMuted).lineLimit(1)
+                                }
                                 let missing = [
                                     (user.email ?? "").isEmpty && user.roleValue != .admin ? "bez e-mailu" : nil,
                                     user.lacksSurname ? "bez příjmení" : nil,
@@ -215,6 +218,8 @@ struct AdminUserEditView: View {
     @State private var lastName = ""
     // The account's partner once saved (empty: none).
     @State private var partner = ""
+    // The children's names, separated by commas.
+    @State private var children = ""
     @State private var linkMessage: String?
     @State private var isSaving = false
     @State private var isConfirmingDelete = false
@@ -269,6 +274,18 @@ struct AdminUserEditView: View {
 
             if let user, user.partnerAsked != nil {
                 PartnerPicker(user: user, users: users, partner: $partner)
+            }
+
+            if user?.children != nil {
+                VStack(alignment: .leading, spacing: 10) {
+                    FieldBox(label: "Děti (jméno a příjmení)") {
+                        TextField("Jana Malá, Petr Malý", text: $children)
+                            .textInputAutocapitalization(.words)
+                            .autocorrectionDisabled()
+                    }
+                    FieldNote(text: "Rodič uvidí v rozpisu soustředění i lekce svých dětí, druhý účet nepotřebuje. Jméno napiš tak, jak je v přihlášce, víc dětí odděl čárkou.")
+                }
+                .card()
             }
 
             if let user, user.roleValue != .admin {
@@ -368,6 +385,7 @@ struct AdminUserEditView: View {
                 firstName = user.firstName ?? ""
                 lastName = user.lastName ?? ""
                 partner = user.partner?.username ?? ""
+                children = (user.children ?? []).joined(separator: ", ")
                 isClubMember = user.clubMember ?? false
                 permissions = user.permissions ?? Permissions.preset(user.roleValue)
             }
@@ -453,6 +471,17 @@ struct AdminUserEditView: View {
                     )
                     messages.append(response.message ?? "Pár je uložený.")
                 }
+            }
+
+            let wantedChildren = Self.tidy(children)
+            if let saved = user?.children, wantedChildren != saved.joined(separator: ", ") {
+                let response = try await API.send(
+                    "PATCH",
+                    "/api/admin-users",
+                    body: ["children": wantedChildren, "username": name],
+                    as: MessageResponse.self
+                )
+                messages.append(response.message ?? "Děti jsou uložené.")
             }
 
             if user == nil || !password.isEmpty {

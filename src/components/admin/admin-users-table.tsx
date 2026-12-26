@@ -3,6 +3,7 @@
 import { BellRing, Check, ChevronDown, GraduationCap, KeyRound, Mail, Pencil, Plus, ShieldCheck, Trash2, UserPlus, X } from "lucide-react";
 import { useState } from "react";
 import { sendJson, useAdminResource } from "@/components/admin/admin-data";
+import { UserChildren } from "@/components/admin/user-children";
 import { UserPartner } from "@/components/admin/user-partner";
 import { Sheet } from "@/components/ui/sheet";
 import {
@@ -22,6 +23,8 @@ import {
 
 type AssignableRole = Exclude<AdminRole, "admin">;
 export type AdminUser = {
+  // Whose lessons at the camps the parent's account shows too.
+  children?: string[];
   // Labelled "TK Koškovi": a member of the club.
   clubMember: boolean;
   displayName?: string;
@@ -112,7 +115,7 @@ export function AdminUsersTable({
     const response = await sendJson("/api/admin-users", method, body);
 
     setResult({
-      message: response.ok ? successMessage : response.data.message ?? "Uložení se nepovedlo.",
+      message: response.ok ? successMessage || (response.data.message ?? "Uloženo.") : response.data.message ?? "Uložení se nepovedlo.",
       ok: response.ok,
     });
 
@@ -341,6 +344,7 @@ function UserRow({
                 {user.trainerRequest === "pending" ? " · žádá o trenéra" : ""}
               </span>
               {user.partner ? <span className="block truncate text-xs text-ink-muted">v páru: {user.partner.name}</span> : null}
+              {user.children?.length ? <span className="block truncate text-xs text-ink-muted">děti: {user.children.join(", ")}</span> : null}
               {user.role !== "admin" && canManage && !user.lastName ? (
                 <span className="block text-xs font-semibold text-cleanup-ink">bez příjmení</span>
               ) : null}
@@ -541,6 +545,7 @@ function UserEditor({
         ) : null}
       </form>
       <UserPartner onSave={onSave} user={user} users={users} />
+      <UserChildren key={user.children?.join()} onSave={onSave} user={user} />
       {isAdmin ? null : (
         <form
           className="grid content-start gap-3 md:col-span-2 md:grid-cols-[minmax(0,1fr)_auto_auto] md:items-end"

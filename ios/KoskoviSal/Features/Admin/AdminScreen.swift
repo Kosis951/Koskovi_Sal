@@ -135,6 +135,9 @@ struct AdminUser: Decodable, Identifiable, Hashable {
     // (nil: a server that cannot put accounts together yet).
     var partner: AdminPartner?
     var partnerAsked: [AdminPartner]?
+    // Whose lessons at the camps the parent's account shows too (nil: a server
+    // that does not know it yet).
+    var children: [String]?
 
     var id: String { username }
     var roleValue: Role? { Role(rawValue: role) }

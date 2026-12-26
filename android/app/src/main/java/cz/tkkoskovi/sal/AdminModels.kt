@@ -27,6 +27,9 @@ data class AdminUser(
     // (null: a server that cannot put accounts together yet).
     val partner: AdminPartner? = null,
     val partnerAsked: List<AdminPartner>? = null,
+    // Whose lessons at the camps the parent's account shows too (null: a
+    // server that does not know it yet).
+    val children: List<String>? = null,
 ) {
     val roleValue get() = Role.of(role)
 

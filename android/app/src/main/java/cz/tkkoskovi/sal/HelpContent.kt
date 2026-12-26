@@ -8,6 +8,7 @@ object HelpContent {
     const val VERSION = "1.2.7"
 
     val news = listOf(
+        "Rozpis soustředění: rodič uvidí na svém účtu i lekce svých dětí a druhý účet nepotřebuje. Správce doplní jméno dítěte ve Správě → Uživatelé do pole Děti.",
         "Rozpis soustředění: svoje lekce najdeš i tehdy, když má tvoje příjmení v přihlášce překlep, a neuvidíš místo nich lekce jmenovce.",
         "Přihlášky na soustředění: správce na webu u každé přihlášky vidí, komu se její lekce v rozpisu ukážou.",
         "Rozpis lekcí na soustředění: v části Odkaz pro cizí pár napíšeš jméno partnera a partnerky a pošleš jim odkaz. Bez účtu a přihlášení v něm uvidí svoje lekce, den po skončení soustředění se odkaz sám smaže.",
@@ -89,13 +90,13 @@ object HelpContent {
             "V novém oznámení vyber v části Hlasování Zájem o lekce a kolik lekcí může jeden člověk chtít nejvýš. Dny a jméno trenéra napiš do textu. Pod oznámením pak uvidíš, kdo má zájem (jménem a příjmením, pár na jednom řádku) a o kolik lekcí. Lekce páru se počítají jednou. Až budeš mít dost, klepni na Ukončit hlasování: odpovědi zůstanou, jen už nejdou měnit. Kdykoli ho můžeš znovu otevřít. Smazáním oznámení zmizí i odpovědi.",
             "/info"),
         HelpTopic("admin", Icons.Rounded.AdminPanelSettings, HelpAudience.Admin, false, "Pro správce", "Správa",
-            "Ve Správě najdeš akce a tréninky v sále, prázdniny, rozpis externího trenéra i žádosti k němu, soustředění, uživatele, Problémy a nápady a Historii změn. U uživatele můžeš upravit jméno a e-mail, poslat mu odkaz na nové heslo a v části Partner / partnerka ho spárovat s účtem partnera, i když si žádost neposlali. Oznámení v Infu jde poslat znovu jako upozornění.",
+            "Ve Správě najdeš akce a tréninky v sále, prázdniny, rozpis externího trenéra i žádosti k němu, soustředění, uživatele, Problémy a nápady a Historii změn. U uživatele můžeš upravit jméno a e-mail, poslat mu odkaz na nové heslo a v části Partner / partnerka ho spárovat s účtem partnera, i když si žádost neposlali. Oznámení v Infu jde poslat znovu jako upozornění. Rodiči v Uživatelích doplníš u jeho účtu do pole Děti jméno a příjmení dítěte a on v rozpisu soustředění uvidí i jeho lekce.",
             null),
         HelpTopic("camp-teaching", Icons.Rounded.EventNote, HelpAudience.All, false, "Učím na soustředění", "Info → Učím na soustředění",
             "Trenér tu vidí, koho a kdy na soustředění učí. Ukáže se to, když organizátor vybere v rozpisu tvůj účet, nebo když otevřeš odkaz, který ti poslal, a klepneš na Otevřít v aplikaci. Bez účtu pak aplikace ukazuje jen tvůj rozpis, tlačítkem Celá aplikace TK Koškovi se dostaneš i k ostatnímu. Odkaz jde vložit i ručně: v přihlášení klepni na Jsem externí trenér a mám odkaz. V den lekcí nahoře běží odpočet do konce lekce a na jejím konci přijde upozornění, kdo jde další. Vypneš to přepínačem Odpočet a upozornění na konec lekce. Když se rozpis během dne změní, otevři aplikaci, ať se načte nový.",
             "/info"),
         HelpTopic("camp-timetable", Icons.Rounded.Search, HelpAudience.All, true, "Rozpis soustředění", "Info → Rozpis soustředění",
-            "Když správce rozpis lekcí na soustředění zveřejní, uvidíš ho v Infu. Otevřeš ho i klepnutím na soustředění v Plánovaných akcích. Časy jsou pod sebou, den vybereš nahoře. Než soustředění začne, je u lekcí jen Lekce. Když se přihlásíš, uvidíš u svých lekcí svoje jméno a trenéra a nahoře je najdeš pod Tvoje lekce. Poznáme je podle příjmení v účtu, při stejném příjmení i podle prvního písmene jména, a taky podle spárovaného partnera a odeslané přihlášky. Od prvního dne soustředění vidí celý rozpis se jmény každý, i bez přihlášení, a do pole Najdi svoje jméno jde napsat tanečník nebo trenér. Páry jsou v něm podle příjmení.",
+            "Když správce rozpis lekcí na soustředění zveřejní, uvidíš ho v Infu. Otevřeš ho i klepnutím na soustředění v Plánovaných akcích. Časy jsou pod sebou, den vybereš nahoře. Než soustředění začne, je u lekcí jen Lekce. Když se přihlásíš, uvidíš u svých lekcí svoje jméno a trenéra a nahoře je najdeš pod Tvoje lekce. Poznáme je podle příjmení v účtu, při stejném příjmení i podle prvního písmene jména, a taky podle spárovaného partnera a odeslané přihlášky. Rodič tu má i lekce dětí, které mu k účtu přidal správce. Od prvního dne soustředění vidí celý rozpis se jmény každý, i bez přihlášení, a do pole Najdi svoje jméno jde napsat tanečník nebo trenér. Páry jsou v něm podle příjmení.",
             "/info"),
     )
 }

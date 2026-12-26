@@ -1117,6 +1117,9 @@ private fun AdminUsers(onBack: () -> Unit) {
                             maxLines = 1,
                         )
                         user.partner?.let { Text("v páru: ${it.name}", color = P.inkMuted, fontSize = 12.sp, maxLines = 1) }
+                        user.children?.takeIf { it.isNotEmpty() }?.let {
+                            Text("děti: ${it.joinToString(", ")}", color = P.inkMuted, fontSize = 12.sp, maxLines = 1)
+                        }
                         if (user.lacksSurname) {
                             Text("bez příjmení", color = P.cleanup.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
@@ -1173,6 +1176,9 @@ private fun UserSheet(user: AdminUser?, users: List<AdminUser>, mailOn: Boolean,
     // The account's partner once saved (empty: none).
     val currentPartner = user?.partner?.username.orEmpty()
     var partner by remember { mutableStateOf(currentPartner) }
+    // The children's names, separated by commas.
+    val currentChildren = user?.children.orEmpty().joinToString(", ")
+    var children by remember { mutableStateOf(currentChildren) }
     var linkMessage by remember { mutableStateOf<String?>(null) }
     val isMainAdmin = user?.roleValue == Role.admin
 
@@ -1195,13 +1201,15 @@ private fun UserSheet(user: AdminUser?, users: List<AdminUser>, mailOn: Boolean,
             val wantedLast = lastName.trim().replace(Regex("\\s+"), " ")
             val changesName = user != null && (wantedFirst != user.firstName.orEmpty() || wantedLast != user.lastName.orEmpty())
             val changesPartner = user?.partnerAsked != null && partner != currentPartner
+            val wantedChildren = children.trim().replace(Regex("\\s+"), " ")
+            val changesChildren = user?.children != null && wantedChildren != currentChildren
             val post = mutableMapOf<String, Any?>("username" to name)
             if (user == null) post["role"] = role
             if (password.isNotEmpty()) post["password"] = password
 
             if (password.isNotEmpty() && password.length < 8) {
                 error = "Heslo musí mít aspoň 8 znaků."
-            } else if (!changesRights && !changesMember && !changesEmail && !changesName && !changesPartner && post.size == 1) {
+            } else if (!changesRights && !changesMember && !changesEmail && !changesName && !changesPartner && !changesChildren && post.size == 1) {
                 onDismiss()
             } else {
                 working = true
@@ -1246,6 +1254,13 @@ private fun UserSheet(user: AdminUser?, users: List<AdminUser>, mailOn: Boolean,
                                 ).message ?: "Pár je uložený."
                             }
                         }
+                        if (changesChildren) {
+                            messages += Api.send<MessageResponse>(
+                                "PATCH",
+                                "/api/admin-users",
+                                mapOf("children" to wantedChildren, "username" to name),
+                            ).message ?: "Děti jsou uložené."
+                        }
                         if (post.size > 1) {
                             messages += Api.send<MessageResponse>("POST", "/api/admin-users", post).message ?: "Uloženo."
                         }
@@ -1274,6 +1289,12 @@ private fun UserSheet(user: AdminUser?, users: List<AdminUser>, mailOn: Boolean,
             Card { Field("Přihlašovací jméno", username, { username = it }, placeholder = "jméno") }
         }
         if (user?.partnerAsked != null) PartnerPicker(user, users, partner) { partner = it }
+        if (user?.children != null) {
+            Card {
+                Field("Děti (jméno a příjmení)", children, { children = it }, placeholder = "Jana Malá, Petr Malý")
+                FieldNote("Rodič uvidí v rozpisu soustředění i lekce svých dětí, druhý účet nepotřebuje. Jméno napiš tak, jak je v přihlášce, víc dětí odděl čárkou.")
+            }
+        }
         if (user != null && !isMainAdmin) {
             Card {
                 Field("E-mail", email, { email = it }, placeholder = "jana@seznam.cz", keyboard = KeyboardType.Email)

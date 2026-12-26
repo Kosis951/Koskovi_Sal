@@ -146,9 +146,11 @@ export function createRegistrationLookup(registrations: Registration[], users = 
     }
 
     // Only the surname was written: among namesakes, not the one who dances
-    // with somebody else.
+    // with somebody else, nor the one who is there under the whole name.
     if (person.first.length === 0) {
-      return sure(only(namesakes.length > 1 && other ? namesakes.filter(({ partner }) => !partner) : namesakes));
+      const single = namesakes.length > 1 && other ? namesakes.filter(({ partner }) => !partner) : namesakes;
+
+      return sure(only(single.length > 1 ? single.filter(({ key }) => !taken.has(key)) : single));
     }
 
     const near = namesakes.filter(({ first }) => isNear(person.first, first));

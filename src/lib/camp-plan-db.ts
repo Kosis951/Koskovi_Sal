@@ -191,7 +191,8 @@ function publishedPlan(campId: string, { access, tokens = [] }: TimetableViewer)
   const tokenOf = getPaymentTokens(camp.id);
   const guests = getCampGuests(camp.id);
   const opened = guests.filter(({ token }) => tokens.includes(token));
-  const { ofAccount, ofGuest } = registrationsAtCamp(registrations, guests);
+  const { ofAccount, ofChildren, ofGuest } = registrationsAtCamp(registrations, guests);
+  const isParent = access !== null && ofChildren(access.username).length > 0;
   const mine = new Set([
     ...(access ? ofAccount(access.username) : []),
     ...opened.flatMap(ofGuest),
@@ -212,7 +213,7 @@ function publishedPlan(campId: string, { access, tokens = [] }: TimetableViewer)
     : isManager
       ? `Jména teď vidíš jen jako správce. Ostatní mají u lekcí jen Lekce a svoje jméno u svých. ${whole}`
       : plan.lessons.some((lesson) => mine.has(lesson.registrationId))
-        ? `Tvoje lekce jsou zvýrazněné. ${whole}`
+        ? `${isParent ? "Lekce tvoje i tvých dětí" : "Tvoje lekce"} jsou zvýrazněné. ${whole}`
         : mine.size > 0
           ? `V rozpisu teď žádnou lekci nemáš. ${whole}`
           : opened.length > 0

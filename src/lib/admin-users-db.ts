@@ -579,6 +579,8 @@ function removeAccountData(key: string, name: string) {
     }
   }
 
+  db.prepare("DELETE FROM account_children WHERE account = ?").run(key);
+
   // The diaries of their couples, and the trainer's access to others'.
   for (const row of db.prepare("SELECT DISTINCT couple FROM diary_entries UNION SELECT DISTINCT couple FROM diary_trainers").all() as {
     couple: string;

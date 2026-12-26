@@ -16,6 +16,8 @@ import {
   upsertAdminUserPassword,
   upsertAdminUserRole,
 } from "@/lib/admin-users-db";
+import { childrenAtCamps } from "@/lib/camp-guests-db";
+import { getChildren, setChildren } from "@/lib/children-db";
 import { isMailOn } from "@/lib/mail";
 import { getPairing, setPartnership } from "@/lib/partners-db";
 import { rolePermissions, sanitizePermissions } from "@/lib/permissions";
@@ -39,6 +41,7 @@ export async function GET() {
   const canManage = can.manageUsers(auth.access);
   const users = await getAdminUsers();
   const pairing = canManage ? getPairing() : undefined;
+  const children = getChildren();
 
   return NextResponse.json(
     {
@@ -54,7 +57,12 @@ export async function GET() {
             const pair = pairing.get(normalizeUsername(user.username));
 
             // Whose request still waits for the other one.
-            return { ...user, partner: pair?.partner, partnerAsked: pair?.asked ?? [] };
+            return {
+              ...user,
+              children: children.get(normalizeUsername(user.username)) ?? [],
+              partner: pair?.partner,
+              partnerAsked: pair?.asked ?? [],
+            };
           })
         : users.map((user) => ({ ...user, email: undefined })),
     },
@@ -65,7 +73,9 @@ export async function GET() {
 // { username, role, permissions } – the account's sections (role: the preset
 // it is based on); or { username, trainerRequest: "approve" | "decline" }; or
 // { username, clubMember: boolean } – the "TK Koškovi" label, on any account;
-// or { username, partner } – the other account of the couple ("": apart).
+// or { username, partner } – the other account of the couple ("": apart);
+// or { username, children: "Jana Malá, Petr Malý" } – whose lessons at the
+// camps the parent's account shows too ("": nobody's).
 // The main administrator's account and one's own stay as they are.
 export async function PATCH(request: NextRequest) {
   const auth = await requireUserManager();
@@ -161,6 +171,44 @@ export async function PATCH(request: NextRequest) {
     }
 
     return NextResponse.json({ message: result.message });
+  }
+
+  if (typeof payload?.children === "string") {
+    const account = (await getAdminUsers()).find((user) => normalizeUsername(user.username) === normalizeUsername(username));
+    const names = [...new Set(payload.children.split(/[,;\n]/).map((name) => name.replace(/\s+/g, " ").trim()))].filter(Boolean);
+
+    if (!account) {
+      return NextResponse.json({ message: "Uživatel nenalezen." }, { status: 404 });
+    }
+
+    // A surname alone would find anybody of that name.
+    if (names.some((name) => !name.includes(" ") || name.length > maxNameLength * 2)) {
+      return NextResponse.json({ message: "U každého dítěte napiš jméno i příjmení, víc dětí odděl čárkou." }, { status: 400 });
+    }
+
+    if (names.length > 8) {
+      return NextResponse.json({ message: "K účtu jde přidat nejvýš 8 dětí." }, { status: 400 });
+    }
+
+    setChildren(account.username, names);
+    logAdminAction(actor, "account.update", account.username, { note: names.length > 0 ? `děti: ${names.join(", ")}` : "bez dětí" });
+
+    const parent = createNameLookup().fullName(account.username);
+    const camps = childrenAtCamps(account.username);
+    const found = camps.filter((camp) => camp.names.length > 0);
+
+    return NextResponse.json({
+      message:
+        names.length === 0
+          ? `${parent} už nevidí lekce žádného dítěte.`
+          : `${parent} uvidí i lekce: ${names.join(", ")}. ${
+              found.length > 0
+                ? found.map((camp) => `${camp.title}: ${camp.names.join(", ")}.`).join(" ")
+                : camps.length > 0
+                  ? "V přihláškách na soustředění ale takové jméno zatím není, zkontroluj ho."
+                  : ""
+            }`.trim(),
+    });
   }
 
   if (typeof payload?.clubMember === "boolean") {
