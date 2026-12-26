@@ -11,7 +11,7 @@ enum Demo {
         guard let index = arguments.firstIndex(of: "-tab"), index + 1 < arguments.count else { return nil }
         switch arguments[index + 1] {
         case "lessons": return .lessons
-        case "schedule": return .lessons
+        case "schedule", "market": return .lessons
         case "admin": return .admin
         case "info": return .info
         case "account": return .account
@@ -20,7 +20,11 @@ enum Demo {
     }
 
     static var lessonsSection: LessonsSection? {
-        value(of: "-tab") == "schedule" ? .schedule : nil
+        switch value(of: "-tab") {
+        case "schedule": return .schedule
+        case "market": return .market
+        default: return nil
+        }
     }
 
     // A window to open right away ("register", "payment", "admin-camps"…).
@@ -196,6 +200,31 @@ enum Demo {
             trainer: "jirka",
             trainerName: "Jirka",
             viewerPartner: "Martin"
+        )
+    }
+
+    // Somebody offers one lesson for another and somebody sells theirs.
+    static var market: MarketBoard {
+        func lesson(_ id: String, _ trainer: String, _ offset: Int, _ start: String) -> MarketLesson {
+            MarketLesson(id: id, trainer: trainer, date: day(offset), start: start, end: Dates.time(Dates.minutes(start) + 45))
+        }
+        func offer(_ id: String, _ lesson: MarketLesson, _ kind: String, price: Int? = nil) -> MarketOffer {
+            MarketOffer(
+                id: id, lesson: lesson, kind: kind, price: price, mine: false,
+                requestedByMe: false, reserved: false, requestId: nil, counterpart: nil
+            )
+        }
+
+        return MarketBoard(
+            offers: [
+                offer("o1", lesson("m1", "jirka", 4, "18:00"), "swap"),
+                offer("o2", lesson("m2", "sarka", 6, "17:00"), "transfer", price: 800),
+            ],
+            myLessons: [lesson("l1", "jirka", 1, "17:00")],
+            trainers: [
+                MarketTrainer(trainer: "jirka", name: "Jirka", following: true),
+                MarketTrainer(trainer: "sarka", name: "Šárka", following: false),
+            ]
         )
     }
 

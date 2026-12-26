@@ -76,6 +76,10 @@ struct RootView: View {
         .task { await info.load() }
         .task { await CampModel.shared.load() }
         .task { await AppUpdate.shared.check() }
+        .task {
+            // For the previews: the guide at the step about Demo.part.
+            if Demo.opens == "tour" { TourModel.shared.start(at: Demo.part.flatMap { TourTarget(rawValue: $0) }) }
+        }
         .overlay(alignment: .bottom) { AppUpdateBar().ignoresSafeArea(.keyboard) }
         // What's new, once after an update.
         .modifier(HelpOnUpdate())

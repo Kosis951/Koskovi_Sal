@@ -2,6 +2,7 @@
   "version": "1.2.7",
   "news": {
     "1.2.7": [
+      "Průvodce aplikací ti v Burze lekcí ukáže smyšlené nabídky, ať vidíš, jak burza vypadá. Skutečné nabídky se vrátí hned po průvodci.",
       "Rozpis soustředění: rodič uvidí na svém účtu i lekce svých dětí a druhý účet nepotřebuje. Správce doplní jméno dítěte ve Správě → Uživatelé do pole Děti.",
       "Rozpis soustředění: svoje lekce najdeš i tehdy, když má tvoje příjmení v přihlášce překlep, a neuvidíš místo nich lekce jmenovce.",
       "Přihlášky na soustředění: správce na webu u každé přihlášky vidí, komu se její lekce v rozpisu ukážou.",
@@ -406,6 +407,7 @@
     },
     {
       "path": "/burza-lekci",
+      "target": "market",
       "title": "Burza lekcí",
       "text": "Nemůžeš na lekci? V Burze ji nabídni k výměně, přenechej ji nebo prodej. Vyber si trenéry, jejichž nabídky chceš sledovat, a přijde ti upozornění."
     },

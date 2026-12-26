@@ -77,7 +77,7 @@ import kotlin.math.roundToInt
 // in the iPhone app: it goes through the tabs, darkens the screen around one
 // thing at a time and explains it, on made-up data.
 
-enum class TourTarget { HallStatus, CalendarCard, DayCard, Lessons, ScheduleMine, Info, Settings, Partner }
+enum class TourTarget { HallStatus, CalendarCard, DayCard, Lessons, ScheduleMine, Market, Info, Settings, Partner }
 
 data class TourStep(
     // The screen, by its web address.
@@ -148,6 +148,7 @@ object Tour {
             path == "/api/lessons" -> SampleData.TRAINERS
             path.startsWith("/api/lessons/") -> SampleData.calendar(manage = false)
             path == "/api/rozpis" -> SampleData.schedule(mine = true)
+            path == "/api/lesson-market" -> SampleData.market()
             path == "/api/info" -> SampleData.info(canEdit = false)
             path == "/api/account/partners" -> SampleData.PARTNERS
             else -> null

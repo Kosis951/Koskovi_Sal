@@ -4,6 +4,7 @@ extension HelpTopic {
     static let version = "1.2.7"
 
     static let news: [String] = [
+        "Průvodce aplikací ti v Burze lekcí ukáže smyšlené nabídky, ať vidíš, jak burza vypadá. Skutečné nabídky se vrátí hned po průvodci.",
         "Rozpis soustředění: rodič uvidí na svém účtu i lekce svých dětí a druhý účet nepotřebuje. Správce doplní jméno dítěte ve Správě → Uživatelé do pole Děti.",
         "Rozpis soustředění: svoje lekce najdeš i tehdy, když má tvoje příjmení v přihlášce překlep, a neuvidíš místo nich lekce jmenovce.",
         "Přihlášky na soustředění: správce na webu u každé přihlášky vidí, komu se její lekce v rozpisu ukážou.",
