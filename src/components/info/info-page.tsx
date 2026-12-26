@@ -113,7 +113,8 @@ export function InfoPage({
   teaching,
   timetables,
 }: {
-  competitions: WeekendCompetitions;
+  // Null: the account sees only the camps.
+  competitions: WeekendCompetitions | null;
   initialSession: HeaderSession;
   newKind?: AnnouncementKind;
   overview: InfoOverview;
@@ -187,8 +188,8 @@ export function InfoPage({
         <div className="mx-auto grid max-w-3xl grid-cols-1 gap-5">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <p className={eyebrow}>Co se děje v klubu</p>
-              <h1 className="mt-1 text-2xl font-black sm:text-3xl">Info</h1>
+              <p className={eyebrow}>{competitions ? "Co se děje v klubu" : "TK Koškovi"}</p>
+              <h1 className="mt-1 text-2xl font-black sm:text-3xl">{competitions ? "Info" : "Soustředění"}</h1>
             </div>
             {canEdit ? (
               <button className={buttonPrimary} onClick={() => setDraft(emptyDraft)} type="button">
@@ -209,31 +210,33 @@ export function InfoPage({
 
           {session && can.haveLessonCalendar(session) ? <StudentsCard /> : null}
 
-          <section className="grid gap-2.5" aria-label="Právě teď">
-            {overview.schedule ? (
-              <NowCard
-                href="/rozpis"
-                icon={ClipboardList}
-                text={formatRange(overview.schedule.from, overview.schedule.to)}
-                title={overview.schedule.title}
-              />
-            ) : null}
-            {overview.today.length > 0 ? (
-              <NowCard
-                href="/"
-                icon={overview.today.every((item) => item.kind === "cancelled") ? CalendarX2 : CalendarDays}
-                text={overview.today
-                  .map((item) => `${item.kind === "cancelled" ? "odpadá " : ""}${item.start}–${item.end} ${item.title}`)
-                  .join(" · ")}
-                title="Dnes v sále"
-              />
-            ) : null}
-            {isQuiet ? (
-              <p className="rounded-xl border border-dashed border-line-strong px-4 py-4 text-sm text-ink-muted">
-                Dnes v sále nic mimořádného a žádný externí trenér se teď nechystá.
-              </p>
-            ) : null}
-          </section>
+          {competitions ? (
+            <section className="grid gap-2.5" aria-label="Právě teď">
+              {overview.schedule ? (
+                <NowCard
+                  href="/rozpis"
+                  icon={ClipboardList}
+                  text={formatRange(overview.schedule.from, overview.schedule.to)}
+                  title={overview.schedule.title}
+                />
+              ) : null}
+              {overview.today.length > 0 ? (
+                <NowCard
+                  href="/"
+                  icon={overview.today.every((item) => item.kind === "cancelled") ? CalendarX2 : CalendarDays}
+                  text={overview.today
+                    .map((item) => `${item.kind === "cancelled" ? "odpadá " : ""}${item.start}–${item.end} ${item.title}`)
+                    .join(" · ")}
+                  title="Dnes v sále"
+                />
+              ) : null}
+              {isQuiet ? (
+                <p className="rounded-xl border border-dashed border-line-strong px-4 py-4 text-sm text-ink-muted">
+                  Dnes v sále nic mimořádného a žádný externí trenér se teď nechystá.
+                </p>
+              ) : null}
+            </section>
+          ) : null}
 
           {timetables.length > 0 ? (
             <section className="grid gap-2.5">
@@ -253,7 +256,7 @@ export function InfoPage({
             </section>
           ) : null}
 
-          <CompetitionsSection data={competitions} />
+          {competitions ? <CompetitionsSection data={competitions} /> : null}
 
           <MyCampsSection hidden={overview.hiddenMine} mine={overview.mine} />
 
@@ -274,59 +277,61 @@ export function InfoPage({
             </section>
           ) : null}
 
-          <section className="grid gap-3">
-            <h2 className="text-lg font-black">Oznámení</h2>
-            {overview.announcements.length === 0 ? (
-              <p className="rounded-xl border border-line bg-surface px-5 py-8 text-center text-sm text-ink-muted">
-                Zatím tu žádné oznámení není.
-              </p>
-            ) : (
-              overview.announcements.map((item) => (
-                <AnnouncementCard
-                  actions={
-                    canEdit ? (
-                      <>
-                        <button
-                          aria-label={`Upravit: ${item.title}`}
-                          className="inline-flex h-9 w-9 items-center justify-center rounded-full text-ink-muted transition hover:bg-subtle hover:text-ink"
-                          onClick={() =>
-                            setDraft({
-                              ...item,
-                              poll: item.poll?.lessons ? { lessons: item.poll.lessons } : (item.poll?.options ?? null),
-                              push: false,
-                            })
-                          }
-                          type="button"
-                        >
-                          <Pencil size={16} />
-                        </button>
-                        <button
-                          aria-label={`Poslat znovu upozornění: ${item.title}`}
-                          className="inline-flex h-9 w-9 items-center justify-center rounded-full text-ink-muted transition hover:bg-subtle hover:text-ink"
-                          onClick={() => setResending(item)}
-                          title="Poslat znovu upozornění"
-                          type="button"
-                        >
-                          <BellRing size={16} />
-                        </button>
-                        <button
-                          aria-label={`Smazat: ${item.title}`}
-                          className="inline-flex h-9 w-9 items-center justify-center rounded-full text-ink-muted transition hover:bg-busy hover:text-busy-ink"
-                          onClick={() => setDeleting(item)}
-                          type="button"
-                        >
-                          <Trash2 size={16} />
-                        </button>
-                      </>
-                    ) : null
-                  }
-                  isSignedIn={Boolean(session)}
-                  item={item}
-                  key={item.id}
-                />
-              ))
-            )}
-          </section>
+          {competitions ? (
+            <section className="grid gap-3">
+              <h2 className="text-lg font-black">Oznámení</h2>
+              {overview.announcements.length === 0 ? (
+                <p className="rounded-xl border border-line bg-surface px-5 py-8 text-center text-sm text-ink-muted">
+                  Zatím tu žádné oznámení není.
+                </p>
+              ) : (
+                overview.announcements.map((item) => (
+                  <AnnouncementCard
+                    actions={
+                      canEdit ? (
+                        <>
+                          <button
+                            aria-label={`Upravit: ${item.title}`}
+                            className="inline-flex h-9 w-9 items-center justify-center rounded-full text-ink-muted transition hover:bg-subtle hover:text-ink"
+                            onClick={() =>
+                              setDraft({
+                                ...item,
+                                poll: item.poll?.lessons ? { lessons: item.poll.lessons } : (item.poll?.options ?? null),
+                                push: false,
+                              })
+                            }
+                            type="button"
+                          >
+                            <Pencil size={16} />
+                          </button>
+                          <button
+                            aria-label={`Poslat znovu upozornění: ${item.title}`}
+                            className="inline-flex h-9 w-9 items-center justify-center rounded-full text-ink-muted transition hover:bg-subtle hover:text-ink"
+                            onClick={() => setResending(item)}
+                            title="Poslat znovu upozornění"
+                            type="button"
+                          >
+                            <BellRing size={16} />
+                          </button>
+                          <button
+                            aria-label={`Smazat: ${item.title}`}
+                            className="inline-flex h-9 w-9 items-center justify-center rounded-full text-ink-muted transition hover:bg-busy hover:text-busy-ink"
+                            onClick={() => setDeleting(item)}
+                            type="button"
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        </>
+                      ) : null
+                    }
+                    isSignedIn={Boolean(session)}
+                    item={item}
+                    key={item.id}
+                  />
+                ))
+              )}
+            </section>
+          ) : null}
         </div>
       </main>
 

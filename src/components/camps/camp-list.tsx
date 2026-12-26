@@ -57,7 +57,7 @@ export function CampList({
       <AppHeader activeTab="info" onLogout={logout} session={session} />
       <main className={`${pageContainer} py-5 lg:py-8`}>
         <div className="mx-auto grid max-w-3xl grid-cols-1 gap-5">
-          <BackToInfo />
+          <BackToInfo session={session} />
           <div>
             <p className={eyebrow}>Přihlášky</p>
             <h1 className="mt-1 text-2xl font-black sm:text-3xl">Soustředění</h1>

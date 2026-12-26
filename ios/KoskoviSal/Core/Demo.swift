@@ -41,7 +41,17 @@ enum Demo {
 
     static let session = value(of: "-tab") == "admin"
         ? SessionInfo(authenticated: true, displayName: "Petr Správce", role: "admin", username: "spravce")
+        : part == "guest" ? guest
         : SessionInfo(authenticated: true, displayName: "Tereza Nováková", role: "viewer", username: "tereza", scheduleName: "Novák")
+
+    // An account from a camp's registration ("-part guest").
+    private static var guest: SessionInfo {
+        SessionInfo(
+            authenticated: true, displayName: "Karel Cizí", role: "viewer", username: "karel",
+            permissions: Permissions(hall: "view", lessons: "none", schedule: "view", news: "none", users: "none", stats: "none"),
+            temporaryUntil: day(22)
+        )
+    }
 
     private static var today: String { Dates.todayKey() }
 
@@ -285,6 +295,7 @@ enum Demo {
             CampSection(id: "s2", title: "Podmínky účasti", text: "Dodržovat stanovený plán."),
         ]
         camp.asksHealth = true
+        camp.takesLogin = true
         camp.payBy = day(12)
         camp.places = 40
         camp.isOpen = true

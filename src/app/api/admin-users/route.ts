@@ -23,6 +23,7 @@ import { getPairing, setPartnership } from "@/lib/partners-db";
 import { rolePermissions, sanitizePermissions } from "@/lib/permissions";
 import { emailMessage, isEmail } from "@/lib/registration";
 import { countUserDevices, sendToUsers } from "@/lib/push";
+import { getTemporaryAccounts, temporaryUntil } from "@/lib/temporary-accounts-db";
 
 export const dynamic = "force-dynamic";
 
@@ -39,7 +40,12 @@ export async function GET() {
   }
 
   const canManage = can.manageUsers(auth.access);
-  const users = await getAdminUsers();
+  const temporary = getTemporaryAccounts();
+  const users = (await getAdminUsers()).map((user) => ({
+    ...user,
+    // From a camp's registration: the last day before it is deleted.
+    temporaryUntil: temporary.get(normalizeUsername(user.username)),
+  }));
   const pairing = canManage ? getPairing() : undefined;
   const children = getChildren();
 
@@ -212,6 +218,8 @@ export async function PATCH(request: NextRequest) {
   }
 
   if (typeof payload?.clubMember === "boolean") {
+    const wasTemporary = temporaryUntil(username) !== null;
+
     if (!(await setClubMember({ actor, clubMember: payload.clubMember, username }))) {
       return NextResponse.json({ message: "Uživatel nenalezen." }, { status: 404 });
     }
@@ -222,7 +230,7 @@ export async function PATCH(request: NextRequest) {
 
     return NextResponse.json({
       message: payload.clubMember
-        ? `${username} má označení TK Koškovi.`
+        ? `${username} má označení TK Koškovi.${wasTemporary ? " Účet už není dočasný, zůstane." : ""}`
         : `${username} už nemá označení TK Koškovi.`,
     });
   }
@@ -279,7 +287,10 @@ export async function PATCH(request: NextRequest) {
     note: [previousRole !== role ? `role ${previousRole} → ${role}` : "", ...changes].filter(Boolean).join(", ") || "práva beze změny",
   });
 
-  return NextResponse.json({ message: "Práva jsou uložená.", user });
+  return NextResponse.json({
+    message: user.isKept ? "Práva jsou uložená. Účet už není dočasný, zůstane." : "Práva jsou uložená.",
+    user,
+  });
 }
 
 export async function POST(request: NextRequest) {

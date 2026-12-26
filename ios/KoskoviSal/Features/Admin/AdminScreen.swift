@@ -138,6 +138,8 @@ struct AdminUser: Decodable, Identifiable, Hashable {
     // Whose lessons at the camps the parent's account shows too (nil: a server
     // that does not know it yet).
     var children: [String]?
+    // From a camp's registration: the last day before it is deleted.
+    var temporaryUntil: String?
 
     var id: String { username }
     var roleValue: Role? { Role(rawValue: role) }

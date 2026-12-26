@@ -8,6 +8,8 @@ object HelpContent {
     const val VERSION = "1.2.7"
 
     val news = listOf(
+        "Přihláška na soustředění: kdo nemá účet TK Koškovi, zvolí si rovnou v přihlášce přihlašovací jméno a heslo. V aplikaci pak má záložku Soustředění s rozpisem a svými lekcemi. Po skončení soustředění se účet sám smaže.",
+        "Uživatelé: u účtu z přihlášky na soustředění správce vidí, kdy se smaže. Natrvalo zůstane, když ho označí TK Koškovi nebo mu změní práva.",
         "Průvodce aplikací ti v Burze lekcí ukáže smyšlené nabídky, ať vidíš, jak burza vypadá. Skutečné nabídky se vrátí hned po průvodci.",
         "Rozpis soustředění: rodič uvidí na svém účtu i lekce svých dětí a druhý účet nepotřebuje. Správce doplní jméno dítěte ve Správě → Uživatelé do pole Děti.",
         "Rozpis soustředění: svoje lekce najdeš i tehdy, když má tvoje příjmení v přihlášce překlep, a neuvidíš místo nich lekce jmenovce.",
@@ -70,7 +72,7 @@ object HelpContent {
             "Najdeš tu deníky párů, které si tě vybraly jako trenéra. Ke každému záznamu můžeš připsat poznámku, pár ji uvidí v části Od trenéra. Můžeš jim zapsat i tréninkový plán.",
             "/profil"),
         HelpTopic("camps", Icons.Rounded.Hiking, HelpAudience.All, false, "Soustředění", "Info → Plánované akce",
-            "Přihlášku na soustředění otevřeš v Infu v Plánovaných akcích. Odeslané přihlášky najdeš v Infu pod Moje přihlášky, i s platbou přes QR kód a se svými lekcemi z rozpisu soustředění. Přihlášku můžeš zrušit i sám/sama, storno se počítá podle počtu dní předem. Přihlášky, které tam vidět nechceš, skryješ ikonou oka nebo tlačítkem Skrýt všechny; platí dál a najdeš je pod Skryté přihlášky.",
+            "Přihlášku na soustředění otevřeš v Infu v Plánovaných akcích. Nemáš účet? V přihlášce si v části Přihlášení do aplikace zvolíš přihlašovací jméno a heslo. Místo Infa pak máš záložku Soustředění s rozpisem, svými lekcemi a přihláškou a po skončení soustředění se účet sám smaže. Odeslané přihlášky najdeš v Infu pod Moje přihlášky, i s platbou přes QR kód a se svými lekcemi z rozpisu soustředění. Přihlášku můžeš zrušit i sám/sama, storno se počítá podle počtu dní předem. Přihlášky, které tam vidět nechceš, skryješ ikonou oka nebo tlačítkem Skrýt všechny; platí dál a najdeš je pod Skryté přihlášky.",
             "/info"),
         HelpTopic("partner", Icons.Rounded.People, HelpAudience.Dancer, false, "Partner/ka", "Účet",
             "Tančíte každý na svůj účet? V Účtu si najdi partnera nebo partnerku. Pak uvidíte lekce i deník společně a zájem o lekce dáváte za oba.",
@@ -91,7 +93,7 @@ object HelpContent {
             "V novém oznámení vyber v části Hlasování Zájem o lekce a kolik lekcí může jeden člověk chtít nejvýš. Dny a jméno trenéra napiš do textu. Pod oznámením pak uvidíš, kdo má zájem (jménem a příjmením, pár na jednom řádku) a o kolik lekcí. Lekce páru se počítají jednou. Až budeš mít dost, klepni na Ukončit hlasování: odpovědi zůstanou, jen už nejdou měnit. Kdykoli ho můžeš znovu otevřít. Smazáním oznámení zmizí i odpovědi.",
             "/info"),
         HelpTopic("admin", Icons.Rounded.AdminPanelSettings, HelpAudience.Admin, false, "Pro správce", "Správa",
-            "Ve Správě najdeš akce a tréninky v sále, prázdniny, rozpis externího trenéra i žádosti k němu, soustředění, uživatele, Problémy a nápady a Historii změn. U uživatele můžeš upravit jméno a e-mail, poslat mu odkaz na nové heslo a v části Partner / partnerka ho spárovat s účtem partnera, i když si žádost neposlali. Oznámení v Infu jde poslat znovu jako upozornění. Rodiči v Uživatelích doplníš u jeho účtu do pole Děti jméno a příjmení dítěte a on v rozpisu soustředění uvidí i jeho lekce.",
+            "Ve Správě najdeš akce a tréninky v sále, prázdniny, rozpis externího trenéra i žádosti k němu, soustředění, uživatele, Problémy a nápady a Historii změn. U uživatele můžeš upravit jméno a e-mail, poslat mu odkaz na nové heslo a v části Partner / partnerka ho spárovat s účtem partnera, i když si žádost neposlali. Oznámení v Infu jde poslat znovu jako upozornění. Rodiči v Uživatelích doplníš u jeho účtu do pole Děti jméno a příjmení dítěte a on v rozpisu soustředění uvidí i jeho lekce. Účty z přihlášek na soustředění mají u sebe datum, po kterém se samy smažou. Natrvalo je necháš tak, že je označíš TK Koškovi nebo jim změníš práva. V právech u Info (oznámení) znamená Jen soustředění, že účet nevidí oznámení ani soutěže.",
             null),
         HelpTopic("camp-teaching", Icons.Rounded.EventNote, HelpAudience.All, false, "Učím na soustředění", "Info → Učím na soustředění",
             "Trenér tu vidí, koho a kdy na soustředění učí. Ukáže se to, když organizátor vybere v rozpisu tvůj účet, nebo když otevřeš odkaz, který ti poslal, a klepneš na Otevřít v aplikaci. Bez účtu pak aplikace ukazuje jen tvůj rozpis, tlačítkem Celá aplikace TK Koškovi se dostaneš i k ostatnímu. Odkaz jde vložit i ručně: v přihlášení klepni na Jsem externí trenér a mám odkaz. V den lekcí nahoře běží odpočet do konce lekce a na jejím konci přijde upozornění, kdo jde další. Vypneš to přepínačem Odpočet a upozornění na konec lekce. Když se rozpis během dne změní, otevři aplikaci, ať se načte nový.",

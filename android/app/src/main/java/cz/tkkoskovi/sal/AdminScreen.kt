@@ -1116,6 +1116,9 @@ private fun AdminUsers(onBack: () -> Unit) {
                             fontSize = 12.sp,
                             maxLines = 1,
                         )
+                        user.temporaryUntil?.let {
+                            Text("dočasný, smaže se po ${Dates.shortDay(it)}", color = P.cleanup.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
                         user.partner?.let { Text("v páru: ${it.name}", color = P.inkMuted, fontSize = 12.sp, maxLines = 1) }
                         user.children?.takeIf { it.isNotEmpty() }?.let {
                             Text("děti: ${it.joinToString(", ")}", color = P.inkMuted, fontSize = 12.sp, maxLines = 1)
@@ -1279,6 +1282,10 @@ private fun UserSheet(user: AdminUser?, users: List<AdminUser>, mailOn: Boolean,
                 if (isMainAdmin) user.email?.let { InfoLine("E-mail", it) }
                 user.createdAt?.let { InfoLine("Vytvořen", Dates.dateTime(it)) }
                 user.createdBy?.let { InfoLine("Kým / jak", it) }
+                user.temporaryUntil?.let {
+                    InfoLine("Smaže se po", Dates.shortDay(it))
+                    FieldNote("Natrvalo zůstane, když ho označíš TK Koškovi nebo mu změníš práva.")
+                }
             }
             Card {
                 Field("Jméno", firstName, { firstName = it }, placeholder = "Jana")

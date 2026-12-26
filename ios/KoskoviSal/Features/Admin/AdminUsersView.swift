@@ -101,6 +101,10 @@ struct AdminUsersView: View {
                                 if let partner = user.partner {
                                     Text("v páru: \(partner.name)").font(.caption).foregroundStyle(Theme.inkMuted).lineLimit(1)
                                 }
+                                if let until = user.temporaryUntil {
+                                    Text("dočasný, smaže se po \(Dates.shortDay(until))")
+                                        .font(.caption.weight(.semibold)).foregroundStyle(Theme.cleanup.ink)
+                                }
                                 if let children = user.children, !children.isEmpty {
                                     Text("děti: \(children.joined(separator: ", "))").font(.caption).foregroundStyle(Theme.inkMuted).lineLimit(1)
                                 }
@@ -245,6 +249,10 @@ struct AdminUserEditView: View {
                     InfoLine(label: "Přihlašovací jméno", value: user.username)
                     if let created = user.createdAt { InfoLine(label: "Vytvořen", value: Dates.dateTime(created)) }
                     if let by = user.createdBy { InfoLine(label: "Kým / jak", value: by) }
+                    if let until = user.temporaryUntil {
+                        InfoLine(label: "Smaže se po", value: Dates.shortDay(until))
+                        FieldNote(text: "Natrvalo zůstane, když ho označíš TK Koškovi nebo mu změníš práva.")
+                    }
                 }
                 .card()
                 VStack(alignment: .leading, spacing: 10) {

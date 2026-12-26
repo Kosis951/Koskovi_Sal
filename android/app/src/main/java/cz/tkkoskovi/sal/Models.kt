@@ -18,6 +18,8 @@ data class SessionInfo(
     val trainerRequest: String? = null,
     // Labelled "TK Koškovi": a member of the club.
     val clubMember: Boolean? = null,
+    // From a camp's registration: the last day before it is deleted.
+    val temporaryUntil: String? = null,
 )
 
 // What an account may do, section by section (as permissions.ts on the web).
@@ -26,7 +28,7 @@ data class Permissions(
     val hall: String = "view",
     val lessons: String = "view",
     val schedule: String = "view",
-    // Announcements in Info.
+    // Announcements in Info ("none": only the camps there).
     val news: String = "view",
     val users: String = "none",
     val stats: String = "none",
@@ -69,7 +71,7 @@ data class Permissions(
             Section("hall", "Kalendář sálu", listOf("view" to "Vidí", "own" to "Přidává své", "all" to "Upravuje vše")),
             Section("lessons", "Lekce", listOf("none" to "Nevidí", "view" to "Vidí trenéry", "trainer" to "Vlastní kalendář", "all" to "Spravuje všechny")),
             Section("schedule", "Rozpis", listOf("view" to "Vidí", "edit" to "Upravuje")),
-            Section("news", "Info (oznámení)", listOf("view" to "Vidí", "edit" to "Přidává a upravuje")),
+            Section("news", "Info (oznámení)", listOf("none" to "Jen soustředění", "view" to "Vidí", "edit" to "Přidává a upravuje")),
             Section("camps", "Soustředění", listOf("none" to "Nespravuje", "manage" to "Spravuje přihlášky")),
             Section("users", "Uživatelé", listOf("none" to "Nevidí", "manage" to "Spravuje")),
             Section("stats", "Přehled a historie", listOf("none" to "Nevidí", "view" to "Vidí")),

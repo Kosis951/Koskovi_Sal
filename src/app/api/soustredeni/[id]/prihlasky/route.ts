@@ -1,14 +1,15 @@
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
-import { getUserProfile, updateUserProfile } from "@/lib/admin-users-db";
+import { deleteAdminUser, getUserProfile, registerUser, updateUserProfile } from "@/lib/admin-users-db";
 import { requireCampManager } from "@/lib/api-auth";
-import { getAdminAccess } from "@/lib/auth";
-import { isCampActive, isCampVisible, pricedCamp } from "@/lib/camps";
+import { adminSessionCookie, createAdminSession, getAdminAccess, getAdminSessionCookieOptions, sessionMaxAge } from "@/lib/auth";
+import { isCampActive, isCampVisible, pricedCamp, sortedDays } from "@/lib/camps";
 import { withViewers } from "@/lib/camp-guests-db";
 import { sendRegistrationMail } from "@/lib/camp-mail";
 import { addRegistration, campTodayKey, campViewer, getCamp, getRegistrations, parseRegistration, withClub } from "@/lib/camps-db";
 import { campsSitePreflight, withCampsSite } from "@/lib/camps-site";
 import { getClientIp } from "@/lib/login-rate-limit";
+import { loginMessage, registerErrorMessage } from "@/lib/registration";
 import { isRateLimited } from "@/lib/simple-rate-limit";
 
 export const dynamic = "force-dynamic";
@@ -33,7 +34,10 @@ export async function GET(_request: NextRequest, context: RouteContext) {
 
 // Registers for a camp (no account needed): { firstName, lastName, email,
 // phone?, club?, isCouple, partnerName?, days, lessons: { trainerId: count },
-// meals?: [mealId] (all), accommodation?: "camp" | "own", note?, consent }. Answers with the secret address of the payment.
+// meals?: [mealId] (all), accommodation?: "camp" | "own", note?, consent }. Who
+// is not signed in also chooses { username, password }: an account that shows
+// them the camp's timetable with their lessons and goes after its end (older
+// forms do not send it). Answers with the secret address of the payment.
 async function register(request: NextRequest, context: RouteContext) {
   if (isRateLimited(`camp:${getClientIp(request.headers)}`, 12, 60 * 60 * 1000)) {
     return NextResponse.json({ message: "Příliš mnoho přihlášek, zkus to později." }, { status: 429 });
@@ -74,7 +78,55 @@ async function register(request: NextRequest, context: RouteContext) {
     return NextResponse.json({ message: input }, { status: 400 });
   }
 
-  const added = addRegistration(priced, input, isExternal, access?.username);
+  // First the account, so that a login somebody else has stops it.
+  let account = access?.username;
+
+  if (!access && payload && (payload.username || payload.password)) {
+    const username = typeof payload.username === "string" ? payload.username.trim() : "";
+    const password = typeof payload.password === "string" ? payload.password : "";
+    const wrong = loginMessage(username, password);
+
+    if (wrong) {
+      return NextResponse.json({ message: wrong }, { status: 400 });
+    }
+
+    const created = await registerUser({
+      displayName: `${input.firstName} ${input.lastName}`,
+      email: input.email,
+      firstName: input.firstName,
+      lastName: input.lastName,
+      password,
+      temporaryUntil: sortedDays(camp).at(-1)?.date ?? campTodayKey(),
+      username,
+    });
+
+    if (created.error) {
+      return NextResponse.json(
+        {
+          message:
+            created.error === "email"
+              ? "S tímhle e-mailem už účet existuje. Přihlas se k němu a přihlášku pošli znovu."
+              : registerErrorMessage(created.error),
+          reason: "login",
+        },
+        { status: 409 },
+      );
+    }
+
+    account = created.username;
+  }
+
+  const isNewAccount = !access && account !== undefined;
+  let added: ReturnType<typeof addRegistration> | undefined;
+
+  try {
+    added = addRegistration(priced, input, isExternal, account);
+  } finally {
+    // Nothing was sent: no account either.
+    if (isNewAccount && account && typeof added !== "object") {
+      await deleteAdminUser({ actor: account, username: account });
+    }
+  }
 
   if (added === "full") {
     return NextResponse.json(
@@ -111,7 +163,16 @@ async function register(request: NextRequest, context: RouteContext) {
   // What was sent and how to pay, by e-mail (the answer does not wait).
   void sendRegistrationMail(added.token).catch((error) => console.error("E-mail přihlášky:", error));
 
-  return NextResponse.json({ message: "Přihláška je odeslaná.", token: added.token });
+  const response = NextResponse.json({ message: "Přihláška je odeslaná.", token: added.token });
+
+  // Signed in with it right away.
+  if (isNewAccount && account) {
+    const maxAge = sessionMaxAge(request, payload?.remember);
+
+    response.cookies.set(adminSessionCookie, createAdminSession(account, maxAge), getAdminSessionCookieOptions(maxAge));
+  }
+
+  return response;
 }
 
 export const POST = withCampsSite(register);

@@ -139,6 +139,7 @@ export function toPublicCamp(camp: Camp, isExternal: boolean): PublicCamp {
   return {
     ...rest,
     isExternal: isExternal && externalMode !== "none",
+    takesLogin: true,
     trainers: rest.trainers.map(({ externalPrice, ...trainer }) => trainer),
   };
   /* eslint-enable @typescript-eslint/no-unused-vars */

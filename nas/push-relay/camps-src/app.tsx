@@ -11,7 +11,7 @@ import { CampPaymentContent } from "@/components/camps/camp-payment-content";
 import { CampTimetableContent } from "@/components/camps/camp-timetable-content";
 import { ExternalNotice } from "@/components/camps/external-notice";
 import { LoginForm } from "@/components/dashboard/login-form";
-import { eyebrow, noticeTone, pageContainer } from "@/components/ui/styles";
+import { buttonPrimary, eyebrow, noticeTone, pageContainer } from "@/components/ui/styles";
 import type { PlannedItem } from "@/lib/announcements";
 import type { CampPayment } from "@/lib/camp-payment";
 import type { OwnPlanLesson } from "@/lib/camp-plan";
@@ -34,7 +34,7 @@ const tokensKey = "koskovi-prihlasky";
 type ListedCamp = PublicCamp & { freePlaces: FreePlaces; isActive: boolean };
 type Overview = { camps: ListedCamp[]; hiddenMine?: MyCamp[]; mine?: MyCamp[]; planned: PlannedItem[] };
 type Session = { authenticated?: boolean; clubMember?: boolean; displayName?: string | null; username?: string | null } | null;
-type Payment = { camp: PublicCamp; cancellation: CampCancellation | null; lessonPlan?: OwnPlanLesson[]; payment: CampPayment | null; registration: CampRegistration };
+type Payment = { camp: PublicCamp; cancellation: CampCancellation | null; lessonPlan?: OwnPlanLesson[]; payment: CampPayment | null; registration: CampRegistration; temporaryUntil?: string | null };
 
 async function getJson<T>(path: string): Promise<T> {
   const response = await fetch(`${web}${path}`, { cache: "no-store", credentials: "include" });
@@ -120,21 +120,23 @@ function useRoute() {
 
 function App() {
   const [section, id = ""] = useRoute();
-  const [session, setSession] = useState<Session>(null);
+  // Undefined: not known yet.
+  const [session, setSession] = useState<Session | undefined>(undefined);
 
   useEffect(() => {
     getJson<Session>("/api/auth/session").then(
       (found) => setSession(found?.authenticated ? found : null),
-      () => undefined,
+      () => setSession(null),
     );
   }, []);
 
   return (
     <div className="flex min-h-screen flex-col bg-page text-ink">
-      <Header session={session} />
+      <Header session={session ?? null} />
       <main className={`${pageContainer} flex-1 py-5 lg:py-8`}>
         {section === "prihlaseni" ? <SignIn /> : null}
-        {section === "akce" && id ? <CampDetail id={id} key={id} session={session} /> : null}
+        {session === null && (section === "rozpis" || !id) && section !== "prihlaseni" ? <SignInCard /> : null}
+        {section === "akce" && id ? <CampDetail id={id} key={id} session={session ?? null} /> : null}
         {section === "rozpis" && id ? <Timetable id={id} key={id} /> : null}
         {section === "prihlaska" && id ? <Registration key={id} token={id} /> : null}
         {section === "prihlaseni" || ((section === "akce" || section === "rozpis" || section === "prihlaska") && id) ? null : <List />}
@@ -244,6 +246,25 @@ function ErrorNote({ text }: { text: string }) {
   return <p className={`rounded-lg border px-3 py-2 text-sm font-semibold ${noticeTone.error}`}>{text}</p>;
 }
 
+// Above the list and a timetable, so that it is clear who should sign in.
+function SignInCard() {
+  return (
+    <section className="mx-auto mb-5 flex max-w-3xl flex-wrap items-center gap-x-4 gap-y-3 rounded-xl border border-accent bg-surface p-4 ring-1 ring-accent sm:p-5">
+      <span className="bg-brand-gradient flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white">
+        <LogIn size={20} />
+      </span>
+      <div className="min-w-0 flex-1 basis-56">
+        <p className="font-semibold">Už jste přihlášení na soustředění, nebo máte účet TK Koškovi?</p>
+        <p className="mt-0.5 text-sm text-ink-muted">Přihlaste se a uvidíte svoje přihlášky a v rozpisu svoje lekce.</p>
+      </div>
+      <a className={`${buttonPrimary} max-sm:w-full`} href="#/prihlaseni">
+        <LogIn size={16} />
+        Přihlásit se
+      </a>
+    </section>
+  );
+}
+
 function SignIn() {
   return (
     <div className="mx-auto grid max-w-md grid-cols-1 gap-5">
@@ -251,7 +272,8 @@ function SignIn() {
       <Title small="TK Koškovi">Přihlášení</Title>
       <section className="rounded-xl border border-line bg-surface p-4 sm:p-5">
         <p className="mb-3 text-sm text-ink-muted">
-          Stejným účtem jako na sal.tkkoskovi.cz a v aplikaci. Členové klubu uvidí svoje ceny a soustředění jen pro klub.
+          Jménem a heslem, které jste si zvolili v přihlášce na soustředění, nebo svým účtem TK Koškovi (stejný jako na
+          sal.tkkoskovi.cz a v aplikaci). Uvidíte svoje přihlášky a lekce, členové klubu i svoje ceny.
         </p>
         <LoginForm
           forgotHref={`${web}/zapomenute-heslo`}
@@ -512,16 +534,24 @@ function CampDetail({ id, session }: { id: string; session: Session }) {
               {camp.isOpen ? "Přihlášky už skončily." : "Přihlášky teď nejsou spuštěné, podívejte se sem později."}
             </p>
           )}
-          {camp.isExternal ? <ExternalNotice isSignedIn={session !== null} signIn={signIn} /> : null}
+          {camp.isActive && (camp.isExternal || !session) ? (
+            <ExternalNotice hasExternalPrices={camp.isExternal} isSignedIn={session !== null} signIn={signIn} />
+          ) : null}
           <CampForm
             apiBase={web}
             camp={camp}
             freePlaces={camp.freePlaces}
             isClosed={!camp.isActive}
+            isSignedIn={session !== null}
             onFull={() => void load()}
             onSent={(token) => {
               saveToken(token);
               window.location.hash = `#/prihlaska/${token}`;
+
+              // Signed in with the login from the form.
+              if (!session && camp.takesLogin) {
+                window.location.reload();
+              }
             }}
             profile={{ ...profile, club: session?.clubMember ? "TK Koškovi" : "" }}
           />
@@ -628,6 +658,7 @@ function Registration({ token }: { token: string }) {
             onCancelled={() => void load()}
             payment={found.payment}
             registration={found.registration}
+            temporaryUntil={found.temporaryUntil}
             token={token}
           />
         </>

@@ -125,6 +125,9 @@ fun AccountScreen(session: SessionModel) {
                     if (session.hasTrainerRequest) {
                         WarningBanner("Žádost o trenérský účet čeká na schválení správcem. Do té doby máš účet tanečníka.")
                     }
+                    session.info?.temporaryUntil?.let {
+                        WarningBanner("Účet máš z přihlášky na soustředění. Po jeho skončení (${Dates.shortDay(it)}) se sám smaže.")
+                    }
                     Column {
                         AccountRow(Icons.Rounded.Badge, "Můj profil", "Jméno, příjmení, e-mail, telefon") { editingProfile = true }
                         RowDivider()
@@ -137,8 +140,12 @@ fun AccountScreen(session: SessionModel) {
                 }
             }
 
-            item { Box(Modifier.tourTarget(TourTarget.Partner)) { PartnerCard() } }
-            if (!Tour.isActive) {
+            // An account from a camp's registration: nobody's partner, no diary.
+            val isTemporary = session.info?.temporaryUntil != null
+            if (!isTemporary || Tour.isActive) {
+                item { Box(Modifier.tourTarget(TourTarget.Partner)) { PartnerCard() } }
+            }
+            if (!Tour.isActive && !isTemporary) {
                 item { DiaryLinkCard { diary = "" to "" } }
                 item { StudentsSection { student -> diary = student.key to student.name } }
             }

@@ -254,6 +254,8 @@ fun InfoScreen(model: InfoModel, session: SessionModel) {
     var competitions by remember { mutableStateOf(false) }
     val overview = model.overview
     val canEdit = session.canEditNews && overview?.canEdit == true
+    // An account from a camp's registration has only the camps here.
+    val seesNews = session.seesNews || Tour.isActive
 
     if (competitions) {
         CompetitionsScreen { competitions = false }
@@ -268,7 +270,7 @@ fun InfoScreen(model: InfoModel, session: SessionModel) {
 
     ScreenScaffold(
         header = {
-            BrandHeader("Info", "Co se děje v klubu") {
+            BrandHeader(if (seesNews) "Info" else "Soustředění", if (seesNews) "Co se děje v klubu" else "Rozpis a tvoje lekce") {
                 if (canEdit) HeaderButton(Icons.Rounded.Add, "Přidat oznámení") { editing = AnnouncementDraft() }
             }
         },
@@ -286,6 +288,9 @@ fun InfoScreen(model: InfoModel, session: SessionModel) {
                 item(key = "timetable-${timetable.id}") { CampTimetableRow(timetable) { Camps.openedTimetable = timetable } }
             }
         }
+        if (!seesNews && Camps.timetables.isEmpty()) {
+            item { EmptyCard(Icons.Rounded.EventNote, "Rozpis zatím není", "Až ho organizátor zveřejní, najdeš ho tady i se svými lekcemi.") }
+        }
         if (!Tour.isActive && Camps.teaching.isNotEmpty()) {
             item { SectionTitle("Učím na soustředění", Icons.Rounded.EventNote) }
             Camps.teaching.forEach { teaching ->
@@ -294,11 +299,12 @@ fun InfoScreen(model: InfoModel, session: SessionModel) {
         }
         if (overview == null) return@ScreenScaffold
 
-        item { SectionTitle("Oznámení", Icons.Rounded.Campaign) }
-        if (overview.announcements.isEmpty()) {
+        // Without the club's news the list is empty.
+        if (seesNews) item { SectionTitle("Oznámení", Icons.Rounded.Campaign) }
+        if (seesNews && overview.announcements.isEmpty()) {
             item { EmptyCard(Icons.Rounded.Campaign, "Zatím nic", "Až správce klubu něco oznámí, najdeš to tady.") }
         }
-        overview.announcements.forEach { announcement ->
+        (if (seesNews) overview.announcements else emptyList()).forEach { announcement ->
             item(key = announcement.id) {
                 AnnouncementCard(
                     announcement,
@@ -323,10 +329,10 @@ fun InfoScreen(model: InfoModel, session: SessionModel) {
 
         item {
             Column(Modifier.tourTarget(TourTarget.Info), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                overview.schedule?.let { schedule ->
+                overview.schedule?.takeIf { seesNews }?.let { schedule ->
                     NowCard(kindIcon("schedule"), schedule.title, range(schedule.from, schedule.to)) { AppNavigation.open("/rozpis") }
                 }
-                if (overview.today.isNotEmpty()) {
+                if (seesNews && overview.today.isNotEmpty()) {
                     NowCard(
                         kindIcon("hall"),
                         "Dnes v sále",
@@ -335,10 +341,10 @@ fun InfoScreen(model: InfoModel, session: SessionModel) {
                         },
                     ) { AppNavigation.open("/") }
                 }
-                if (overview.schedule == null && overview.today.isEmpty()) {
+                if (seesNews && overview.schedule == null && overview.today.isEmpty()) {
                     EmptyCard(Icons.Rounded.CheckCircleOutline, "Dnes nic mimořádného", "Žádný externí trenér se teď nechystá.")
                 }
-                CompetitionsEntryCard { competitions = true }
+                if (seesNews) CompetitionsEntryCard { competitions = true }
                 if (!Tour.isActive) MyCampsSection()
                 if (overview.plannedItems.isNotEmpty()) SectionTitle("Plánované akce", Icons.Rounded.EventNote)
                 overview.plannedItems.forEach { event ->
@@ -357,7 +363,7 @@ fun InfoScreen(model: InfoModel, session: SessionModel) {
             item { FieldNote("Některá soustředění jsou nejdřív jen pro členy TK Koškovi nebo pro přihlášené. Přihlásíš se v Účtu.") }
         }
 
-        if (Push.isAvailable && PushTopic.news !in Push.topics) {
+        if (seesNews && Push.isAvailable && PushTopic.news !in Push.topics) {
             item { NewsPushCard() }
         }
     }

@@ -4,7 +4,7 @@ import android.content.Intent
 
 // Made-up data instead of the web, for screenshots (android/screenshots/run.sh):
 //   adb shell am start -n cz.tkkoskovi.sal/.MainActivity --es demo dancer --es url /info
-// demo: "dancer", "admin" or "anonymous". Only in the debug build.
+// demo: "dancer", "admin", "guest" (from a camp's registration) or "anonymous". Only in the debug build.
 object Demo {
     private var account: String? = null
     private var offersUpdate = false
@@ -49,6 +49,8 @@ object Demo {
     private fun session(who: String) = when (who) {
         "anonymous" -> """{"authenticated":false}"""
         "admin" -> """{"authenticated":true,"displayName":"Petr Správce","role":"admin","username":"spravce"}"""
+        "guest" -> """{"authenticated":true,"displayName":"Karel Cizí","role":"viewer","username":"karel","temporaryUntil":"${Dates.addDays(22, Dates.todayKey())}",
+            "permissions":{"hall":"view","lessons":"none","schedule":"view","news":"none","users":"none","stats":"none","camps":"none"}}"""
         else -> """{"authenticated":true,"displayName":"Tereza Nováková","role":"viewer","username":"tereza","scheduleName":"Novák"}"""
     }
 

@@ -5,6 +5,7 @@ import { runLessonShifts } from "@/lib/lessons-db";
 import { isPushConfigured, sendToUsers } from "@/lib/push";
 import { runPushChecks } from "@/lib/push-notifications";
 import { getRelayUrl } from "@/lib/push-relay";
+import { deletePastAccounts } from "@/lib/temporary-accounts-db";
 import { runTrainerTimers } from "@/lib/trainer-timer-db";
 
 // Push notification check (morning summary, changes to today, pending
@@ -45,6 +46,9 @@ setInterval(() => {
   } catch (error) {
     console.error("[soustředění] odkazy párů:", error);
   }
+
+  // The accounts they chose in their registration.
+  void deletePastAccounts().catch((error) => console.error("[soustředění] dočasné účty:", error));
 }, 60 * 60_000);
 
 if (isPushConfigured() || getRelayUrl()) {
