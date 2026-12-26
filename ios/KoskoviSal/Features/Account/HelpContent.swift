@@ -5,7 +5,7 @@ extension HelpTopic {
 
     static let news: [String] = [
         "Rozpis soustředění: do začátku soustředění je u lekcí jen Lekce a svoje jméno vidíš jen u svých lekcí. Celý rozpis se všemi jmény se ukáže první den soustředění.",
-        "Rozpis soustředění: svoje lekce ze všech dnů najdeš nahoře pod Tvoje lekce a v rozpisu jsou tmavší. Poznáme je podle jména a příjmení v účtu, podle partnera a podle odeslané přihlášky.",
+        "Rozpis soustředění: svoje lekce ze všech dnů najdeš nahoře pod Tvoje lekce a v rozpisu jsou tmavší. Poznáme je podle jména a příjmení v účtu (i když je v přihlášce Tobi místo Tobiáš), podle partnera a podle odeslané přihlášky.",
         "Rozpis lekcí na soustředění: správce vidí po zveřejnění všechna jména pořád, ostatní až od prvního dne.",
         "Rozpis lekcí na soustředění: v Rozpisu dne k tisku zapneš Bez jmen a v PDF i na obrázku bude u lekcí jen Lekce. Na webu je na to tlačítko Stáhnout bez jmen (PDF).",
     ]
@@ -93,7 +93,7 @@ extension HelpTopic {
                   text: "Trenér tu vidí, koho a kdy na soustředění učí. Ukáže se to, když organizátor vybere v rozpisu tvůj účet, nebo když otevřeš odkaz, který ti poslal, a klepneš na Otevřít v aplikaci. Bez účtu pak aplikace ukazuje jen tvůj rozpis, tlačítkem Celá aplikace TK Koškovi se dostaneš i k ostatnímu. Odkaz jde vložit i ručně: v přihlášení klepni na Jsem externí trenér a mám odkaz. V den lekcí nahoře běží odpočet do konce lekce a na jejím konci přijde upozornění, kdo jde další. Vypneš to přepínačem Odpočet a upozornění na konec lekce. Když se rozpis během dne změní, otevři aplikaci, ať se načte nový.",
                   path: "/info"),
         HelpTopic(id: "camp-timetable", icon: "text.magnifyingglass", audience: .all, isNew: true, title: "Rozpis soustředění", place: "Info → Rozpis soustředění",
-                  text: "Když správce rozpis lekcí na soustředění zveřejní, uvidíš ho v Infu. Otevřeš ho i klepnutím na soustředění v Plánovaných akcích. Než soustředění začne, je u lekcí jen Lekce. Když se přihlásíš, uvidíš u svých lekcí svoje jméno a nahoře je najdeš pod Tvoje lekce. Poznáme je podle jména a příjmení v účtu, podle partnera a podle odeslané přihlášky. Od prvního dne soustředění vidí celý rozpis se jmény každý, i bez přihlášení, a do pole Najdi svoje jméno jde napsat tanečník nebo trenér. Rozpis posuneš do stran a dvěma prsty přiblížíš. Páry jsou v něm podle příjmení.",
+                  text: "Když správce rozpis lekcí na soustředění zveřejní, uvidíš ho v Infu. Otevřeš ho i klepnutím na soustředění v Plánovaných akcích. Než soustředění začne, je u lekcí jen Lekce. Když se přihlásíš, uvidíš u svých lekcí svoje jméno a nahoře je najdeš pod Tvoje lekce. Poznáme je podle jména a příjmení v účtu, podle spárovaného partnera a podle odeslané přihlášky. Od prvního dne soustředění vidí celý rozpis se jmény každý, i bez přihlášení, a do pole Najdi svoje jméno jde napsat tanečník nebo trenér. Rozpis posuneš do stran a dvěma prsty přiblížíš. Páry jsou v něm podle příjmení.",
                   path: "/info"),
     ]
 }
