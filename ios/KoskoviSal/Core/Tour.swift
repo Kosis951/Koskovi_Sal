@@ -6,7 +6,7 @@ import SwiftUI
 // explains it. The steps are in navod/navod.json (TourSteps.swift).
 
 enum TourTarget: String, Hashable {
-    case hallStatus, calendarCard, dayCard, lessons, scheduleMine, info, settings, partner
+    case hallStatus, calendarCard, dayCard, lessons, scheduleMine, market, info, settings, partner
 }
 
 struct TourStep {
@@ -50,10 +50,12 @@ final class TourModel {
     private(set) var isMoving = false
     private var move = 0
 
-    func start() {
+    // From the beginning, or (for the previews) from the step about `target`.
+    func start(at target: TourTarget? = nil) {
         steps = Self.allSteps
         isMoving = false
-        withAnimation(.easeInOut(duration: 0.3)) { index = 0 }
+        let first = target.flatMap { target in steps.firstIndex { $0.target == target } } ?? 0
+        withAnimation(.easeInOut(duration: 0.3)) { index = first }
     }
 
     func next() {
@@ -117,10 +119,10 @@ extension View {
 
     // Scrolls the tab's screen (once per step, smoothly) so what the guide
     // points at is at the top, with room for the bubble right under it. The
-    // scroll view stays free otherwise.
-    func tourScroll(_ tab: AppTab) -> some View {
+    // scroll view stays free otherwise. `isReady`: the thing is there already.
+    func tourScroll(_ tab: AppTab, isReady: Bool = true) -> some View {
         ScrollViewReader { proxy in
-            onChange(of: TourModel.shared.index, initial: true) {
+            onChange(of: [TourModel.shared.index ?? -1, isReady ? 1 : 0], initial: true) {
                 guard let target = TourModel.shared.scrollTarget(on: tab) else { return }
                 withAnimation(.smooth(duration: 0.45)) {
                     proxy.scrollTo(target, anchor: .top)

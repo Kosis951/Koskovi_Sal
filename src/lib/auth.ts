@@ -420,6 +420,12 @@ export function createNameLookup(storedUsers: StoredAdminUser[] = readStoredAdmi
 
       return user?.displayName || user?.username || username;
     },
+    // First name and surname; the shown name only when they are not filled in.
+    fullName(username: string) {
+      const user = byKey.get(normalizeUsername(username));
+
+      return [user?.firstName, user?.lastName].filter(Boolean).join(" ") || this.name(username);
+    },
   };
 }
 

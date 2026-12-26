@@ -10,6 +10,9 @@ struct LoginView: View {
     @State private var showsPassword = false
     @State private var isSigningIn = false
     @State private var isRegistering = false
+    // A trainer's link pasted by hand.
+    @State private var isLinking = false
+    @State private var link = ""
     @State private var error: String?
     @FocusState private var focused: Field?
 
@@ -108,6 +111,13 @@ struct LoginView: View {
                             .foregroundStyle(.white)
                             .frame(maxWidth: .infinity, minHeight: 48)
                             .background(Capsule().stroke(.white.opacity(0.7), lineWidth: 1.5))
+                        Button("Jsem externí trenér a mám odkaz") {
+                            link = ""
+                            isLinking = true
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(minHeight: 44)
                         Text("Kalendář sálu a rozpis vidíš i bez přihlášení.")
                             .font(.footnote)
                             .foregroundStyle(Theme.accentSoft)
@@ -134,6 +144,22 @@ struct LoginView: View {
             .accessibilityLabel("Zavřít")
         }
         .onAppear { focused = .username }
+        .alert("Odkaz na tvůj rozpis", isPresented: $isLinking) {
+            TextField("https://…", text: $link)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            Button("Otevřít rozpis") {
+                guard let token = TrainerAccess.token(in: link) else {
+                    error = "To není odkaz na rozpis trenéra. Vlož celý odkaz, který ti přišel."
+                    return
+                }
+                dismiss()
+                Task { await TrainerAccess.shared.open(token, session: session) }
+            }
+            Button("Zpět", role: .cancel) {}
+        } message: {
+            Text("Vlož odkaz, který ti poslal organizátor soustředění. Účet k tomu nepotřebuješ.")
+        }
         .sheet(isPresented: $isRegistering) {
             RegisterView { dismiss() }
         }

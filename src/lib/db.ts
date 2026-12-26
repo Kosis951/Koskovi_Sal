@@ -17,7 +17,7 @@ export type Database = {
   transaction: <T extends (...args: never[]) => unknown>(fn: T) => T & { immediate: T };
 };
 
-const schemaVersion = 44;
+const schemaVersion = 52;
 
 // Regular trainings that existed before they became editable. `weekday` is
 // ISO (1 = Monday … 7 = Sunday); `alternate_title` is used every other week.
@@ -381,6 +381,73 @@ function migrate(db: Database) {
     // A vote under an announcement that no longer takes answers.
     if (version < 44) {
       db.exec("ALTER TABLE announcements ADD COLUMN poll_closed_at TEXT;");
+    }
+
+    // International (WDSF) competitions of the club's couples (wdsf.ts): the
+    // club's dancers seen at ČSTS competitions (csts.ts), the pages read from
+    // worlddancesport.org and the couples found there.
+    if (version < 45) {
+      db.exec(`
+        CREATE TABLE csts_club_dancers (name_key TEXT PRIMARY KEY, name TEXT NOT NULL, idt INTEGER, seen_at TEXT NOT NULL);
+        CREATE TABLE wdsf_cache (key TEXT PRIMARY KEY, data TEXT NOT NULL, fetched_at TEXT NOT NULL);
+        CREATE TABLE wdsf_couples (couple_id INTEGER PRIMARY KEY, path TEXT NOT NULL, names TEXT NOT NULL, found_at TEXT NOT NULL);
+      `);
+    }
+
+    // The secret links to one trainer's lessons at a camp.
+    if (version < 46) {
+      db.exec(`
+        CREATE TABLE camp_trainer_links (
+          token TEXT PRIMARY KEY,
+          camp_id TEXT NOT NULL,
+          trainer_id TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          UNIQUE (camp_id, trainer_id)
+        );
+      `);
+    }
+
+    // Couples of other clubs a trainer keeps an eye on (csts.ts, wdsf.ts):
+    // shown and announced only to those who added them.
+    if (version < 47) {
+      db.exec(`
+        ALTER TABLE csts_favourites ADD COLUMN guest INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE csts_favourites ADD COLUMN club TEXT NOT NULL DEFAULT '';
+        ALTER TABLE wdsf_couples ADD COLUMN guest INTEGER NOT NULL DEFAULT 0;
+      `);
+    }
+
+    // The account that shows a camp trainer's lessons (camp-plan-db.ts).
+    if (version < 48) {
+      db.exec("ALTER TABLE camp_trainer_links ADD COLUMN username TEXT;");
+    }
+
+    // The countdowns of camp trainers on iPhones (trainer-timer-db.ts).
+    if (version < 49) {
+      db.exec(`
+        CREATE TABLE camp_trainer_activities (
+          push_token TEXT PRIMARY KEY,
+          link_token TEXT NOT NULL,
+          sent TEXT,
+          created_at TEXT NOT NULL
+        );
+      `);
+    }
+
+    // Registrations their sender does not want in Moje přihlášky.
+    if (version < 50) {
+      db.exec("ALTER TABLE camp_registrations ADD COLUMN is_hidden INTEGER NOT NULL DEFAULT 0;");
+    }
+
+    // The secret links of couples without an account to their lessons at a
+    // camp (camp-guests-db.ts); names is a JSON array.
+    if (version < 51) {
+      db.exec("CREATE TABLE camp_guests (token TEXT PRIMARY KEY, camp_id TEXT NOT NULL, names TEXT NOT NULL, created_at TEXT NOT NULL);");
+    }
+
+    // The children whose lessons a parent's account shows (children-db.ts).
+    if (version < 52) {
+      db.exec("CREATE TABLE account_children (account TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY (account, name));");
     }
 
     db.pragma(`user_version = ${schemaVersion}`);

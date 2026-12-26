@@ -25,7 +25,7 @@ jobs:
     # of one kind free (jobs are never picked up): then try macos-26 or
     # macos-15-intel.
     if: github.event_name == 'workflow_dispatch' && !inputs.testflight
-    runs-on: macos-15
+    runs-on: macos-26-intel
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
@@ -39,7 +39,8 @@ jobs:
       - name: Projekt
         working-directory: ios
         run: |
-          brew install xcodegen
+          # The download sometimes fails; once more is enough.
+          brew install xcodegen || { sleep 30; brew install xcodegen; }
           xcodegen generate
 
       - name: Sestavení
@@ -72,9 +73,9 @@ jobs:
   testflight:
     name: TestFlight
     if: github.event_name == 'push' || inputs.testflight
-    runs-on: macos-15
+    runs-on: macos-26-intel
 
-    timeout-minutes: 45
+    timeout-minutes: 75
     env:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -118,7 +119,8 @@ jobs:
             echo "::error::Na tomhle Macu GitHubu je staré Xcode $major, App Store Connect by build odmítl."
             exit 1
           fi
-          brew install xcodegen
+          # The download sometimes fails; once more is enough.
+          brew install xcodegen || { sleep 30; brew install xcodegen; }
           xcodegen generate
           key="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
           printf '%s\n' "$ASC_KEY_P8" > "$key"

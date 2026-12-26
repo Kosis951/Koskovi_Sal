@@ -98,6 +98,12 @@ struct AdminUsersView: View {
                                     .font(.caption)
                                     .foregroundStyle(Theme.inkMuted)
                                     .lineLimit(1)
+                                if let partner = user.partner {
+                                    Text("v páru: \(partner.name)").font(.caption).foregroundStyle(Theme.inkMuted).lineLimit(1)
+                                }
+                                if let children = user.children, !children.isEmpty {
+                                    Text("děti: \(children.joined(separator: ", "))").font(.caption).foregroundStyle(Theme.inkMuted).lineLimit(1)
+                                }
                                 let missing = [
                                     (user.email ?? "").isEmpty && user.roleValue != .admin ? "bez e-mailu" : nil,
                                     user.lacksSurname ? "bez příjmení" : nil,
@@ -133,7 +139,7 @@ struct AdminUsersView: View {
         .refreshable { await load() }
         .task { await load() }
         .sheet(item: $editing) { user in
-            AdminUserEditView(user: user, mailOn: mailOn) { message in
+            AdminUserEditView(user: user, users: users, mailOn: mailOn) { message in
                 notice = message
                 Task { await load() }
             }
@@ -198,6 +204,7 @@ struct AdminUsersView: View {
 // Edit an account (role, new password, delete) or add one (user == nil).
 struct AdminUserEditView: View {
     let user: AdminUser?
+    var users: [AdminUser] = []
     var mailOn = false
     let onDone: (String) -> Void
     @Environment(\.dismiss) private var dismiss
@@ -209,6 +216,10 @@ struct AdminUserEditView: View {
     @State private var email = ""
     @State private var firstName = ""
     @State private var lastName = ""
+    // The account's partner once saved (empty: none).
+    @State private var partner = ""
+    // The children's names, separated by commas.
+    @State private var children = ""
     @State private var linkMessage: String?
     @State private var isSaving = false
     @State private var isConfirmingDelete = false
@@ -257,6 +268,22 @@ struct AdminUserEditView: View {
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                     }
+                }
+                .card()
+            }
+
+            if let user, user.partnerAsked != nil {
+                PartnerPicker(user: user, users: users, partner: $partner)
+            }
+
+            if user?.children != nil {
+                VStack(alignment: .leading, spacing: 10) {
+                    FieldBox(label: "Děti (jméno a příjmení)") {
+                        TextField("Jana Malá, Petr Malý", text: $children)
+                            .textInputAutocapitalization(.words)
+                            .autocorrectionDisabled()
+                    }
+                    FieldNote(text: "Rodič uvidí v rozpisu soustředění i lekce svých dětí, druhý účet nepotřebuje. Jméno napiš tak, jak je v přihlášce, víc dětí odděl čárkou.")
                 }
                 .card()
             }
@@ -357,6 +384,8 @@ struct AdminUserEditView: View {
                 email = user.email ?? ""
                 firstName = user.firstName ?? ""
                 lastName = user.lastName ?? ""
+                partner = user.partner?.username ?? ""
+                children = (user.children ?? []).joined(separator: ", ")
                 isClubMember = user.clubMember ?? false
                 permissions = user.permissions ?? Permissions.preset(user.roleValue)
             }
@@ -427,6 +456,34 @@ struct AdminUserEditView: View {
                 messages.append(response.message ?? "E-mail je uložený.")
             }
 
+            let currentPartner = user?.partner?.username ?? ""
+            if user?.partnerAsked != nil, partner != currentPartner {
+                // Apart first, then together with the other one.
+                var steps: [String] = []
+                if !currentPartner.isEmpty { steps.append("") }
+                if !partner.isEmpty { steps.append(partner) }
+                for wanted in steps {
+                    let response = try await API.send(
+                        "PATCH",
+                        "/api/admin-users",
+                        body: ["partner": wanted, "username": name],
+                        as: MessageResponse.self
+                    )
+                    messages.append(response.message ?? "Pár je uložený.")
+                }
+            }
+
+            let wantedChildren = Self.tidy(children)
+            if let saved = user?.children, wantedChildren != saved.joined(separator: ", ") {
+                let response = try await API.send(
+                    "PATCH",
+                    "/api/admin-users",
+                    body: ["children": wantedChildren, "username": name],
+                    as: MessageResponse.self
+                )
+                messages.append(response.message ?? "Děti jsou uložené.")
+            }
+
             if user == nil || !password.isEmpty {
                 var payload: [String: Any] = ["username": name]
                 if user == nil { payload["role"] = role }
@@ -466,5 +523,85 @@ struct AdminUserEditView: View {
         } catch {
             self.error = error.localizedDescription
         }
+    }
+}
+
+// Whose partner the account is: found by name and put together on saving,
+// without their request and confirmation.
+private struct PartnerPicker: View {
+    let user: AdminUser
+    let users: [AdminUser]
+    @Binding var partner: String
+    @State private var query = ""
+
+    private var chosenName: String {
+        if let known = user.partner, known.username == partner { return known.name }
+        return users.first { $0.username == partner }?.fullName ?? partner
+    }
+
+    private var asked: Set<String> { Set((user.partnerAsked ?? []).map(\.username)) }
+
+    // Before anything is typed: those with a request that nobody confirmed.
+    private var found: [AdminUser] {
+        let words = query.split(separator: " ")
+        let list = users.filter { other in
+            guard other.username != user.username else { return false }
+            if words.isEmpty { return asked.contains(other.username) }
+            return words.allSatisfy { "\(other.fullName) \(other.username)".localizedStandardContains($0) }
+        }
+        return Array(list.sorted { ($0.lastName ?? "").localizedCompare($1.lastName ?? "") == .orderedAscending }.prefix(8))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            CardHead(title: "Partner / partnerka")
+            if !partner.isEmpty {
+                InfoLine(label: "V páru", value: chosenName)
+                Button("Rozpojit") { partner = "" }
+                    .buttonStyle(SecondaryButtonStyle())
+                if partner != user.partner?.username {
+                    FieldNote(text: "Spojí se po uložení.")
+                }
+            } else {
+                if let known = user.partner {
+                    FieldNote(text: "Po uložení se rozpojí: \(known.name). Přestanou vidět lekce toho druhého a společný deník.")
+                }
+                FieldBox(label: "Najít partnera") {
+                    TextField("Jméno nebo příjmení", text: $query)
+                        .autocorrectionDisabled()
+                }
+                ForEach(found) { other in
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(other.fullName).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                            Text(detail(other)).font(.caption).foregroundStyle(Theme.inkMuted)
+                        }
+                        Spacer()
+                        if isFree(other) {
+                            Button("Spárovat") {
+                                partner = other.username
+                                query = ""
+                            }
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.accent)
+                            .buttonStyle(.plain)
+                            .frame(minHeight: 44)
+                        }
+                    }
+                }
+                if found.isEmpty && !query.isEmpty { FieldNote(text: "Takový účet tu není.") }
+                FieldNote(text: "Nikdo nic nepotvrzuje. Oba pak vidí lekce toho druhého a mají společný tréninkový deník.")
+            }
+        }
+        .card()
+    }
+
+    private func isFree(_ other: AdminUser) -> Bool {
+        other.partner == nil || other.partner?.username == user.username
+    }
+
+    private func detail(_ other: AdminUser) -> String {
+        if !isFree(other), let theirs = other.partner { return "už je v páru: \(theirs.name)" }
+        return asked.contains(other.username) ? "žádost čeká na potvrzení" : other.username
     }
 }

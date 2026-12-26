@@ -7,6 +7,7 @@ struct KoskoviWidgets: WidgetBundle {
     var body: some Widget {
         HallWidget()
         LessonActivityWidget()
+        TrainerActivityWidget()
         CompetitionActivityWidget()
     }
 }

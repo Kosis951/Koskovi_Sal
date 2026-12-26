@@ -36,11 +36,16 @@ object AppNavigation {
             path.startsWith("/burza-lekci") -> lessonsSection = LessonsSection.Market
             path.startsWith("/rozpis") -> lessonsSection = LessonsSection.Schedule
             path.startsWith("/lekce") -> lessonsSection = LessonsSection.Trainers
-            // "/soustredeni/<id>" or "/soustredeni/platba/<token>"
+            // "/soustredeni/<id>", "/soustredeni/<id>/rozpis",
+            // "/soustredeni/platba/<token>" or "/soustredeni/trener/<token>"
             path.startsWith("/soustredeni") -> {
                 val parts = path.trim('/').split("/")
                 if (parts.size == 2) Camps.pending = parts[1]
+                if (parts.size == 3 && parts[2] == "rozpis") {
+                    Camps.openedTimetable = Camps.timetables.firstOrNull { it.id == parts[1] } ?: CampTimetableLink(parts[1])
+                }
                 if (parts.size == 3 && parts[1] == "platba") Camps.pendingRegistration = parts[2]
+                if (parts.size == 3 && parts[1] == "trener") TrainerAccess.opened = parts[2]
             }
         }
         pending = path

@@ -11,6 +11,7 @@ export function MyCampLink({ item }: { item: MyCamp }) {
     >
       <span className="min-w-0 flex-1">
         <span className="block font-semibold">{item.title}</span>
+        <span className="block text-sm">{item.name}</span>
         <span className="block text-sm text-ink-muted">
           {item.from === item.to ? formatCampDay(item.from) : `${formatCampDay(item.from)} – ${formatCampDay(item.to)}`}
         </span>

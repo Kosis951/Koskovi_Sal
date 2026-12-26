@@ -61,6 +61,19 @@ object SampleData {
             "windows":[${if (manage) """{"id":"w","start":"14:00","end":"18:00","lessonMinutes":45,"weekday":2}""" else ""}]}"""
     }
 
+    // Somebody offers one lesson for another and somebody sells theirs.
+    fun market(): String {
+        fun lesson(id: String, trainer: String, offset: Long, start: String) =
+            """{"id":"$id","trainer":"$trainer","date":"${day(offset)}","start":"$start","end":"${Dates.time(Dates.minutes(start) + 45)}"}"""
+        fun offer(id: String, lesson: String, kind: String, price: Int?) =
+            """{"id":"$id","lesson":$lesson,"kind":"$kind","price":$price,"mine":false,"requestedByMe":false,"reserved":false}"""
+        return """{"offers":[
+            ${offer("o1", lesson("m1", "jirka", 4, "18:00"), "swap", null)},
+            ${offer("o2", lesson("m2", "sarka", 6, "17:00"), "transfer", 800)}],
+            "myLessons":[${lesson("l1", "jirka", 1, "17:00")}],
+            "trainers":[{"trainer":"jirka","name":"Jirka","following":true},{"trainer":"sarka","name":"Šárka","following":false}]}"""
+    }
+
     // In 9 days: lessons can still be cancelled or moved.
     fun schedule(mine: Boolean): String {
         fun label(offset: Long) = Dates.date(day(offset))!!.let { "${it.dayOfMonth}.${it.monthValue}." }

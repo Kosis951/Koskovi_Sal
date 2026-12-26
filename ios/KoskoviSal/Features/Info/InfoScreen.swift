@@ -73,6 +73,7 @@ struct InfoScreen: View {
     // An announcement whose notification goes out again (a reminder).
     @State private var resending: Announcement?
     @State private var notice: String?
+    @State private var timetable: CampTimetableLink?
     private var model: InfoModel { InfoModel.shared }
 
     private var canEdit: Bool {
@@ -88,6 +89,21 @@ struct InfoScreen: View {
                     }
                     if let error = model.error {
                         ErrorBanner(text: error)
+                    }
+
+                    if !TourModel.shared.isActive && !CampModel.shared.timetables.isEmpty {
+                        SectionTitle(text: "Rozpis soustředění", systemImage: "calendar.badge.clock")
+                        ForEach(CampModel.shared.timetables) { item in
+                            Button { timetable = item } label: { CampTimetableRow(item: item) }
+                                .buttonStyle(.plain)
+                        }
+                    }
+                    if !TourModel.shared.isActive && !CampModel.shared.teaching.isEmpty {
+                        SectionTitle(text: "Učím na soustředění", systemImage: "figure.dance")
+                        ForEach(CampModel.shared.teaching) { item in
+                            Button { TrainerAccess.shared.opened = TrainerToken(id: item.token) } label: { TeachingRow(item: item) }
+                                .buttonStyle(.plain)
+                        }
                     }
 
                     if let overview = model.overview {
@@ -108,13 +124,8 @@ struct InfoScreen: View {
                         VStack(spacing: 14) {
                             nowCards(overview)
                             CompetitionsEntryCard()
-                            if !TourModel.shared.isActive && !CampModel.shared.mine.isEmpty {
-                                SectionTitle(text: "Moje přihlášky", systemImage: "checkmark.seal")
-                                    .padding(.top, 4)
-                                ForEach(CampModel.shared.mine) { item in
-                                    Button { AppNavigation.shared.pendingRegistration = item.token } label: { MyCampRow(item: item) }
-                                        .buttonStyle(.plain)
-                                }
+                            if !TourModel.shared.isActive {
+                                MyCampsSection()
                             }
                             if !overview.plannedItems.isEmpty {
                                 SectionTitle(text: "Plánované akce", systemImage: "calendar.badge.clock")
@@ -178,6 +189,9 @@ struct InfoScreen: View {
             }
             .onDisappear { model.markSeen() }
             .campSheets()
+            .sheet(item: $timetable) { CampTimetableView(item: $0) }
+            .task { openTimetable() }
+            .onChange(of: AppNavigation.shared.pendingTimetable) { openTimetable() }
             .sheet(item: $editing) { draft in
                 AnnouncementEditView(draft: draft) { message in
                     notice = message
@@ -195,6 +209,16 @@ struct InfoScreen: View {
             } message: { item in
                 Text("„\(item.title)“ přijde znovu jako upozornění do telefonů.")
             }
+        }
+    }
+
+    // From Plánované akce or a link.
+    private func openTimetable() {
+        guard let id = AppNavigation.shared.pendingTimetable else { return }
+        AppNavigation.shared.pendingTimetable = nil
+        Task {
+            if !CampModel.shared.timetables.contains(where: { $0.id == id }) { await CampModel.shared.load() }
+            timetable = CampModel.shared.timetables.first { $0.id == id }
         }
     }
 
@@ -475,7 +499,7 @@ private struct PollSection: View {
     // Interest in lessons: "Mám zájem", then how many (− / +).
     private func lessonsBody(max: Int) -> some View {
         let mine = poll.mine.map { $0 + 1 } ?? 0
-        let people = poll.counts.reduce(0, +)
+        let people = poll.people ?? poll.counts.reduce(0, +)
 
         return VStack(alignment: .leading, spacing: 10) {
             if isClosed {
@@ -516,6 +540,11 @@ private struct PollSection: View {
                 : "Zájem má \(people) \(people == 1 ? "člověk" : people >= 2 && people <= 4 ? "lidi" : "lidí"), dohromady \(AnnouncementPoll.lessonsText(poll.totalLessons ?? 0)).")
                 .font(.caption)
                 .foregroundStyle(Theme.inkSoft)
+            if let partner = poll.partner, !isClosed {
+                Text("Zájem platí pro vás oba, jako partnera/ku máš: \(partner).")
+                    .font(.caption)
+                    .foregroundStyle(Theme.inkSoft)
+            }
             if let error {
                 ErrorBanner(text: error)
             }

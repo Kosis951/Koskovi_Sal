@@ -29,6 +29,7 @@ object Demo {
             path == "/api/lessons" -> SampleData.TRAINERS
             path.startsWith("/api/lessons/") -> SampleData.calendar(manage = who == "admin")
             path == "/api/rozpis" -> SampleData.schedule(mine = who == "dancer")
+            path == "/api/lesson-market" -> SampleData.market()
             path == "/api/info" -> SampleData.info(canEdit = who == "admin")
             path == "/api/account/partners" -> SampleData.PARTNERS
             path.startsWith("/api/account/partners/search") ->

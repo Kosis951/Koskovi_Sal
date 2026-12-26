@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { getAdminAccess } from "@/lib/auth";
-import { getCoupleProfile } from "@/lib/csts";
+import { getCoupleProfile, refreshCoupleProfile } from "@/lib/csts";
 
 export const dynamic = "force-dynamic";
 
@@ -11,10 +11,17 @@ type Context = {
 
 // A couple of the club: class and points, results of the last year, next
 // competitions (points and results once it is a favourite or the own couple).
-export async function GET(_request: Request, context: Context) {
+// ?nacist=1 (the page pulled down): class, points and results from ČSTS again.
+export async function GET(request: Request, context: Context) {
   const { id } = await context.params;
   const access = getAdminAccess(await cookies());
-  const profile = /^\d{1,9}$/.test(id) ? getCoupleProfile(access?.username, Number(id)) : null;
+  const isValid = /^-?\d{1,9}$/.test(id);
+
+  if (isValid && access && new URL(request.url).searchParams.get("nacist") === "1") {
+    await refreshCoupleProfile(access.username, Number(id));
+  }
+
+  const profile = isValid ? getCoupleProfile(access?.username, Number(id)) : null;
 
   if (!profile) {
     return NextResponse.json({ message: "Tenhle pár mezi přihláškami klubu nenacházím." }, { status: 404 });

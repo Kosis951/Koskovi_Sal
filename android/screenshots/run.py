@@ -109,6 +109,9 @@ shot("07-rozpis")
 scroll()
 shot("08-rozpis-dole")
 
+start("dancer", "/burza-lekci")
+shot("08-burza")
+
 start("dancer", "/info")
 shot("09-info")
 
@@ -116,10 +119,6 @@ start("dancer", "/profil")
 shot("10-ucet")
 scroll()
 shot("11-ucet-dole")
-start("dancer", "/profil")
-scroll()
-tap("Nastavení aplikace")
-shot("11b-nastaveni")
 
 start("anonymous", "/profil")
 shot("12-neprihlaseny")
@@ -202,10 +201,12 @@ for n in range(1, 9):
 
 start("dancer", "/profil")
 tap("Průvodce aplikací")
-for step in range(1, 12):
+with open("android/app/src/main/java/cz/tkkoskovi/sal/TourSteps.kt", encoding="utf-8") as source:
+    tour_steps = source.read().count("    TourStep(")
+for step in range(1, tour_steps + 1):
     time.sleep(2)
     shot(f"3{step:02d}-pruvodce")
-    tap("Další" if step < 11 else "Hotovo")
+    tap("Další" if step < tour_steps else "Hotovo")
 shot("350-po-pruvodci")
 
 start("dancer", "/", "--es", "update", "1")

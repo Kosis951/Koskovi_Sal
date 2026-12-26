@@ -21,7 +21,9 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent, type ReactNode } from "react";
-import { MyCampLink } from "@/components/camps/my-camp-link";
+import { MyCampsSection } from "@/components/camps/my-camps-section";
+import { TeachingLink } from "@/components/camps/teaching-link";
+import { TimetableLink } from "@/components/camps/timetable-link";
 import { CompetitionsSection } from "@/components/info/competitions-section";
 import { StudentsCard } from "@/components/diary/diary-view";
 import { AppHeader, type HeaderSession } from "@/components/ui/app-header";
@@ -48,6 +50,7 @@ import {
   type AnnouncementPoll,
   type InfoOverview,
 } from "@/lib/announcements";
+import type { CampTeaching, CampTimetableLink } from "@/lib/camps";
 import type { WeekendCompetitions } from "@/lib/csts";
 
 const kindIcons: Record<AnnouncementKind, LucideIcon> = {
@@ -107,11 +110,15 @@ export function InfoPage({
   initialSession,
   newKind,
   overview,
+  teaching,
+  timetables,
 }: {
   competitions: WeekendCompetitions;
   initialSession: HeaderSession;
   newKind?: AnnouncementKind;
   overview: InfoOverview;
+  teaching: CampTeaching[];
+  timetables: CampTimetableLink[];
 }) {
   const router = useRouter();
   const [session, setSession] = useState(initialSession);
@@ -228,16 +235,27 @@ export function InfoPage({
             ) : null}
           </section>
 
-          <CompetitionsSection data={competitions} />
-
-          {overview.mine.length > 0 ? (
+          {timetables.length > 0 ? (
             <section className="grid gap-2.5">
-              <h2 className="text-lg font-black">Moje přihlášky</h2>
-              {overview.mine.map((item) => (
-                <MyCampLink item={item} key={item.token} />
+              <h2 className="text-lg font-black">Rozpis soustředění</h2>
+              {timetables.map((item) => (
+                <TimetableLink item={item} key={item.id} />
               ))}
             </section>
           ) : null}
+
+          {teaching.length > 0 ? (
+            <section className="grid gap-2.5">
+              <h2 className="text-lg font-black">Učím na soustředění</h2>
+              {teaching.map((item) => (
+                <TeachingLink item={item} key={item.token} />
+              ))}
+            </section>
+          ) : null}
+
+          <CompetitionsSection data={competitions} />
+
+          <MyCampsSection hidden={overview.hiddenMine} mine={overview.mine} />
 
           {overview.planned.length > 0 ? (
             <section className="grid gap-2.5">
@@ -245,7 +263,7 @@ export function InfoPage({
               {overview.planned.map((item, index) => (
                 <NowCard
                   // People without an account register on the camps' own site.
-                  href={!item.link ? undefined : session || !item.campId ? item.link : `${campsSiteUrl}/#/akce/${item.campId}`}
+                  href={!item.link ? undefined : session || item.link !== `/soustredeni/${item.campId}` ? item.link : `${campsSiteUrl}/#/akce/${item.campId}`}
                   icon={Tent}
                   isWarning={item.isWarning}
                   key={index}
@@ -701,7 +719,7 @@ function LessonsPoll({
 }) {
   const max = poll.lessons ?? 1;
   const mine = poll.mine === null ? 0 : poll.mine + 1;
-  const people = poll.counts.reduce((sum, count) => sum + count, 0);
+  const people = poll.people ?? poll.counts.reduce((sum, count) => sum + count, 0);
   const stepButton =
     "inline-flex h-10 w-10 items-center justify-center rounded-full border border-line-strong bg-surface text-lg font-bold text-ink transition hover:border-accent disabled:opacity-40";
 
@@ -765,6 +783,9 @@ function LessonsPoll({
               mine > 0 && !poll.closed ? " Počet lekcí můžeš kdykoli změnit." : ""
             }`}
       </p>
+      {poll.partner && !poll.closed ? (
+        <p className="text-xs text-ink-soft">Zájem platí pro vás oba, jako partnera/ku máš: {poll.partner}.</p>
+      ) : null}
       {error ? <p className={`rounded-lg border px-3 py-2 text-sm ${noticeTone.error}`}>{error}</p> : null}
       {poll.voters ? (
         <details className="rounded-lg border border-line bg-surface px-3 py-2 text-sm">

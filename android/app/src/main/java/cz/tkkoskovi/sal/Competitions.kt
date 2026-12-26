@@ -68,6 +68,8 @@ data class CompetitionWeekend(
     val upcoming: List<CompetitionEvent> = emptyList(),
     // Signed in, so it may follow couples.
     val canFollow: Boolean = false,
+    // A trainer: may also look up and watch couples of other clubs.
+    val canWatch: Boolean = false,
     // The account's link to a ČSTS member (by IDT).
     val me: CompetitionMe? = null,
     // Where that member is a judge or another official.
@@ -76,14 +78,63 @@ data class CompetitionWeekend(
     val favourites: List<CompetitionFavourite> = emptyList(),
     // The account's competitions as a calendar to subscribe to.
     val calendarUrl: String? = null,
+    // The club's couples at international (WDSF) competitions.
+    val international: List<InternationalEvent> = emptyList(),
 )
+
+// An international competition (worlddancesport.org) with the club's couples:
+// their categories and, once danced, the rank (null: entered).
+@Serializable
+data class InternationalEvent(
+    val id: String,
+    val title: String = "",
+    val city: String = "",
+    val dateFrom: String = "",
+    val dateTo: String = "",
+    val link: String = "",
+    val couples: List<InternationalCouple> = emptyList(),
+)
+
+@Serializable
+data class InternationalCouple(
+    val id: Int,
+    val names: String = "",
+    val link: String = "",
+    val categories: List<InternationalCategory> = emptyList(),
+)
+
+@Serializable
+data class InternationalCategory(val date: String = "", val label: String = "", val link: String = "", val rank: String? = null)
 
 @Serializable
 data class CompetitionFavourite(
     val id: Int,
     val names: String = "",
     val next: CompetitionFavouriteNext? = null,
+    // Of another club; null: the club's couple.
+    val club: String? = null,
 )
+
+// Couples and dancers found by a name (POST /api/souteze/hledat): done,
+// pending (ČSTS has not answered yet) or failed.
+@Serializable
+data class CoupleSearch(
+    val state: String = "done",
+    val couples: List<FoundCouple> = emptyList(),
+    val people: List<FoundPerson> = emptyList(),
+)
+
+@Serializable
+data class FoundCouple(
+    val id: Int,
+    val names: String = "",
+    val club: String = "",
+    val detail: String = "",
+    val favourite: Boolean = false,
+)
+
+@Serializable
+data class FoundPerson(val idt: Int, val name: String = "", val club: String = "")
 
 @Serializable
 data class CompetitionFavouriteNext(val id: Int, val title: String = "", val date: String = "")
@@ -97,6 +148,8 @@ data class CoupleProfile(
     val mine: Boolean = false,
     val ranking: List<CoupleRanking>? = null,
     val history: List<CoupleHistoryEvent>? = null,
+    // Class and points are being loaded from ČSTS again (after pulling down).
+    val refreshing: Boolean = false,
     val upcoming: List<CoupleUpcoming> = emptyList(),
 )
 
@@ -303,7 +356,21 @@ private object CompetitionText {
         val mine = (weekend.events + weekend.upcoming).count { it.mine }
         if (mine > 0) add("můj pár $mine×")
         if (weekend.judging.isNotEmpty()) add("porotuješ ${weekend.judging.size}×")
+        if (weekend.international.isNotEmpty()) add("v zahraničí ${weekend.international.size}")
     }.joinToString(" · ").ifEmpty { "Přihlášky a výsledky párů z klubu" }
+
+    // "přihlášení", "4. místo", "bez umístění"
+    fun internationalRank(rank: String?) = when (rank) {
+        null -> "přihlášení"
+        "–" -> "bez umístění"
+        else -> "$rank místo"
+    }
+
+    fun internationalTone(rank: String?): String {
+        if (rank == null) return "waiting"
+        val place = rank.takeWhile { it.isDigit() }.toIntOrNull() ?: return "out"
+        return if (place <= 3) "medal" else if (place <= 6) "final" else "advanced"
+    }
 
     // 1 pár, 2 páry, 5 párů (soloists count as one)
     fun couples(count: Int) = when (count) {
@@ -338,7 +405,7 @@ private object CompetitionText {
 @Composable
 fun CompetitionsSection(onOpen: (Int) -> Unit) {
     val weekend = Competitions.weekend ?: return
-    if (weekend.events.isEmpty() && weekend.upcoming.isEmpty()) return
+    if (weekend.events.isEmpty() && weekend.upcoming.isEmpty() && weekend.international.isEmpty()) return
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         if (weekend.events.isNotEmpty()) {
@@ -348,6 +415,60 @@ fun CompetitionsSection(onOpen: (Int) -> Unit) {
         if (weekend.upcoming.isNotEmpty()) {
             SectionTitle("Další soutěže", Icons.Rounded.EventAvailable)
             weekend.upcoming.forEach { event -> UpcomingCompetitionCard(event) { onOpen(event.id) } }
+        }
+        if (weekend.international.isNotEmpty()) {
+            SectionTitle("Zahraniční soutěže (WDSF)", Icons.Rounded.Public)
+            weekend.international.forEach { event -> InternationalEventCard(event) }
+        }
+    }
+}
+
+// An international competition: the club's couples, their categories and
+// ranks; the names open the pages on worlddancesport.org.
+@Composable
+private fun InternationalEventCard(event: InternationalEvent) {
+    val uri = LocalUriHandler.current
+    val dates = if (event.dateFrom == event.dateTo) Dates.shortDay(event.dateFrom) else "${Dates.shortDay(event.dateFrom)} – ${Dates.shortDay(event.dateTo)}"
+
+    Card(Modifier.clip(RoundedCornerShape(18.dp)), padding = 14) {
+        Row(
+            Modifier.clip(RoundedCornerShape(12.dp)).clickable { runCatching { uri.openUri(event.link) } },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(P.subtle),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Rounded.Public, contentDescription = null, tint = P.accent, modifier = Modifier.size(21.dp))
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(event.title, color = P.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Muted(listOf(event.city, dates).filter { it.isNotEmpty() }.joinToString(" · "), 13)
+            }
+        }
+        event.couples.forEach { couple ->
+            Spacer(Modifier.padding(top = 10.dp))
+            Text(
+                couple.names,
+                color = P.ink,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clickable { runCatching { uri.openUri(couple.link) } },
+            )
+            couple.categories.forEach { category ->
+                Spacer(Modifier.padding(top = 6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "${category.label} · ${Dates.shortDay(category.date)}",
+                        color = P.inkMuted,
+                        fontSize = 13.sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    CompetitionChip(CompetitionText.internationalRank(category.rank), CompetitionText.internationalTone(category.rank))
+                }
+            }
         }
     }
 }
@@ -748,6 +869,7 @@ fun CompetitionsScreen(onBack: () -> Unit) {
                             Spacer(Modifier.width(14.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(favourite.names, color = P.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                                favourite.club?.takeIf { it.isNotEmpty() }?.let { Text(it, color = P.inkSoft, fontSize = 12.sp) }
                                 Muted(favourite.next?.let { "${it.title} · ${Dates.dayTitle(it.date)}" } ?: "Teď nikam přihlášení", 13)
                             }
                             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = P.inkSoft)
@@ -756,6 +878,8 @@ fun CompetitionsScreen(onBack: () -> Unit) {
                 }
             }
         }
+
+        if (weekend.canWatch) item { WatchCoupleCard() }
 
         if (weekend.judging.isNotEmpty()) {
             item { SectionTitle("Porotuješ", Icons.Rounded.Gavel) }
@@ -784,7 +908,7 @@ fun CompetitionsScreen(onBack: () -> Unit) {
 
         item { CompetitionsSection { open = it } }
 
-        if (weekend.events.isEmpty() && weekend.upcoming.isEmpty()) {
+        if (weekend.events.isEmpty() && weekend.upcoming.isEmpty() && weekend.international.isEmpty()) {
             item { EmptyCard(Icons.Rounded.EmojiEvents, "Zatím žádné soutěže", "Na příštích 6 týdnů není nikdo z klubu přihlášený.") }
         }
 
@@ -799,9 +923,157 @@ fun CompetitionsScreen(onBack: () -> Unit) {
         item {
             FieldNote(
                 "Data z webu ČSTS: přihlášky na 6 týdnů dopředu, výsledky obvykle pár minut po skončení kategorie. " +
-                    "Hvězdičkou na stránce páru si ho přidáš do oblíbených: upozornění na jeho výsledky a konec přihlášek dostaneš ze všech soutěží.",
+                    "Hvězdičkou na stránce páru si ho přidáš do oblíbených: upozornění na jeho výsledky a konec přihlášek dostaneš ze všech soutěží. " +
+                    "Zahraniční soutěže a výsledky jsou z webu WDSF.",
             )
         }
+    }
+}
+
+// A trainer looks up a couple of any club by the name of one of the two and
+// adds it to the favourites. ČSTS confirms that the dancer exists; it takes
+// about one question a minute, so the answer may have to be waited for.
+@Composable
+private fun WatchCoupleCard() {
+    val scope = rememberCoroutineScope()
+    val uri = LocalUriHandler.current
+    var query by remember { mutableStateOf("") }
+    // What is being looked up: a name, then one of the people found.
+    var name by remember { mutableStateOf<String?>(null) }
+    var person by remember { mutableStateOf<FoundPerson?>(null) }
+    var attempt by remember { mutableStateOf(0) }
+    var found by remember { mutableStateOf<CoupleSearch?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
+
+    // The address of a page at WDSF was written instead of a name.
+    val isLink = person == null && name.orEmpty().contains("worlddancesport.org", ignoreCase = true)
+
+    fun look(chosen: FoundPerson?) {
+        if (chosen == null) name = query.trim()
+        person = chosen
+        found = null
+        error = null
+        attempt++
+    }
+
+    // Asks again until ČSTS has answered.
+    LaunchedEffect(attempt) {
+        val wanted = name ?: return@LaunchedEffect
+        val body = person?.let { mapOf("idt" to it.idt) } ?: mapOf("name" to wanted)
+        while (true) {
+            try {
+                found = Api.send<CoupleSearch>("POST", "/api/souteze/hledat", body)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                error = failure.message ?: "Hledání se nepovedlo."
+                return@LaunchedEffect
+            }
+            if (found?.state != "pending") return@LaunchedEffect
+            delay(5_000)
+        }
+    }
+
+    Card(padding = 14) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.People, contentDescription = null, tint = P.accent, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Hlídat pár z jiného klubu", color = P.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        }
+        Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Muted("Napiš jméno jednoho z páru. Ověříme v ČSTS, že existuje, a výsledky páru z ČSTS i WDSF pak uvidíš jen ty.", 13)
+            Muted("Tančí za jinou zemi a pár tu není? Najdi tanečníka na webu WDSF a místo jména vlož odkaz na jeho stránku.", 13)
+            Text(
+                "Najít na webu WDSF",
+                color = P.accent,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { runCatching { uri.openUri("https://www.worlddancesport.org/Athletes") } }
+                    .padding(vertical = 4.dp),
+            )
+            Field("Jméno a příjmení, nebo odkaz z WDSF", query, { query = it }, placeholder = "tanečníka nebo tanečnice")
+            PrimaryButton("Hledat", Modifier.fillMaxWidth(), enabled = query.trim().length >= 3) { look(null) }
+            person?.let { Text(it.name, color = P.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+            found?.couples.orEmpty().forEach { couple ->
+                FoundRow(
+                    couple.names,
+                    listOf(couple.club, couple.detail).filter { it.isNotEmpty() }.joinToString(" · "),
+                    if (couple.favourite) "★ hlídáš" else "Hlídat",
+                    enabled = !couple.favourite && !saving,
+                ) {
+                    saving = true
+                    error = null
+                    scope.launch {
+                        Competitions.setFavourite(couple.id, true)
+                            .onSuccess {
+                                query = ""
+                                name = null
+                                person = null
+                                found = null
+                                attempt++
+                            }
+                            .onFailure { error = it.message ?: "Nepodařilo se uložit." }
+                        saving = false
+                    }
+                }
+            }
+            found?.people.orEmpty().forEach { item ->
+                FoundRow(item.name, "${item.club.ifEmpty { "bez klubu" }} · IDT ${item.idt}", "Ukázat páry") { look(item) }
+            }
+            val current = found
+            when {
+                name == null || error != null -> Unit
+                current == null || current.state == "pending" -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(color = P.accent, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Muted(
+                        when {
+                            isLink -> "Načítám páry z WDSF, může to trvat půl minuty…"
+                            person == null -> "Hledám v ČSTS, může to trvat minutu až dvě…"
+                            else -> "Načítám páry z ČSTS, může to trvat minutu až dvě…"
+                        },
+                        13,
+                    )
+                }
+                current.state == "failed" -> Text(
+                    if (isLink) "WDSF teď neodpovídá. Zkus to za pár minut." else "ČSTS teď neodpovídá. Zkus to za pár minut.",
+                    color = P.busy.ink,
+                    fontSize = 13.sp,
+                )
+                current.couples.isEmpty() && current.people.isEmpty() -> Muted(
+                    when {
+                        isLink -> "Na téhle stránce WDSF není žádný pár, který spolu teď tančí."
+                        person == null -> "Takového tanečníka v ČSTS nenacházím. Zkontroluj, jak se jméno píše."
+                        else -> "V ČSTS zatím nemá žádný pár ani sólové body."
+                    },
+                    13,
+                )
+            }
+            error?.let { Text(it, color = P.busy.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
+        }
+    }
+}
+
+@Composable
+private fun FoundRow(title: String, detail: String, action: String, enabled: Boolean = true, onClick: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = P.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            if (detail.isNotEmpty()) Muted(detail, 12)
+        }
+        Text(
+            action,
+            color = P.accent,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(enabled = enabled, onClick = onClick)
+                .padding(horizontal = 10.dp, vertical = 12.dp),
+        )
     }
 }
 
@@ -890,8 +1162,9 @@ fun CoupleScreen(competitorId: Int, onBack: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
 
-    suspend fun load() {
-        runCatching { Api.get<CoupleProfile>("/api/souteze/par/$competitorId") }
+    // fromCsts: class and points from ČSTS again (the page pulled down).
+    suspend fun load(fromCsts: Boolean = false) {
+        runCatching { Api.get<CoupleProfile>("/api/souteze/par/$competitorId" + if (fromCsts) "?nacist=1" else "") }
             .onSuccess {
                 profile = it
                 error = null
@@ -904,7 +1177,7 @@ fun CoupleScreen(competitorId: Int, onBack: () -> Unit) {
 
     ScreenScaffold(
         header = { SubHeader(profile?.names ?: "Pár", if (profile?.mine == true) "Můj pár" else null, onBack) },
-        onRefresh = { load() },
+        onRefresh = { load(fromCsts = true) },
     ) {
         error?.let { item { ErrorBanner(it) } }
         val current = profile ?: return@ScreenScaffold
@@ -978,7 +1251,14 @@ fun CoupleScreen(competitorId: Int, onBack: () -> Unit) {
                                     Text(item.label, color = P.ink, fontSize = 13.sp, modifier = Modifier.weight(1f))
                                     Text(
                                         buildList {
-                                            add(if (item.rank.isEmpty()) "–" else "${item.rank} z ${item.count}")
+                                            // Abroad the number of couples is not known.
+                                            add(
+                                                when {
+                                                    item.rank.isEmpty() -> "–"
+                                                    item.count > 0 -> "${item.rank} z ${item.count}"
+                                                    else -> "${item.rank} místo"
+                                                },
+                                            )
                                             if (item.isFinal) add("finále")
                                             if (item.points > 0) add("+${item.points} b.")
                                         }.joinToString(" · "),
@@ -996,8 +1276,12 @@ fun CoupleScreen(competitorId: Int, onBack: () -> Unit) {
 
         item {
             FieldNote(
-                if (current.favourite || current.mine) {
-                    "Body a výsledky z webu ČSTS, obnovují se jednou denně."
+                if (current.id < 0) {
+                    "Soutěže a výsledky z webu WDSF. Obnovují se dvakrát denně, v den soutěže každou půlhodinu."
+                } else if (current.refreshing) {
+                    "Třídu a body načítám z ČSTS znovu. Za pár minut stáhni stránku dolů a uvidíš nové."
+                } else if (current.favourite || current.mine) {
+                    "Třída, body a výsledky z webu ČSTS. Obnovují se jednou denně, stažením stránky dolů hned."
                 } else {
                     "Body a výsledky se načtou, až si pár přidáš do oblíbených."
                 },

@@ -4,6 +4,7 @@ import { getUserProfile, updateUserProfile } from "@/lib/admin-users-db";
 import { requireCampManager } from "@/lib/api-auth";
 import { getAdminAccess } from "@/lib/auth";
 import { isCampActive, isCampVisible, pricedCamp } from "@/lib/camps";
+import { withViewers } from "@/lib/camp-guests-db";
 import { sendRegistrationMail } from "@/lib/camp-mail";
 import { addRegistration, campTodayKey, campViewer, getCamp, getRegistrations, parseRegistration, withClub } from "@/lib/camps-db";
 import { campsSitePreflight, withCampsSite } from "@/lib/camps-site";
@@ -22,8 +23,10 @@ export async function GET(_request: NextRequest, context: RouteContext) {
     return auth.error;
   }
 
+  const { id } = await context.params;
+
   return NextResponse.json(
-    { registrations: withClub(getRegistrations((await context.params).id)) },
+    { registrations: withViewers(id, withClub(getRegistrations(id))) },
     { headers: { "Cache-Control": "no-store" } },
   );
 }

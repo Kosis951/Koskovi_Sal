@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { isDateKey } from "@/lib/booking-validation";
 import {
+  amountAfter,
   accommodationChoices,
   campAmount,
   campArrivals,
@@ -398,6 +399,7 @@ export function deleteCamp(id: string) {
   return db.transaction(() => {
     db.prepare("DELETE FROM camp_registrations WHERE camp_id = ?").run(id);
     db.prepare("DELETE FROM camp_plans WHERE camp_id = ?").run(id);
+    db.prepare("DELETE FROM camp_trainer_links WHERE camp_id = ?").run(id);
 
     return db.prepare("DELETE FROM camps WHERE id = ?").run(id).changes > 0;
   })();
@@ -409,6 +411,7 @@ type RegistrationRow = {
   accommodation: string;
   amount: number;
   amount_open: number;
+  is_hidden: number;
   arrival: string;
   camp_id: string;
   cancel_fee: number;
@@ -709,8 +712,26 @@ export function getRegistrationByToken(token: string) {
     : null;
 }
 
-// The account's own registrations for camps that are not over yet.
-export function getMyCamps(username: string): MyCamp[] {
+// Hides the account's own registration (without a token all of them) from its
+// Moje přihlášky, or shows it again; how many there are.
+export function hideMyCamps(username: string, isHidden: boolean, token?: string) {
+  const key = normalizeUsername(username);
+  const db = getDb();
+  const rows = (
+    db.prepare("SELECT id, token, username FROM camp_registrations WHERE username IS NOT NULL").all() as Array<
+      Pick<RegistrationRow, "id" | "token" | "username">
+    >
+  ).filter((row) => normalizeUsername(row.username ?? "") === key && (token === undefined || row.token === token));
+  const update = db.prepare("UPDATE camp_registrations SET is_hidden = ? WHERE id = ?");
+
+  db.transaction(() => rows.forEach((row) => update.run(isHidden ? 1 : 0, row.id)))();
+
+  return rows.length;
+}
+
+// The account's own registrations for camps that are not over yet, without
+// those it has hidden (or only those).
+export function getMyCamps(username: string, isHidden = false): MyCamp[] {
   const key = normalizeUsername(username);
   const today = campTodayKey();
   const rows = getDb()
@@ -718,7 +739,7 @@ export function getMyCamps(username: string): MyCamp[] {
     .all() as RegistrationRow[];
 
   return rows
-    .filter((row) => normalizeUsername(row.username ?? "") === key)
+    .filter((row) => normalizeUsername(row.username ?? "") === key && (row.is_hidden === 1) === isHidden)
     .flatMap((row) => {
       const camp = getCamp(row.camp_id);
       const days = camp ? sortedDays(camp) : [];
@@ -731,6 +752,7 @@ export function getMyCamps(username: string): MyCamp[] {
             cancelledAt: row.cancelled_at ?? undefined,
             from: days[0].date,
             isAmountOpen: row.amount_open === 1,
+            name: [`${row.first_name} ${row.last_name}`, row.partner_name].filter(Boolean).join(" a "),
             paidAt: row.paid_at ?? undefined,
             title: camp.title,
             to,
@@ -774,7 +796,51 @@ export function withClub(registrations: CampRegistration[]): CampRegistration[] 
   }));
 }
 
-// { paid }, { cancelled }, { amount } (as agreed), { accommodation } or
+// The names of a registration from the organizer; a text: what is wrong.
+export function parseRegistrationNames(value: unknown, isCouple: boolean) {
+  const input = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  const text = (field: string, max: number) =>
+    typeof input[field] === "string" ? (input[field] as string).replace(/\s+/g, " ").trim().slice(0, max) : "";
+  const names = { firstName: text("firstName", 60), lastName: text("lastName", 60), partnerName: isCouple ? text("partnerName", 80) : "" };
+
+  if (!names.firstName || !names.lastName) {
+    return "Vyplň jméno a příjmení.";
+  }
+
+  return isCouple && !names.partnerName ? "Vyplň jméno partnera nebo partnerky." : names;
+}
+
+// The active registration that already has this person ("Nováková Jana" too).
+export function registrationOf(registrations: CampRegistration[], name: string) {
+  const key = (text: string) =>
+    text.normalize("NFD").replace(/\p{M}+/gu, "").toLowerCase().split(/\s+/).filter(Boolean).sort().join(" ");
+
+  return registrations.find(
+    (item) =>
+      !item.cancelledAt &&
+      (key(`${item.firstName} ${item.lastName}`) === key(name) || (item.isCouple && key(item.partnerName) === key(name))),
+  );
+}
+
+// The days of a registration from the organizer; a text: what is wrong.
+export function parseRegistrationStay(camp: Camp, value: unknown) {
+  const input = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  const days = sortedDays(camp)
+    .map((day) => day.date)
+    .filter((date) => Array.isArray(input.days) && input.days.includes(date));
+
+  return days.length === 0
+    ? "Vyber aspoň jeden den."
+    : {
+        arrival: campArrivals.find((item) => item.value === input.arrival)?.value ?? "day",
+        days,
+        departure: campDepartures.find((item) => item.value === input.departure)?.value ?? "day",
+      };
+}
+
+// { paid }, { cancelled }, { amount } (as agreed), { names }, { stay } (with the
+// amount for the new number of days), { partner } (for
+// somebody registered alone, with the amount for two), { accommodation } or
 // { isExternal } (with the amount that belongs to it, unless it is paid); what
 // is left out stays.
 export function updateRegistration(
@@ -785,7 +851,10 @@ export function updateRegistration(
     amount?: number;
     cancelled?: boolean;
     isExternal?: boolean;
+    names?: { firstName: string; lastName: string; partnerName: string };
     paid?: boolean;
+    partner?: string;
+    stay?: Pick<CampRegistration, "arrival" | "days" | "departure">;
   },
 ) {
   const db = getDb();
@@ -796,6 +865,38 @@ export function updateRegistration(
 
   if (!registration) {
     return null;
+  }
+
+  if (change.names) {
+    set("first_name", change.names.firstName);
+    set("last_name", change.names.lastName);
+
+    if (registration.isCouple) {
+      set("partner_name", change.names.partnerName);
+    }
+  }
+
+  if (change.partner && !registration.isCouple) {
+    const amount = amountAfter(camp, registration, { isCouple: true });
+
+    set("partner_name", change.partner);
+    set("is_couple", 1);
+
+    if (amount !== null) {
+      set("amount", amount);
+    }
+  }
+
+  if (change.stay) {
+    const amount = amountAfter(camp, registration, { days: change.stay.days.length });
+
+    set("days", JSON.stringify(change.stay.days));
+    set("arrival", change.stay.arrival);
+    set("departure", change.stay.departure);
+
+    if (amount !== null) {
+      set("amount", amount);
+    }
   }
 
   if (change.paid !== undefined) {
@@ -832,8 +933,8 @@ export function updateRegistration(
     if (!registration.paidAt) {
       const amount = campAmount(priced, {
         accommodation,
-        days: registration.days.length,
-        isCouple: registration.isCouple,
+        days: (change.stay ?? registration).days.length,
+        isCouple: registration.isCouple || Boolean(change.partner),
         meals: registration.meals.map((meal) => meal.id),
       });
 

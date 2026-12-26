@@ -398,7 +398,15 @@ fun LoginScreen(session: SessionModel, onClose: () -> Unit) {
     var working by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var registering by remember { mutableStateOf(false) }
+    // A trainer's link pasted by hand.
+    var linking by remember { mutableStateOf(false) }
 
+    if (linking) {
+        TrainerLinkDialog(onDismiss = { linking = false }) { token ->
+            linking = false
+            TrainerAccess.arriving = token
+        }
+    }
     BackHandler(onBack = onClose)
     val forgotUri = LocalUriHandler.current
 
@@ -495,6 +503,14 @@ fun LoginScreen(session: SessionModel, onClose: () -> Unit) {
                 Text("Zaregistrovat se", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             }
             Spacer(Modifier.height(10.dp))
+            Text(
+                "Jsem externí trenér a mám odkaz",
+                color = Color.White,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clickable { linking = true }.padding(horizontal = 12.dp, vertical = 10.dp),
+            )
+            Spacer(Modifier.height(4.dp))
             Text(
                 "Kalendář sálu a rozpis vidíš i bez přihlášení.",
                 color = P.accentSoft,

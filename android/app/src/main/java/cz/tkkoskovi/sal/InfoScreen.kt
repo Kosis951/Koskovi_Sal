@@ -40,7 +40,6 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.EventNote
-import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material.icons.rounded.EmojiPeople
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -101,6 +100,10 @@ data class AnnouncementPoll(
     // and all of them together.
     val lessons: Int? = null,
     val totalLessons: Int? = null,
+    // Partners share one interest: how many people have it (a couple is two),
+    // and the name of the viewer's partner.
+    val people: Int? = null,
+    val partner: String? = null,
     // No more answers.
     val closed: Boolean = false,
 )
@@ -131,7 +134,8 @@ data class InfoToday(val title: String = "", val kind: String = "", val start: S
 data class InfoEvent(val title: String = "", val eventType: String = "", val from: String = "", val to: String = "")
 
 // A camp, a seminar… that is coming; label: "Přihlášky jsou spuštěné",
-// "Seminář"…; link: where it leads ("/soustredeni/<id>"), if anywhere.
+// "Seminář"…; link: where it leads ("/soustredeni/<id>",
+// "/soustredeni/<id>/rozpis"), if anywhere.
 @Serializable
 data class PlannedItem(
     val title: String = "",
@@ -276,6 +280,18 @@ fun InfoScreen(model: InfoModel, session: SessionModel) {
         notice?.let { item { NoticeBanner(it) } }
         model.error?.let { item { ErrorBanner(it) } }
 
+        if (!Tour.isActive && Camps.timetables.isNotEmpty()) {
+            item { SectionTitle("Rozpis soustředění", Icons.Rounded.EventNote) }
+            Camps.timetables.forEach { timetable ->
+                item(key = "timetable-${timetable.id}") { CampTimetableRow(timetable) { Camps.openedTimetable = timetable } }
+            }
+        }
+        if (!Tour.isActive && Camps.teaching.isNotEmpty()) {
+            item { SectionTitle("Učím na soustředění", Icons.Rounded.EventNote) }
+            Camps.teaching.forEach { teaching ->
+                item(key = "teaching-${teaching.token}") { TeachingRow(teaching) { TrainerAccess.opened = teaching.token } }
+            }
+        }
         if (overview == null) return@ScreenScaffold
 
         item { SectionTitle("Oznámení", Icons.Rounded.Campaign) }
@@ -323,10 +339,7 @@ fun InfoScreen(model: InfoModel, session: SessionModel) {
                     EmptyCard(Icons.Rounded.CheckCircleOutline, "Dnes nic mimořádného", "Žádný externí trenér se teď nechystá.")
                 }
                 CompetitionsEntryCard { competitions = true }
-                if (!Tour.isActive && Camps.mine.isNotEmpty()) {
-                    SectionTitle("Moje přihlášky", Icons.Rounded.TaskAlt)
-                    Camps.mine.forEach { mine -> MyCampRow(mine) { Camps.pendingRegistration = mine.token } }
-                }
+                if (!Tour.isActive) MyCampsSection()
                 if (overview.plannedItems.isNotEmpty()) SectionTitle("Plánované akce", Icons.Rounded.EventNote)
                 overview.plannedItems.forEach { event ->
                     NowCard(
@@ -657,7 +670,7 @@ private fun LessonsPoll(
     onToggleClosed: () -> Unit,
 ) {
     val mine = poll.mine?.plus(1) ?: 0
-    val people = poll.counts.sum()
+    val people = poll.people ?: poll.counts.sum()
 
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(P.subtle).padding(12.dp),
@@ -700,6 +713,9 @@ private fun LessonsPoll(
             color = P.inkSoft,
             fontSize = 12.sp,
         )
+        if (poll.partner != null && !poll.closed) {
+            Text("Zájem platí pro vás oba, jako partnera/ku máš: ${poll.partner}.", color = P.inkSoft, fontSize = 12.sp)
+        }
         error?.let { ErrorBanner(it) }
         poll.voters?.let { voters ->
             Text(

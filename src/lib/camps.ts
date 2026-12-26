@@ -26,6 +26,13 @@ export type CampTrainer = {
   price: number;
 };
 
+// A camp where the signed-in person teaches; the token leads to their lessons
+// (/soustredeni/trener/<token>).
+export type CampTeaching = { from: string; title: string; to: string; token: string; trainer: string };
+
+// A camp whose timetable is out, for everybody (/soustredeni/<id>/rozpis).
+export type CampTimetableLink = { from: string; id: string; title: string; to: string };
+
 export type CampCurrency = "CZK" | "EUR";
 
 // What people outside the club (without the "TK Koškovi" label) pay: the same,
@@ -192,6 +199,8 @@ export type CampRegistration = {
   isAmountOpen: boolean;
   // A member of the club (only for the camps' managers).
   isClub?: boolean;
+  // Who sees its lessons as their own (only for the camps' managers).
+  seenBy?: string[];
   isCouple: boolean;
   // Pays the prices for people outside the club.
   isExternal: boolean;
@@ -213,6 +222,8 @@ export type MyCamp = {
   cancelledAt?: string;
   from: string;
   isAmountOpen: boolean;
+  // Whose it is: one account may have sent it for more people.
+  name: string;
   paidAt?: string;
   title: string;
   to: string;
@@ -266,6 +277,34 @@ export function campAmount(
 // "za den a osobu", "za soustředění a pár"
 export function priceUnit(camp: Pick<Camp, "pricePer" | "pricePeriod">) {
   return `za ${camp.pricePeriod === "camp" ? "soustředění" : "den"} a ${camp.pricePer === "couple" ? "pár" : "osobu"}`;
+}
+
+// The amount once a partner is added or the number of days changes; null: it
+// stays (paid already, agreed by hand, or the same).
+export function amountAfter(
+  camp: Camp,
+  registration: Pick<
+    CampRegistration,
+    "accommodation" | "amount" | "days" | "isAmountOpen" | "isCouple" | "isExternal" | "meals" | "paidAt"
+  >,
+  change: { days?: number; isCouple?: boolean },
+) {
+  const priced = pricedCamp(camp, registration.isExternal);
+  const amount = (days: number, isCouple: boolean) =>
+    campAmount(priced, {
+      accommodation: registration.accommodation,
+      days,
+      isCouple,
+      meals: registration.meals.map((meal) => meal.id),
+    });
+  const after = amount(change.days ?? registration.days.length, change.isCouple ?? registration.isCouple);
+
+  return registration.paidAt ||
+    registration.isAmountOpen ||
+    registration.amount !== amount(registration.days.length, registration.isCouple) ||
+    after === registration.amount
+    ? null
+    : after;
 }
 
 // How a person may cancel their registration today; null: they cannot (it is

@@ -25,7 +25,7 @@ function getBookedBarClass(segment: BookedSegment) {
     return "bg-training-line";
   }
 
-  return segment.status === "maintenance" ? "bg-busy-line" : "bg-event-line";
+  return segment.isClosed ? "bg-line-strong" : segment.status === "maintenance" ? "bg-busy-line" : "bg-event-line";
 }
 
 // Agenda of the selected day: free and booked periods in order, with inline

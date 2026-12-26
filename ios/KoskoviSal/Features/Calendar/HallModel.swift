@@ -172,7 +172,8 @@ final class HallModel {
         let dayBookings = bookings(on: today)
         let windows = freeWindows(on: today, from: nowMinutes)
         let freeLater = windows.first.map { "Volno od \(Dates.time(max($0.start, nowMinutes)))." } ?? "Dnes už volno nebude."
-        let current = dayBookings.first { Dates.minutes($0.start) <= nowMinutes && Dates.minutes($0.end) > nowMinutes }
+        let running = dayBookings.filter { Dates.minutes($0.start) <= nowMinutes && Dates.minutes($0.end) > nowMinutes }
+        let current = running.first { $0.isClosed } ?? running.first
 
         if current == nil, let waiting = dayBookings.last(where: { $0.waitsForCleanup && Dates.minutes($0.end) <= nowMinutes }) {
             return HallStatus(
@@ -180,6 +181,16 @@ final class HallModel {
                 detail: "Není obsazeno, sál je volný. Jen po akci \(waiting.title) je potřeba uklidit – kdo uklidí, potvrdí to tady.",
                 tone: .cleanup,
                 cleanupBooking: waiting
+            )
+        }
+
+        // Closed is not taken; the reason, if there is one, comes first.
+        if let current, current.isClosed {
+            let hasReason = current.title.trimmingCharacters(in: .whitespaces).lowercased() != "zavřeno"
+            return HallStatus(
+                title: "Sál je teď zavřený do \(current.end)",
+                detail: hasReason ? "\(current.title). \(freeLater)" : freeLater,
+                tone: .closed
             )
         }
 

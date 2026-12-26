@@ -1,5 +1,6 @@
 plugins {
     id("com.android.application")
+    id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
 }
@@ -25,7 +26,7 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
-        versionName = System.getenv("VERSION_NAME") ?: "1.2.5"
+        versionName = System.getenv("VERSION_NAME") ?: "1.2.7"
         // Updates itself from GitHub (Updates.kt); not the Google Play build.
         buildConfigField("boolean", "SELF_UPDATE", "true")
         buildConfigField("String", "WEB_HOST", "\"${System.getenv("KOSKOVI_HOST") ?: "sal.tkkoskovi.cz"}\"")
@@ -83,8 +84,11 @@ android {
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
-        // Kotlin's too.
         targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = "17"
     }
 }
 

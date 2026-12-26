@@ -1,26 +1,33 @@
 "use client";
 
-import { Copy, Download, Lock, LockOpen, Plus, Sparkles, Trash2, TriangleAlert } from "lucide-react";
+import { Ban, Download, ExternalLink, FileDown, GripVertical, ImageDown, Link2, ListPlus, Lock, LockOpen, Plus, Printer, RotateCcw, Sparkles, Trash2, TriangleAlert } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { CampGuests } from "@/components/admin/camp-guests";
+import { CampLessonSearch } from "@/components/admin/camp-lesson-search";
+import { CampPlanBlocks } from "@/components/admin/camp-plan-blocks";
+import { useLessonMove } from "@/components/admin/use-lesson-move";
 import { buttonPrimary, buttonSecondary, chipClass, noticeTone } from "@/components/ui/styles";
 import {
-  dayBreaks,
+  blockAt,
   dayRows,
   daySlots,
   emptyPlan,
+  fillPlan,
   lunchBreak,
   makePlan,
   maxPlanBreaks,
+  moveLesson,
   planName,
   planProblems,
-  planText,
   slotKey,
   suggestWindows,
   unplacedLessons,
+  withDeclined,
   type CampPlan,
-  type PlanBreak,
+  type PlanHall,
   type PlanSettings,
 } from "@/lib/camp-plan";
+import { downloadPdf, downloadSheet, loadSheets, printSheets } from "@/lib/camp-sheet-files";
 import { arrivalText, formatCampDay, plural, sortedDays, type Camp, type CampRegistration } from "@/lib/camps";
 
 type Notice = { ok: boolean; text: string } | null;
@@ -40,6 +47,11 @@ export function CampPlanEditor({
 }) {
   const [plan, setPlan] = useState<CampPlan | null>(null);
   const [savedAt, setSavedAt] = useState<string | undefined>();
+  // Each trainer's page with their lessons.
+  const [links, setLinks] = useState<Record<string, string>>({});
+  // Whose account shows which trainer's lessons, and the trainers' accounts.
+  const [accounts, setAccounts] = useState<Record<string, string>>({});
+  const [trainerAccounts, setTrainerAccounts] = useState<Array<{ name: string; trainer: string }>>([]);
   const [isDirty, setIsDirty] = useState(false);
   const [isWorking, setIsWorking] = useState(false);
   const [seed, setSeed] = useState(1);
@@ -50,7 +62,13 @@ export function CampPlanEditor({
 
     void fetch(`/api/soustredeni/${camp.id}/rozpis`, { cache: "no-store" })
       .then(async (response) => {
-        const data = (await response.json().catch(() => ({}))) as { message?: string; plan?: CampPlan | null };
+        const data = (await response.json().catch(() => ({}))) as {
+          accounts?: Record<string, string>;
+          links?: Record<string, string>;
+          message?: string;
+          plan?: CampPlan | null;
+          trainerAccounts?: Array<{ name: string; trainer: string }>;
+        };
 
         if (!isCurrent) {
           return;
@@ -59,6 +77,9 @@ export function CampPlanEditor({
         if (response.ok) {
           setPlan(data.plan ?? emptyPlan(camp));
           setSavedAt(data.plan?.updatedAt);
+          setLinks(data.links ?? {});
+          setAccounts(data.accounts ?? {});
+          setTrainerAccounts(data.trainerAccounts ?? []);
         } else {
           setNotice({ ok: false, text: data.message ?? "Rozpis se nepodařilo načíst." });
         }
@@ -84,6 +105,29 @@ export function CampPlanEditor({
     return () => window.removeEventListener("beforeunload", warn);
   }, [isDirty]);
 
+  // A lesson can go to another time of its trainer when the trainer teaches then.
+  const move = useLessonMove({
+    canDrop: (from, to) =>
+      from !== to &&
+      Boolean(
+        plan?.lessons.some((lesson) => slotKey(lesson) === from && to.startsWith(`${lesson.trainerId}|`)) &&
+          !plan.blocked.some((block) => slotKey(block) === to),
+      ),
+    onDrop: (from, to) => {
+      const slot = camp.trainers
+        .flatMap((trainer) =>
+          trainer.days.flatMap((date) =>
+            plan ? daySlots(plan.settings, date, trainer.id).map((item) => ({ ...item, trainerId: trainer.id })) : [],
+          ),
+        )
+        .find((item) => slotKey(item) === to);
+
+      if (plan && slot) {
+        change({ lessons: moveLesson(plan.lessons, from, slot) });
+      }
+    },
+  });
+
   const problems = useMemo(
     () => (plan ? planProblems(camp, registrations, plan) : new Map<string, string[]>()),
     [camp, plan, registrations],
@@ -103,6 +147,15 @@ export function CampPlanEditor({
     0,
   );
   const missing = unplaced.reduce((sum, item) => sum + item.count, 0);
+  // Marked as not fitting in (by people still registered).
+  const declined = (plan.declined ?? []).filter((item) => byId.has(item.registrationId));
+  const declinedTotal = declined.reduce((sum, item) => sum + item.count, 0);
+  const movingLesson = move.moving ? lessonAt.get(move.moving.key) : undefined;
+  const lessonName = (lesson?: { registrationId: number }) => {
+    const person = lesson ? byId.get(lesson.registrationId) : undefined;
+
+    return person ? planName(person) : "zrušená přihláška";
+  };
   const trainerName = (id: string) => camp.trainers.find((trainer) => trainer.id === id)?.name ?? "";
   // Lessons outside the rows of the table (the times were changed since).
   const shown = new Set(
@@ -125,17 +178,8 @@ export function CampPlanEditor({
     setIsDirty(true);
   }
 
-  function setBreak(index: number, next: Partial<PlanBreak>) {
-    const { breaks } = (plan as CampPlan).settings;
-
-    setting({ breaks: breaks.map((pause, position) => (position === index ? { ...pause, ...next } : pause)) });
-  }
-
-  function addBreak(pause: PlanBreak) {
-    setting({ breaks: [...(plan as CampPlan).settings.breaks, pause] });
-  }
-
-  function make(nextSeed: number) {
+  // isFill: only the missing lessons, the others stay where they are.
+  function make(nextSeed: number, isFill = false) {
     const current = plan as CampPlan;
 
     setIsWorking(true);
@@ -143,9 +187,50 @@ export function CampPlanEditor({
     setSeed(nextSeed);
     // First the page says it is working; it takes a second or two.
     window.setTimeout(() => {
-      change({ lessons: makePlan(camp, registrations, current, nextSeed) });
+      const lessons = (isFill ? fillPlan : makePlan)(camp, registrations, current, nextSeed);
+
+      change({ lessons });
+
+      if (isFill) {
+        const added = lessons.length - current.lessons.length;
+
+        setNotice({
+          ok: added > 0,
+          text: added > 0 ? `Doplněno ${added} ${plural(added, "lekce", "lekce", "lekcí")}, ostatní zůstaly na místě. Nezapomeň uložit.` : "Do volných časů se nic dalšího nevešlo. Přidej sál navíc, nebo časy lekcí.",
+        });
+      }
+
       setIsWorking(false);
     }, 30);
+  }
+
+  // The days in the club's colours: one as a picture, all of them (no date) in
+  // one PDF (also without the names), or on paper.
+  async function sheet(how: "download" | "nameless" | "print", date?: string) {
+    setIsWorking(true);
+    setNotice(null);
+
+    try {
+      const sheets = (await loadSheets(camp.id, plan as CampPlan, how === "nameless")).filter((item) => !date || item.date === date);
+
+      if (how === "print") {
+        await printSheets(sheets);
+      } else if (date) {
+        await downloadSheet(sheets[0], `${camp.title} rozpis`);
+      } else {
+        await downloadPdf(sheets, `${camp.title} rozpis${how === "nameless" ? " bez jmen" : ""}`);
+      }
+    } catch (error) {
+      setNotice({ ok: false, text: error instanceof Error && error.message ? error.message : "Rozpis se nepodařilo vytvořit." });
+    }
+
+    setIsWorking(false);
+  }
+
+  function setHall(index: number, next: Partial<PlanHall>) {
+    const halls = (plan as CampPlan).settings.extraHalls ?? [];
+
+    setting({ extraHalls: halls.map((hall, position) => (position === index ? { ...hall, ...next } : hall)) });
   }
 
   async function save(next: Partial<CampPlan> = {}) {
@@ -157,11 +242,16 @@ export function CampPlanEditor({
         headers: { "Content-Type": "application/json" },
         method: "PUT",
       });
-      const data = (await response.json().catch(() => ({}))) as { message?: string; plan?: CampPlan };
+      const data = (await response.json().catch(() => ({}))) as {
+        links?: Record<string, string>;
+        message?: string;
+        plan?: CampPlan;
+      };
 
       if (response.ok && data.plan) {
         setPlan(data.plan);
         setSavedAt(data.plan.updatedAt);
+        setLinks(data.links ?? {});
         setIsDirty(false);
       }
 
@@ -190,6 +280,26 @@ export function CampPlanEditor({
     );
   }
 
+  // The trainer's lessons in their account (""), saved right away.
+  async function setAccount(trainerId: string, username: string) {
+    try {
+      const response = await fetch(`/api/soustredeni/${camp.id}/rozpis/trener`, {
+        body: JSON.stringify({ trainerId, username }),
+        headers: { "Content-Type": "application/json" },
+        method: "PUT",
+      });
+      const data = (await response.json().catch(() => ({}))) as { accounts?: Record<string, string>; message?: string };
+
+      if (response.ok) {
+        setAccounts(data.accounts ?? {});
+      }
+
+      setNotice({ ok: response.ok, text: data.message ?? "Účet se nepodařilo uložit." });
+    } catch {
+      setNotice({ ok: false, text: "Nepodařilo se spojit se serverem." });
+    }
+  }
+
   function toggleLock(key: string) {
     const current = plan as CampPlan;
 
@@ -212,8 +322,8 @@ export function CampPlanEditor({
         <summary className="cursor-pointer text-sm font-semibold">Časy lekcí a pravidla</summary>
         <div className="mt-3 grid gap-3">
           <p className="text-sm text-ink-muted">
-            Napiš, od kdy do kdy se každý den učí, třeba <strong>9:00–18:00</strong>. Oběd a semináře přidej níž, rozdělí se to
-            na lekce kolem nich. Když trenér neučí jen jednu lekci, nastav mu v tabulce „neučí“.
+            Napiš, od kdy do kdy se každý den učí, třeba <strong>9:00–18:00</strong>. Rozdělí se to na lekce kolem oběda,
+            seminářů a dalších bloků. Když trenér neučí jen jednu lekci, nastav mu v tabulce „neučí“.
           </p>
           <div className="grid gap-2 sm:grid-cols-2">
             {days.map((day) => {
@@ -244,97 +354,96 @@ export function CampPlanEditor({
             })}
           </div>
           <div className="grid gap-2">
-            <p className="text-sm font-semibold">Semináře a pauzy</p>
+            <p className="text-sm font-semibold">Sál navíc</p>
             <p className="text-xs text-ink-muted">
-              Když má seminář jeden trenér, ostatní dál učí. Když na něm mají být všichni, zvol „všichni“.
+              Když je jiný sál volný jen v nějaký den a čas, vyber trenéry, kteří v něm budou učit. Platí i přes oběd a semináře.
+              Lekce, které se nevešly, tam dáš tlačítkem „Doplnit, co se nevešlo“.
             </p>
-            {plan.settings.breaks.map((pause, index) => (
-              <div className="grid grid-cols-2 items-end gap-2 rounded-lg border border-line p-3 sm:grid-cols-[minmax(0,1fr)_7.5rem_9rem_7rem_7rem_2.75rem] sm:border-0 sm:p-0" key={index}>
-                <label className="field-label">
-                  Co
-                  <input
-                    className="field-input mt-1"
-                    maxLength={40}
-                    onChange={(event) => setBreak(index, { title: event.target.value })}
-                    value={pause.title}
-                  />
-                </label>
-                <label className="field-label">
-                  Den
-                  <select className="field-input mt-1" onChange={(event) => setBreak(index, { date: event.target.value })} value={pause.date}>
-                    <option value="">každý den</option>
-                    {days.map((day) => (
-                      <option key={day.date} value={day.date}>
-                        {formatCampDay(day.date)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="field-label">
-                  Kdo
-                  <select
-                    className="field-input mt-1"
-                    onChange={(event) => setBreak(index, { trainerId: event.target.value })}
-                    value={pause.trainerId}
+            {(plan.settings.extraHalls ?? []).map((hall, index) => (
+              <div className="grid gap-2 rounded-lg border border-line p-3" key={index}>
+                <div className="grid grid-cols-2 items-end gap-2 sm:grid-cols-[9rem_7rem_7rem_minmax(0,1fr)_2.75rem]">
+                  <label className="field-label col-span-2 sm:col-span-1">
+                    Den
+                    <select className="field-input mt-1" onChange={(event) => setHall(index, { date: event.target.value })} value={hall.date}>
+                      {days.map((day) => (
+                        <option key={day.date} value={day.date}>
+                          {formatCampDay(day.date)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="field-label">
+                    Od
+                    <input
+                      className="field-input mt-1"
+                      onChange={(event) => event.target.value && setHall(index, { from: event.target.value })}
+                      type="time"
+                      value={hall.from}
+                    />
+                  </label>
+                  <label className="field-label">
+                    Do
+                    <input
+                      className="field-input mt-1"
+                      onChange={(event) => event.target.value && setHall(index, { to: event.target.value })}
+                      type="time"
+                      value={hall.to}
+                    />
+                  </label>
+                  <span className="max-sm:hidden" />
+                  <button
+                    aria-label="Odebrat sál navíc"
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-full text-ink-muted transition hover:bg-busy hover:text-busy-ink max-sm:col-span-2 max-sm:justify-self-end"
+                    onClick={() => setting({ extraHalls: (plan.settings.extraHalls ?? []).filter((_, position) => position !== index) })}
+                    type="button"
                   >
-                    <option value="">všichni</option>
-                    {camp.trainers.map((trainer) => (
-                      <option key={trainer.id} value={trainer.id}>
-                        {trainer.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="field-label max-sm:order-2">
-                  Od
-                  <input
-                    className="field-input mt-1"
-                    onChange={(event) => event.target.value && setBreak(index, { from: event.target.value })}
-                    type="time"
-                    value={pause.from}
-                  />
-                </label>
-                <label className="field-label max-sm:order-2">
-                  Do
-                  <input
-                    className="field-input mt-1"
-                    onChange={(event) => event.target.value && setBreak(index, { to: event.target.value })}
-                    type="time"
-                    value={pause.to}
-                  />
-                </label>
-                <button
-                  aria-label={`Odebrat ${pause.title || "pauzu"}`}
-                  className="inline-flex h-11 w-11 items-center justify-center rounded-full text-ink-muted transition hover:bg-busy hover:text-busy-ink max-sm:order-1 max-sm:justify-self-end"
-                  onClick={() => setting({ breaks: plan.settings.breaks.filter((_, position) => position !== index) })}
-                  type="button"
-                >
-                  <Trash2 size={16} />
-                </button>
-                {pause.from >= pause.to ? <p className="order-3 col-span-full text-xs text-busy-ink">Konec musí být později než začátek, jinak se neuloží.</p> : null}
+                    <Trash2 size={16} />
+                  </button>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+                  <span>Učí:</span>
+                  {camp.trainers
+                    .filter((trainer) => trainer.days.includes(hall.date))
+                    .map((trainer) => {
+                      const isOn = hall.trainerIds.includes(trainer.id);
+
+                      return (
+                        <button
+                          aria-pressed={isOn}
+                          className={chipClass(isOn)}
+                          key={trainer.id}
+                          onClick={() =>
+                            setHall(index, {
+                              trainerIds: isOn ? hall.trainerIds.filter((id) => id !== trainer.id) : [...hall.trainerIds, trainer.id],
+                            })
+                          }
+                          type="button"
+                        >
+                          {trainer.name}
+                        </button>
+                      );
+                    })}
+                </div>
+                {hall.from >= hall.to ? <p className="text-xs text-busy-ink">Konec musí být později než začátek, jinak se neuloží.</p> : null}
+                {hall.trainerIds.length === 0 ? <p className="text-xs text-cleanup-ink">Vyber, kdo v sále bude učit.</p> : null}
               </div>
             ))}
-            {plan.settings.breaks.length < maxPlanBreaks ? (
+            {(plan.settings.extraHalls ?? []).length < maxPlanBreaks ? (
               <div className="flex flex-wrap gap-2">
                 <button
                   className={chipClass(false)}
                   onClick={() =>
-                    addBreak({
-                      date: days[0]?.date ?? "",
-                      from: "10:30",
-                      title: "Seminář",
-                      to: "11:30",
-                      trainerId: camp.trainers[0]?.id ?? "",
+                    setting({
+                      extraHalls: [
+                        ...(plan.settings.extraHalls ?? []),
+                        { date: days[0]?.date ?? "", from: "18:00", to: "20:00", trainerIds: [] },
+                      ],
                     })
                   }
                   type="button"
                 >
                   <Plus className="mr-1" size={14} />
-                  Seminář
-                </button>
-                <button className={chipClass(false)} onClick={() => addBreak(lunchBreak)} type="button">
-                  <Plus className="mr-1" size={14} />
-                  Oběd nebo pauza
+                  Sál navíc
                 </button>
               </div>
             ) : null}
@@ -386,11 +495,25 @@ export function CampPlanEditor({
         </div>
       </details>
 
+      <CampPlanBlocks camp={camp} hasLessons={plan.lessons.length > 0} onChange={(breaks) => setting({ breaks })} settings={plan.settings} />
+
       <div className="flex flex-wrap items-center gap-2">
         <button className={buttonPrimary} disabled={isWorking} onClick={() => make(plan.lessons.length > 0 ? seed + 1 : seed)} type="button">
           <Sparkles size={15} />
           {isWorking ? "Pracuju…" : plan.lessons.length > 0 ? "Sestavit znovu" : "Sestavit rozpis"}
         </button>
+        {plan.lessons.length > 0 && missing > 0 ? (
+          <button
+            className={buttonSecondary}
+            disabled={isWorking}
+            onClick={() => make(seed + 1, true)}
+            title="Dá chybějící lekce do volných časů (i do sálu navíc), ostatní lekce nechá, kde jsou"
+            type="button"
+          >
+            <ListPlus size={15} />
+            Doplnit, co se nevešlo
+          </button>
+        ) : null}
         <button className={isDirty ? buttonPrimary : buttonSecondary} disabled={isWorking || !isDirty} onClick={() => void save()} type="button">
           Uložit
         </button>
@@ -406,7 +529,7 @@ export function CampPlanEditor({
         ) : null}
         <span className="text-sm text-ink-muted">
           {isDirty ? "Neuloženo. " : ""}
-          {plan.isPublished ? "Lidé vidí svoje lekce u přihlášky." : "Lidé rozpis zatím nevidí."}
+          {plan.isPublished ? "Lidé vidí rozpis v Infu, ale jména až od prvního dne soustředění. Do té doby je u lekcí jen Lekce a svoje jméno vidí každý jen u svých." : "Lidé rozpis zatím nevidí."}
         </span>
       </div>
       {notice ? <p className={`rounded-lg border px-3 py-2 text-sm ${notice.ok ? noticeTone.success : noticeTone.error}`}>{notice.text}</p> : null}
@@ -414,7 +537,7 @@ export function CampPlanEditor({
       {plan.lessons.length === 0 ? null : (
         <>
           <p className={`rounded-lg border px-3 py-2 text-sm font-semibold ${missing + problems.size === 0 ? noticeTone.success : noticeTone.warning}`}>
-            V rozpisu je {wanted - missing} z {wanted} lekcí
+            V rozpisu je {wanted - declinedTotal - missing} z {wanted - declinedTotal} lekcí
             {problems.size > 0 ? `, ${problems.size} ${plural(problems.size, "má", "mají", "má")} problém (v tabulce červeně)` : ", nic se nekříží"}.
           </p>
           {unplaced.length > 0 ? (
@@ -429,6 +552,53 @@ export function CampPlanEditor({
                       <strong>{person ? planName(person) : ""}</strong> · {trainerName(item.trainerId)} · {item.count}{" "}
                       {plural(item.count, "lekce", "lekce", "lekcí")}
                       <span className="text-ink-muted"> · {item.reason}</span>
+                      <button
+                        className="ml-2 inline-flex items-center gap-1 rounded-full border border-line px-2 py-0.5 text-xs font-semibold text-ink-muted transition hover:bg-subtle hover:text-ink"
+                        onClick={() =>
+                          change({
+                            declined: withDeclined(
+                              plan,
+                              item.registrationId,
+                              item.trainerId,
+                              (plan.declined ?? [])
+                                .filter((other) => other.registrationId === item.registrationId && other.trainerId === item.trainerId)
+                                .reduce((sum, other) => sum + other.count, 0) + item.count,
+                            ),
+                          })
+                        }
+                        title="Lekce se zruší: dotyčný ji nedostane a rozpis ji už nebude zkoušet umístit"
+                        type="button"
+                      >
+                        <Ban size={12} /> Nevejde se
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </details>
+          ) : null}
+          {declined.length > 0 ? (
+            <details className="rounded-lg border border-line p-3">
+              <summary className="cursor-pointer text-sm font-semibold">
+                Nedostanou, nevešlo se ({declinedTotal})
+              </summary>
+              <ul className="mt-2 grid gap-1 text-sm">
+                {declined.map((item) => {
+                  const person = byId.get(item.registrationId);
+
+                  return (
+                    <li className="flex flex-wrap items-center gap-x-2" key={`${item.registrationId}${item.trainerId}`}>
+                      <span className="text-ink-muted line-through">
+                        <strong>{person ? planName(person) : ""}</strong> · {trainerName(item.trainerId)} · {item.count}{" "}
+                        {plural(item.count, "lekce", "lekce", "lekcí")}
+                      </span>
+                      <button
+                        className="inline-flex items-center gap-1 rounded-full border border-line px-2 py-0.5 text-xs font-semibold text-ink-muted transition hover:bg-subtle hover:text-ink"
+                        onClick={() => change({ declined: withDeclined(plan, item.registrationId, item.trainerId, 0) })}
+                        type="button"
+                      >
+                        <RotateCcw size={12} /> Vrátit
+                      </button>
                     </li>
                   );
                 })}
@@ -450,13 +620,59 @@ export function CampPlanEditor({
         </>
       )}
 
+      {plan.lessons.length > 0 ? <CampLessonSearch camp={camp} plan={plan} registrations={registrations} /> : null}
+
+      {plan.lessons.length > 0 ? (
+        <p className="flex items-start gap-1.5 text-sm text-ink-muted">
+          <GripVertical className="mt-0.5 shrink-0" size={15} />
+          <span>
+            Lekci přetáhni za tečky na jiný čas u stejného trenéra, i na jiný den. Když tam už nějaká je, prohodí se. Místo tažení
+            můžeš na tečky jen kliknout a pak vybrat místo.
+          </span>
+        </p>
+      ) : null}
+
+      {movingLesson && move.moving && !move.moving.isDragged ? (
+        <div className="fixed inset-x-3 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-50 mx-auto flex max-w-xl items-center gap-3 rounded-lg border border-line bg-surface p-3 text-sm shadow-lg">
+          <span className="min-w-0 flex-1">
+            <strong>{lessonName(movingLesson)}</strong> · {trainerName(movingLesson.trainerId)}
+            <span className="block text-xs text-ink-muted">Vyber, kam lekci přesunout, nebo s kým ji prohodit.</span>
+          </span>
+          <button className={buttonSecondary} onClick={move.stop} type="button">
+            Zrušit
+          </button>
+        </div>
+      ) : null}
+      {movingLesson && move.pointer ? (
+        <div
+          className="pointer-events-none fixed z-50 max-w-60 truncate rounded-lg border border-training-line bg-training px-3 py-2 text-sm font-semibold text-training-ink shadow-lg"
+          style={{ left: move.pointer.x + 14, top: move.pointer.y + 10 }}
+        >
+          {lessonName(movingLesson)}
+        </div>
+      ) : null}
+
       {days.map((day) => {
         const trainers = camp.trainers.filter((trainer) => trainer.days.includes(day.date));
         const rows = dayRows(camp, plan.settings, day.date);
 
         return trainers.length === 0 || rows.length === 0 ? null : (
           <section key={day.date}>
-            <h3 className="mb-1 text-sm font-bold capitalize">{formatCampDay(day.date)}</h3>
+            <div className="mb-1 flex flex-wrap items-center gap-2">
+              <h3 className="mr-auto text-sm font-bold capitalize">{formatCampDay(day.date)}</h3>
+              {plan.lessons.length > 0 ? (
+                <>
+                  <button className={chipClass(false)} disabled={isWorking} onClick={() => void sheet("download", day.date)} type="button">
+                    <ImageDown className="mr-1.5" size={14} />
+                    Obrázek
+                  </button>
+                  <button className={chipClass(false)} disabled={isWorking} onClick={() => void sheet("print", day.date)} type="button">
+                    <Printer className="mr-1.5" size={14} />
+                    Tisk
+                  </button>
+                </>
+              ) : null}
+            </div>
             <div className="overflow-x-auto rounded-lg border border-line">
               <table className="w-full text-sm">
                 <thead className="bg-subtle text-left text-xs text-ink-muted">
@@ -484,9 +700,7 @@ export function CampPlanEditor({
 
                         // The seminar or the lunch, or a time between the trainer's lessons.
                         if (!shown.has(key)) {
-                          const pause = dayBreaks(plan.settings, day.date, trainer.id).find(
-                            (item) => item.from <= slot.start && item.to > slot.start,
-                          );
+                          const pause = blockAt(plan.settings, day.date, trainer.id, slot.start);
 
                           return (
                             <td className="min-w-44 bg-subtle px-3 py-1.5 text-xs font-semibold text-ink-muted" key={trainer.id}>
@@ -496,8 +710,36 @@ export function CampPlanEditor({
                         }
 
                         return (
-                          <td className="min-w-44 px-2 py-1.5 align-top" key={trainer.id}>
+                          <td
+                            className={`relative min-w-44 px-2 py-1.5 align-top ${move.moving?.key === key ? "opacity-50" : ""}`}
+                            data-slot={key}
+                            key={trainer.id}
+                          >
+                            {move.isTarget(key) ? (
+                              <button
+                                aria-label={`${lesson ? `Prohodit s ${lessonName(lesson)}` : "Přesunout sem"}: ${formatCampDay(day.date)} ${slot.start}`}
+                                className={`absolute inset-0.5 z-10 flex items-end justify-end rounded-lg border-2 p-0.5 transition ${
+                                  move.over === key ? "border-accent bg-accent/25" : "border-dashed border-accent/50 hover:bg-accent/15"
+                                }`}
+                                onClick={() => move.drop(key)}
+                                type="button"
+                              >
+                                <span className="rounded bg-accent px-1.5 text-[11px] font-semibold text-white">{lesson ? "prohodit" : "sem"}</span>
+                              </button>
+                            ) : null}
                             <div className="flex items-center gap-1">
+                              {lesson ? (
+                                <button
+                                  aria-label={`Přesunout nebo prohodit: ${lessonName(lesson)}`}
+                                  aria-pressed={move.moving?.key === key}
+                                  className="inline-flex h-9 w-6 shrink-0 cursor-grab touch-none select-none items-center justify-center rounded text-ink-soft transition hover:bg-subtle hover:text-ink active:cursor-grabbing"
+                                  title="Přetáhni na jiný čas, nebo klikni a vyber místo"
+                                  type="button"
+                                  {...move.handleProps(key)}
+                                >
+                                  <GripVertical size={16} />
+                                </button>
+                              ) : null}
                               <select
                                 aria-label={`${formatCampDay(day.date)} ${slot.start}, ${trainer.name}`}
                                 className={`h-9 w-full min-w-0 rounded-lg border px-2 text-sm ${
@@ -607,10 +849,84 @@ export function CampPlanEditor({
               </table>
             </div>
           </section>
+          <section>
+            <h3 className="text-sm font-bold">Odkaz pro trenéra</h3>
+            <p className="mb-2 text-xs text-ink-muted">
+              {!savedAt
+                ? "Nejdřív rozpis ulož, pak tu bude odkaz pro každého trenéra."
+                : `Jen jeho lekce: koho a kdy učí. Trenérovi s účtem ho vyber v poli Účet, rozpis pak najde v aplikaci v Infu. Externímu trenérovi pošli odkaz: otevře se na webu i v aplikaci, bez přihlášení, a každému, kdo odkaz má. Ukazuje vždy naposled uložený rozpis${isDirty ? ", změny teď uložené nejsou" : ""}.`}
+            </p>
+            {savedAt ? (
+              <ul className="divide-y divide-line rounded-lg border border-line">
+                {camp.trainers
+                  .filter((trainer) => links[trainer.id])
+                  .map((trainer) => (
+                    <li className="flex flex-wrap items-center gap-2 px-3 py-2" key={trainer.id}>
+                      <span className="mr-auto text-sm font-semibold">{trainer.name}</span>
+                      <label className="flex items-center gap-2 text-xs text-ink-muted">
+                        Účet
+                        <select
+                          aria-label={`Účet, který uvidí rozpis: ${trainer.name}`}
+                          className="field-input h-9 w-44 py-0 text-sm"
+                          onChange={(event) => void setAccount(trainer.id, event.target.value)}
+                          value={accounts[trainer.id] ?? ""}
+                        >
+                          <option value="">bez účtu, jen odkaz</option>
+                          {trainerAccounts.map((item) => (
+                            <option key={item.trainer} value={item.trainer}>
+                              {item.name}
+                            </option>
+                          ))}
+                          {accounts[trainer.id] && !trainerAccounts.some((item) => item.trainer === accounts[trainer.id]) ? (
+                            <option value={accounts[trainer.id]}>{accounts[trainer.id]}</option>
+                          ) : null}
+                        </select>
+                      </label>
+                      <a className={chipClass(false)} href={links[trainer.id]} rel="noreferrer" target="_blank">
+                        <ExternalLink className="mr-1.5" size={14} />
+                        Otevřít
+                      </a>
+                      <button
+                        className={chipClass(false)}
+                        onClick={() =>
+                          void navigator.clipboard
+                            ?.writeText(links[trainer.id])
+                            .then(() => setNotice({ ok: true, text: `Odkaz pro ${trainer.name} je zkopírovaný, můžeš ho poslat.` }))
+                            .catch(() => setNotice({ ok: false, text: "Kopírování se nepovedlo." }))
+                        }
+                        type="button"
+                      >
+                        <Link2 className="mr-1.5" size={14} />
+                        Kopírovat odkaz
+                      </button>
+                    </li>
+                  ))}
+              </ul>
+            ) : null}
+          </section>
+          <CampGuests camp={camp} registrations={registrations} savedAt={savedAt} />
           <div className="flex flex-wrap gap-2">
+            <button className={buttonSecondary} disabled={isWorking} onClick={() => void sheet("print")} type="button">
+              <Printer size={15} />
+              Vytisknout všechny dny
+            </button>
+            <button className={buttonSecondary} disabled={isWorking} onClick={() => void sheet("download")} type="button">
+              <FileDown size={15} />
+              Stáhnout všechny dny (PDF)
+            </button>
+            <button
+              className={buttonSecondary}
+              disabled={isWorking}
+              onClick={() => void sheet("nameless")}
+              title="U lekcí je místo jména jen Lekce"
+              type="button"
+            >
+              <FileDown size={15} />
+              Stáhnout bez jmen (PDF)
+            </button>
             <button className={buttonSecondary} onClick={() => onDownload(`${camp.title} rozpis lekcí`, timetableRows())} type="button">
               <Download size={15} />
-              Stáhnout rozpis
+              Stáhnout rozpis (Excel)
             </button>
             <button
               className={buttonSecondary}
@@ -625,22 +941,6 @@ export function CampPlanEditor({
               <Download size={15} />
               Stáhnout po lidech
             </button>
-            {camp.trainers.map((trainer) => (
-              <button
-                className={buttonSecondary}
-                key={trainer.id}
-                onClick={() =>
-                  void navigator.clipboard
-                    ?.writeText(planText(plan, registrations, trainer.id))
-                    .then(() => setNotice({ ok: true, text: `Rozpis pro ${trainer.name} je zkopírovaný, můžeš ho poslat nebo vložit do Rozpisu externího trenéra.` }))
-                    .catch(() => setNotice({ ok: false, text: "Kopírování se nepovedlo." }))
-                }
-                type="button"
-              >
-                <Copy size={15} />
-                Kopírovat: {trainer.name}
-              </button>
-            ))}
           </div>
         </>
       )}
@@ -677,9 +977,9 @@ export function CampPlanEditor({
           ...camp.trainers.map((trainer) => {
             const person = byId.get(lessonAt.get(slotKey({ ...slot, trainerId: trainer.id }))?.registrationId ?? -1);
 
-            const pause = dayBreaks(current.settings, day.date, trainer.id).find((item) => item.from === slot.start);
+            const pause = blockAt(current.settings, day.date, trainer.id, slot.start);
 
-            return person ? planName(person) : pause && trainer.days.includes(day.date) ? pause.title || "Pauza" : "";
+            return person ? planName(person) : pause?.from === slot.start && trainer.days.includes(day.date) ? pause.title || "Pauza" : "";
           }),
         ]),
       ),

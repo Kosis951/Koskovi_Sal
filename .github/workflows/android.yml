@@ -4,7 +4,7 @@ name: Android
 
 on:
   push:
-    branches: [main, android-test]
+    branches: [main]
     paths:
       - "android/**"
       - "navod/**"
@@ -23,7 +23,7 @@ jobs:
     name: APK
     runs-on: ubuntu-24.04
     env:
-      VERSION_NAME: "1.2.5"
+      VERSION_NAME: "1.2.7"
     steps:
       - uses: actions/checkout@v5
 
@@ -38,7 +38,7 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "9.5.0"
+          gradle-version: "8.11.1"
 
       # The release key (android/vytvor-klic.ps1) from the secret
       # ANDROID_SIGNING: its password, a colon and the PKCS12 file in base64.

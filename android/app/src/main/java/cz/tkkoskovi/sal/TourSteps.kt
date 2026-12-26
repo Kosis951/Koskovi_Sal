@@ -41,7 +41,7 @@ internal val tourSteps = listOf(
         "Klepni na svou lekci v rozpisu, zvol Přesunout a vyber lekci páru, se kterým se chceš prohodit. Ostatní to potvrdí v aplikaci. Požádat jde nejpozději 4 hodiny před lekcí, potvrdit 2 hodiny před.",
     ),
     TourStep(
-        "/burza-lekci", null, "Burza lekcí",
+        "/burza-lekci", TourTarget.Market, "Burza lekcí",
         "Nemůžeš na lekci? V Burze ji nabídni k výměně, přenechej ji nebo prodej. Vyber si trenéry, jejichž nabídky chceš sledovat, a přijde ti upozornění.",
     ),
     TourStep(

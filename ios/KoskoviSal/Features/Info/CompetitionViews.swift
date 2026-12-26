@@ -14,6 +14,8 @@ struct CompetitionWeekend: Decodable {
     let upcoming: [CompetitionEvent]?
     // Signed in, so it may follow couples.
     let canFollow: Bool?
+    // A trainer: may also look up and watch couples of other clubs.
+    let canWatch: Bool?
     // The account's link to a ČSTS member (by IDT).
     let me: CompetitionMe?
     // Where that member is a judge or another official.
@@ -22,6 +24,38 @@ struct CompetitionWeekend: Decodable {
     let favourites: [CompetitionFavourite]?
     // The account's competitions as a calendar to subscribe to.
     let calendarUrl: String?
+    // The club's couples at international (WDSF) competitions.
+    let international: [InternationalEvent]?
+}
+
+// An international competition (worlddancesport.org) with the club's couples:
+// their categories and, once danced, the rank (nil: entered).
+struct InternationalEvent: Decodable, Identifiable, Hashable {
+    struct Category: Decodable, Hashable {
+        let date: String
+        let label: String
+        let link: String
+        let rank: String?
+    }
+
+    struct Couple: Decodable, Identifiable, Hashable {
+        let id: Int
+        let names: String
+        let link: String
+        let categories: [Category]
+    }
+
+    let id: String
+    let title: String
+    let city: String
+    let dateFrom: String
+    let dateTo: String
+    let link: String
+    let couples: [Couple]
+
+    var dates: String {
+        dateFrom == dateTo ? Dates.shortDay(dateFrom) : "\(Dates.shortDay(dateFrom)) – \(Dates.shortDay(dateTo))"
+    }
 }
 
 struct CompetitionFavourite: Decodable, Identifiable, Hashable {
@@ -34,6 +68,8 @@ struct CompetitionFavourite: Decodable, Identifiable, Hashable {
     let id: Int
     let names: String
     let next: Next?
+    // Of another club; nil: the club's couple.
+    let club: String?
 }
 
 struct CompetitionMe: Decodable, Hashable {
@@ -165,6 +201,13 @@ final class CompetitionModel {
         ))
     }
 
+    // Looks up a couple of any club by a dancer's name, or the couples of a
+    // person found.
+    func search(name: String? = nil, idt: Int? = nil) async throws -> CoupleSearch {
+        let body: [String: Any] = idt.map { ["idt": $0] } ?? ["name": name ?? ""]
+        return try await API.send("POST", "/api/souteze/hledat", body: body, as: CoupleSearch.self)
+    }
+
     // Links the account to the ČSTS member with this IDT (nil unlinks).
     func link(_ idt: Int?) async throws {
         let body: [String: Any] = ["idt": idt.map { $0 as Any } ?? NSNull()]
@@ -215,6 +258,13 @@ struct CompetitionsSection: View {
                     .padding(.top, 4)
                 ForEach(upcoming) { event in
                     link(event) { UpcomingCompetitionCard(event: event) }
+                }
+            }
+            if let international = weekend.international, !international.isEmpty {
+                SectionTitle(text: "Zahraniční soutěže (WDSF)", systemImage: "globe")
+                    .padding(.top, 4)
+                ForEach(international) { event in
+                    InternationalEventCard(event: event)
                 }
             }
         }
@@ -297,6 +347,54 @@ private struct CompetitionEventCard: View {
         }
         .card(padding: 14)
         .contentShape(Rectangle())
+    }
+}
+
+// An international competition: the club's couples, their categories and
+// ranks; the names open the pages on worlddancesport.org.
+private struct InternationalEventCard: View {
+    let event: InternationalEvent
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Link(destination: URL(string: event.link) ?? URL(string: "https://www.worlddancesport.org")!) {
+                HStack(spacing: 14) {
+                    Image(systemName: "globe")
+                        .font(.headline)
+                        .foregroundStyle(Theme.accent)
+                        .frame(width: 40, height: 40)
+                        .background(RoundedRectangle(cornerRadius: 12).fill(Theme.subtle))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(event.title).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                        Text([event.city, event.dates].filter { !$0.isEmpty }.joined(separator: " · "))
+                            .font(.footnote)
+                            .foregroundStyle(Theme.inkMuted)
+                    }
+                    .multilineTextAlignment(.leading)
+                    Spacer(minLength: 4)
+                    Image(systemName: "arrow.up.right").font(.caption.weight(.bold)).foregroundStyle(Theme.inkSoft)
+                }
+            }
+            .buttonStyle(.plain)
+            ForEach(event.couples) { couple in
+                VStack(alignment: .leading, spacing: 6) {
+                    Link(destination: URL(string: couple.link) ?? URL(string: "https://www.worlddancesport.org")!) {
+                        Text(couple.names).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                    }
+                    .buttonStyle(.plain)
+                    ForEach(couple.categories, id: \.self) { category in
+                        HStack {
+                            Text("\(category.label) · \(Dates.shortDay(category.date))")
+                                .font(.footnote)
+                                .foregroundStyle(Theme.inkMuted)
+                            Spacer(minLength: 8)
+                            CompetitionChip(text: CompetitionText.internationalRank(category.rank), tone: CompetitionText.internationalTone(category.rank))
+                        }
+                    }
+                }
+            }
+        }
+        .card(padding: 14)
     }
 }
 
@@ -605,7 +703,8 @@ enum CompetitionText {
 
     // "2. z 12 · finále · +19 b."
     static func historyResult(_ item: CoupleProfile.HistoryItem) -> String {
-        var parts = [item.rank.isEmpty ? "–" : "\(item.rank) z \(item.count)"]
+        // Abroad the number of couples is not known.
+        var parts = [item.rank.isEmpty ? "–" : item.count > 0 ? "\(item.rank) z \(item.count)" : "\(item.rank) místo"]
         if item.isFinal { parts.append("finále") }
         if item.points > 0 { parts.append("+\(item.points) b.") }
         return parts.joined(separator: " · ")
@@ -621,7 +720,21 @@ enum CompetitionText {
         if mine > 0 { parts.append("můj pár \(mine)×") }
         let judging = weekend.judging?.count ?? 0
         if judging > 0 { parts.append("porotuješ \(judging)×") }
+        let abroad = weekend.international?.count ?? 0
+        if abroad > 0 { parts.append("v zahraničí \(abroad)") }
         return parts.isEmpty ? "Přihlášky a výsledky párů z klubu" : parts.joined(separator: " · ")
+    }
+
+    // "přihlášení", "4. místo", "bez umístění"
+    static func internationalRank(_ rank: String?) -> String {
+        guard let rank else { return "přihlášení" }
+        return rank == "–" ? "bez umístění" : "\(rank) místo"
+    }
+
+    static func internationalTone(_ rank: String?) -> String {
+        guard let rank else { return "waiting" }
+        guard let place = Int(rank.prefix { $0.isNumber }) else { return "out" }
+        return place <= 3 ? "medal" : place <= 6 ? "final" : "advanced"
     }
 
     static func upcomingSummary(_ event: CompetitionEvent) -> String {
@@ -701,6 +814,9 @@ struct CompetitionsScreen: View {
                             .buttonStyle(.plain)
                         }
                     }
+                    if weekend.canWatch == true {
+                        WatchCoupleCard()
+                    }
                     if let judging = weekend.judging, !judging.isEmpty {
                         SectionTitle(text: "Porotuješ", systemImage: "person.badge.shield.checkmark")
                             .padding(.top, 4)
@@ -709,7 +825,7 @@ struct CompetitionsScreen: View {
                         }
                     }
                     CompetitionsSection()
-                    if weekend.events.isEmpty && (weekend.upcoming ?? []).isEmpty {
+                    if weekend.events.isEmpty && (weekend.upcoming ?? []).isEmpty && (weekend.international ?? []).isEmpty {
                         EmptyCard(icon: "trophy", title: "Zatím žádné soutěže", text: "Na příštích 6 týdnů není nikdo z klubu přihlášený.")
                     }
                     if let calendar = weekend.calendarUrl,
@@ -719,7 +835,7 @@ struct CompetitionsScreen: View {
                         }
                         .buttonStyle(SecondaryButtonStyle())
                     }
-                    FieldNote(text: "Data z webu ČSTS: přihlášky na 6 týdnů dopředu, výsledky obvykle pár minut po skončení kategorie. Hvězdičkou na stránce páru si ho přidáš do oblíbených: upozornění na jeho výsledky a konec přihlášek dostaneš ze všech soutěží.")
+                    FieldNote(text: "Data z webu ČSTS: přihlášky na 6 týdnů dopředu, výsledky obvykle pár minut po skončení kategorie. Hvězdičkou na stránce páru si ho přidáš do oblíbených: upozornění na jeho výsledky a konec přihlášek dostaneš ze všech soutěží. Zahraniční soutěže a výsledky jsou z webu WDSF.")
                 } else {
                     ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
                 }
@@ -852,6 +968,182 @@ private struct CstsLinkCard: View {
     }
 }
 
+struct CoupleSearch: Decodable {
+    struct Couple: Decodable, Identifiable, Hashable {
+        let id: Int
+        let names: String
+        let club: String
+        let detail: String
+        let favourite: Bool
+    }
+
+    struct Person: Decodable, Identifiable, Hashable {
+        let idt: Int
+        let name: String
+        let club: String
+
+        var id: Int { idt }
+    }
+
+    // done, pending (ČSTS has not answered yet) or failed
+    let state: String
+    let couples: [Couple]
+    let people: [Person]
+}
+
+// A trainer looks up a couple of any club by the name of one of the two and
+// adds it to the favourites. ČSTS confirms that the dancer exists; it takes
+// about one question a minute, so the answer may have to be waited for.
+private struct WatchCoupleCard: View {
+    @State private var query = ""
+    @State private var person: CoupleSearch.Person?
+    // The address of a page at WDSF was written instead of a name.
+    @State private var isLink = false
+    @State private var found: CoupleSearch?
+    @State private var error: String?
+    @State private var saving = false
+    @State private var search: Task<Void, Never>?
+    @State private var searching = false
+    private var model: CompetitionModel { CompetitionModel.shared }
+    private var name: String { query.trimmingCharacters(in: .whitespaces) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("Hlídat pár z jiného klubu", systemImage: "person.crop.circle.badge.plus")
+                .font(.headline).foregroundStyle(Theme.ink)
+            Text("Napiš jméno jednoho z páru. Ověříme v ČSTS, že existuje, a výsledky páru z ČSTS i WDSF pak uvidíš jen ty.")
+                .font(.footnote).foregroundStyle(Theme.inkMuted)
+            Text("Tančí za jinou zemi a pár tu není? Najdi tanečníka na webu WDSF a místo jména vlož odkaz na jeho stránku.")
+                .font(.footnote).foregroundStyle(Theme.inkMuted)
+            if let url = URL(string: "https://www.worlddancesport.org/Athletes") {
+                Link("Najít na webu WDSF", destination: url).font(.footnote.weight(.semibold))
+            }
+            FieldBox(label: "Jméno a příjmení, nebo odkaz z WDSF") {
+                TextField("tanečníka nebo tanečnice", text: $query)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.words)
+                    .submitLabel(.search)
+                    .onSubmit { if name.count >= 3 { look(nil) } }
+            }
+            Button {
+                look(nil)
+            } label: {
+                Label("Hledat", systemImage: "magnifyingglass")
+            }
+            .buttonStyle(PrimaryButtonStyle())
+            .disabled(name.count < 3)
+            if let person {
+                Text(person.name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+            }
+            ForEach(found?.couples ?? []) { couple in
+                row(couple.names, [couple.club, couple.detail].filter { !$0.isEmpty }.joined(separator: " · ")) {
+                    if couple.favourite {
+                        Label("hlídáš", systemImage: "star.fill").font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
+                    } else {
+                        action("Hlídat") { watch(couple) }
+                    }
+                }
+            }
+            ForEach(found?.people ?? []) { item in
+                row(item.name, "\(item.club.isEmpty ? "bez klubu" : item.club) · IDT \(item.idt)") {
+                    action("Ukázat páry") { look(item) }
+                }
+            }
+            if searching {
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text(isLink
+                        ? "Načítám páry z WDSF, může to trvat půl minuty…"
+                        : person == nil ? "Hledám v ČSTS, může to trvat minutu až dvě…" : "Načítám páry z ČSTS, může to trvat minutu až dvě…")
+                        .font(.footnote).foregroundStyle(Theme.inkMuted)
+                }
+            } else if let found, found.state == "failed" {
+                Text(isLink ? "WDSF teď neodpovídá. Zkus to za pár minut." : "ČSTS teď neodpovídá. Zkus to za pár minut.")
+                    .font(.footnote).foregroundStyle(Theme.busy.ink)
+            } else if let found, found.couples.isEmpty, found.people.isEmpty {
+                FieldNote(text: isLink
+                    ? "Na téhle stránce WDSF není žádný pár, který spolu teď tančí."
+                    : person == nil
+                        ? "Takového tanečníka v ČSTS nenacházím. Zkontroluj, jak se jméno píše."
+                        : "V ČSTS zatím nemá žádný pár ani sólové body.")
+            }
+            if let error {
+                Text(error).font(.caption.weight(.semibold)).foregroundStyle(Theme.busy.ink)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card(padding: 14)
+        .onDisappear { search?.cancel() }
+    }
+
+    private func row<Trailing: View>(_ title: String, _ detail: String, @ViewBuilder trailing: () -> Trailing) -> some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                if !detail.isEmpty {
+                    Text(detail).font(.caption).foregroundStyle(Theme.inkMuted)
+                }
+            }
+            Spacer(minLength: 8)
+            trailing()
+        }
+    }
+
+    private func action(_ title: String, perform: @escaping () -> Void) -> some View {
+        Button(title, action: perform)
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Theme.accent)
+            .buttonStyle(.plain)
+            .frame(minHeight: 44)
+            .disabled(saving)
+    }
+
+    // By the name written, or the couples of a person found; asks again until
+    // ČSTS has answered.
+    private func look(_ chosen: CoupleSearch.Person?) {
+        search?.cancel()
+        person = chosen
+        found = nil
+        error = nil
+        searching = true
+        let wanted = name
+        isLink = chosen == nil && wanted.lowercased().contains("worlddancesport.org")
+        search = Task {
+            do {
+                while !Task.isCancelled {
+                    let answer = try await model.search(name: wanted, idt: chosen?.idt)
+                    if Task.isCancelled { return }
+                    found = answer
+                    if answer.state != "pending" { break }
+                    try await Task.sleep(for: .seconds(5))
+                }
+            } catch {
+                if Task.isCancelled { return }
+                self.error = error.localizedDescription
+            }
+            searching = false
+        }
+    }
+
+    private func watch(_ couple: CoupleSearch.Couple) {
+        saving = true
+        error = nil
+        Task {
+            do {
+                try await model.setFavourite(couple.id, true)
+                search?.cancel()
+                searching = false
+                query = ""
+                person = nil
+                found = nil
+            } catch {
+                self.error = error.localizedDescription
+            }
+            saving = false
+        }
+    }
+}
+
 private struct FavouriteRow: View {
     let favourite: CompetitionFavourite
 
@@ -864,6 +1156,9 @@ private struct FavouriteRow: View {
                 .background(RoundedRectangle(cornerRadius: 12).fill(Theme.subtle))
             VStack(alignment: .leading, spacing: 2) {
                 Text(favourite.names).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                if let club = favourite.club, !club.isEmpty {
+                    Text(club).font(.caption).foregroundStyle(Theme.inkSoft)
+                }
                 Text(favourite.next.map { "\($0.title) · \(Dates.dayTitle($0.date))" } ?? "Teď nikam přihlášení")
                     .font(.footnote)
                     .foregroundStyle(Theme.inkMuted)
@@ -930,6 +1225,8 @@ struct CoupleProfile: Decodable {
     let mine: Bool
     let ranking: [Ranking]?
     let history: [HistoryEvent]?
+    // Class and points are being loaded from ČSTS again (after pulling down).
+    let refreshing: Bool?
     let upcoming: [Upcoming]
 }
 
@@ -983,8 +1280,12 @@ struct CoupleScreen: View {
                             .card(padding: 14)
                         }
                     }
-                    FieldNote(text: profile.favourite || profile.mine
-                        ? "Body a výsledky z webu ČSTS, obnovují se jednou denně."
+                    FieldNote(text: profile.id < 0
+                        ? "Soutěže a výsledky z webu WDSF. Obnovují se dvakrát denně, v den soutěže každou půlhodinu."
+                        : profile.refreshing == true
+                        ? "Třídu a body načítám z ČSTS znovu. Za pár minut stáhni stránku dolů a uvidíš nové."
+                        : profile.favourite || profile.mine
+                        ? "Třída, body a výsledky z webu ČSTS. Obnovují se jednou denně, stažením stránky dolů hned."
                         : "Body a výsledky se načtou, až si pár přidáš do oblíbených.")
                 } else if error == nil {
                     ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
@@ -996,7 +1297,7 @@ struct CoupleScreen: View {
         .pageBackground()
         .navigationTitle(profile?.names ?? "Pár")
         .navigationBarTitleDisplayMode(.inline)
-        .refreshable { await load() }
+        .refreshable { await load(fromCsts: true) }
         .task { await load() }
     }
 
@@ -1053,9 +1354,10 @@ struct CoupleScreen: View {
         }
     }
 
-    private func load() async {
+    // fromCsts: class and points from ČSTS again (the page pulled down).
+    private func load(fromCsts: Bool = false) async {
         do {
-            profile = try await API.get("/api/souteze/par/\(competitorId)", as: CoupleProfile.self)
+            profile = try await API.get("/api/souteze/par/\(competitorId)\(fromCsts ? "?nacist=1" : "")", as: CoupleProfile.self)
             error = nil
         } catch {
             self.error = error.localizedDescription

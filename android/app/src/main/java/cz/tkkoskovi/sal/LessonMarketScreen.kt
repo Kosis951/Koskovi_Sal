@@ -5,6 +5,7 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.material.icons.Icons
@@ -12,10 +13,12 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -97,7 +100,8 @@ fun LessonMarketScreen(session: SessionModel) {
         }
     }
 
-    LaunchedEffect(session.info?.username) { board = null; load() }
+    // The guide shows made-up offers, then the real ones again.
+    LaunchedEffect(session.info?.username, Tour.isActive) { board = null; load() }
     ScreenScaffold(header = {
         BrandHeader("Burza lekcí")
         LessonsSwitcher(session)
@@ -121,11 +125,15 @@ fun LessonMarketScreen(session: SessionModel) {
         mine.forEach { offer ->
             item(key = offer.id) { MarketOfferCard(offer, names, emptyList(), busy, change) }
         }
-        item { SectionTitle("Dostupné lekce") }
-        if (available.isEmpty()) item { FieldNote("Momentálně tu nejsou žádné dostupné nabídky.") }
-        available.forEach { offer ->
-            item(key = offer.id) {
-                MarketOfferCard(offer, names, current.myLessons.filter { it.trainer == offer.lesson.trainer }, busy, change)
+        item {
+            Column(Modifier.tourTarget(TourTarget.Market), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                SectionTitle("Dostupné lekce")
+                if (available.isEmpty()) FieldNote("Momentálně tu nejsou žádné dostupné nabídky.")
+                available.forEach { offer ->
+                    key(offer.id) {
+                        MarketOfferCard(offer, names, current.myLessons.filter { it.trainer == offer.lesson.trainer }, busy, change)
+                    }
+                }
             }
         }
         if (current.trainers.isNotEmpty()) {

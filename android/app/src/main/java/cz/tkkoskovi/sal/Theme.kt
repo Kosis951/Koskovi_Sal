@@ -117,6 +117,7 @@ data class Palette(
 ) {
     fun style(booking: Booking) = when {
         booking.isTraining -> training
+        booking.isClosed -> closed
         booking.isBusy -> busy
         else -> event
     }

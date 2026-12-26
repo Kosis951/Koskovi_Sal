@@ -4,10 +4,11 @@ import {
   formatDateKey,
   getCleanupEndDateTime,
   getOpeningHoursForDate,
+  isClosedBooking,
   type Booking,
 } from "@/lib/schedule";
 
-export type CalendarItemKind = "training" | "event" | "busy" | "cleanup" | "cancelled";
+export type CalendarItemKind = "training" | "event" | "busy" | "closed" | "cleanup" | "cancelled";
 
 export type CalendarItem = {
   booking?: Booking;
@@ -52,7 +53,7 @@ export function getBookingKind(booking: Booking): CalendarItemKind {
     return "training";
   }
 
-  return booking.status === "maintenance" ? "busy" : "event";
+  return isClosedBooking(booking) ? "closed" : booking.status === "maintenance" ? "busy" : "event";
 }
 
 export function buildCalendarDays({
@@ -255,9 +256,17 @@ export function getHallStatus(today: CalendarDay, nowMinutes: number): HallStatu
   const freeLater = nextWindow
     ? `Volno od ${minutesToTime(Math.max(nextWindow.start, nowMinutes))}.`
     : "Dnes už volno nebude.";
-  const current = activeItems.find(
-    (item) => item.start <= nowMinutes && item.end > nowMinutes,
-  );
+  const running = activeItems.filter((item) => item.start <= nowMinutes && item.end > nowMinutes);
+  const current = running.find((item) => item.kind === "closed") ?? running[0];
+
+  // Closed is not taken; the reason, if there is one, comes first.
+  if (current?.kind === "closed") {
+    return {
+      detail: /^zavřeno\.?$/i.test(current.title.trim()) ? freeLater : `${current.title}. ${freeLater}`,
+      title: `Sál je teď zavřený do ${minutesToTime(current.end)}`,
+      tone: "closed",
+    };
+  }
 
   if (current?.kind === "cleanup") {
     return {

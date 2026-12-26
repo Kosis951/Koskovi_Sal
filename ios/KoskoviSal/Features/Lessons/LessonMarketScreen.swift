@@ -2,7 +2,7 @@ import SwiftUI
 
 private let marketAPI = "/api/lesson-market"
 
-private struct MarketLesson: Decodable, Identifiable {
+struct MarketLesson: Decodable, Identifiable {
     let id: String
     let trainer: String
     let date: String
@@ -12,7 +12,7 @@ private struct MarketLesson: Decodable, Identifiable {
     var time: String { "\(Dates.dayTitle(date)) · \(start)–\(end)" }
 }
 
-private struct MarketOffer: Decodable, Identifiable {
+struct MarketOffer: Decodable, Identifiable {
     struct Counterpart: Decodable {
         let name: String
         let lesson: MarketLesson?
@@ -31,7 +31,7 @@ private struct MarketOffer: Decodable, Identifiable {
     var isSwap: Bool { kind == "swap" }
 }
 
-private struct MarketTrainer: Decodable, Identifiable {
+struct MarketTrainer: Decodable, Identifiable {
     let trainer: String
     let name: String
     let following: Bool
@@ -39,7 +39,7 @@ private struct MarketTrainer: Decodable, Identifiable {
     var id: String { trainer }
 }
 
-private struct MarketBoard: Decodable {
+struct MarketBoard: Decodable {
     let offers: [MarketOffer]
     let myLessons: [MarketLesson]
     let trainers: [MarketTrainer]
@@ -71,16 +71,19 @@ struct LessonMarketScreen: View {
                                 MarketOfferCard(offer: offer, trainer: names[offer.lesson.trainer], lessons: [], busy: busy, change: change)
                             }
                         }
-                        SectionTitle(text: "Dostupné lekce", systemImage: "calendar")
                         let available = board.offers.filter { !$0.mine && !$0.reserved }
-                        if available.isEmpty {
-                            FieldNote(text: "Momentálně tu nejsou žádné dostupné nabídky.")
+                        VStack(alignment: .leading, spacing: 14) {
+                            SectionTitle(text: "Dostupné lekce", systemImage: "calendar")
+                            if available.isEmpty {
+                                FieldNote(text: "Momentálně tu nejsou žádné dostupné nabídky.")
+                            }
+                            ForEach(available) { offer in
+                                MarketOfferCard(offer: offer, trainer: names[offer.lesson.trainer],
+                                                lessons: board.myLessons.filter { $0.trainer == offer.lesson.trainer },
+                                                busy: busy, change: change)
+                            }
                         }
-                        ForEach(available) { offer in
-                            MarketOfferCard(offer: offer, trainer: names[offer.lesson.trainer],
-                                            lessons: board.myLessons.filter { $0.trainer == offer.lesson.trainer },
-                                            busy: busy, change: change)
-                        }
+                        .tourTarget(.market)
                         if !board.trainers.isEmpty { notifications(board.trainers) }
                     } else if error == nil {
                         ProgressView().frame(maxWidth: .infinity).padding()
@@ -90,6 +93,7 @@ struct LessonMarketScreen: View {
                 }
                 .padding(16)
             }
+            .tourScroll(.lessons, isReady: board != nil)
             .pageBackground()
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(spacing: 0) {
@@ -99,7 +103,8 @@ struct LessonMarketScreen: View {
             }
             .toolbar(.hidden, for: .navigationBar)
             .tourOverlay(.lessons)
-            .task(id: session.username) { board = nil; await load() }
+            // The guide shows made-up offers, then the real ones again.
+            .task(id: [session.username ?? "", TourModel.shared.isActive ? "tour" : ""]) { board = nil; await load() }
             .refreshable { await load() }
         }
     }
@@ -126,6 +131,12 @@ struct LessonMarketScreen: View {
     }
 
     private func load() async {
+        if Demo.isOn || TourModel.shared.isActive {
+            board = Demo.market
+            error = nil
+            return
+        }
+
         do {
             board = try await API.get(marketAPI)
             error = nil

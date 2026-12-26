@@ -6,21 +6,29 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { LoginForm } from "@/components/dashboard/login-form";
 import { BackToInfo } from "@/components/camps/back-to-info";
-import { MyCampLink } from "@/components/camps/my-camp-link";
+import { MyCampsSection } from "@/components/camps/my-camps-section";
+import { TeachingLink } from "@/components/camps/teaching-link";
+import { TimetableLink } from "@/components/camps/timetable-link";
 import { AppHeader, type HeaderSession } from "@/components/ui/app-header";
 import { buttonSecondary, eyebrow, pageContainer } from "@/components/ui/styles";
 import { loginAdmin, logoutAdmin } from "@/lib/admin-auth-client";
-import { campStyles, formatCampRange, type MyCamp, type PublicCamp } from "@/lib/camps";
+import { campStyles, formatCampRange, type CampTeaching, type CampTimetableLink, type MyCamp, type PublicCamp } from "@/lib/camps";
 
 // /soustredeni: the camps to register for (or that there is none).
 export function CampList({
   camps,
+  hiddenMine,
   initialSession,
   mine,
+  teaching,
+  timetables,
 }: {
   camps: PublicCamp[];
+  hiddenMine: MyCamp[];
   initialSession: HeaderSession;
   mine: MyCamp[];
+  teaching: CampTeaching[];
+  timetables: CampTimetableLink[];
 }) {
   const router = useRouter();
   const [isSigningIn, setIsSigningIn] = useState(false);
@@ -54,14 +62,23 @@ export function CampList({
             <p className={eyebrow}>Přihlášky</p>
             <h1 className="mt-1 text-2xl font-black sm:text-3xl">Soustředění</h1>
           </div>
-          {mine.length > 0 ? (
+          {timetables.length > 0 ? (
             <section className="grid gap-3">
-              <h2 className="text-lg font-black">Moje přihlášky</h2>
-              {mine.map((item) => (
-                <MyCampLink item={item} key={item.token} />
+              <h2 className="text-lg font-black">Rozpis soustředění</h2>
+              {timetables.map((item) => (
+                <TimetableLink item={item} key={item.id} />
               ))}
             </section>
           ) : null}
+          {teaching.length > 0 ? (
+            <section className="grid gap-3">
+              <h2 className="text-lg font-black">Učím na soustředění</h2>
+              {teaching.map((item) => (
+                <TeachingLink item={item} key={item.token} />
+              ))}
+            </section>
+          ) : null}
+          <MyCampsSection hidden={hiddenMine} mine={mine} />
           {camps.length === 0 ? (
             <div className="rounded-xl border border-line bg-surface px-5 py-10 text-center">
               <Tent className="mx-auto text-ink-soft" size={28} />
@@ -70,7 +87,7 @@ export function CampList({
             </div>
           ) : (
             <>
-              {mine.length > 0 ? <h2 className="text-lg font-black">Otevřené přihlášky</h2> : null}
+              {mine.length + hiddenMine.length > 0 ? <h2 className="text-lg font-black">Otevřené přihlášky</h2> : null}
               {camps.map((camp) => (
               <Link
                 className="flex items-center gap-3 rounded-xl border border-line bg-surface p-4 transition hover:border-accent"

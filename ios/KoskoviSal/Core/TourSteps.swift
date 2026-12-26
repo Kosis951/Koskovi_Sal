@@ -26,7 +26,7 @@ extension TourModel {
         TourStep(tab: .lessons, target: .scheduleMine, title: "Prohození s jiným párem",
                  text: "Klepni na svou lekci v rozpisu, zvol Přesunout a vyber lekci páru, se kterým se chceš prohodit. Ostatní to potvrdí v aplikaci. Požádat jde nejpozději 4 hodiny před lekcí, potvrdit 2 hodiny před.",
                  lessons: .schedule),
-        TourStep(tab: .lessons, target: nil, title: "Burza lekcí",
+        TourStep(tab: .lessons, target: .market, title: "Burza lekcí",
                  text: "Nemůžeš na lekci? V Burze ji nabídni k výměně, přenechej ji nebo prodej. Vyber si trenéry, jejichž nabídky chceš sledovat, a přijde ti upozornění.",
                  lessons: .market),
         TourStep(tab: .info, target: .info, title: "Info z klubu",

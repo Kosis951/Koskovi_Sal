@@ -33,6 +33,8 @@ final class AppNavigation {
     // (by its token).
     var pendingCamp: String?
     var pendingRegistration: String?
+    // The camp whose published timetable Info should open.
+    var pendingTimetable: String?
 
     func openLessons(_ section: LessonsSection) {
         lessonsSection = section
@@ -48,10 +50,13 @@ final class AppNavigation {
         } else if path.hasPrefix("/lekce") {
             openLessons(.trainers)
         } else if path.hasPrefix("/soustredeni") {
-            // "/soustredeni/<id>" or "/soustredeni/platba/<token>"
+            // "/soustredeni/<id>", "/soustredeni/<id>/rozpis",
+            // "/soustredeni/platba/<token>" or "/soustredeni/trener/<token>"
             let parts = path.split(separator: "/").map(String.init)
             if parts.count == 2 { pendingCamp = parts[1] }
+            if parts.count == 3, parts[2] == "rozpis" { pendingTimetable = parts[1] }
             if parts.count == 3, parts[1] == "platba" { pendingRegistration = parts[2] }
+            if parts.count == 3, parts[1] == "trener" { TrainerAccess.shared.opened = TrainerToken(id: parts[2]) }
             tab = .info
         } else if path.hasPrefix("/info") {
             tab = .info

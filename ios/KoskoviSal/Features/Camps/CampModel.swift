@@ -368,6 +368,8 @@ struct MyCamp: Decodable, Identifiable, Hashable {
     let isAmountOpen: Bool
     let paidAt: String?
     let cancelledAt: String?
+    // Whose it is: one account may have sent it for more people.
+    var name: String?
 
     var id: String { token }
 
@@ -382,6 +384,12 @@ struct MyCamp: Decodable, Identifiable, Hashable {
 struct CampsResponse: Decodable {
     let camps: [Camp]
     var mine: [MyCamp]?
+    // Those the person does not want in Moje přihlášky.
+    var hiddenMine: [MyCamp]?
+    // Where the account teaches.
+    var teaching: [CampTeaching]?
+    // The timetables that are out, for everybody.
+    var timetables: [CampTimetableLink]?
     // The account all camps share (for their managers).
     var defaultAccount: String?
 }
@@ -411,6 +419,11 @@ final class CampModel {
 
     private(set) var camps: [Camp] = []
     private(set) var mine: [MyCamp] = []
+    private(set) var hiddenMine: [MyCamp] = []
+    // The registrations of the account; only those can be hidden.
+    private(set) var ownTokens: Set<String> = []
+    private(set) var teaching: [CampTeaching] = []
+    private(set) var timetables: [CampTimetableLink] = []
     private(set) var isLoaded = false
     var error: String?
 
@@ -425,7 +438,14 @@ final class CampModel {
         do {
             let response = try await API.get("/api/soustredeni", as: CampsResponse.self)
             camps = response.camps
-            mine = await withSaved(response.mine ?? [])
+            timetables = response.timetables ?? []
+            let hidden = response.hiddenMine ?? []
+            let own = response.mine ?? []
+            // An older web cannot hide them.
+            ownTokens = response.hiddenMine == nil ? [] : Set((own + hidden).map(\.token))
+            hiddenMine = hidden
+            mine = await withSaved(own, except: hidden)
+            teaching = await withLinks(response.teaching ?? [])
             error = nil
             isLoaded = true
         } catch {
@@ -435,18 +455,64 @@ final class CampModel {
         }
     }
 
+    // Hides one's own registration (nil: all of them), or shows it again; the
+    // registration stays.
+    func hide(_ isHidden: Bool, token: String? = nil) async throws {
+        var body: [String: Any] = ["hidden": isHidden]
+        if let token { body["token"] = token }
+        _ = try await API.send("PATCH", "/api/soustredeni/moje", body: body, as: MessageResponse.self)
+        await load()
+    }
+
+    static var savedTokens: [String] { UserDefaults.standard.stringArray(forKey: tokensKey) ?? [] }
+
     func remember(_ token: String) {
-        var tokens = UserDefaults.standard.stringArray(forKey: Self.tokensKey) ?? []
+        var tokens = Self.savedTokens
         tokens.removeAll { $0 == token }
         tokens.insert(token, at: 0)
         UserDefaults.standard.set(Array(tokens.prefix(8)), forKey: Self.tokensKey)
     }
 
-    private func withSaved(_ own: [MyCamp]) async -> [MyCamp] {
+    // "tkkoskovi://par/<camp>/<token>", the link of a couple without an account:
+    // the camp's timetable with their lessons, until the camp is over.
+    func openGuest(_ url: URL) -> Bool {
+        let parts = url.pathComponents.filter { $0 != "/" }
+        guard url.host == "par", parts.count == 2 else { return false }
+        remember(parts[1])
+        TrainerAccess.shared.isOnly = false
+        AppNavigation.shared.open("/soustredeni/\(parts[0])/rozpis")
+        return true
+    }
+
+    // The lessons opened from a trainer's link belong here too.
+    private func withLinks(_ own: [CampTeaching]) async -> [CampTeaching] {
+        var result = own
+        let soon = Dates.addDays(2, to: Dates.todayKey())
+
+        // The countdown and the notifications of the next days (TrainerTimer).
+        for item in own where item.from <= soon {
+            if let found = try? await API.get("/api/soustredeni/trener/\(API.segment(item.token))", as: TrainerSchedule.self) {
+                TrainerTimer.shared.show(item.token, found)
+            }
+        }
+
+        for token in TrainerAccess.shared.tokens where !own.contains(where: { $0.token == token }) {
+            guard let found = try? await API.get("/api/soustredeni/trener/\(API.segment(token))", as: TrainerSchedule.self),
+                  found.camp.to >= Dates.todayKey()
+            else { continue }
+            TrainerTimer.shared.show(token, found)
+            result.append(CampTeaching(token: token, title: found.camp.title, from: found.camp.from, to: found.camp.to, trainer: found.trainer))
+        }
+
+        TrainerTimer.shared.keep(own.map(\.token) + TrainerAccess.shared.tokens)
+        return result
+    }
+
+    private func withSaved(_ own: [MyCamp], except hidden: [MyCamp]) async -> [MyCamp] {
         var result = own
         let today = Dates.todayKey()
 
-        for token in UserDefaults.standard.stringArray(forKey: Self.tokensKey) ?? [] where !own.contains(where: { $0.token == token }) {
+        for token in Self.savedTokens where !(own + hidden).contains(where: { $0.token == token }) {
             guard let found = try? await API.get("/api/soustredeni/platba/\(API.segment(token))", as: CampPaymentResponse.self),
                   let first = found.camp.sortedDays.first, let last = found.camp.sortedDays.last, last.date >= today
             else { continue }

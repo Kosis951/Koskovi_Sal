@@ -163,7 +163,7 @@ const dateBadge = (key) =>
 const bookingFilters = [
   ["events", "Akce"],
   ["trainings", "Tréninky"],
-  ["busy", "Obsazeno"],
+  ["busy", "Obsazeno a zavřeno"],
   ["cleanup", "Čeká na úklid"],
   ["lessons", "Lekce"],
   ["all", "Vše"],
@@ -509,6 +509,7 @@ function adminUsers() {
       return `<button class="card user-row" data-ax="user" data-id="${esc(user.username)}" ${canManage ? "" : "disabled"}>
         <span class="avatar">${esc(name.charAt(0).toUpperCase())}</span>
         <span class="grow"><b>${esc(name)}</b><span class="small muted">${esc(detail)}</span>
+          ${user.partner ? `<span class="small muted">v páru: ${esc(user.partner.name)}</span>` : ""}
           ${canManage && !user.email && user.role !== "admin" ? `<span class="small warn-text">bez e-mailu</span>` : ""}</span>
         ${user.clubMember ? `<span class="pill" style="${kindStyle("training")}" title="TK Koškovi">TK</span>` : ""}
         <span class="pill" style="${kindStyle(style)}">${esc(badge)}</span>
@@ -550,6 +551,23 @@ function userDialog(user) {
     ? `<label class="check"><input type="checkbox" name="clubMember" ${user.clubMember ? "checked" : ""}><span><b>TK Koškovi</b><br><span class="small muted">Člen klubu, vidí i soustředění jen pro TK Koškovi.</span></span></label>`
     : "";
 
+  // The other account of the couple: put together at once, nobody confirms it.
+  const accountName = (item) => [item.firstName, item.lastName].filter(Boolean).join(" ") || item.displayName || item.username;
+  const asked = new Set((user?.partnerAsked ?? []).map((item) => item.username));
+  const free = user ? admin.users.users.filter((item) => item.username !== user.username && !item.partner) : [];
+  free.sort((left, right) => (left.lastName ?? "").localeCompare(right.lastName ?? "", "cs") || accountName(left).localeCompare(accountName(right), "cs"));
+  const partnerOption = (item) => `<option value="${esc(item.username)}">${esc(item.lastName ? [item.lastName, item.firstName].filter(Boolean).join(" ") : accountName(item))} (${esc(item.username)})</option>`;
+  const waiting = free.filter((item) => asked.has(item.username));
+  const partner = user?.partnerAsked
+    ? `<div class="section"><label class="field">Partner / partnerka<select name="partner"><option value="">– bez partnera –</option>${
+        user.partner ? `<option value="${esc(user.partner.username)}" selected>${esc(user.partner.name)}</option>` : ""
+      }${waiting.length ? `<optgroup label="Žádost čeká na potvrzení">${waiting.map(partnerOption).join("")}</optgroup>` : ""}<optgroup label="Účty bez partnera">${free
+        .filter((item) => !asked.has(item.username))
+        .map(partnerOption)
+        .join("")}</optgroup></select></label>
+        <p class="small muted" style="margin:4px 0 0">Spojí se hned, nikdo nic nepotvrzuje. Oba pak vidí lekce toho druhého a mají společný tréninkový deník.</p></div>`
+    : "";
+
   const rights = isMain
     ? `<p class="small muted">Hlavní správce smí všechno, jeho práva měnit nejde.</p>`
     : `<div class="section"><div class="small muted" style="font-weight:700;margin-bottom:6px">Předvolba</div>
@@ -568,7 +586,7 @@ function userDialog(user) {
     ${user ? `<p class="small muted" style="margin:4px 0 0">Nové heslo předej uživateli osobně, dosavadní přestane platit.</p>` : ""}</div>`;
 
   const form = formDialog({
-    body: `${facts}${email}${club}${rights}${password}
+    body: `${facts}${partner}${email}${club}${rights}${password}
       ${user && !isMain ? `<button type="button" class="btn danger" data-ax="user-delete" data-id="${esc(user.username)}" style="justify-self:start">Smazat účet</button>` : ""}`,
     onSubmit: async () => {
       const value = (name) => form.querySelector(`[name="${name}"]`)?.value.trim() ?? "";
@@ -597,6 +615,12 @@ function userDialog(user) {
         const wantedEmail = value("email").toLowerCase();
         if (user && !isMain && wantedEmail !== (user.email ?? "")) {
           await send("PATCH", { email: wantedEmail, username: name });
+        }
+        const wantedPartner = value("partner");
+        const currentPartner = user?.partner?.username ?? "";
+        if (user?.partnerAsked && wantedPartner !== currentPartner) {
+          if (currentPartner) await send("PATCH", { partner: "", username: name });
+          if (wantedPartner) await send("PATCH", { partner: wantedPartner, username: name });
         }
         if (!user || newPassword) {
           const body = { username: name };
@@ -1017,6 +1041,8 @@ function registrationCard(camp, item) {
     if ((camp.externalMode ?? "none") !== "none") actions.push(button("registration-external", item.isExternal ? "Dát cenu TK" : "Dát externí cenu"));
     if (camp.places > 0 || item.accommodation === "own") actions.push(button("registration-bed", item.accommodation === "own" ? "Dát s ubytováním" : "Dát bez ubytování"));
   }
+  if (!item.isCouple && !item.cancelledAt) actions.push(button("registration-partner", "+ Doplnit partnera/ku"));
+  actions.push(button("registration-name", "Upravit jméno"));
   actions.push(button("registration-cancel", item.cancelledAt ? "Obnovit přihlášku" : "Zrušit přihlášku"));
   if (item.cancelledAt) actions.push(`<button class="btn danger small-btn" data-ax="registration-delete" data-id="${item.id}">Smazat</button>`);
 
@@ -1061,6 +1087,38 @@ async function changeRegistration(id, body, method = "PATCH") {
   await Promise.all([loadRegistrations(), loadCampsAdmin().then((list) => (admin.camps = list))]).catch((error) => (admin.error = String(error?.message ?? error)));
   render();
   return true;
+}
+
+// People fill the names in any way they like; the timetable shows these.
+function namesDialog(item) {
+  const input = (name, label, max) => `<label class="field">${label}<input name="${name}" maxlength="${max}" required value="${esc(item[name])}"></label>`;
+  const form = formDialog({
+    body: `${input("firstName", "Jméno", 60)}${input("lastName", "Příjmení", 60)}${item.isCouple ? input("partnerName", "Partner/ka (jméno a příjmení)", 80) : ""}
+      <p class="small muted" style="margin:0">Změní se v přihlášce, v rozpisu lekcí i na odkazech pro trenéry. Lekce zůstanou na svém místě.</p>`,
+    onSubmit: async () => {
+      const value = (name) => form.querySelector(`[name="${name}"]`)?.value ?? "";
+      const ok = await changeRegistration(item.id, { names: { firstName: value("firstName"), lastName: value("lastName"), partnerName: value("partnerName") } });
+      return ok ? { message: "", ok: true } : { message: admin.error, ok: false };
+    },
+    subtitle: registrationName(item),
+    title: "Upravit jméno",
+    width: 420,
+  });
+}
+
+// Somebody registered alone: the partner's name makes it a couple's registration.
+function partnerDialog(item) {
+  const form = formDialog({
+    body: `<label class="field">Partner/ka (jméno a příjmení)<input name="partner" maxlength="80" required value="${esc(item.partnerName ?? "")}"></label>
+      <p class="small muted" style="margin:0">Z přihlášky bude přihláška páru, i v rozpisu lekcí. Částka se přepočítá na dva, když přihláška není zaplacená a částka nebyla domluvená zvlášť.</p>`,
+    onSubmit: async () => {
+      const ok = await changeRegistration(item.id, { partner: form.querySelector('[name="partner"]')?.value ?? "" });
+      return ok ? { message: "", ok: true } : { message: admin.error, ok: false };
+    },
+    subtitle: registrationName(item),
+    title: "Doplnit partnera/ku",
+    width: 420,
+  });
 }
 
 function amountDialog(item) {
@@ -1519,6 +1577,10 @@ async function askPlan(view, plan, more = {}) {
   if (plan) body.plan = plan;
   const answer = await api("POST", `${planPath(view)}/nahled`, body);
   if (answer.status !== 200 || !answer.body?.plan) throw new Error(answer.body?.message ?? "Rozpis se nepodařilo spočítat.");
+  if (answer.body.links) view.links = answer.body.links;
+  // Missing with an older web.
+  view.accounts = answer.body.accounts ?? view.accounts ?? {};
+  view.trainerAccounts = answer.body.trainerAccounts ?? view.trainerAccounts ?? null;
   return answer.body;
 }
 
@@ -1558,17 +1620,24 @@ function changePlan(edit) {
     });
 }
 
-async function makePlan() {
+async function makePlan(fill = false) {
   const view = admin.campView;
+  view.moving = null;
   view.seed += 1;
   view.asked = (view.asked ?? 0) + 1;
   view.working = true;
   render();
   try {
-    const answer = await askPlan(view, view.plan, { seed: view.seed });
+    const before = view.plan.lessons.length;
+    const answer = await askPlan(view, view.plan, { seed: view.seed, fill });
     Object.assign(view, { dirty: true, plan: answer.plan, view: answer.view });
     admin.error = "";
-    admin.notice = "";
+    const added = answer.plan.lessons.length - before;
+    admin.notice = !fill
+      ? ""
+      : added > 0
+        ? `Doplněno ${added}× lekce, ostatní zůstaly na místě. Nezapomeň uložit.`
+        : "Do volných časů se nic dalšího nevešlo. Přidej sál navíc, nebo časy lekcí.";
   } catch (error) {
     admin.error = String(error?.message ?? error);
   }
@@ -1591,11 +1660,25 @@ async function savePlan(publish) {
   }
   view.plan = plan;
   view.updatedAt = answer.body?.plan?.updatedAt ?? null;
+  view.links = answer.body?.links ?? view.links;
   view.dirty = false;
   admin.error = "";
   admin.notice = answer.body?.message ?? "Rozpis je uložený.";
   render();
   return true;
+}
+
+async function setPlanAccount(trainerId, username) {
+  const view = admin.campView;
+  const answer = await api("PUT", `${planPath(view)}/trener`, { trainerId, username }).catch(() => null);
+  if (answer?.status === 200) {
+    view.accounts = answer.body?.accounts ?? {};
+    admin.error = "";
+    admin.notice = answer.body?.message ?? "";
+  } else {
+    admin.error = answer?.body?.message ?? "Účet se nepodařilo uložit.";
+  }
+  render();
 }
 
 const planTrainer = (view, id) => view.view?.trainers.find((trainer) => trainer.id === id)?.name ?? "";
@@ -1612,23 +1695,29 @@ function adminCampPlan() {
   }
 
   const missing = shown.unplaced.reduce((sum, item) => sum + item.count, 0);
+  // Marked as not fitting in: those people do not get them.
+  const declined = shown.declined ?? [];
+  const wanted = shown.wanted - declined.reduce((sum, item) => sum + item.count, 0);
   const fine = missing + shown.problems === 0;
   const overview = `<div class="card plan-overview">
     ${plan.lessons.length
-      ? `<div class="${fine ? "" : "warn-text"}" style="font-weight:700">${fine ? "✓" : "⚠"} V rozpisu je ${shown.wanted - missing} z ${shown.wanted} lekcí${shown.problems > 0 ? `, ${shown.problems} má problém (červeně).` : ", nic se nekříží."}</div>
-        ${shown.unplaced.map((item) => `<div class="small warn-text">Nevešlo se: ${esc(item.name)} · ${esc(item.trainer)} · ${item.count}×${item.reason ? ` <span class="muted">(${esc(item.reason)})</span>` : ""}</div>`).join("")}
+      ? `<div class="${fine ? "" : "warn-text"}" style="font-weight:700">${fine ? "✓" : "⚠"} V rozpisu je ${wanted - missing} z ${wanted} lekcí${shown.problems > 0 ? `, ${shown.problems} má problém (červeně).` : ", nic se nekříží."}</div>
+        ${shown.unplaced.map((item) => `<div class="small warn-text">Nevešlo se: ${esc(item.name)} · ${esc(item.trainer)} · ${item.count}×${item.reason ? ` <span class="muted">(${esc(item.reason)})</span>` : ""}${item.trainerId ? ` <button class="btn secondary" style="padding:2px 10px;font-size:12px" data-ax="plan-decline" data-person="${item.registrationId}" data-trainer="${esc(item.trainerId)}" data-count="${item.count}">Nevejde se</button>` : ""}</div>`).join("")}
+        ${declined.length ? `<div class="small muted" style="font-weight:700;margin-top:6px">Nedostanou, nevešlo se</div>${declined.map((item) => `<div class="small muted"><s>${esc(item.name)} · ${esc(item.trainer)} · ${item.count}×</s> <button class="btn secondary" style="padding:2px 10px;font-size:12px" data-ax="plan-decline" data-person="${item.registrationId}" data-trainer="${esc(item.trainerId)}" data-count="0">Vrátit</button></div>`).join("")}` : ""}
         ${shown.outside > 0 ? `<div class="small warn-text">${shown.outside}× lekce mimo nastavené časy. Sestav rozpis znovu, nebo časy vrať.</div>` : ""}`
       : `<b>Rozpis zatím není</b> <span class="muted">· ${shown.wanted} lekcí</span>
         <div class="small muted">Nastav časy, kdy se učí, semináře a oběd. Pak se rozpis sestaví podle příjezdů a přání lidí.</div>`}
     <div class="actions" style="justify-content:flex-start;flex-wrap:wrap;margin-top:10px">
       <button class="btn" data-ax="plan-make" ${view.working ? "disabled" : ""}>${plan.lessons.length ? "Sestavit znovu" : "Sestavit rozpis"}</button>
+      ${plan.lessons.length && missing > 0 ? `<button class="btn secondary" data-ax="plan-fill" ${view.working ? "disabled" : ""} title="Dá chybějící lekce do volných časů (i do sálu navíc), ostatní nechá, kde jsou">Doplnit, co se nevešlo</button>` : ""}
+      <button class="btn secondary" data-ax="plan-blocks">+ Seminář, pohybovka nebo blok</button>
       <button class="btn secondary" data-ax="plan-settings">Časy lekcí a pravidla</button>
       ${plan.lessons.length
         ? `<button class="btn secondary" data-ax="plan-save" ${view.working || !view.dirty ? "disabled" : ""}>Uložit</button>
           <button class="btn secondary" data-ax="plan-publish" ${view.working ? "disabled" : ""}>${plan.isPublished ? "Skrýt lidem" : "Zveřejnit"}</button>`
         : ""}
     </div>
-    ${plan.lessons.length ? `<div class="small muted">${view.dirty ? "Neuloženo. " : ""}${plan.isPublished ? "Lidé vidí svoje lekce u přihlášky." : "Lidé rozpis zatím nevidí."}</div>` : ""}
+    ${plan.lessons.length ? `<div class="small muted">${view.dirty ? "Neuloženo. " : ""}${plan.isPublished ? "Rozpis vidí každý v aplikaci i na webu v Infu, i bez přihlášení." : "Lidé rozpis zatím nevidí."}</div>` : ""}
   </div>`;
 
   const days = shown.days.filter((day) => day.rows.length);
@@ -1637,6 +1726,27 @@ function adminCampPlan() {
   const chips = `<div class="chips">${days
     .map((item) => `<button class="chip ${item.date === date ? "on" : ""}" data-ax="plan-day" data-id="${item.date}">${esc(shortDay(item.date))} <small>${item.lessons}</small></button>`)
     .join("")}</div>`;
+
+  // The day as a page in the club's colours, and whose lessons are when.
+  const tools = plan.lessons.length
+    ? `<div class="actions" style="justify-content:flex-start;flex-wrap:wrap;margin:0 0 10px">
+        <button class="btn secondary" data-ax="plan-sheet" data-id="${date}" data-how="print" ${view.working ? "disabled" : ""}>Vytisknout den</button>
+        <button class="btn secondary" data-ax="plan-sheet" data-id="${date}" data-how="download" ${view.working ? "disabled" : ""}>Den jako obrázek</button>
+        <button class="btn secondary" data-ax="plan-sheet" data-id="" data-how="print" ${view.working ? "disabled" : ""}>Vytisknout všechny dny</button>
+        <button class="btn secondary" data-ax="plan-sheet" data-id="" data-how="download" ${view.working ? "disabled" : ""}>Stáhnout všechny dny (PDF)</button>
+      </div>
+      <input class="search" style="width:100%;margin-bottom:10px" data-ax="plan-query" placeholder="Hledat lekce podle trenéra nebo tanečníka" value="${esc(view.query ?? "")}">
+      ${planFound(view)}`
+    : "";
+
+  // A lesson chosen to be moved; the next click says where.
+  const moving = plan.lessons.find((item) => planKey(item.trainerId, item.date, item.start) === view.moving);
+  const movingBar = moving
+    ? `<div class="notice plan-moving"><span class="grow"><b>${esc(shown.people.find((person) => person.id === moving.registrationId)?.name ?? "zrušená přihláška")}</b> · ${esc(planTrainer(view, moving.trainerId))}<br>
+        <span class="small">Klikni, kam lekci přesunout, nebo s kým ji prohodit. Jde to i na jiný den.</span></span><button class="btn secondary" data-ax="plan-move-cancel">Zrušit</button></div>`
+    : plan.lessons.length
+      ? `<div class="small muted" style="margin-bottom:8px">Lekci přetáhni na jiný čas u stejného trenéra. Na jiný den ji přetáhneš přes tlačítko toho dne. Když tam už nějaká je, prohodí se.</div>`
+      : "";
 
   const table = day
     ? `<div class="card plan-table" style="--trainers:${shown.trainers.length}">
@@ -1657,14 +1767,40 @@ function adminCampPlan() {
                     const blocked = plan.blocked.some((item) => planKey(item.trainerId, item.date, item.start) === key);
                     const title = lesson ? shown.people.find((person) => person.id === lesson.registrationId)?.name ?? "zrušená přihláška" : blocked ? "neučí" : "volno";
                     const style = cell.issues.length ? kindStyle("busy") : lesson ? kindStyle("training") : "";
-                    return `<button class="plan-slot ${lesson ? "taken" : blocked ? "blocked" : ""}" style="${column};${style}" data-ax="plan-cell" data-id="${esc(key)}" data-start="${row.start}" data-trainer="${esc(cell.trainerId)}" data-date="${day.date}" title="${esc(cell.issues.join(", "))}">
-                      ${lesson?.isLocked ? "🔒 " : ""}${esc(title)}${cell.issues.length ? `<small>⚠ ${esc(cell.issues.join(", "))}</small>` : ""}</button>`;
+                    const target = moving && canMovePlan(plan, moving, key);
+                    return `<button class="plan-slot ${lesson ? "taken" : blocked ? "blocked" : ""} ${target ? "target" : ""} ${view.moving === key ? "source" : ""}" style="${column};${style}" data-ax="plan-cell" data-id="${esc(key)}" data-start="${row.start}" data-trainer="${esc(cell.trainerId)}" data-date="${day.date}" title="${esc(cell.issues.join(", "))}">
+                      ${target ? `<small>${lesson ? "prohodit" : "sem"}</small>` : ""}${lesson?.isLocked ? "🔒 " : ""}${esc(title)}${cell.issues.length ? `<small>⚠ ${esc(cell.issues.join(", "))}</small>` : ""}</button>`;
                   })
                   .join("");
             return `<div class="plan-row"><time>${esc(row.start)}<small>${esc(row.end)}</small></time>${cells}</div>`;
           })
           .join("")}
       </div>`
+    : "";
+
+  // One trainer's lessons on the web, to send them.
+  const links = view.links ?? {};
+  // Whose account shows the trainer's lessons, saved right away.
+  const accountField = (trainer) => {
+    if (!view.trainerAccounts) return "";
+    const chosen = view.accounts?.[trainer.id] ?? "";
+    const known = view.trainerAccounts.some((item) => item.trainer === chosen);
+    return `<select data-plan-account="${esc(trainer.id)}" aria-label="Účet, který uvidí rozpis: ${esc(trainer.name)}" style="width:190px">
+      <option value="">bez účtu, jen odkaz</option>
+      ${view.trainerAccounts.map((item) => `<option value="${esc(item.trainer)}" ${item.trainer === chosen ? "selected" : ""}>${esc(item.name)}</option>`).join("")}
+      ${chosen && !known ? `<option value="${esc(chosen)}" selected>${esc(chosen)}</option>` : ""}</select>`;
+  };
+  const linksCard = plan.lessons.length
+    ? `<div class="card" style="margin:12px 0"><div class="card-title" style="margin-bottom:4px">Odkaz pro trenéra</div>
+        <div class="small muted">${Object.keys(links).length
+          ? "Jen jeho lekce: koho a kdy učí. Trenérovi s účtem vyber účet, rozpis pak najde v aplikaci v Infu a tady v Soustředění. Externímu trenérovi pošli odkaz: otevře se na webu i v telefonu v aplikaci, bez přihlášení, a každému, kdo odkaz má. Ukazuje vždy naposled uložený rozpis."
+          : "Nejdřív rozpis ulož, pak tu bude odkaz pro každého trenéra."}</div>
+        ${shown.trainers
+          .filter((trainer) => links[trainer.id])
+          .map((trainer) => `<div style="display:flex;align-items:center;gap:8px;margin-top:8px"><b style="flex:1">${esc(trainer.name)}</b>${accountField(trainer)}
+            <button class="btn secondary" data-ax="plan-link-open" data-id="${esc(trainer.id)}">Otevřít</button>
+            <button class="btn secondary" data-ax="plan-link-copy" data-id="${esc(trainer.id)}">Kopírovat odkaz</button></div>`)
+          .join("")}</div>`
     : "";
 
   const peopleList = plan.lessons.length
@@ -1681,10 +1817,264 @@ function adminCampPlan() {
           .join("")}</div></details>`
     : "";
 
-  return `${head}${overview}${plan.lessons.length || days.length ? `${chips}${table}` : ""}${peopleList}`;
+  return `${head}${overview}${plan.lessons.length || days.length ? `${tools}${chips}${movingBar}${table}` : ""}${linksCard}${peopleList}`;
+}
+
+function planFound(view) {
+  const { plan, view: shown } = view;
+  const fold = (value) => value.normalize("NFD").replace(/\p{M}+/gu, "").toLowerCase().trim();
+  const words = fold(view.query ?? "").split(/\s+/).filter(Boolean);
+  if (!words.length) return "";
+  const matches = (name) => words.every((word) => fold(name).includes(word));
+  const card = (name, note, lessons, who) => `<div class="inner-card"><b>${esc(name)}</b><div class="small muted">${esc(note)}</div>
+    ${lessons
+      .sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start))
+      .map((lesson) => `<div class="small">${esc(shortDay(lesson.date))} <b>${esc(lesson.start)}–${esc(lesson.end)}</b> · ${esc(who(lesson))}</div>`)
+      .join("")}</div>`;
+  const cards = [
+    ...shown.trainers
+      .filter((trainer) => matches(trainer.name))
+      .map((trainer) => {
+        const lessons = plan.lessons.filter((lesson) => lesson.trainerId === trainer.id);
+        return card(trainer.name, `trenér · lekcí: ${lessons.length}`, lessons, (lesson) => shown.people.find((person) => person.id === lesson.registrationId)?.name ?? "zrušená přihláška");
+      }),
+    ...shown.people
+      .filter((person) => matches(`${person.name} ${person.fullName ?? ""}`))
+      .map((person) => {
+        const lessons = plan.lessons.filter((lesson) => lesson.registrationId === person.id);
+        return card(person.name, `${lessons.length} z ${person.wishes.reduce((sum, wish) => sum + wish.count, 0)} lekcí`, lessons, (lesson) => planTrainer(view, lesson.trainerId));
+      }),
+  ];
+  return cards.length
+    ? `<div class="card"><div class="user-grid">${cards.join("")}</div></div>`
+    : `<div class="small muted" style="margin-bottom:10px">Nikoho takového v rozpisu není.</div>`;
+}
+
+// --- The days as pages (src/lib/camp-sheet-files.ts does the same on the web) ---
+
+async function sheetPicture(sheet) {
+  const image = new Image(sheet.width, sheet.height);
+  image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(sheet.svg)}`;
+  await image.decode();
+  return image;
+}
+
+async function planSheet(date, how) {
+  const view = admin.campView;
+  view.working = true;
+  admin.notice = "";
+  render();
+  try {
+    const { sheets } = await askPlan(view, view.plan, { sheets: true });
+    if (!sheets) throw new Error("Rozpis k tisku se nepodařilo vytvořit. Web je možná potřeba nejdřív aktualizovat.");
+    const chosen = sheets.filter((sheet) => !date || sheet.date === date);
+    const title = `${admin.camps.find((camp) => camp.id === view.id)?.title ?? "Soustředění"} rozpis`;
+    if (how === "print") await printSheets(chosen);
+    else if (date) await downloadSheet(chosen[0], title);
+    else await downloadPdf(chosen, title);
+    admin.error = "";
+  } catch (error) {
+    admin.error = String(error?.message || error);
+  }
+  view.working = false;
+  render();
+}
+
+async function drawnSheet(sheet, scale, type) {
+  const image = await sheetPicture(sheet);
+  const canvas = document.createElement("canvas");
+  canvas.width = sheet.width * scale;
+  canvas.height = sheet.height * scale;
+  canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, type, 0.95));
+  if (!blob) throw new Error("Rozpis se nepodařilo vytvořit.");
+  return { blob, height: canvas.height, width: canvas.width };
+}
+
+function saveSheet(blob, name, ending) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = `${name.replace(/[^\p{L}\p{N} -]+/gu, "").trim()}.${ending}`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+}
+
+async function downloadSheet(sheet, title) {
+  saveSheet((await drawnSheet(sheet, 2.5, "image/png")).blob, `${title} ${sheet.date}`, "png");
+}
+
+// The pages (JPEG pictures) as one PDF, each on its own A4 page on its side.
+function pdfOf(pages) {
+  const encoder = new TextEncoder();
+  const parts = [];
+  const offsets = [];
+  let size = 0;
+  const add = (part) => {
+    const bytes = typeof part === "string" ? encoder.encode(part) : part;
+
+    parts.push(bytes);
+    size += bytes.length;
+  };
+  const object = (head, data) => {
+    offsets.push(size);
+    add(`${offsets.length} 0 obj\n${head}\n`);
+
+    if (data) {
+      add("stream\n");
+      add(data);
+      add("\nendstream\n");
+    }
+
+    add("endobj\n");
+  };
+  const paper = [841.89, 595.28];
+
+  add("%PDF-1.4\n");
+  object("<< /Type /Catalog /Pages 2 0 R >>");
+  object(`<< /Type /Pages /Count ${pages.length} /Kids [${pages.map((_, index) => `${3 + index * 3} 0 R`).join(" ")}] >>`);
+
+  pages.forEach((page, index) => {
+    const first = 3 + index * 3;
+    const draw = encoder.encode(`q ${paper[0]} 0 0 ${paper[1]} 0 0 cm /Page Do Q`);
+
+    object(
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${paper.join(" ")}] /Resources << /XObject << /Page ${first + 2} 0 R >> >> /Contents ${first + 1} 0 R >>`,
+    );
+    object(`<< /Length ${draw.length} >>`, draw);
+    object(
+      `<< /Type /XObject /Subtype /Image /Width ${page.width} /Height ${page.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${page.data.length} >>`,
+      page.data,
+    );
+  });
+
+  const table = size;
+
+  add(
+    `xref\n0 ${offsets.length + 1}\n0000000000 65535 f \n${offsets.map((offset) => `${String(offset).padStart(10, "0")} 00000 n \n`).join("")}` +
+      `trailer\n<< /Size ${offsets.length + 1} /Root 1 0 R >>\nstartxref\n${table}\n%%EOF\n`,
+  );
+
+  return new Blob(parts, { type: "application/pdf" });
+}
+
+// All the days in one file, a page for each.
+async function downloadPdf(sheets, title) {
+  const pages = [];
+  for (const sheet of sheets) {
+    const { blob, height, width } = await drawnSheet(sheet, 3, "image/jpeg");
+    pages.push({ data: new Uint8Array(await blob.arrayBuffer()), height, width });
+  }
+  saveSheet(pdfOf(pages), title, "pdf");
+}
+
+async function printSheets(sheets) {
+  if (!sheets.length) return;
+  document.getElementById("camp-sheets")?.remove();
+  const pages = document.createElement("div");
+  const style = document.createElement("style");
+  pages.id = "camp-sheets";
+  style.textContent = `
+    @page { margin: 0; size: A4 landscape; }
+    @media screen { #camp-sheets { display: none; } }
+    @media print {
+      html, body { background: #fff !important; display: block !important; height: auto !important; margin: 0 !important; min-height: 0 !important; overflow: visible !important; padding: 0 !important; }
+      body > *:not(#camp-sheets) { display: none !important; }
+      #camp-sheets img { break-after: page; display: block; height: auto; max-width: none; width: 100%; }
+      #camp-sheets img:last-child { break-after: auto; }
+    }`;
+  pages.append(style, ...(await Promise.all(sheets.map(sheetPicture))));
+  document.body.append(pages);
+  window.addEventListener("afterprint", () => pages.remove(), { once: true });
+  window.print();
 }
 
 // What to put in one slot.
+// Another time of the same trainer, when the trainer teaches then.
+const canMovePlan = (plan, lesson, key) =>
+  key !== planKey(lesson.trainerId, lesson.date, lesson.start) &&
+  key.startsWith(`${lesson.trainerId}|`) &&
+  !plan.blocked.some((item) => planKey(item.trainerId, item.date, item.start) === key);
+
+// The lesson goes to that time; one that is there already goes where the
+// first one was. Both stay there when the timetable is made again.
+function movePlanLesson(from, to) {
+  admin.campView.moving = null;
+  changePlan((plan) => {
+    const at = (key) => plan.lessons.find((item) => planKey(item.trainerId, item.date, item.start) === key);
+    const lesson = at(from);
+    const other = at(to.key);
+    if (!lesson) return;
+    if (other) Object.assign(other, { date: lesson.date, end: lesson.end, isLocked: true, start: lesson.start });
+    Object.assign(lesson, { date: to.date, end: minutesToTime(minutes(to.start) + plan.settings.lessonMinutes), isLocked: true, start: to.start });
+  });
+}
+
+// Dragging a lesson with the mouse. By hand: the app's window takes the
+// system's drag and drop for files.
+document.addEventListener("pointerdown", (event) => {
+  const source = event.target.closest?.(".plan-slot.taken");
+  const view = admin.campView;
+  if (!source || event.button !== 0 || event.pointerType === "touch" || !view?.plan || view.moving) return;
+  const from = source.dataset.id;
+  const lesson = view.plan.lessons.find((item) => planKey(item.trainerId, item.date, item.start) === from);
+  if (!lesson) return;
+  let ghost = null;
+  let target = null;
+
+  const find = (x, y) => {
+    const element = document.elementFromPoint(x, y);
+    // Over another day's button that day opens.
+    const day = element?.closest('[data-ax="plan-day"]');
+    if (day && day.dataset.id !== view.date) {
+      view.date = day.dataset.id;
+      render();
+      return null;
+    }
+    const slot = element?.closest(".plan-slot");
+    return slot && canMovePlan(view.plan, lesson, slot.dataset.id) ? slot : null;
+  };
+  const move = (next) => {
+    if (!ghost) {
+      if (Math.hypot(next.clientX - event.clientX, next.clientY - event.clientY) < 6) return;
+      ghost = document.createElement("div");
+      ghost.className = "plan-ghost";
+      ghost.textContent = view.view.people.find((person) => person.id === lesson.registrationId)?.name ?? "zrušená přihláška";
+      document.body.append(ghost);
+      document.body.classList.add("plan-dragging");
+    }
+    ghost.style.left = `${next.clientX + 12}px`;
+    ghost.style.top = `${next.clientY + 8}px`;
+    target = find(next.clientX, next.clientY);
+    for (const slot of document.querySelectorAll(".plan-slot.over")) if (slot !== target) slot.classList.remove("over");
+    target?.classList.add("over");
+  };
+  const end = (last) => {
+    document.removeEventListener("pointermove", move);
+    document.removeEventListener("pointerup", end);
+    document.removeEventListener("pointercancel", end);
+    document.removeEventListener("keydown", cancel);
+    if (!ghost) return;
+    ghost.remove();
+    document.body.classList.remove("plan-dragging");
+    for (const slot of document.querySelectorAll(".plan-slot.over")) slot.classList.remove("over");
+    // The click that comes after dragging is not one.
+    const stop = (click) => click.stopPropagation();
+    document.addEventListener("click", stop, { capture: true, once: true });
+    setTimeout(() => document.removeEventListener("click", stop, { capture: true }), 0);
+    if (last.type === "pointerup" && admin.campView === view) {
+      const place = find(last.clientX, last.clientY);
+      if (place) movePlanLesson(from, { date: place.dataset.date, key: place.dataset.id, start: place.dataset.start });
+    }
+  };
+  const cancel = (key) => {
+    if (key.key === "Escape") end(key);
+  };
+  document.addEventListener("pointermove", move);
+  document.addEventListener("pointerup", end);
+  document.addEventListener("pointercancel", end);
+  document.addEventListener("keydown", cancel);
+});
+
 function planCellDialog(target) {
   const view = admin.campView;
   const { plan, view: shown } = view;
@@ -1704,6 +2094,7 @@ function planCellDialog(target) {
     <div class="header"><div class="grow"><h1 style="font-size:20px">${esc(planTrainer(view, trainerId))}</h1><p>${esc(capital(dayLong(target.dataset.date)))} · ${esc(target.dataset.start)}</p></div></div>
     <div class="camp-form">
       <div class="actions" style="justify-content:flex-start;flex-wrap:wrap;margin:0">
+        ${lesson ? `<button class="btn" data-ax="plan-move">Přesunout nebo prohodit</button>` : ""}
         ${lesson ? `<button class="btn secondary" data-ax="plan-lock">${lesson.isLocked ? "Odemknout" : "Zamknout na místě"}</button>` : ""}
         ${lesson || blocked ? `<button class="btn secondary" data-ax="plan-put" data-person="">Volno</button>` : ""}
         ${blocked ? "" : `<button class="btn secondary" data-ax="plan-block">Trenér v tu dobu neučí</button>`}
@@ -1736,19 +2127,52 @@ const quarterHours = () => Array.from({ length: 24 * 4 }, (_, index) => minutesT
 const timeSelect = (name, value) =>
   `<select data-ps="${name}">${(quarterHours().includes(value) ? quarterHours() : [...quarterHours(), value].sort()).map((time) => `<option ${time === value ? "selected" : ""}>${time}</option>`).join("")}</select>`;
 
+// The days of a block (date is the first one); none: every day.
+const blockDays = (item) => (item.dates?.length ? item.dates : item.date ? [item.date] : []);
+
 function planSettingsDialog(message = "") {
   const view = admin.campView;
   const settings = admin.planSettings;
   const days = view.view.days;
   const trainers = view.view.trainers;
   const breakCard = (item, index) => `<div class="inner-card">
-    <div class="meal-row" style="grid-template-columns:1fr auto"><input data-ps="breaks.${index}.title" value="${esc(item.title)}" maxlength="60" placeholder="Seminář">${removeButton("ps-break-remove", index, "Odebrat")}</div>
+    <div class="meal-row" style="grid-template-columns:1fr auto"><input data-ps="breaks.${index}.title" value="${esc(item.title)}" maxlength="40" placeholder="Název, třeba Focení">${removeButton("ps-break-remove", index, "Odebrat")}</div>
+    <div class="small muted" style="font-weight:700;margin:6px 0 4px">Dny (můžeš vybrat víc)</div>
+    <div class="chips">${[["", "každý den"], ...days.map((day) => [day.date, shortDay(day.date)])]
+      .map(([date, label]) => `<button type="button" class="chip ${(date ? blockDays(item).includes(date) : !item.date) ? "on" : ""}" data-ax="ps-break-day" data-id="${index}" data-date="${date}">${esc(label)}</button>`)
+      .join("")}</div>
     <div class="two">
-      <label class="field">Den<select data-ps="breaks.${index}.date"><option value="">každý den</option>${days.map((day) => `<option value="${day.date}" ${item.date === day.date ? "selected" : ""}>${esc(shortDay(day.date))}</option>`).join("")}</select></label>
-      <label class="field">Kdo<select data-ps="breaks.${index}.trainerId"><option value="">všichni</option>${trainers.map((trainer) => `<option value="${esc(trainer.id)}" ${item.trainerId === trainer.id ? "selected" : ""}>${esc(trainer.name)}</option>`).join("")}</select></label>
+      <label class="field" style="grid-column:1 / -1">Kdo<select data-ps="breaks.${index}.trainerId"><option value="">všichni</option>${trainers.map((trainer) => `<option value="${esc(trainer.id)}" ${item.trainerId === trainer.id ? "selected" : ""}>${esc(trainer.name)}</option>`).join("")}</select></label>
       <label class="field">Od${timeSelect(`breaks.${index}.from`, item.from)}</label>
       <label class="field">Do${timeSelect(`breaks.${index}.to`, item.to)}</label>
-    </div></div>`;
+    </div>
+    ${item.trainerId === "" && trainers.length > 1 ? `<div class="small muted" style="font-weight:700;margin-top:6px">Během něj ve druhém sále učí</div>
+    ${trainers.map((trainer) => `<label class="check"><input type="checkbox" data-ps="breaks.${index}.teaching.${esc(trainer.id)}" ${(item.teaching ?? []).includes(trainer.id) ? "checked" : ""}><span>${esc(trainer.name)}</span></label>`).join("")}` : ""}</div>`;
+  const hallCard = (item, index) => `<div class="inner-card">
+    <div class="meal-row" style="grid-template-columns:1fr auto"><label class="field">Den<select data-ps="extraHalls.${index}.date">${days.map((day) => `<option value="${day.date}" ${item.date === day.date ? "selected" : ""}>${esc(shortDay(day.date))}</option>`).join("")}</select></label>${removeButton("ps-hall-remove", index, "Odebrat")}</div>
+    <div class="two">
+      <label class="field">Od${timeSelect(`extraHalls.${index}.from`, item.from)}</label>
+      <label class="field">Do${timeSelect(`extraHalls.${index}.to`, item.to)}</label>
+    </div>
+    <div class="small muted" style="font-weight:700;margin-top:6px">Učí</div>
+    ${trainers.map((trainer) => `<label class="check"><input type="checkbox" data-ps="extraHalls.${index}.trainerIds.${esc(trainer.id)}" ${item.trainerIds.includes(trainer.id) ? "checked" : ""}><span>${esc(trainer.name)}</span></label>`).join("")}
+    ${item.trainerIds.length ? "" : `<div class="small warn-text">Vyber, kdo v sále bude učit.</div>`}</div>`;
+
+  // The blocks have a dialog of their own.
+  if (admin.planBlocks) {
+    modal.innerHTML = `<div class="overlay"><div class="dialog" style="width:720px">
+      <div class="header"><div class="grow"><h1 style="font-size:20px">Bloky v rozpisu</h1></div></div>
+      <div class="camp-form plan-settings">
+        <div class="section">
+          <div class="actions" style="justify-content:flex-start;flex-wrap:wrap;margin:0">${[["seminar", "Seminář"], ["movement", "Pohybovka"], ["custom", "Vlastní blok"], ["pause", "Oběd nebo pauza"]]
+            .map(([id, label]) => `<button type="button" class="btn secondary" data-ax="ps-break-add" data-id="${id}">+ ${label}</button>`)
+            .join("")}</div>
+          <p class="small muted">Lekce se rozdělí kolem bloků.${view.plan.lessons.length ? " Po přidání nebo změně bloku klikni v rozpisu na „Sestavit znovu“." : ""} Když má blok jeden trenér, ostatní dál učí. Když na něm mají být všichni, zvol „všichni“.</p>
+          <div class="user-grid" style="grid-template-columns:repeat(auto-fill,minmax(300px,1fr))">${settings.breaks.map(breakCard).join("")}</div></div>
+        <div class="actions sticky"><button type="button" class="btn secondary" data-action="close">Zrušit</button><button type="button" class="btn" data-ax="ps-done">Hotovo</button></div>
+      </div></div></div>`;
+    return;
+  }
 
   modal.innerHTML = `<div class="overlay"><div class="dialog" style="width:720px">
     <div class="header"><div class="grow"><h1 style="font-size:20px">Časy lekcí a pravidla</h1></div></div>
@@ -1756,12 +2180,12 @@ function planSettingsDialog(message = "") {
       ${message ? `<div class="error">${esc(message)}</div>` : ""}
       <div class="section"><div class="card-title">Kdy se učí</div>
         <div class="three">${days.map((day) => `<label class="field">${esc(shortDay(day.date))}<input data-ps="windows.${day.date}" value="${esc(settings.windows[day.date] ?? "")}" placeholder="9:00–18:00"></label>`).join("")}</div>
-        <p class="small muted">Oběd a semináře přidej níž, lekce se rozdělí kolem nich.</p>
+        <p class="small muted">Lekce se rozdělí kolem oběda, seminářů a dalších bloků.</p>
         <button type="button" class="btn secondary" data-ax="ps-suggest">Navrhnout časy znovu</button></div>
-      <div class="section"><div class="card-title">Semináře a pauzy</div>
-        <p class="small muted" style="margin-top:-6px">Když má seminář jeden trenér, ostatní dál učí. Když na něm mají být všichni, zvol „všichni“.</p>
-        <div class="user-grid" style="grid-template-columns:repeat(auto-fill,minmax(300px,1fr))">${settings.breaks.map(breakCard).join("")}</div>
-        <div class="actions" style="justify-content:flex-start;margin:0"><button type="button" class="btn secondary" data-ax="ps-break-add" data-id="seminar">+ Seminář</button><button type="button" class="btn secondary" data-ax="ps-break-add" data-id="pause">+ Pauza</button></div></div>
+      <div class="section"><div class="card-title">Sál navíc</div>
+        <p class="small muted" style="margin-top:-6px">Když je jiný sál volný jen v nějaký den a čas, vyber trenéry, kteří v něm budou učit. Platí i přes oběd a semináře. Lekce, které se nevešly, tam dáš tlačítkem „Doplnit, co se nevešlo“.</p>
+        <div class="user-grid" style="grid-template-columns:repeat(auto-fill,minmax(300px,1fr))">${(settings.extraHalls ?? []).map(hallCard).join("")}</div>
+        <div class="actions" style="justify-content:flex-start;margin:0"><button type="button" class="btn secondary" data-ax="ps-hall-add">+ Sál navíc</button></div></div>
       <div class="section"><div class="card-title">Pravidla</div>
         <div class="three">
           <label class="field">Délka lekce (min)<input type="number" data-ps="lessonMinutes" data-n="1" min="15" max="180" step="5" value="${settings.lessonMinutes}"></label>
@@ -1787,12 +2211,34 @@ function planSettingChanged(input) {
   const settings = admin.planSettings;
   const path = input.dataset.ps;
   const value = input.type === "checkbox" ? input.checked : input.dataset.n ? Number(input.value) || 0 : input.value;
-  const [first, second, third] = path.split(".");
+  const [first, second, third, ...rest] = path.split(".");
   if (first === "windows") {
     settings.windows[second] = value;
+  } else if (first === "breaks" && third === "teaching") {
+    // Trainers who teach during it anyway (in the other hall).
+    const item = settings.breaks[Number(second)];
+    const trainerId = rest.join(".");
+    const others = (item.teaching ?? []).filter((id) => id !== trainerId);
+    item.teaching = value ? [...others, trainerId] : others;
+  } else if (first === "extraHalls" && third === "trainerIds") {
+    const item = settings.extraHalls[Number(second)];
+    const trainerId = rest.join(".");
+    const others = item.trainerIds.filter((id) => id !== trainerId);
+    item.trainerIds = value ? [...others, trainerId] : others;
+    planSettingsDialog();
+  } else if (first === "extraHalls") {
+    const item = settings.extraHalls[Number(second)];
+    item[third] = value;
+    // The end always after the start.
+    if (item.from >= item.to) {
+      if (third === "to") item.from = minutesToTime(Math.max(minutes(item.to) - 60, 0));
+      else if (third === "from") item.to = minutesToTime(Math.min(minutes(item.from) + 60, 24 * 60 - 1));
+      planSettingsDialog();
+    }
   } else if (first === "breaks") {
     const item = settings.breaks[Number(second)];
     item[third] = value;
+    if (third === "trainerId") planSettingsDialog();
     // The end always after the start.
     if (item.from >= item.to) {
       if (third === "to") item.from = minutesToTime(Math.max(minutes(item.to) - 60, 0));
@@ -1807,15 +2253,43 @@ function planSettingChanged(input) {
 async function planSettingsClick(action, target) {
   const settings = admin.planSettings;
   if (action === "ps-break-add") {
-    const seminar = target.dataset.id === "seminar";
-    settings.breaks.push(
-      seminar
-        ? { date: admin.campView.view.days[0]?.date ?? "", from: "10:30", title: "Seminář", to: "11:30", trainerId: admin.campView.view.trainers[0]?.id ?? "" }
-        : { date: "", from: "12:00", title: "Oběd", to: "13:30", trainerId: "" },
+    // On the shown day, from when its lessons start (a movement class before them).
+    const { view: shown, date } = admin.campView;
+    const day = shown.days.find((item) => item.date === date && item.rows.length) ?? shown.days.find((item) => item.rows.length) ?? shown.days[0];
+    const first = day?.rows.find((row) => row.cells.some((cell) => cell.isSlot));
+    const start = Math.min(first ? minutes(first.start) : 9 * 60, 22 * 60);
+    const block = (title, from, to, trainerId = "") => ({ date: day?.date ?? "", from: minutesToTime(from), title, to: minutesToTime(to), trainerId });
+    // The new one is on top, right under the buttons.
+    settings.breaks.unshift(
+      {
+        custom: () => block("", start, start + 60),
+        movement: () => block("Pohybovka", Math.max(start - 45, 0), Math.max(start, 45)),
+        pause: () => ({ date: "", from: "12:00", title: "Oběd", to: "13:30", trainerId: "" }),
+        seminar: () => block("Seminář", start, start + 60, shown.trainers[0]?.id ?? ""),
+      }[target.dataset.id](),
     );
     planSettingsDialog();
+    if (target.dataset.id === "custom") modal.querySelector('[data-ps="breaks.0.title"]')?.focus();
+  } else if (action === "ps-break-day") {
+    const item = settings.breaks[Number(target.dataset.id)];
+    const { date } = target.dataset;
+    const chosen = blockDays(item);
+    const next = !date ? [] : chosen.includes(date) ? chosen.filter((day) => day !== date) : [...chosen, date].sort();
+    // The last day stays; without any it would be every day.
+    if (next.length || !date) {
+      item.date = next[0] ?? "";
+      delete item.dates;
+      if (next.length > 1) item.dates = next;
+      planSettingsDialog();
+    }
   } else if (action === "ps-break-remove") {
     settings.breaks.splice(Number(target.dataset.id), 1);
+    planSettingsDialog();
+  } else if (action === "ps-hall-add") {
+    settings.extraHalls = [...(settings.extraHalls ?? []), { date: admin.campView.view.days[0]?.date ?? "", from: "18:00", to: "20:00", trainerIds: [] }];
+    planSettingsDialog();
+  } else if (action === "ps-hall-remove") {
+    settings.extraHalls.splice(Number(target.dataset.id), 1);
     planSettingsDialog();
   } else if (action === "ps-suggest") {
     target.disabled = true;
@@ -1993,6 +2467,8 @@ document.addEventListener("click", async (event) => {
     if (!item) return;
     if (action === "registration-paid") await changeRegistration(item.id, { paid: !item.paidAt });
     else if (action === "registration-amount") amountDialog(item);
+    else if (action === "registration-name") namesDialog(item);
+    else if (action === "registration-partner") partnerDialog(item);
     else if (action === "registration-external") await changeRegistration(item.id, { isExternal: !item.isExternal });
     else if (action === "registration-bed") await changeRegistration(item.id, { accommodation: item.accommodation === "own" ? "camp" : "own" });
     else if (action === "registration-cancel") await changeRegistration(item.id, { cancelled: !item.cancelledAt });
@@ -2016,20 +2492,59 @@ document.addEventListener("click", async (event) => {
     campEditClick(action, target);
   } else if (action === "plan-make") {
     await makePlan();
+  } else if (action === "plan-link-open") {
+    openWeb(admin.campView.links[id]);
+  } else if (action === "plan-link-copy") {
+    try {
+      await navigator.clipboard.writeText(admin.campView.links[id]);
+      target.textContent = "Zkopírováno";
+    } catch {
+      target.textContent = "Nejde zkopírovat";
+    }
+  } else if (action === "plan-sheet") {
+    await planSheet(id, target.dataset.how);
+  } else if (action === "plan-fill") {
+    await makePlan(true);
   } else if (action === "plan-save") {
     await savePlan();
   } else if (action === "plan-publish") {
     await savePlan(!admin.campView.plan.isPublished);
-  } else if (action === "plan-settings") {
+  } else if (action === "plan-settings" || action === "plan-blocks") {
+    admin.planBlocks = action === "plan-blocks";
     admin.planSettings = JSON.parse(JSON.stringify(admin.campView.plan.settings));
     planSettingsDialog();
   } else if (action === "plan-day") {
     admin.campView.date = id;
     render();
   } else if (action === "plan-cell") {
-    planCellDialog(target);
+    const { moving, plan } = admin.campView;
+    const lesson = moving && plan.lessons.find((item) => planKey(item.trainerId, item.date, item.start) === moving);
+    if (lesson && canMovePlan(plan, lesson, id)) {
+      movePlanLesson(moving, { date: target.dataset.date, key: id, start: target.dataset.start });
+    } else {
+      planCellDialog(target);
+    }
+  } else if (action === "plan-move") {
+    admin.campView.moving = admin.planCell.key;
+    modal.innerHTML = "";
+    render();
+  } else if (action === "plan-move-cancel") {
+    admin.campView.moving = null;
+    render();
   } else if (action === "plan-put") {
     planPut(target.dataset.person ? Number(target.dataset.person) : null);
+  } else if (action === "plan-decline") {
+    // count 0: the lessons fit again; otherwise they are added to those
+    // already marked as not fitting in.
+    const registrationId = Number(target.dataset.person);
+    const trainerId = target.dataset.trainer;
+    const count = Number(target.dataset.count);
+    changePlan((plan) => {
+      const same = (item) => item.registrationId === registrationId && item.trainerId === trainerId;
+      const already = (plan.declined ?? []).filter(same).reduce((sum, item) => sum + item.count, 0);
+      plan.declined = (plan.declined ?? []).filter((item) => !same(item));
+      if (count > 0) plan.declined.push({ count: already + count, registrationId, trainerId });
+    });
   } else if (action === "plan-lock") {
     const key = admin.planCell.key;
     modal.innerHTML = "";
@@ -2063,8 +2578,9 @@ document.addEventListener("input", (event) => {
     return campFieldChanged(event.target, false);
   }
   if (event.target.dataset?.ps && event.target.type !== "checkbox" && event.target.tagName !== "SELECT") return planSettingChanged(event.target);
-  if (which !== "query" && which !== "user-query") return;
-  admin[which === "query" ? "query" : "userQuery"] = event.target.value;
+  if (which !== "query" && which !== "user-query" && which !== "plan-query") return;
+  if (which === "plan-query") admin.campView.query = event.target.value;
+  else admin[which === "query" ? "query" : "userQuery"] = event.target.value;
   const position = event.target.selectionStart;
   render();
   const field = main.querySelector(`[data-ax="${which}"]`);
@@ -2075,6 +2591,7 @@ document.addEventListener("input", (event) => {
 // A phone number by a name in the schedule: saved when the field is left.
 document.addEventListener("change", async (event) => {
   const field = event.target;
+  if (field.dataset?.planAccount) return setPlanAccount(field.dataset.planAccount, field.value);
   // The camp editor: switches, choices and dates draw the part again.
   if (field.dataset?.cf && (field.dataset.t === "bool" || field.tagName === "SELECT" || field.type === "date")) return campFieldChanged(field, true);
   if (field.dataset?.cf) return render();

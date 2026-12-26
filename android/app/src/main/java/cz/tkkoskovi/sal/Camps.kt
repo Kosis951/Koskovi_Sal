@@ -26,13 +26,20 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Cancel
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Hotel
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.SaveAlt
+import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
@@ -387,6 +395,8 @@ data class MyCamp(
     val isAmountOpen: Boolean = false,
     val paidAt: String? = null,
     val cancelledAt: String? = null,
+    // Whose it is: one account may have sent it for more people.
+    val name: String = "",
 ) {
     val state
         get() = when {
@@ -402,6 +412,13 @@ data class MyCamp(
 data class CampsResponse(
     val camps: List<Camp> = emptyList(),
     val mine: List<MyCamp> = emptyList(),
+    // Those the person does not want in Moje přihlášky; null: an older web,
+    // which cannot hide them.
+    val hiddenMine: List<MyCamp>? = null,
+    // Where the account teaches.
+    val teaching: List<CampTeaching> = emptyList(),
+    // The timetables that are out, for everybody.
+    val timetables: List<CampTimetableLink> = emptyList(),
     // The account all camps share (for their managers).
     val defaultAccount: String = "",
 )
@@ -430,6 +447,17 @@ object Camps {
         private set
     var mine by mutableStateOf<List<MyCamp>>(emptyList())
         private set
+    var hiddenMine by mutableStateOf<List<MyCamp>>(emptyList())
+        private set
+    // The registrations of the account; only those can be hidden.
+    var ownTokens by mutableStateOf<Set<String>>(emptySet())
+        private set
+    var teaching by mutableStateOf<List<CampTeaching>>(emptyList())
+        private set
+    var timetables by mutableStateOf<List<CampTimetableLink>>(emptyList())
+        private set
+    // The timetable open over the app.
+    var openedTimetable by mutableStateOf<CampTimetableLink?>(null)
     var error by mutableStateOf<String?>(null)
         private set
 
@@ -447,11 +475,31 @@ object Camps {
         runCatching { Api.get<CampsResponse>("/api/soustredeni") }
             .onSuccess {
                 camps = it.camps
-                mine = it.mine + saved(it.mine)
+                timetables = it.timetables
+                val hidden = it.hiddenMine.orEmpty()
+                ownTokens = if (it.hiddenMine == null) emptySet() else (it.mine + hidden).map { item -> item.token }.toSet()
+                hiddenMine = hidden
+                mine = it.mine + saved(it.mine + hidden)
+                teaching = it.teaching + fromLinks(it.teaching)
+                TrainerTimer.keep(it.teaching.map { item -> item.token } + TrainerAccess.tokens)
+                // The countdown and the notifications of the next days.
+                val soon = Dates.addDays(2, Dates.todayKey())
+                it.teaching.filter { item -> item.from <= soon }.forEach { item ->
+                    runCatching { Api.get<TrainerSchedule>("/api/soustredeni/trener/${Api.segment(item.token)}") }
+                        .onSuccess { found -> TrainerTimer.show(item.token, found) }
+                }
                 error = null
             }
             // A web without camps yet: nothing to show.
             .onFailure { error = it.message }
+    }
+
+    // Hides one's own registration (null: all of them), or shows it again; the
+    // registration stays.
+    suspend fun hide(hidden: Boolean, token: String? = null) {
+        val body = if (token == null) mapOf("hidden" to hidden) else mapOf("hidden" to hidden, "token" to token)
+        Api.send<MessageResponse>("PATCH", "/api/soustredeni/moje", body)
+        load()
     }
 
     // Registrations sent without an account are found only by their tokens.
@@ -460,7 +508,16 @@ object Camps {
         prefs.edit().putString("tokens", tokens.joinToString(" ")).apply()
     }
 
-    private fun tokens() = prefs.getString("tokens", "").orEmpty().split(" ").filter { it.isNotEmpty() }
+    fun tokens() = prefs.getString("tokens", "").orEmpty().split(" ").filter { it.isNotEmpty() }
+
+    // The lessons opened from a trainer's link belong here too.
+    private suspend fun fromLinks(own: List<CampTeaching>): List<CampTeaching> =
+        TrainerAccess.tokens.filter { token -> own.none { it.token == token } }.mapNotNull { token ->
+            runCatching { Api.get<TrainerSchedule>("/api/soustredeni/trener/${Api.segment(token)}") }.getOrNull()
+                ?.takeIf { it.camp.to >= Dates.todayKey() }
+                ?.also { TrainerTimer.show(token, it) }
+                ?.let { CampTeaching(token, it.camp.title, it.camp.from, it.camp.to, it.trainer) }
+        }
 
     private suspend fun saved(own: List<MyCamp>): List<MyCamp> =
         tokens().filter { token -> own.none { it.token == token } }.mapNotNull { token ->
@@ -511,12 +568,78 @@ fun CampSheets(session: SessionModel) {
     paying?.let { token -> CampPaymentSheet(token) { paying = null } }
 }
 
+// Moje přihlášky. Somebody who registered others too can hide them here; the
+// registrations stay.
+@Composable
+fun MyCampsSection() {
+    if (Camps.mine.isEmpty() && Camps.hiddenMine.isEmpty()) return
+    val scope = rememberCoroutineScope()
+    var open by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    fun hide(hidden: Boolean, token: String? = null) {
+        busy = true
+        scope.launch {
+            runCatching { Camps.hide(hidden, token) }
+                .onSuccess { error = null }
+                .onFailure { error = it.message }
+            busy = false
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SectionTitle("Moje přihlášky", Icons.Rounded.TaskAlt)
+        error?.let { ErrorBanner(it) }
+        Camps.mine.forEach { item -> HideableCampRow(item, false, busy) { hide(true, item.token) } }
+        if (Camps.mine.count { it.token in Camps.ownTokens } > 1) {
+            SmallTextButton("Skrýt všechny", Icons.Rounded.VisibilityOff, !busy) { hide(true) }
+        }
+        if (Camps.hiddenMine.isNotEmpty()) {
+            SmallTextButton(
+                "Skryté přihlášky (${Camps.hiddenMine.size})",
+                if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+            ) { open = !open }
+            if (open) {
+                Camps.hiddenMine.forEach { item -> HideableCampRow(item, true, busy) { hide(false, item.token) } }
+                if (Camps.hiddenMine.size > 1) SmallTextButton("Vrátit všechny", Icons.Rounded.Visibility, !busy) { hide(false) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HideableCampRow(item: MyCamp, hidden: Boolean, busy: Boolean, onToggle: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { MyCampRow(item) { Camps.pendingRegistration = item.token } }
+        if (item.token in Camps.ownTokens) {
+            IconButton(onClick = onToggle, enabled = !busy) {
+                Icon(
+                    if (hidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                    contentDescription = if (hidden) "Vrátit přihlášku" else "Skrýt přihlášku",
+                    tint = P.inkMuted,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SmallTextButton(text: String, icon: ImageVector, enabled: Boolean = true, onClick: () -> Unit) {
+    TextButton(onClick = onClick, enabled = enabled) {
+        Icon(icon, contentDescription = null, tint = P.accent, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(text, color = P.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
 @Composable
 fun MyCampRow(item: MyCamp, onClick: () -> Unit) {
     Card(Modifier.clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick), padding = 14) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(item.title, color = P.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                if (item.name.isNotEmpty()) Text(item.name, color = P.ink, fontSize = 14.sp)
                 Muted(campRange(item.from, item.to), 13)
             }
             Spacer(Modifier.width(8.dp))
