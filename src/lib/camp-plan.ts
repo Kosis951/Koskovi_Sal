@@ -1098,24 +1098,6 @@ export function planPeople<T extends Pick<CampRegistration, "cancelledAt" | "fir
     );
 }
 
-// One trainer's lessons the way the visiting trainer's schedule is written
-// (see public-schedule.ts).
-export function planText(plan: Pick<CampPlan, "lessons">, people: PlanPerson[], trainerId: string) {
-  const byId = new Map(people.map((person) => [person.id, person]));
-  const lessons = plan.lessons.filter((lesson) => lesson.trainerId === trainerId && byId.has(lesson.registrationId)).sort(inOrder);
-
-  return [...new Set(lessons.map((lesson) => lesson.date))]
-    .map((date) =>
-      [
-        `${Number(date.slice(8))}.${Number(date.slice(5, 7))}.${date.slice(0, 4)}`,
-        ...lessons
-          .filter((lesson) => lesson.date === date)
-          .map((lesson) => `${lesson.start}–${lesson.end} – ${planName(byId.get(lesson.registrationId) as PlanPerson)}`),
-      ].join("\n"),
-    )
-    .join("\n\n");
-}
-
 // A plan from the editor; null when it is not one.
 export function parsePlan(camp: PlanCamp, value: unknown): CampPlan | null {
   const data = value as Partial<CampPlan> | null;

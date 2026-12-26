@@ -1,6 +1,6 @@
 "use client";
 
-import { Ban, Copy, Download, ExternalLink, FileDown, GripVertical, ImageDown, Link2, ListPlus, Lock, LockOpen, Plus, Printer, RotateCcw, Sparkles, Trash2, TriangleAlert } from "lucide-react";
+import { Ban, Download, ExternalLink, FileDown, GripVertical, ImageDown, Link2, ListPlus, Lock, LockOpen, Plus, Printer, RotateCcw, Sparkles, Trash2, TriangleAlert } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { CampGuests } from "@/components/admin/camp-guests";
 import { CampLessonSearch } from "@/components/admin/camp-lesson-search";
@@ -19,7 +19,6 @@ import {
   moveLesson,
   planName,
   planProblems,
-  planText,
   slotKey,
   suggestWindows,
   unplacedLessons,
@@ -942,22 +941,6 @@ export function CampPlanEditor({
               <Download size={15} />
               Stáhnout po lidech
             </button>
-            {camp.trainers.map((trainer) => (
-              <button
-                className={buttonSecondary}
-                key={trainer.id}
-                onClick={() =>
-                  void navigator.clipboard
-                    ?.writeText(planText(plan, registrations, trainer.id))
-                    .then(() => setNotice({ ok: true, text: `Rozpis pro ${trainer.name} je zkopírovaný, můžeš ho poslat nebo vložit do Rozpisu externího trenéra.` }))
-                    .catch(() => setNotice({ ok: false, text: "Kopírování se nepovedlo." }))
-                }
-                type="button"
-              >
-                <Copy size={15} />
-                Kopírovat text: {trainer.name}
-              </button>
-            ))}
           </div>
         </>
       )}
