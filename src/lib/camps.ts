@@ -199,6 +199,8 @@ export type CampRegistration = {
   isAmountOpen: boolean;
   // A member of the club (only for the camps' managers).
   isClub?: boolean;
+  // Who sees its lessons as their own (only for the camps' managers).
+  seenBy?: string[];
   isCouple: boolean;
   // Pays the prices for people outside the club.
   isExternal: boolean;

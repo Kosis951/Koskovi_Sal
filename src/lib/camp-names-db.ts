@@ -1,7 +1,7 @@
 import { createNameLookup, normalizeUsername, readStoredAdminUsersSync } from "@/lib/auth";
 import type { CampRegistration } from "@/lib/camps";
-import { rowOwners } from "@/lib/my-lessons";
 import { getPartnerMap } from "@/lib/partners-db";
+import { rowBelongsTo } from "@/lib/public-schedule";
 
 const words = (name: string) =>
   name
@@ -68,27 +68,48 @@ const personOf = (text: string, surname = ""): Person => {
 const isNear = (left: string[], right: string[]) => left.some((one) => right.some((other) => isSameFirstName(one, other)));
 const isInitial = (left: string[], right: string[]) => left.some((one) => right.some((other) => one[0] === other[0]));
 
-// The registrations of the account and of its linked partner, whoever sent
-// them (the organizer may have registered everybody): by the surname, among
-// people of the same surname by the first letter of the first name; and by the
-// name in the schedule from the profile.
-export function registrationsByName(
-  registrations: Array<Pick<CampRegistration, "firstName" | "id" | "isCouple" | "lastName" | "partnerName">>,
-  username: string,
-  users = readStoredAdminUsersSync(),
-  partners = getPartnerMap(),
-) {
+// "Klaerová" and "Klareová", "Anelt" and "Annelt": two letters swapped, or one
+// of them twice.
+function isTypo(left: string[], right: string[]) {
+  const [one, other] = [left.join(" "), right.join(" ")];
+  const single = (text: string) => text.replace(/(.)\1/gu, "$1");
+
+  return (
+    one.length > 3 &&
+    one !== other &&
+    (single(one) === single(other) ||
+      (one.length === other.length &&
+        [...one].some((letter, index) => index > 0 && one.slice(0, index - 1) + letter + one[index - 1] + one.slice(index + 1) === other)))
+  );
+}
+
+type Registration = Pick<CampRegistration, "firstName" | "id" | "isCouple" | "lastName" | "partnerName">;
+
+// Whose registrations are whose, whoever sent them (the organizer may have
+// registered everybody): by the surname, among people of the same surname by
+// the first letter of the first name; and by the name in the schedule from the
+// profile. Answers with the registrations of an account and of its linked
+// partner.
+export function createRegistrationLookup(registrations: Registration[], users = readStoredAdminUsersSync(), partners = getPartnerMap()) {
   const names = createNameLookup(users);
-  const own = [username, partners.get(normalizeUsername(username)) ?? []].flat().map(normalizeUsername);
   const accounts = users
     .filter((user) => !user.deleted)
     .map((user) => {
       const key = normalizeUsername(user.username);
       const name = names.fullName(user.username);
       const all = words(name);
+      const person = personOf(name, user.lastName);
+      const schedule = user.scheduleName?.trim() ?? "";
 
-      // A login name alone is no surname.
-      return { ...personOf(name, user.lastName), key, partner: partners.get(key), hasSurname: Boolean(user.lastName?.trim()) || all.length > 1 };
+      return {
+        ...person,
+        key,
+        partner: partners.get(key),
+        // A login name alone is no surname.
+        hasSurname: Boolean(user.lastName?.trim()) || all.length > 1,
+        // Only the surname there says nothing more than the account.
+        schedule: words(schedule).join(" ") === person.surname.join(" ") ? "" : schedule,
+      };
     });
   const rows = registrations.map((registration) => ({
     id: registration.id,
@@ -98,39 +119,42 @@ export function registrationsByName(
     ],
   }));
   const registered = rows.flatMap(({ people }) => people);
-  const exactly = (person: Person) => accounts.filter(({ text }) => isSamePerson(person.text, text));
+  const exact = new Map(registered.map((person) => [person, accounts.filter(({ text }) => isSamePerson(person.text, text))]));
+  const exactly = (person: Person) => exact.get(person) ?? [];
   const taken = new Set(registered.flatMap(exactly).map(({ key }) => key));
+  const only = (found: typeof accounts) => (found.length === 1 ? found : []);
+  const sure = (found: typeof accounts) => found.map(({ key }) => ({ isGuess: false, key }));
 
   // The account of one person of the registration, `other` is the one they
-  // dance with. Nobody's rather than a guess between two people.
+  // dance with. Nobody's rather than a guess between two people. isGuess: the
+  // first name is another one, only the surname fits.
   function accountsOf(person: Person, other?: Person) {
-    const exact = exactly(person);
-
-    if (exact.length > 0) {
-      return exact;
+    if (exactly(person).length > 0) {
+      return sure(exactly(person));
     }
 
-    const namesakes = accounts.filter(({ hasSurname, surname }) => hasSurname && hasAll(person.surname, surname));
-    const only = (found: typeof namesakes) => (found.length === 1 ? found : []);
+    const spelled = accounts.filter(({ hasSurname, surname }) => hasSurname && hasAll(person.surname, surname));
+    const isMisspelled = spelled.length === 0;
+    const namesakes = isMisspelled ? accounts.filter(({ hasSurname, surname }) => hasSurname && isTypo(person.surname, surname)) : spelled;
     // Linked with that very partner: the first name may be written anyhow.
     const couple = namesakes.filter(({ partner }) =>
       accounts.some(({ key, surname }) => partner && key === normalizeUsername(partner) && hasAll(other?.surname ?? [], surname)),
     );
 
     if (couple.length > 0) {
-      return only(couple);
+      return sure(only(couple));
     }
 
     // Only the surname was written: among namesakes, not the one who dances
     // with somebody else.
     if (person.first.length === 0) {
-      return only(namesakes.length > 1 && other ? namesakes.filter(({ partner }) => !partner) : namesakes);
+      return sure(only(namesakes.length > 1 && other ? namesakes.filter(({ partner }) => !partner) : namesakes));
     }
 
     const near = namesakes.filter(({ first }) => isNear(person.first, first));
 
-    if (near.length === 1) {
-      return near;
+    if (near.length === 1 || isMisspelled) {
+      return sure(only(near));
     }
 
     // Others of that surname at the camp who have no account of their own.
@@ -143,17 +167,24 @@ export function registrationsByName(
       namesakes.length > 1 || rivals.length > 0
         ? free.filter(({ first }) => isInitial(person.first, first) && !rivals.some((rival) => isInitial(rival.first, first)))
         : free,
-    );
+    ).map(({ first, key }) => ({ isGuess: !isInitial(person.first, first), key }));
   }
 
-  return rows
-    .filter(({ people }) => {
-      const isOwn = (key: string) => own.includes(normalizeUsername(key));
+  const owned = rows.flatMap(({ id, people }) => {
+    const row = people.map(({ text }) => text.trim()).join(" / ");
 
-      return (
-        people.some((person, index) => accountsOf(person, people[1 - index]).some(({ key }) => isOwn(key))) ||
-        [...rowOwners(people.map(({ text }) => text.trim()).join(" / "), users, partners)].some(isOwn)
-      );
-    })
-    .map(({ id }) => id);
+    return [
+      ...people.flatMap((person, index) => accountsOf(person, people[1 - index])),
+      ...sure(accounts.filter(({ schedule }) => schedule !== "" && rowBelongsTo(row, schedule))),
+    ].map((owner) => ({ ...owner, id }));
+  });
+
+  return (username: string) => {
+    const own = [username, partners.get(normalizeUsername(username)) ?? []].flat().map(normalizeUsername);
+    const found = owned.filter(({ key }) => own.includes(key));
+    // Somebody else of the same surname is not them, once they are found.
+    const certain = found.filter(({ isGuess }) => !isGuess);
+
+    return [...new Set((certain.length > 0 ? certain : found).map(({ id }) => id))];
+  };
 }

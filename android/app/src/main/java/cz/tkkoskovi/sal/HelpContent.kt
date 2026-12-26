@@ -8,6 +8,8 @@ object HelpContent {
     const val VERSION = "1.2.7"
 
     val news = listOf(
+        "Rozpis soustředění: svoje lekce najdeš i tehdy, když má tvoje příjmení v přihlášce překlep, a neuvidíš místo nich lekce jmenovce.",
+        "Přihlášky na soustředění: správce na webu u každé přihlášky vidí, komu se její lekce v rozpisu ukážou.",
         "Rozpis lekcí na soustředění: v části Odkaz pro cizí pár napíšeš jméno partnera a partnerky a pošleš jim odkaz. Bez účtu a přihlášení v něm uvidí svoje lekce, den po skončení soustředění se odkaz sám smaže.",
         "Rozpis soustředění je zase přehledný seznam pod sebou, jeden čas za druhým. Trenéra najdeš přímo u svojí lekce.",
         "Rozpis soustředění: do začátku soustředění je u lekcí jen Lekce a svoje jméno vidíš jen u svých lekcí. Celý rozpis se všemi jmény se ukáže první den soustředění.",

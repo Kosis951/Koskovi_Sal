@@ -1,10 +1,11 @@
 import { randomBytes } from "node:crypto";
-import { normalizeUsername, readStoredAdminUsersSync } from "@/lib/auth";
-import { hasSurname, registrationsByName } from "@/lib/camp-names-db";
+import { createNameLookup, getPermissions, normalizeUsername, readStoredAdminUsersSync } from "@/lib/auth";
+import { createRegistrationLookup, hasSurname } from "@/lib/camp-names-db";
 import { sortedDays, type Camp, type CampRegistration } from "@/lib/camps";
 import { campTodayKey, getCamp } from "@/lib/camps-db";
 import { getDb } from "@/lib/db";
 import { getPartnerMap } from "@/lib/partners-db";
+import { can } from "@/lib/permissions";
 
 // Couples without an account (from another club): a secret link shows them
 // their lessons at one camp. The day after it ends the access is deleted.
@@ -84,7 +85,7 @@ export function registrationsAtCamp(registrations: CampRegistration[], guests: C
     }
   }
 
-  const ofAccount = (username: string) => registrationsByName(registrations, username, users, partners);
+  const ofAccount = createRegistrationLookup(registrations, users, partners);
 
   // Who of them also dances with somebody else at the camp does not have those
   // lessons here, once the couple itself is registered.
@@ -100,4 +101,34 @@ export function registrationsAtCamp(registrations: CampRegistration[], guests: C
   }
 
   return { ofAccount, ofGuest };
+}
+
+// Who sees the lessons of each registration as their own (the same as in
+// getTimetable), for those who manage the camps.
+export function withViewers(campId: string, registrations: CampRegistration[]): CampRegistration[] {
+  const active = registrations.filter((registration) => !registration.cancelledAt);
+  const guests = getCampGuests(campId);
+  const { ofAccount, ofGuest } = registrationsAtCamp(active, guests);
+  const users = readStoredAdminUsersSync().filter((user) => !user.deleted);
+  const names = createNameLookup(users);
+  const viewers = [
+    ...users.map(({ permissions, role, username }) => ({
+      ids: ofAccount(username),
+      name: names.fullName(username),
+      // The organizer registers other people too.
+      sender: can.manageCamps({ permissions: permissions ?? getPermissions(username, users), role }) ? null : normalizeUsername(username),
+    })),
+    ...guests.map((guest) => ({ ids: ofGuest(guest), name: `${guest.names.join(" a ")} (odkaz)`, sender: null })),
+  ];
+
+  return registrations.map((registration) => ({
+    ...registration,
+    seenBy: viewers
+      .filter(
+        ({ ids, sender }) =>
+          ids.includes(registration.id) ||
+          (sender !== null && !registration.cancelledAt && registration.username !== undefined && normalizeUsername(registration.username) === sender),
+      )
+      .map(({ name }) => name),
+  }));
 }

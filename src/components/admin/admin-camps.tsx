@@ -544,6 +544,12 @@ function CampRegistrations({ camp, onChange }: { camp: ListedCamp; onChange: () 
                   {arrivalText(registration) ? (
                     <p className="text-sm font-semibold text-ink-muted">{arrivalText(registration)}</p>
                   ) : null}
+                  {registration.seenBy && registration.lessons.length > 0 && !registration.cancelledAt ? (
+                    <p className="text-sm text-ink-muted">
+                      Svoje lekce v rozpisu uvidí:{" "}
+                      {registration.seenBy.length > 0 ? registration.seenBy.join(", ") : "nikdo, podle jména jsme účet nenašli"}
+                    </p>
+                  ) : null}
                   {registration.accommodation === "own" || camp.meals.length > 0 ? (
                     <p className="text-sm text-ink-muted">
                       {registration.accommodation === "own" ? (
