@@ -482,15 +482,21 @@ fun FieldBox(
     }
 }
 
+// What a saved password fills into a field.
+enum class SavedPassword { Username, Password }
+
 // Lets saved passwords fill the field: every such field on the screen is offered
 // together, so tapping the name fills the password too.
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun Modifier.savedPassword(type: AutofillType, onFill: (String) -> Unit): Modifier {
+private fun Modifier.savedPassword(part: SavedPassword, onFill: (String) -> Unit): Modifier {
     val fill by rememberUpdatedState(onFill)
     val tree = LocalAutofillTree.current
     val autofill = LocalAutofill.current
-    val node = remember(type) { AutofillNode(autofillTypes = listOf(type), onFill = { fill(it) }) }
+    val node = remember(part) {
+        val type = if (part == SavedPassword.Username) AutofillType.Username else AutofillType.Password
+        AutofillNode(autofillTypes = listOf(type), onFill = { fill(it) })
+    }
 
     DisposableEffect(node) {
         tree += node
@@ -506,7 +512,6 @@ private fun Modifier.savedPassword(type: AutofillType, onFill: (String) -> Unit)
         }
 }
 
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun Field(
     label: String,
@@ -518,7 +523,7 @@ fun Field(
     singleLine: Boolean = true,
     minLines: Int = 1,
     icon: ImageVector? = null,
-    autofill: AutofillType? = null,
+    autofill: SavedPassword? = null,
 ) {
     var shown by remember { mutableStateOf(false) }
     val hint = placeholder.ifEmpty { if (password) "heslo" else "" }
