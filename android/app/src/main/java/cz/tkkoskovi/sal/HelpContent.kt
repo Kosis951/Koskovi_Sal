@@ -8,6 +8,7 @@ object HelpContent {
     const val VERSION = "1.2.7"
 
     val news = listOf(
+        "Přihlášení: uložené jméno i heslo se vyplní najednou, ať klepneš na kterékoli pole. Klávesnice se ukáže, až na pole klepneš, a nezakrývá Zaregistrovat se.",
         "Přihláška na soustředění: kdo nemá účet TK Koškovi, zvolí si rovnou v přihlášce přihlašovací jméno a heslo. V aplikaci pak má záložku Soustředění s rozpisem a svými lekcemi. Po skončení soustředění se účet sám smaže.",
         "Uživatelé: u účtu z přihlášky na soustředění správce vidí, kdy se smaže. Natrvalo zůstane, když ho označí TK Koškovi nebo mu změní práva.",
         "Průvodce aplikací ti v Burze lekcí ukáže smyšlené nabídky, ať vidíš, jak burza vypadá. Skutečné nabídky se vrátí hned po průvodci.",

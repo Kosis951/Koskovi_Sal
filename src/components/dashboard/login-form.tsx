@@ -1,5 +1,5 @@
 import { AlertCircle, LogIn } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { buttonPrimary, noticeTone } from "@/components/ui/styles";
 
 // `onLogin` resolves to an error message, or null when the login succeeded.
@@ -17,6 +17,15 @@ export function LoginForm({
   const [remember, setRemember] = useState(true);
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const usernameRef = useRef<HTMLInputElement>(null);
+
+  // With a mouse one can type right away; on a phone the keyboard would cover
+  // the buttons before anything is tapped.
+  useEffect(() => {
+    if (window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
+      usernameRef.current?.focus();
+    }
+  }, []);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -43,10 +52,13 @@ export function LoginForm({
       <label className="field-label">
         Jméno uživatele
         <input
+          autoCapitalize="none"
           autoComplete="username"
-          autoFocus
+          autoCorrect="off"
           className="field-input mt-1"
+          name="username"
           onChange={(event) => setUsername(event.target.value)}
+          ref={usernameRef}
           required
           value={username}
         />
@@ -56,6 +68,7 @@ export function LoginForm({
         <input
           autoComplete="current-password"
           className="field-input mt-1"
+          name="password"
           onChange={(event) => setPassword(event.target.value)}
           required
           type="password"

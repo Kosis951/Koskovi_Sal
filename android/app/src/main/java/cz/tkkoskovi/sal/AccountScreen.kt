@@ -58,6 +58,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.autofill.AutofillType
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -397,6 +399,7 @@ private fun LinkRow(icon: ImageVector, title: String, onClick: () -> Unit) {
 }
 
 // Full-screen sign-in in the club's colours.
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun LoginScreen(session: SessionModel, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
@@ -468,8 +471,8 @@ fun LoginScreen(session: SessionModel, onClose: () -> Unit) {
                     .padding(22.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Field("Přihlašovací jméno", username, { username = it }, placeholder = "jméno")
-                Field("Heslo", password, { password = it }, password = true)
+                Field("Přihlašovací jméno", username, { username = it }, placeholder = "jméno", autofill = AutofillType.Username)
+                Field("Heslo", password, { password = it }, password = true, autofill = AutofillType.Password)
                 error?.let { ErrorBanner(it) }
                 PrimaryButton("Přihlásit se", enabled = username.isNotBlank() && password.isNotEmpty(), working = working) {
                     working = true
