@@ -3,6 +3,7 @@ import {
   getRecurringCancellationNotices,
 } from "@/lib/bookings-db";
 import { normalizeUsername, readStoredAdminUsersSync } from "@/lib/auth";
+import { createCampReminderLookup, type CampReminder } from "@/lib/camp-reminders";
 import { rowOwners } from "@/lib/my-lessons";
 import { getPartnerMap } from "@/lib/partners-db";
 import { pragueEpoch } from "@/lib/prague-time";
@@ -85,6 +86,7 @@ async function checkNow() {
 
   if (getRelayUrl()) {
     await checkLessons(now);
+    await checkCampLessons(now);
   }
 
   if (!isPushConfigured()) {
@@ -230,6 +232,59 @@ async function checkLessons(now: PragueNow) {
 
       console.info(`[push] lekce ${time} ${row.text} → ${delivered}/${due.length}`);
     }
+  }
+}
+
+// The same at a camp with a published timetable: before one's own lessons and
+// what is for everybody there.
+async function checkCampLessons(now: PragueNow) {
+  const devices = getLessonReminderDevices();
+  const minutesTo = (start: string) => toMinutes(start) - now.minutes;
+  const remindersOf =
+    devices.length > 0
+      ? createCampReminderLookup(now.dateKey, (start) => minutesTo(start) > 0 && minutesTo(start) <= lessonReminderMinutes)
+      : null;
+
+  if (!remindersOf) {
+    return;
+  }
+
+  const byAccount = new Map<string, CampReminder[]>();
+  // Phones that get the same, together.
+  const due = new Map<string, { devices: typeof devices; reminder: CampReminder }>();
+
+  for (const device of devices) {
+    const account = normalizeUsername(device.username!);
+    const reminders = byAccount.get(account) ?? remindersOf(device.username!);
+    byAccount.set(account, reminders);
+
+    for (const reminder of reminders) {
+      const key = lessonKey(device.token, now.dateKey, reminder.start);
+
+      if (readPushState(key)) {
+        continue;
+      }
+
+      writePushState(key, new Date().toISOString());
+      const text = JSON.stringify(reminder);
+      const group = due.get(text) ?? { devices: [], reminder };
+      group.devices.push(device);
+      due.set(text, group);
+    }
+  }
+
+  for (const { devices: phones, reminder } of due.values()) {
+    const { body, end, isBlock, start, title, url } = reminder;
+    const when = minutesTo(start) >= 55 ? "Za hodinu" : `Za ${minutesTo(start)} min`;
+    const delivered = await sendLessonReminder(phones, {
+      body,
+      lesson: { endsAt: pragueEpoch(now.dateKey, end), startsAt: pragueEpoch(now.dateKey, start), time: `${start}–${end}`, title },
+      tag: `lesson-${now.dateKey}-${start}`,
+      title: isBlock ? `${when} začíná společný blok` : `${when} máš lekci`,
+      url,
+    });
+
+    console.info(`[push] soustředění ${start} ${title} → ${delivered}/${phones.length}`);
   }
 }
 

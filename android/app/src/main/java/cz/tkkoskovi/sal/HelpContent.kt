@@ -8,6 +8,7 @@ object HelpContent {
     const val VERSION = "1.2.7"
 
     val news = listOf(
+        "Soustředění: hodinu před tvojí lekcí a před společným blokem (třeba seminář nebo pohybovka) přijde upozornění a spustí se odpočet. Zapneš to v Účtu → Nastavení aplikace.",
         "Přihlášení: uložené jméno i heslo se vyplní najednou, ať klepneš na kterékoli pole. Klávesnice se ukáže, až na pole klepneš, a nezakrývá Zaregistrovat se.",
         "Přihláška na soustředění: kdo nemá účet TK Koškovi, zvolí si rovnou v přihlášce přihlašovací jméno a heslo. V aplikaci pak má záložku Soustředění s rozpisem a svými lekcemi. Po skončení soustředění se účet sám smaže.",
         "Uživatelé: u účtu z přihlášky na soustředění správce vidí, kdy se smaže. Natrvalo zůstane, když ho označí TK Koškovi nebo mu změní práva.",
@@ -79,7 +80,7 @@ object HelpContent {
             "Tančíte každý na svůj účet? V Účtu si najdi partnera nebo partnerku. Pak uvidíte lekce i deník společně a zájem o lekce dáváte za oba.",
             "/profil"),
         HelpTopic("notifications", Icons.Rounded.NotificationsActive, HelpAudience.All, false, "Upozornění", "Účet → Nastavení aplikace",
-            "Vyber si, co chceš vědět: oznámení klubu, připomínku lekce z rozpisu, obsazený sál a zrušené tréninky, úklid, Burzu lekcí nebo výsledky všech párů z klubu. Upozornění na jednotlivé páry si zapneš zvonečkem u soutěže.",
+            "Vyber si, co chceš vědět: oznámení klubu, připomínku svých lekcí a společných bloků na soustředění (hodinu předem, s odpočtem), obsazený sál a zrušené tréninky, úklid, Burzu lekcí nebo výsledky všech párů z klubu. Upozornění na jednotlivé páry si zapneš zvonečkem u soutěže.",
             "/profil"),
         HelpTopic("look", Icons.Rounded.Contrast, HelpAudience.All, false, "Světlý a tmavý vzhled", "Účet → Nastavení aplikace",
             "Vyber si světlý nebo tmavý vzhled, nebo nech aplikaci řídit se nastavením telefonu.",

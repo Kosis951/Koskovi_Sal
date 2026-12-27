@@ -17,7 +17,7 @@ enum PushTopic: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .news: return "Oznámení klubu"
-        case .lessons: return "Moje lekce z rozpisu (hodinu předem)"
+        case .lessons: return "Moje lekce a společné bloky (hodinu předem)"
         case .hall: return "Obsazený sál a zrušené tréninky"
         case .cleanup: return "Sál čeká na úklid"
         case .market: return "Burza lekcí"

@@ -32,10 +32,10 @@ struct AppSettingsView: View {
 
             if push.topics.contains(.lessons) && (!session.isSignedIn || session.scheduleName == nil) {
                 FieldNote(text: session.isSignedIn
-                    ? "Pro připomínky lekcí vyplň v profilu, jak tě píše trenér v rozpisu."
+                    ? "Pro připomínky lekcí vyplň v profilu, jak tě píše trenér v rozpisu. Na soustředění stačí jméno a příjmení z profilu."
                     : "Připomínky lekcí fungují s přihlášeným účtem a jménem v rozpisu.")
             } else if push.topics.contains(.lessons) {
-                FieldNote(text: "Hodinu před tvou lekcí (\(session.scheduleName ?? "")) přijde upozornění a na zamčené obrazovce i v Dynamic Islandu se spustí odpočet.")
+                FieldNote(text: "Hodinu před tvou lekcí (\(session.scheduleName ?? "")) přijde upozornění a na zamčené obrazovce i v Dynamic Islandu se spustí odpočet. Na soustředění přijde i před lekcemi z jeho rozpisu a před společným blokem.")
             }
 
             if !push.topics.isEmpty && push.token != nil {

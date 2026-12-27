@@ -37,7 +37,7 @@ struct LessonActivityWidget: Widget {
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Label("Lekce", systemImage: "figure.dance")
+                    Label(context.attributes.isBlock ? "Společný blok" : "Lekce", systemImage: "figure.dance")
                         .font(.headline)
                         .foregroundStyle(Brand.soft)
                 }
@@ -49,7 +49,7 @@ struct LessonActivityWidget: Widget {
                         .frame(maxWidth: 110, alignment: .trailing)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    Text("\(context.attributes.time) · \(context.attributes.title)")
+                    Text("\(context.attributes.time) · \(context.attributes.shownTitle)")
                         .font(.subheadline)
                         .foregroundStyle(Brand.soft)
                         .lineLimit(1)
@@ -71,6 +71,13 @@ struct LessonActivityWidget: Widget {
     }
 }
 
+// At a camp also what is for everybody; the web marks it so (camp-reminders.ts).
+private extension LessonActivityAttributes {
+    private static let blockPrefix = "Společný blok: "
+    var isBlock: Bool { title.hasPrefix(Self.blockPrefix) }
+    var shownTitle: String { isBlock ? String(title.dropFirst(Self.blockPrefix.count)) : title }
+}
+
 private struct LockScreenView: View {
     let attributes: LessonActivityAttributes
 
@@ -82,13 +89,13 @@ private struct LockScreenView: View {
                 .frame(width: 48, height: 48)
                 .background(Circle().fill(Brand.accent))
             VStack(alignment: .leading, spacing: 2) {
-                Text("Tvoje lekce")
+                Text(attributes.isBlock ? "Společný blok" : "Tvoje lekce")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Brand.soft)
                 Text(attributes.time)
                     .font(.title3.weight(.bold))
                     .foregroundStyle(.white)
-                Text(attributes.title)
+                Text(attributes.shownTitle)
                     .font(.caption)
                     .foregroundStyle(Brand.soft)
                     .lineLimit(1)

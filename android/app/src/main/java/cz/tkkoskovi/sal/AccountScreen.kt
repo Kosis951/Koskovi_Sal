@@ -336,8 +336,8 @@ private fun NotificationsCard(session: SessionModel) {
             if (PushTopic.lessons in Push.topics) {
                 FieldNote(
                     when (val name = session.scheduleName) {
-                        null -> "Pro připomínky lekcí vyplň v profilu, jak tě píše trenér v rozpisu."
-                        else -> "Hodinu před tvou lekcí ($name) přijde upozornění s odpočtem do začátku."
+                        null -> "Pro připomínky lekcí vyplň v profilu, jak tě píše trenér v rozpisu. Na soustředění stačí jméno a příjmení z profilu."
+                        else -> "Hodinu před tvou lekcí ($name) přijde upozornění s odpočtem do začátku. Na soustředění přijde i před lekcemi z jeho rozpisu a před společným blokem."
                     },
                 )
             }

@@ -34,7 +34,7 @@ import kotlin.coroutines.resume
 enum class PushTopic(val title: String) {
     news("Oznámení klubu"),
     market("Burza lekcí"),
-    lessons("Moje lekce z rozpisu (hodinu předem)"),
+    lessons("Moje lekce a společné bloky (hodinu předem)"),
     hall("Obsazený sál a zrušené tréninky"),
     cleanup("Sál čeká na úklid"),
     results("Výsledky soutěží (páry z klubu)"),
@@ -205,7 +205,7 @@ internal fun Push.showLesson(context: Context, title: String, body: String, star
         .setColor(0xFF003758.toInt())
         .setContentTitle(title)
         .setContentText(body)
-        .setSubText("Lekce začíná za")
+        .setSubText(if ("společný blok" in title) "Blok začíná za" else "Lekce začíná za")
         .setCategory(NotificationCompat.CATEGORY_REMINDER)
         .setPriority(NotificationCompat.PRIORITY_HIGH)
         .setOngoing(true)
