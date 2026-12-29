@@ -21,8 +21,8 @@ export function notifyAnnouncement(announcement: Announcement) {
         : body || "Podrobnosti najdeš v Info.",
       tag: `news-${announcement.id}`,
       title: announcement.title,
-      // A vote is answered in Info.
-      url: announcement.poll ? "/info" : announcementHref(announcement.kind),
+      // A vote is answered in Info, a link's button is there too.
+      url: announcement.poll || announcement.link ? "/info" : announcementHref(announcement.kind),
     },
     { clubOnly: announcement.audience === "club", membersOnly: announcement.audience !== "all" },
   ).catch((error) => console.error("[push] oznámení se nepodařilo rozeslat:", error));

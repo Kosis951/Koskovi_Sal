@@ -14,6 +14,13 @@ struct Announcement: Decodable, Identifiable, Hashable {
     let createdAt: String
     // A vote under it ("Přijdu / Nepřijdu"…).
     var poll: AnnouncementPoll? = nil
+    // A button under it that opens a web page.
+    var link: AnnouncementLink? = nil
+}
+
+struct AnnouncementLink: Decodable, Hashable {
+    let label: String
+    let url: String
 }
 
 // counts: how many chose each option; mine: the person's own answer;
@@ -95,6 +102,8 @@ struct InfoOverview: Decodable {
     var upcoming: [InfoEvent]
     // `nil`: an older web, which has only `upcoming`.
     var planned: [PlannedItem]?
+    // This web takes links in announcements (`nil`: an older one).
+    var links: Bool? = nil
 
     var plannedItems: [PlannedItem] {
         planned ?? upcoming.map {

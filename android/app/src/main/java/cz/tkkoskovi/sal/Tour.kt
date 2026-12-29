@@ -149,7 +149,7 @@ object Tour {
             path.startsWith("/api/lessons/") -> SampleData.calendar(manage = false)
             path == "/api/rozpis" -> SampleData.schedule(mine = true)
             path == "/api/lesson-market" -> SampleData.market()
-            path == "/api/info" -> SampleData.info(canEdit = false)
+            path.startsWith("/api/info") -> SampleData.info(canEdit = false)
             path == "/api/account/partners" -> SampleData.PARTNERS
             else -> null
         }

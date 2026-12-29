@@ -5,6 +5,7 @@ import {
   CalendarX2,
   ChevronRight,
   ClipboardList,
+  ExternalLink,
   GraduationCap,
   Megaphone,
   Pencil,
@@ -12,6 +13,7 @@ import {
   Plus,
   Tent,
   Trash2,
+  Trophy,
   type LucideIcon,
   BellRing,
   Check,
@@ -20,16 +22,15 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { MyCampsSection } from "@/components/camps/my-camps-section";
 import { TeachingLink } from "@/components/camps/teaching-link";
 import { TimetableLink } from "@/components/camps/timetable-link";
-import { CompetitionsSection } from "@/components/info/competitions-section";
 import { StudentsCard } from "@/components/diary/diary-view";
 import { AppHeader, type HeaderSession } from "@/components/ui/app-header";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Sheet } from "@/components/ui/sheet";
-import { buttonPrimary, chipClass, eyebrow, noticeTone, pageContainer } from "@/components/ui/styles";
+import { buttonPrimary, buttonSecondary, chipClass, eyebrow, noticeTone, pageContainer } from "@/components/ui/styles";
 import { logoutAdmin } from "@/lib/admin-auth-client";
 import { campsSiteUrl } from "@/lib/app-site";
 import { can } from "@/lib/permissions";
@@ -38,8 +39,11 @@ import {
   announcementKinds,
   maxAnnouncementBodyLength,
   maxAnnouncementTitleLength,
+  defaultLinkLabel,
   defaultPollLessons,
   lessonsText,
+  maxLinkLabelLength,
+  maxLinkLength,
   maxPollLessons,
   maxPollOptionLength,
   maxPollOptions,
@@ -47,11 +51,11 @@ import {
   type PollSpec,
   type Announcement,
   type AnnouncementKind,
+  type AnnouncementLink,
   type AnnouncementPoll,
   type InfoOverview,
 } from "@/lib/announcements";
 import type { CampTeaching, CampTimetableLink } from "@/lib/camps";
-import type { WeekendCompetitions } from "@/lib/csts";
 
 const kindIcons: Record<AnnouncementKind, LucideIcon> = {
   camp: Tent,
@@ -95,6 +99,8 @@ type Draft = {
   body: string;
   id?: string;
   kind: AnnouncementKind;
+  // The button's web address (empty: none) and text.
+  link: AnnouncementLink;
   pinned: boolean;
   // The vote's options or interest in lessons; null: none.
   poll: PollSpec | null;
@@ -102,7 +108,16 @@ type Draft = {
   title: string;
 };
 
-const emptyDraft: Draft = { audience: "all", body: "", kind: "info", pinned: false, poll: null, push: true, title: "" };
+const emptyDraft: Draft = {
+  audience: "all",
+  body: "",
+  kind: "info",
+  link: { label: "", url: "" },
+  pinned: false,
+  poll: null,
+  push: true,
+  title: "",
+};
 
 // /info: what goes on in the club, with announcements from its managers.
 export function InfoPage({
@@ -113,8 +128,8 @@ export function InfoPage({
   teaching,
   timetables,
 }: {
-  // Null: the account sees only the camps.
-  competitions: WeekendCompetitions | null;
+  // What the competitions' page holds; null: the account sees only the camps.
+  competitions: string | null;
   initialSession: HeaderSession;
   newKind?: AnnouncementKind;
   overview: InfoOverview;
@@ -132,6 +147,20 @@ export function InfoPage({
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const canEdit = overview.canEdit && Boolean(session);
   const isQuiet = !overview.schedule && overview.today.length === 0;
+
+  // Notifications about competitions lead to /info#souteze; they have their
+  // own page.
+  useEffect(() => {
+    const openCompetitions = () => {
+      if (competitions !== null && window.location.hash === "#souteze") {
+        router.replace("/info/souteze");
+      }
+    };
+
+    openCompetitions();
+    window.addEventListener("hashchange", openCompetitions);
+    return () => window.removeEventListener("hashchange", openCompetitions);
+  }, [competitions, router]);
 
   async function logout() {
     await logoutAdmin();
@@ -208,75 +237,6 @@ export function InfoPage({
             </p>
           ) : null}
 
-          {session && can.haveLessonCalendar(session) ? <StudentsCard /> : null}
-
-          {competitions ? (
-            <section className="grid gap-2.5" aria-label="Právě teď">
-              {overview.schedule ? (
-                <NowCard
-                  href="/rozpis"
-                  icon={ClipboardList}
-                  text={`${formatRange(overview.schedule.from, overview.schedule.to)}${overview.schedule.signup ? " · zápis na lekce je otevřený" : ""}`}
-                  title={overview.schedule.title}
-                />
-              ) : null}
-              {overview.today.length > 0 ? (
-                <NowCard
-                  href="/"
-                  icon={overview.today.every((item) => item.kind === "cancelled") ? CalendarX2 : CalendarDays}
-                  text={overview.today
-                    .map((item) => `${item.kind === "cancelled" ? "odpadá " : ""}${item.start}–${item.end} ${item.title}`)
-                    .join(" · ")}
-                  title="Dnes v sále"
-                />
-              ) : null}
-              {isQuiet ? (
-                <p className="rounded-xl border border-dashed border-line-strong px-4 py-4 text-sm text-ink-muted">
-                  Dnes v sále nic mimořádného a žádný externí trenér se teď nechystá.
-                </p>
-              ) : null}
-            </section>
-          ) : null}
-
-          {timetables.length > 0 ? (
-            <section className="grid gap-2.5">
-              <h2 className="text-lg font-black">Rozpis soustředění</h2>
-              {timetables.map((item) => (
-                <TimetableLink item={item} key={item.id} />
-              ))}
-            </section>
-          ) : null}
-
-          {teaching.length > 0 ? (
-            <section className="grid gap-2.5">
-              <h2 className="text-lg font-black">Učím na soustředění</h2>
-              {teaching.map((item) => (
-                <TeachingLink item={item} key={item.token} />
-              ))}
-            </section>
-          ) : null}
-
-          {competitions ? <CompetitionsSection data={competitions} /> : null}
-
-          <MyCampsSection hidden={overview.hiddenMine} mine={overview.mine} />
-
-          {overview.planned.length > 0 ? (
-            <section className="grid gap-2.5">
-              <h2 className="text-lg font-black">Plánované akce</h2>
-              {overview.planned.map((item, index) => (
-                <NowCard
-                  // People without an account register on the camps' own site.
-                  href={!item.link ? undefined : session || item.link !== `/soustredeni/${item.campId}` ? item.link : `${campsSiteUrl}/#/akce/${item.campId}`}
-                  icon={Tent}
-                  isWarning={item.isWarning}
-                  key={index}
-                  text={`${formatRange(item.from, item.to)}\n${item.label}`}
-                  title={item.title}
-                />
-              ))}
-            </section>
-          ) : null}
-
           {competitions ? (
             <section className="grid gap-3">
               <h2 className="text-lg font-black">Oznámení</h2>
@@ -296,6 +256,7 @@ export function InfoPage({
                             onClick={() =>
                               setDraft({
                                 ...item,
+                                link: item.link ?? emptyDraft.link,
                                 poll: item.poll?.lessons ? { lessons: item.poll.lessons } : (item.poll?.options ?? null),
                                 push: false,
                               })
@@ -330,6 +291,74 @@ export function InfoPage({
                   />
                 ))
               )}
+            </section>
+          ) : null}
+
+          {session && can.haveLessonCalendar(session) ? <StudentsCard /> : null}
+
+          {competitions ? (
+            <section className="grid gap-2.5" aria-label="Právě teď">
+              {overview.schedule ? (
+                <NowCard
+                  href="/rozpis"
+                  icon={ClipboardList}
+                  text={`${formatRange(overview.schedule.from, overview.schedule.to)}${overview.schedule.signup ? " · zápis na lekce je otevřený" : ""}`}
+                  title={overview.schedule.title}
+                />
+              ) : null}
+              {overview.today.length > 0 ? (
+                <NowCard
+                  href="/"
+                  icon={overview.today.every((item) => item.kind === "cancelled") ? CalendarX2 : CalendarDays}
+                  text={overview.today
+                    .map((item) => `${item.kind === "cancelled" ? "odpadá " : ""}${item.start}–${item.end} ${item.title}`)
+                    .join(" · ")}
+                  title="Dnes v sále"
+                />
+              ) : null}
+              {isQuiet ? (
+                <p className="rounded-xl border border-dashed border-line-strong px-4 py-4 text-sm text-ink-muted">
+                  Dnes v sále nic mimořádného a žádný externí trenér se teď nechystá.
+                </p>
+              ) : null}
+              <NowCard href="/info/souteze" icon={Trophy} text={competitions} title="Soutěže" />
+            </section>
+          ) : null}
+
+          {timetables.length > 0 ? (
+            <section className="grid gap-2.5">
+              <h2 className="text-lg font-black">Rozpis soustředění</h2>
+              {timetables.map((item) => (
+                <TimetableLink item={item} key={item.id} />
+              ))}
+            </section>
+          ) : null}
+
+          {teaching.length > 0 ? (
+            <section className="grid gap-2.5">
+              <h2 className="text-lg font-black">Učím na soustředění</h2>
+              {teaching.map((item) => (
+                <TeachingLink item={item} key={item.token} />
+              ))}
+            </section>
+          ) : null}
+
+          <MyCampsSection hidden={overview.hiddenMine} mine={overview.mine} />
+
+          {overview.planned.length > 0 ? (
+            <section className="grid gap-2.5">
+              <h2 className="text-lg font-black">Plánované akce</h2>
+              {overview.planned.map((item, index) => (
+                <NowCard
+                  // People without an account register on the camps' own site.
+                  href={!item.link ? undefined : session || item.link !== `/soustredeni/${item.campId}` ? item.link : `${campsSiteUrl}/#/akce/${item.campId}`}
+                  icon={Tent}
+                  isWarning={item.isWarning}
+                  key={index}
+                  text={`${formatRange(item.from, item.to)}\n${item.label}`}
+                  title={item.title}
+                />
+              ))}
             </section>
           ) : null}
         </div>
@@ -463,6 +492,17 @@ function AnnouncementCard({ actions, isSignedIn, item }: { actions: ReactNode; i
           {withLinks(item.body)}
         </p>
       ) : null}
+      {item.link ? (
+        <a
+          className={`${buttonSecondary} mt-3 h-auto min-h-10 max-w-full py-2 text-center`}
+          href={item.link.url}
+          rel="noreferrer noopener"
+          target="_blank"
+        >
+          <span className="min-w-0 [overflow-wrap:anywhere]">{item.link.label}</span>
+          <ExternalLink className="shrink-0" size={15} />
+        </a>
+      ) : null}
       {item.poll ? <PollBlock id={item.id} initial={item.poll} isSignedIn={isSignedIn} /> : null}
       {href !== "/info" ? (
         <Link className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-accent hover:underline" href={href}>
@@ -486,10 +526,19 @@ function AnnouncementForm({ initial, onSaved }: { initial: Draft; onSaved: (mess
     setError("");
 
     try {
-      const { audience, body, id, kind, pinned, poll, push, title } = draft;
+      const { audience, body, id, kind, link, pinned, poll, push, title } = draft;
       const options = Array.isArray(poll) ? poll.map((option) => option.trim()).filter(Boolean) : poll;
       const response = await fetch(id ? `/api/info/${id}` : "/api/info", {
-        body: JSON.stringify({ audience, body, kind, pinned, poll: options, title, ...(id ? {} : { push }) }),
+        body: JSON.stringify({
+          audience,
+          body,
+          kind,
+          link: link.url.trim() ? link : null,
+          pinned,
+          poll: options,
+          title,
+          ...(id ? {} : { push }),
+        }),
         headers: { "Content-Type": "application/json" },
         method: id ? "PATCH" : "POST",
       });
@@ -546,6 +595,34 @@ function AnnouncementForm({ initial, onSaved }: { initial: Draft; onSaved: (mess
           value={draft.body}
         />
       </label>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="field-label">
+          Odkaz na web (nepovinné)
+          <input
+            autoCapitalize="none"
+            autoCorrect="off"
+            className="field-input mt-1"
+            inputMode="url"
+            maxLength={maxLinkLength}
+            onChange={(event) => set({ link: { ...draft.link, url: event.target.value } })}
+            placeholder="https://…"
+            value={draft.link.url}
+          />
+        </label>
+        {draft.link.url.trim() ? (
+          <label className="field-label">
+            Text tlačítka
+            <input
+              className="field-input mt-1"
+              maxLength={maxLinkLabelLength}
+              onChange={(event) => set({ link: { ...draft.link, label: event.target.value } })}
+              placeholder={defaultLinkLabel}
+              value={draft.link.label}
+            />
+          </label>
+        ) : null}
+        <p className="text-xs text-ink-muted sm:col-span-2">Pod oznámením se ukáže jako tlačítko a otevře se v prohlížeči.</p>
+      </div>
       <div className="grid gap-1.5">
         <p className="field-label">Kdo ho uvidí</p>
         <div className="flex flex-wrap gap-2">
