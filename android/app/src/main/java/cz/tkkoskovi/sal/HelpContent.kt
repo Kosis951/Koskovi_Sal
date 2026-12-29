@@ -13,6 +13,8 @@ object HelpContent {
         "Externí trenér: rodič zapíše i svoje děti, které má u účtu v poli Děti, a v rozpisu uvidí jejich lekce.",
         "Správa → Rozpis: tlačítkem Vypsat volné časy zadáš, od kdy do kdy trenér učí, a časy se rozepíšou samy. Když zapneš Lidé se zapisují sami, vybírají si je tanečníci. Můžeš omezit počet lekcí na jednoho a skrýt jména ostatních do prvního dne.",
         "Správa → Rozpis: tlačítkem Rozpis k tisku (PDF) dostaneš rozpis externího trenéra v barvách klubu na A4 na šířku, i ve verzi bez jmen. Na webu jsou na to tlačítka Stáhnout PDF a Bez jmen (PDF).",
+        "Oznámení: pod oznámením v Infu může být tlačítko s odkazem. Klepni na něj a stránka se otevře v prohlížeči.",
+        "Nové oznámení: kdo píše oznámení, vloží adresu do pole Odkaz na web a do pole Text tlačítka napíše, co má na tlačítku být.",
     )
 
     val all = listOf(
@@ -20,7 +22,7 @@ object HelpContent {
             "Nahoře hned vidíš, jestli je sál volný: zelená znamená volno, červená obsazeno, šedá zavřeno. Čeká na úklid neznamená obsazeno, akce už skončila a trénovat můžeš. Kdo sál uklidí, klepne na Uklidil jsem sál. Klepnutím na den uvidíš jeho program, tažením do strany přepneš týden nebo měsíc.",
             "/"),
         HelpTopic("news", Icons.Rounded.Campaign, HelpAudience.All, false, "Oznámení a hlasování", "Info",
-            "Oznámení klubu najdeš úplně nahoře v Infu. Pod některými se hlasuje: klepni na odpověď, dalším klepnutím na ni hlas zrušíš. Hlasovat můžeš po přihlášení.",
+            "Oznámení klubu najdeš úplně nahoře v Infu. Pod některými se hlasuje: klepni na odpověď, dalším klepnutím na ni hlas zrušíš. Hlasovat můžeš po přihlášení. Když je pod oznámením tlačítko s odkazem, otevře ti stránku v prohlížeči.",
             "/info"),
         HelpTopic("interest", Icons.Rounded.HowToVote, HelpAudience.All, false, "Zájem o lekce u zahraničního trenéra", "Info → Oznámení",
             "Když se chystá zahraniční trenér, klepni u oznámení na Mám zájem a tlačítky − a + vyber, kolik lekcí chceš. Počet můžeš měnit, dokud se zájem sbírá. Máš v Účtu partnera nebo partnerku? Zájem stačí dát jednomu z vás, uvidíte ho oba a oba ho můžete změnit i zrušit. Rozmyslel/a sis to? Klepni na Zrušit zájem. Zájem ještě není objednaná lekce, časy pak najdeš v rozpisu externího trenéra.",
@@ -87,6 +89,9 @@ object HelpContent {
             null),
         HelpTopic("polls", Icons.Rounded.Checklist, HelpAudience.Admin, false, "Hlasování a sběr zájmu", "Info → plus nahoře",
             "V novém oznámení vyber v části Hlasování Zájem o lekce a kolik lekcí může jeden člověk chtít nejvýš. Dny a jméno trenéra napiš do textu. Pod oznámením pak uvidíš, kdo má zájem (jménem a příjmením, pár na jednom řádku) a o kolik lekcí. Lekce páru se počítají jednou. Až budeš mít dost, klepni na Ukončit hlasování: odpovědi zůstanou, jen už nejdou měnit. Kdykoli ho můžeš znovu otevřít. Smazáním oznámení zmizí i odpovědi.",
+            "/info"),
+        HelpTopic("news-link", Icons.Rounded.Public, HelpAudience.Admin, true, "Odkaz v oznámení", "Info → plus nahoře",
+            "Chceš lidi poslat na něco, co v aplikaci není? V oznámení vlož adresu do pole Odkaz na web a do pole Text tlačítka napiš třeba Přihlásit se na webu. Pod oznámením se ukáže tlačítko, které stránku otevře v prohlížeči. Kdo má starší verzi aplikace, uvidí odkaz na konci textu.",
             "/info"),
         HelpTopic("admin", Icons.Rounded.AdminPanelSettings, HelpAudience.Admin, false, "Pro správce", "Správa",
             "Ve Správě najdeš akce a tréninky v sále, prázdniny, rozpis externího trenéra i žádosti k němu, soustředění, uživatele, Problémy a nápady a Historii změn. U uživatele můžeš upravit jméno a e-mail, poslat mu odkaz na nové heslo a v části Partner / partnerka ho spárovat s účtem partnera, i když si žádost neposlali. Oznámení v Infu jde poslat znovu jako upozornění. Rodiči v Uživatelích doplníš u jeho účtu do pole Děti jméno a příjmení dítěte a on v rozpisu soustředění uvidí i jeho lekce. Účty z přihlášek na soustředění mají u sebe datum, po kterém se samy smažou. Natrvalo je necháš tak, že je označíš TK Koškovi nebo jim změníš práva. V právech u Info (oznámení) znamená Jen soustředění, že účet nevidí oznámení ani soutěže.",

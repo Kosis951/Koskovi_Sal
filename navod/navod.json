@@ -6,7 +6,9 @@
       "Externí trenér: ze zapsané lekce se odepíšeš tlačítkem Odepsat se, a to do týdne před příjezdem trenéra nebo do hodiny po zápisu. Volný čas můžeš vybrat i při žádosti o přesun.",
       "Externí trenér: rodič zapíše i svoje děti, které má u účtu v poli Děti, a v rozpisu uvidí jejich lekce.",
       "Správa → Rozpis: tlačítkem Vypsat volné časy zadáš, od kdy do kdy trenér učí, a časy se rozepíšou samy. Když zapneš Lidé se zapisují sami, vybírají si je tanečníci. Můžeš omezit počet lekcí na jednoho a skrýt jména ostatních do prvního dne.",
-      "Správa → Rozpis: tlačítkem Rozpis k tisku (PDF) dostaneš rozpis externího trenéra v barvách klubu na A4 na šířku, i ve verzi bez jmen. Na webu jsou na to tlačítka Stáhnout PDF a Bez jmen (PDF)."
+      "Správa → Rozpis: tlačítkem Rozpis k tisku (PDF) dostaneš rozpis externího trenéra v barvách klubu na A4 na šířku, i ve verzi bez jmen. Na webu jsou na to tlačítka Stáhnout PDF a Bez jmen (PDF).",
+      "Oznámení: pod oznámením v Infu může být tlačítko s odkazem. Klepni na něj a stránka se otevře v prohlížeči.",
+      "Nové oznámení: kdo píše oznámení, vloží adresu do pole Odkaz na web a do pole Text tlačítka napíše, co má na tlačítku být."
     ],
     "1.2.7": [
       "Soustředění: hodinu před tvojí lekcí a před společným blokem (třeba seminář nebo pohybovka) přijde upozornění a spustí se odpočet. Zapneš to v Účtu → Nastavení aplikace.",
@@ -76,7 +78,7 @@
       "since": "1.2.5",
       "title": "Oznámení a hlasování",
       "place": "Info",
-      "text": "Oznámení klubu najdeš úplně nahoře v Infu. Pod některými se hlasuje: klepni na odpověď, dalším klepnutím na ni hlas zrušíš. Hlasovat můžeš po přihlášení.",
+      "text": "Oznámení klubu najdeš úplně nahoře v Infu. Pod některými se hlasuje: klepni na odpověď, dalším klepnutím na ni hlas zrušíš. Hlasovat můžeš po přihlášení. Když je pod oznámením tlačítko s odkazem, otevře ti stránku v prohlížeči.",
       "path": "/info"
     },
     {
@@ -327,6 +329,17 @@
       "title": "Hlasování a sběr zájmu",
       "place": "Info → plus nahoře",
       "text": "V novém oznámení vyber v části Hlasování Zájem o lekce a kolik lekcí může jeden člověk chtít nejvýš. Dny a jméno trenéra napiš do textu. Pod oznámením pak uvidíš, kdo má zájem (jménem a příjmením, pár na jednom řádku) a o kolik lekcí. Lekce páru se počítají jednou. Až budeš mít dost, klepni na Ukončit hlasování: odpovědi zůstanou, jen už nejdou měnit. Kdykoli ho můžeš znovu otevřít. Smazáním oznámení zmizí i odpovědi.",
+      "path": "/info"
+    },
+    {
+      "id": "news-link",
+      "ios": "link",
+      "android": "Public",
+      "audience": "admin",
+      "since": "1.2.8",
+      "title": "Odkaz v oznámení",
+      "place": "Info → plus nahoře",
+      "text": "Chceš lidi poslat na něco, co v aplikaci není? V oznámení vlož adresu do pole Odkaz na web a do pole Text tlačítka napiš třeba Přihlásit se na webu. Pod oznámením se ukáže tlačítko, které stránku otevře v prohlížeči. Kdo má starší verzi aplikace, uvidí odkaz na konci textu.",
       "path": "/info"
     },
     {

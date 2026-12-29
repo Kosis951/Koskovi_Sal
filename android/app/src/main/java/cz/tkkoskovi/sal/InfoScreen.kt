@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Delete
@@ -58,12 +59,14 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -86,7 +89,12 @@ data class Announcement(
     val createdAt: String = "",
     // A vote under it ("Přijdu / Nepřijdu"…).
     val poll: AnnouncementPoll? = null,
+    // A button under it that opens a web page.
+    val link: AnnouncementLink? = null,
 )
+
+@Serializable
+data class AnnouncementLink(val label: String = "", val url: String = "")
 
 // counts: how many chose each option; mine: the person's own answer;
 // voters: who answered what (only for those who write announcements).
@@ -161,6 +169,8 @@ data class InfoOverview(
     val upcoming: List<InfoEvent> = emptyList(),
     // null: an older web, which has only `upcoming`.
     val planned: List<PlannedItem>? = null,
+    // This web takes links in announcements (false: an older one).
+    val links: Boolean = false,
 ) {
     val plannedItems
         get() = planned ?: upcoming.map {
@@ -169,6 +179,12 @@ data class InfoOverview(
 }
 
 class InfoModel(context: Context) {
+    companion object {
+        // An older web would drop an announcement's link: no field for it.
+        var knowsLinks by mutableStateOf(false)
+            private set
+    }
+
     private val prefs = context.getSharedPreferences("app", Context.MODE_PRIVATE)
 
     var overview by mutableStateOf<InfoOverview?>(null)
@@ -185,9 +201,11 @@ class InfoModel(context: Context) {
     val unread get() = if (Tour.isActive) 0 else overview?.announcements?.count { it.createdAt > seen } ?: 0
 
     suspend fun load() {
-        runCatching { Api.get<InfoOverview>("/api/info") }
+        // `odkaz`: links in announcements come as such, not in the text.
+        runCatching { Api.get<InfoOverview>("/api/info?odkaz=1") }
             .onSuccess {
                 overview = it
+                knowsLinks = it.links
                 error = null
             }
             .onFailure { error = it.message }
@@ -216,6 +234,8 @@ data class AnnouncementDraft(
     val poll: List<String>? = null,
     // Interest in lessons instead: the most one may want.
     val pollLessons: Int? = null,
+    // A button that opens a web page.
+    val link: AnnouncementLink? = null,
 ) {
     companion object {
         // What Správa → Rozpis offers once the schedule is published.
@@ -324,6 +344,7 @@ fun InfoScreen(model: InfoModel, session: SessionModel) {
                             announcement.pinned,
                             announcement.poll?.options?.takeIf { announcement.poll.lessons == null },
                             announcement.poll?.lessons,
+                            announcement.link,
                         )
                     }),
                     onDelete = if (!canEdit) null else ({ deleting = announcement }),
@@ -458,6 +479,8 @@ private fun AnnouncementCard(
     onResend: (() -> Unit)? = null,
     isSignedIn: Boolean = false,
 ) {
+    val uri = LocalUriHandler.current
+
     Card(
         if (item.pinned) Modifier.border(1.5.dp, P.accent, RoundedCornerShape(18.dp)) else Modifier,
     ) {
@@ -495,6 +518,12 @@ private fun AnnouncementCard(
         }
         if (item.body.isNotEmpty()) {
             Text(withLinks(item.body, P.accent), color = P.inkMuted, fontSize = 15.sp, lineHeight = 21.sp)
+        }
+        item.link?.let { web ->
+            SecondaryButton(web.label, Modifier.fillMaxWidth(), icon = Icons.AutoMirrored.Rounded.OpenInNew) {
+                // No browser on the phone: nothing to open it with.
+                runCatching { uri.openUri(web.url) }
+            }
         }
         item.poll?.let { PollSection(item.id, it, isSignedIn) }
         val link = when (item.kind) {
@@ -778,6 +807,8 @@ fun AnnouncementSheet(draft: AnnouncementDraft, onDismiss: () -> Unit, onDone: (
     var pinned by remember { mutableStateOf(draft.pinned) }
     var poll by remember { mutableStateOf(draft.poll) }
     var pollLessons by remember { mutableStateOf(draft.pollLessons) }
+    var linkUrl by remember { mutableStateOf(draft.link?.url ?: "") }
+    var linkLabel by remember { mutableStateOf(draft.link?.label ?: "") }
     // "none", a preset's index, "own" or "lessons".
     var pollKind by remember {
         mutableStateOf(
@@ -809,6 +840,9 @@ fun AnnouncementSheet(draft: AnnouncementDraft, onDismiss: () -> Unit, onDone: (
                     put("pinned", pinned)
                     put("poll", pollLessons?.let { mapOf("lessons" to it) } ?: poll?.map { it.trim() }?.filter { it.isNotEmpty() })
                     put("title", title.trim())
+                    if (InfoModel.knowsLinks) {
+                        put("link", linkUrl.trim().takeIf { it.isNotEmpty() }?.let { mapOf("label" to linkLabel, "url" to it) })
+                    }
                     if (isNew) put("push", push)
                 }
                 runCatching {
@@ -828,6 +862,15 @@ fun AnnouncementSheet(draft: AnnouncementDraft, onDismiss: () -> Unit, onDone: (
             MenuField("Čeho se týká", announcementKinds, kind) { kind = it }
             Field("Nadpis", title, { title = it }, placeholder = "Je tu rozpis externího trenéra")
             Field("Text (nepovinné)", body, { body = it }, placeholder = "co mají lidé vědět", singleLine = false, minLines = 4)
+        }
+        if (InfoModel.knowsLinks) {
+            Card {
+                Field("Odkaz na web (nepovinné)", linkUrl, { linkUrl = it }, placeholder = "https://…", keyboard = KeyboardType.Uri)
+                if (linkUrl.isNotBlank()) {
+                    Field("Text tlačítka", linkLabel, { linkLabel = it.take(40) }, placeholder = "Otevřít odkaz")
+                }
+                FieldNote("Pod oznámením se ukáže jako tlačítko a otevře se v prohlížeči.")
+            }
         }
         Card {
             CardTitle("Hlasování", Icons.Rounded.HowToVote)
