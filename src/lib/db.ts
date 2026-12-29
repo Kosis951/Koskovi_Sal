@@ -17,7 +17,7 @@ export type Database = {
   transaction: <T extends (...args: never[]) => unknown>(fn: T) => T & { immediate: T };
 };
 
-const schemaVersion = 55;
+const schemaVersion = 56;
 
 // Regular trainings that existed before they became editable. `weekday` is
 // ISO (1 = Monday … 7 = Sunday); `alternate_title` is used every other week.
@@ -481,6 +481,11 @@ function migrate(db: Database) {
         ALTER TABLE announcements ADD COLUMN link_url TEXT;
         ALTER TABLE announcements ADD COLUMN link_label TEXT;
       `);
+    }
+
+    // The trainer whose lessons an announcement about lessons opens.
+    if (version < 56) {
+      db.exec("ALTER TABLE announcements ADD COLUMN trainer TEXT;");
     }
 
     db.pragma(`user_version = ${schemaVersion}`);

@@ -187,7 +187,14 @@ struct InfoScreen: View {
                 await model.load()
                 model.markSeen()
                 // Only for pictures of these screens (Demo).
-                if Demo.opens == "announcement", let item = model.overview?.announcements.last { editing = AnnouncementDraft(item) }
+                if Demo.opens == "announcement", let item = model.overview?.announcements.last {
+                    var draft = AnnouncementDraft(item)
+                    if Demo.part == "trainer" {
+                        draft.kind = "lessons"
+                        draft.trainer = "jirka"
+                    }
+                    editing = draft
+                }
                 await competitions
             }
             .onDisappear { model.markSeen() }
@@ -382,7 +389,9 @@ private struct AnnouncementCard: View {
     private var link: (title: String, open: () -> Void)? {
         switch item.kind {
         case "schedule": return ("Otevřít rozpis", { AppNavigation.shared.openLessons(.schedule) })
-        case "lessons": return ("Otevřít lekce", { AppNavigation.shared.openLessons(.trainers) })
+        case "lessons":
+            guard let trainer = item.trainer else { return ("Otevřít lekce", { AppNavigation.shared.openLessons(.trainers) }) }
+            return ("Otevřít lekce: \(trainer.name)", { AppNavigation.shared.openTrainer(trainer.trainer) })
         case "camp":
             // Several camps are right above, among the planned events.
             guard CampModel.shared.camps.count == 1, let camp = CampModel.shared.camps.first else { return nil }
@@ -729,6 +738,8 @@ struct AnnouncementDraft: Identifiable {
     // The button's web address (empty: none) and text.
     var linkURL = ""
     var linkLabel = ""
+    // Whose lessons it opens (the account; empty: the trainers).
+    var trainer = ""
 
     init() {}
 
@@ -741,6 +752,7 @@ struct AnnouncementDraft: Identifiable {
         pinned = item.pinned
         linkURL = item.link?.url ?? ""
         linkLabel = item.link?.label ?? ""
+        trainer = item.trainer?.trainer ?? ""
         if let lessons = item.poll?.lessons {
             pollLessons = lessons
         } else {
@@ -800,6 +812,13 @@ struct AnnouncementEditView: View {
         ) {
             VStack(spacing: 14) {
                 MenuField(label: "Čeho se týká", options: Self.kinds, selection: $draft.kind)
+                if draft.kind == "lessons" && !trainers.isEmpty {
+                    MenuField(
+                        label: "Čí lekce se otevřou",
+                        options: [("", "Všichni trenéři")] + trainers.map { ($0.trainer, $0.name) },
+                        selection: $draft.trainer
+                    )
+                }
                 FieldBox(label: "Nadpis") {
                     TextField("Je tu rozpis externího trenéra", text: $draft.title)
                 }
@@ -845,6 +864,9 @@ struct AnnouncementEditView: View {
             }
         }
     }
+
+    // None: an older web, which does not take a trainer.
+    private var trainers: [TrainerInfo] { InfoModel.shared.overview?.trainers ?? [] }
 
     // An older web would drop the link.
     private var knowsLinks: Bool { InfoModel.shared.overview?.links == true }
@@ -952,6 +974,10 @@ struct AnnouncementEditView: View {
 
         if knowsLinks {
             payload["link"] = linkURL.isEmpty ? NSNull() as Any : ["label": draft.linkLabel, "url": linkURL]
+        }
+
+        if !trainers.isEmpty {
+            payload["trainer"] = draft.kind == "lessons" ? draft.trainer : ""
         }
 
         if isNew {

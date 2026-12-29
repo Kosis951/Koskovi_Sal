@@ -34,7 +34,7 @@ export async function POST(request: NextRequest) {
   }
 
   const payload = (await request.json().catch(() => null)) as Record<string, unknown> | null;
-  const input = parseAnnouncement(payload);
+  const input = await parseAnnouncement(payload);
 
   if (typeof input === "string") {
     return NextResponse.json({ message: input }, { status: 400 });

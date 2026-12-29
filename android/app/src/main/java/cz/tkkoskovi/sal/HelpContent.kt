@@ -15,6 +15,7 @@ object HelpContent {
         "Správa → Rozpis: tlačítkem Rozpis k tisku (PDF) dostaneš rozpis externího trenéra v barvách klubu na A4 na šířku, i ve verzi bez jmen. Na webu jsou na to tlačítka Stáhnout PDF a Bez jmen (PDF).",
         "Oznámení: pod oznámením v Infu může být tlačítko s odkazem. Klepni na něj a stránka se otevře v prohlížeči.",
         "Nové oznámení: kdo píše oznámení, vloží adresu do pole Odkaz na web a do pole Text tlačítka napíše, co má na tlačítku být.",
+        "Oznámení o lekcích: odkaz pod ním může otevřít rovnou lekce jednoho trenéra, třeba Otevřít lekce: Jirka. Kdo oznámení píše, zvolí Lekce a trenéra vybere v poli Čí lekce se otevřou.",
     )
 
     val all = listOf(
@@ -91,7 +92,7 @@ object HelpContent {
             "V novém oznámení vyber v části Hlasování Zájem o lekce a kolik lekcí může jeden člověk chtít nejvýš. Dny a jméno trenéra napiš do textu. Pod oznámením pak uvidíš, kdo má zájem (jménem a příjmením, pár na jednom řádku) a o kolik lekcí. Lekce páru se počítají jednou. Až budeš mít dost, klepni na Ukončit hlasování: odpovědi zůstanou, jen už nejdou měnit. Kdykoli ho můžeš znovu otevřít. Smazáním oznámení zmizí i odpovědi.",
             "/info"),
         HelpTopic("news-link", Icons.Rounded.Public, HelpAudience.Admin, true, "Odkaz v oznámení", "Info → plus nahoře",
-            "Chceš lidi poslat na něco, co v aplikaci není? V oznámení vlož adresu do pole Odkaz na web a do pole Text tlačítka napiš třeba Přihlásit se na webu. Pod oznámením se ukáže tlačítko, které stránku otevře v prohlížeči. Kdo má starší verzi aplikace, uvidí odkaz na konci textu.",
+            "Chceš lidi poslat na něco, co v aplikaci není? V oznámení vlož adresu do pole Odkaz na web a do pole Text tlačítka napiš třeba Přihlásit se na webu. Pod oznámením se ukáže tlačítko, které stránku otevře v prohlížeči. Kdo má starší verzi aplikace, uvidí odkaz na konci textu. Když zvolíš, že se oznámení týká Lekcí, v poli Čí lekce se otevřou můžeš vybrat trenéra a odkaz pod oznámením otevře rovnou jeho lekce.",
             "/info"),
         HelpTopic("admin", Icons.Rounded.AdminPanelSettings, HelpAudience.Admin, false, "Pro správce", "Správa",
             "Ve Správě najdeš akce a tréninky v sále, prázdniny, rozpis externího trenéra i žádosti k němu, soustředění, uživatele, Problémy a nápady a Historii změn. U uživatele můžeš upravit jméno a e-mail, poslat mu odkaz na nové heslo a v části Partner / partnerka ho spárovat s účtem partnera, i když si žádost neposlali. Oznámení v Infu jde poslat znovu jako upozornění. Rodiči v Uživatelích doplníš u jeho účtu do pole Děti jméno a příjmení dítěte a on v rozpisu soustředění uvidí i jeho lekce. Účty z přihlášek na soustředění mají u sebe datum, po kterém se samy smažou. Natrvalo je necháš tak, že je označíš TK Koškovi nebo jim změníš práva. V právech u Info (oznámení) znamená Jen soustředění, že účet nevidí oznámení ani soutěže.",

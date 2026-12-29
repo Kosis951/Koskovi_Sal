@@ -182,7 +182,8 @@ enum Demo {
                 PlannedItem(title: "Seminář LAT s Marií", from: day(13), to: day(13), label: "Seminář"),
                 PlannedItem(title: "Zimní soustředění", from: day(20), to: day(22), label: "Přihlášky jsou spuštěné", link: "/soustredeni/zima"),
             ],
-            links: true
+            links: true,
+            trainers: trainers
         )
     }
 

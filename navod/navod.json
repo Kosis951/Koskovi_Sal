@@ -8,7 +8,8 @@
       "Správa → Rozpis: tlačítkem Vypsat volné časy zadáš, od kdy do kdy trenér učí, a časy se rozepíšou samy. Když zapneš Lidé se zapisují sami, vybírají si je tanečníci. Můžeš omezit počet lekcí na jednoho a skrýt jména ostatních do prvního dne.",
       "Správa → Rozpis: tlačítkem Rozpis k tisku (PDF) dostaneš rozpis externího trenéra v barvách klubu na A4 na šířku, i ve verzi bez jmen. Na webu jsou na to tlačítka Stáhnout PDF a Bez jmen (PDF).",
       "Oznámení: pod oznámením v Infu může být tlačítko s odkazem. Klepni na něj a stránka se otevře v prohlížeči.",
-      "Nové oznámení: kdo píše oznámení, vloží adresu do pole Odkaz na web a do pole Text tlačítka napíše, co má na tlačítku být."
+      "Nové oznámení: kdo píše oznámení, vloží adresu do pole Odkaz na web a do pole Text tlačítka napíše, co má na tlačítku být.",
+      "Oznámení o lekcích: odkaz pod ním může otevřít rovnou lekce jednoho trenéra, třeba Otevřít lekce: Jirka. Kdo oznámení píše, zvolí Lekce a trenéra vybere v poli Čí lekce se otevřou."
     ],
     "1.2.7": [
       "Soustředění: hodinu před tvojí lekcí a před společným blokem (třeba seminář nebo pohybovka) přijde upozornění a spustí se odpočet. Zapneš to v Účtu → Nastavení aplikace.",
@@ -339,7 +340,7 @@
       "since": "1.2.8",
       "title": "Odkaz v oznámení",
       "place": "Info → plus nahoře",
-      "text": "Chceš lidi poslat na něco, co v aplikaci není? V oznámení vlož adresu do pole Odkaz na web a do pole Text tlačítka napiš třeba Přihlásit se na webu. Pod oznámením se ukáže tlačítko, které stránku otevře v prohlížeči. Kdo má starší verzi aplikace, uvidí odkaz na konci textu.",
+      "text": "Chceš lidi poslat na něco, co v aplikaci není? V oznámení vlož adresu do pole Odkaz na web a do pole Text tlačítka napiš třeba Přihlásit se na webu. Pod oznámením se ukáže tlačítko, které stránku otevře v prohlížeči. Kdo má starší verzi aplikace, uvidí odkaz na konci textu. Když zvolíš, že se oznámení týká Lekcí, v poli Čí lekce se otevřou můžeš vybrat trenéra a odkaz pod oznámením otevře rovnou jeho lekce.",
       "path": "/info"
     },
     {

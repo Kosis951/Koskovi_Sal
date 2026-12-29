@@ -16,6 +16,8 @@ struct Announcement: Decodable, Identifiable, Hashable {
     var poll: AnnouncementPoll? = nil
     // A button under it that opens a web page.
     var link: AnnouncementLink? = nil
+    // With the kind "lessons": whose lessons it opens (`nil`: the trainers).
+    var trainer: TrainerInfo? = nil
 }
 
 struct AnnouncementLink: Decodable, Hashable {
@@ -104,6 +106,8 @@ struct InfoOverview: Decodable {
     var planned: [PlannedItem]?
     // This web takes links in announcements (`nil`: an older one).
     var links: Bool? = nil
+    // Whose lessons an announcement can open; only for those who write them.
+    var trainers: [TrainerInfo]? = nil
 
     var plannedItems: [PlannedItem] {
         planned ?? upcoming.map {

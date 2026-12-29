@@ -36,6 +36,14 @@ final class AppNavigation {
     // The camp whose published timetable Info should open.
     var pendingTimetable: String?
 
+    // The trainer whose lessons Lekce should open.
+    var pendingTrainer: String?
+
+    func openTrainer(_ trainer: String) {
+        pendingTrainer = trainer
+        openLessons(.trainers)
+    }
+
     func openLessons(_ section: LessonsSection) {
         lessonsSection = section
         tab = .lessons
@@ -48,6 +56,9 @@ final class AppNavigation {
         } else if path.hasPrefix("/rozpis") {
             openLessons(.schedule)
         } else if path.hasPrefix("/lekce") {
+            // "/lekce/<trainer>"
+            let parts = path.split(separator: "/").map(String.init)
+            if parts.count == 2 { pendingTrainer = parts[1].removingPercentEncoding }
             openLessons(.trainers)
         } else if path.hasPrefix("/soustredeni") {
             // "/soustredeni/<id>", "/soustredeni/<id>/rozpis",

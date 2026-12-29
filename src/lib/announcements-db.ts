@@ -23,6 +23,7 @@ import { getTimetables } from "@/lib/camp-plan-db";
 import { sortedDays } from "@/lib/camps";
 import { campViewer, getActiveCamps, getFreePlaces, getMyCamps, getPlannedCamps } from "@/lib/camps-db";
 import { getDb } from "@/lib/db";
+import { findTrainer, getTrainerList } from "@/lib/lessons-db";
 import { getPartnerMap } from "@/lib/partners-db";
 import { can } from "@/lib/permissions";
 import { addDaysToKey } from "@/lib/public-schedule";
@@ -46,6 +47,7 @@ type Row = {
   poll: string | null;
   poll_closed_at: string | null;
   title: string;
+  trainer: string | null;
   updated_at: string | null;
 };
 
@@ -61,6 +63,8 @@ export type AnnouncementInput = {
   // that does not know votes yet): the stored one stays when editing.
   poll?: PollSpec | null;
   title: string;
+  // The trainer's account; undefined as with `link`.
+  trainer?: string | null;
 };
 
 // Who looks: their own answer, and whether they see who voted what.
@@ -101,6 +105,8 @@ function fromRow(row: Row, viewer?: PollViewer): Announcement {
       poll: { ...pollOf(row.id, spec.options, viewer, spec.lessons), ...(row.poll_closed_at && { closed: true }) },
     }),
     title: row.title,
+    // The name to show is added for the viewer (getInfoOverview).
+    ...(row.trainer && { trainer: { name: row.trainer, trainer: row.trainer } }),
     updatedAt: row.updated_at ?? undefined,
   };
 }
@@ -167,7 +173,7 @@ export function withLinkInText({ link, ...item }: Announcement): Announcement {
 
 // The sent announcement, checked; a string says what is wrong with it.
 // `stored`: the one being changed.
-export function parseAnnouncement(value: unknown, stored?: Announcement | null): AnnouncementInput | string {
+export async function parseAnnouncement(value: unknown, stored?: Announcement | null): Promise<AnnouncementInput | string> {
   const input = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
   const title = typeof input.title === "string" ? input.title.replace(/\s+/g, " ").trim() : "";
   let body = typeof input.body === "string" ? input.body.replace(/\r\n?/g, "\n").trim() : "";
@@ -207,14 +213,26 @@ export function parseAnnouncement(value: unknown, stored?: Announcement | null):
     return poll;
   }
 
+  const kind = announcementKinds.find((item) => item.value === input.kind)?.value ?? "info";
+  let trainer = kind !== "lessons" ? null : input.trainer === undefined ? undefined : input.trainer || null;
+
+  if (trainer) {
+    trainer = typeof trainer === "string" ? await findTrainer(trainer) : null;
+
+    if (!trainer) {
+      return "Vybraný trenér už nemá kalendář lekcí. Vyber jiného.";
+    }
+  }
+
   return {
     audience: audienceOf(input.audience),
     body,
-    kind: announcementKinds.find((item) => item.value === input.kind)?.value ?? "info",
+    kind,
     link,
     pinned: input.pinned === true,
     poll,
     title,
+    trainer: trainer as string | null | undefined,
   };
 }
 
@@ -251,8 +269,8 @@ export function addAnnouncement(input: AnnouncementInput, actor: string): Announ
 
   getDb()
     .prepare(
-      `INSERT INTO announcements (id, title, body, kind, audience, pinned, poll, link_url, link_label, created_by, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO announcements (id, title, body, kind, audience, pinned, poll, link_url, link_label, trainer, created_by, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       id,
@@ -264,6 +282,7 @@ export function addAnnouncement(input: AnnouncementInput, actor: string): Announ
       input.poll ? JSON.stringify(input.poll) : null,
       input.link?.url ?? null,
       input.link?.label ?? null,
+      input.trainer ?? null,
       actor,
       new Date().toISOString(),
     );
@@ -278,6 +297,10 @@ export function updateAnnouncement(id: string, input: AnnouncementInput) {
     db.prepare(
       "UPDATE announcements SET title = ?, body = ?, kind = ?, audience = ?, pinned = ?, updated_at = ? WHERE id = ?",
     ).run(input.title, input.body, input.kind, input.audience, input.pinned ? 1 : 0, new Date().toISOString(), id);
+
+    if (input.trainer !== undefined) {
+      db.prepare("UPDATE announcements SET trainer = ? WHERE id = ?").run(input.trainer, id);
+    }
 
     if (input.link !== undefined) {
       db.prepare("UPDATE announcements SET link_url = ?, link_label = ? WHERE id = ?").run(
@@ -353,15 +376,22 @@ export async function getInfoOverview(access: AdminAccess | null): Promise<InfoO
   // People here only for a camp get the camps, nothing about the club.
   const seesNews = can.seeNews(access);
   const upcoming = seesNews ? await upcomingEvents(todayKey) : [];
+  const canEdit = can.editNews(access);
+  // Whose lessons the viewer may open: trainers' names are not shown without
+  // signing in, a trainer has only their own. Who writes them needs all.
+  const trainers = canEdit ? await getTrainerList() : access ? await getTrainerList(access) : [];
 
   return {
     announcements: seesNews
       ? getAnnouncements({
-          canSeeVoters: can.editNews(access),
-          isClub: access !== null && (isClubMember(access.username) || can.editNews(access)),
+          canSeeVoters: canEdit,
+          isClub: access !== null && (isClubMember(access.username) || canEdit),
           isSignedIn: access !== null,
           username: access?.username ?? null,
-        })
+        }).map((item) => ({
+          ...item,
+          trainer: item.trainer && trainers.find(({ trainer }) => trainer === item.trainer?.trainer),
+        }))
       : [],
     camps: getActiveCamps(campViewer(access)).map((camp) => {
       const days = sortedDays(camp);
@@ -375,7 +405,8 @@ export async function getInfoOverview(access: AdminAccess | null): Promise<InfoO
         to: days[days.length - 1].date,
       };
     }),
-    canEdit: can.editNews(access),
+    canEdit,
+    ...(canEdit && { trainers }),
     schedule: seesNews ? scheduleNow(todayKey) : null,
     today: seesNews ? await getTodayItems(todayKey) : [],
     hiddenMine: access ? getMyCamps(access.username, true) : [],

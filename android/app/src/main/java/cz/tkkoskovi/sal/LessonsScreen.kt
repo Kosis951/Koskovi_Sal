@@ -108,6 +108,18 @@ fun LessonsScreen(session: SessionModel, onSignIn: () -> Unit) {
 
     LaunchedEffect(session.isSignedIn, Tour.isActive) { loadTrainers() }
 
+    // Whose lessons an announcement asks for; it waits until the trainers load.
+    LaunchedEffect(AppNavigation.trainer, trainers) {
+        val wanted = AppNavigation.trainer ?: return@LaunchedEffect
+        if (trainers.isEmpty()) return@LaunchedEffect
+        if (trainers.any { it.trainer == wanted }) {
+            selected = wanted
+            prefs.edit().putString("lessons.trainer", wanted).apply()
+            loadCalendar()
+        }
+        AppNavigation.trainer = null
+    }
+
     ScreenScaffold(header = {
         BrandHeader("Lekce", calendar?.trainerName?.takeIf { it.isNotBlank() })
         LessonsSwitcher(session)
