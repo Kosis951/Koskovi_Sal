@@ -1,12 +1,14 @@
 {
-  "version": "1.2.7",
+  "version": "1.2.8",
   "news": {
-    "1.2.7": [
+    "1.2.8": [
       "Externí trenér: na volný čas v rozpisu se zapíšeš přímo v aplikaci. V Lekcích pod Externí trenér klepni u volného času na Zapsat se a lekce je tvoje. Na lekci přijď 15 minut předem.",
       "Externí trenér: ze zapsané lekce se odepíšeš tlačítkem Odepsat se, a to do týdne před příjezdem trenéra nebo do hodiny po zápisu. Volný čas můžeš vybrat i při žádosti o přesun.",
       "Externí trenér: rodič zapíše i svoje děti, které má u účtu v poli Děti, a v rozpisu uvidí jejich lekce.",
       "Správa → Rozpis: tlačítkem Vypsat volné časy zadáš, od kdy do kdy trenér učí, a časy se rozepíšou samy. Když zapneš Lidé se zapisují sami, vybírají si je tanečníci. Můžeš omezit počet lekcí na jednoho a skrýt jména ostatních do prvního dne.",
-      "Správa → Rozpis: tlačítkem Rozpis k tisku (PDF) dostaneš rozpis externího trenéra v barvách klubu na A4 na šířku, i ve verzi bez jmen. Na webu jsou na to tlačítka Stáhnout PDF a Bez jmen (PDF).",
+      "Správa → Rozpis: tlačítkem Rozpis k tisku (PDF) dostaneš rozpis externího trenéra v barvách klubu na A4 na šířku, i ve verzi bez jmen. Na webu jsou na to tlačítka Stáhnout PDF a Bez jmen (PDF)."
+    ],
+    "1.2.7": [
       "Soustředění: hodinu před tvojí lekcí a před společným blokem (třeba seminář nebo pohybovka) přijde upozornění a spustí se odpočet. Zapneš to v Účtu → Nastavení aplikace.",
       "Přihlášení: uložené jméno i heslo se vyplní najednou, ať klepneš na kterékoli pole. Klávesnice se ukáže, až na pole klepneš, a nezakrývá Zaregistrovat se.",
       "Přihláška na soustředění: kdo nemá účet TK Koškovi, zvolí si rovnou v přihlášce přihlašovací jméno a heslo. V aplikaci pak má záložku Soustředění s rozpisem a svými lekcemi. Po skončení soustředění se účet sám smaže.",
@@ -190,7 +192,7 @@
       "ios": "calendar.badge.plus",
       "android": "EventAvailable",
       "audience": "all",
-      "since": "1.2.7",
+      "since": "1.2.8",
       "title": "Zápis na lekci k externímu trenérovi",
       "place": "Lekce → Externí trenér",
       "text": "Když správce otevře zápis, uvidíš v rozpisu zelené volné časy. Klepni na Zapsat se, vyber, koho zapisuješ (pár, sebe nebo svoje dítě), a potvrď tlačítkem Zapsat se na lekci. Potřebuješ k tomu účet. Kdo dřív přijde, ten čas má. Na lekci přijď 15 minut předem. Nemůžeš? Klepni na svou lekci a zvol Odepsat se. Jde to do týdne před příjezdem trenéra, potom jen do hodiny po zápisu. Později požádej o přesun, nebo se domluv s organizátorem.",
@@ -342,7 +344,7 @@
       "ios": "calendar.badge.plus",
       "android": "EditCalendar",
       "audience": "admin",
-      "since": "1.2.7",
+      "since": "1.2.8",
       "title": "Lekce externího trenéra",
       "place": "Správa → Rozpis",
       "text": "Tlačítkem Vypsat volné časy zadáš den, od kdy do kdy trenér učí, délku lekce a pauzu na oběd. Časy se rozepíšou do textu rozpisu a můžeš hned přidat další den. Zapni Lidé se zapisují sami a případně omez, kolik lekcí si jeden zapíše. Potom zapni Zveřejnit a rozpis ulož. Kdo se zapíše, toho jméno se v rozpisu objeví samo, a ty ho můžeš kdykoli změnit nebo přepsat zpátky na volno. Zapnuté Skrýt jména ostatních do prvního dne ukáže lidem jen jejich lekce a volné časy. Tlačítkem Rozpis k tisku (PDF) dostaneš hotový rozpis v barvách klubu, i bez jmen."
