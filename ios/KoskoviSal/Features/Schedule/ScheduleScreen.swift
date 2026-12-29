@@ -21,6 +21,29 @@ final class ScheduleModel {
     var allDays: [ScheduleDay] { entries.flatMap { parsed[$0.id] ?? [] } }
 
     var isPublished: Bool { schedule?.published == true }
+    // People can take the shown trainer's free times.
+    var isSignupOpen: Bool { selected?.signup == true }
+    // Whom the account can sign up with one tap.
+    var signupNames: [String] { schedule?.signupNames ?? [] }
+
+    // Who signed up by themselves can also sign off, without asking anybody.
+    func canSignOff(_ date: String, start: String?) -> Bool {
+        schedule?.signOff?.contains("\(date)|\(start ?? "")") == true
+    }
+
+    // How long before their lesson people are to be there.
+    static let arriveMinutes = 15
+
+    // Signs up for a free time ("POST") or off again ("DELETE").
+    static func changeSignUp(_ method: String, schedule: Int, date: String, start: String, name: String = "") async throws -> String {
+        let response = try await API.send(
+            method,
+            "/api/rozpis/zapis",
+            body: ["date": date, "id": schedule, "name": name, "start": start],
+            as: MessageResponse.self
+        )
+        return response.message ?? "Hotovo."
+    }
     // The server's list of the dancer's lessons (nil: an older web).
     var mineKeys: Set<String>? { schedule?.mine.map(Set.init) }
 
@@ -146,6 +169,10 @@ struct ScheduleScreen: View {
     let model: ScheduleModel
     @Environment(SessionModel.self) private var session
     @State private var requestRow: RequestTarget?
+    // The free time to sign up for; asks to sign in first.
+    @State private var signUpRow: RequestTarget?
+    @State private var waitingRow: RequestTarget?
+    @State private var isSigningIn = false
     @State private var notice: String?
     @State private var isLinking = false
     @State private var isAnswering = false
@@ -189,6 +216,10 @@ struct ScheduleScreen: View {
                         }
                     }
 
+                    if model.isPublished, model.isSignupOpen {
+                        signUpCard.tourTarget(.scheduleSignup)
+                    }
+
                     if model.isPublished, !model.days.isEmpty {
                         HStack(alignment: .top, spacing: 12) {
                             Image(systemName: "arrow.left.arrow.right.circle.fill")
@@ -229,7 +260,14 @@ struct ScheduleScreen: View {
 
                                 let mine = isMine(day.dateKey, row)
 
-                                if canAsk(day: day.dateKey, row: row), let date = day.dateKey {
+                                if canSignUp(day: day.dateKey, row: row), let date = day.dateKey {
+                                    Button {
+                                        startSignUp(RequestTarget(date: date, row: row))
+                                    } label: {
+                                        ScheduleRowView(row: row, isPast: past, isNow: false, canRequest: false, canSignUp: true)
+                                    }
+                                    .buttonStyle(.plain)
+                                } else if canAsk(day: day.dateKey, row: row), let date = day.dateKey {
                                     Button {
                                         requestRow = RequestTarget(date: date, row: row)
                                     } label: {
@@ -268,12 +306,108 @@ struct ScheduleScreen: View {
                     row: target.row,
                     days: model.days,
                     canCancel: model.canCancel,
-                    canMove: model.canMove(target.date, start: target.row.start)
+                    canMove: model.canMove(target.date, start: target.row.start),
+                    signOffFrom: model.canSignOff(target.date, start: target.row.start) ? model.selected?.id : nil
                 ) { message in
                     notice = message
+                    Task { await model.load() }
+                }
+            }
+            .sheet(item: $signUpRow) { target in
+                ScheduleSignUpView(
+                    schedule: model.selected?.id ?? 0,
+                    date: target.date,
+                    row: target.row,
+                    names: model.signupNames
+                ) { message in
+                    notice = message
+                    model.error = nil
+                    Task { await model.load() }
+                }
+            }
+            // Another account sees (and may do) something else in the schedule.
+            .onChange(of: session.isSignedIn) { Task { await model.load() } }
+            .fullScreenCover(isPresented: $isSigningIn, onDismiss: signedIn) {
+                LoginView()
+            }
+            .onChange(of: model.entries.count, initial: true) {
+                if Demo.opens == "signup", signUpRow == nil {
+                    signUpRow = model.days.first.flatMap { day in
+                        day.rows.first { $0.kind == .free }.map { RequestTarget(date: day.dateKey ?? "", row: $0) }
+                    }
                 }
             }
         }
+    }
+
+    private func startSignUp(_ target: RequestTarget) {
+        guard !TourModel.shared.isActive else { return }
+        if session.isSignedIn {
+            signUpRow = target
+        } else {
+            waitingRow = target
+            isSigningIn = true
+        }
+    }
+
+    // Back from signing in: goes on with the time that was tapped.
+    private func signedIn() {
+        guard let target = waitingRow else { return }
+        waitingRow = nil
+        guard session.isSignedIn else { return }
+        Task {
+            await model.load()
+            signUpRow = target
+        }
+    }
+
+    private func canSignUp(day: String?, row: ScheduleRow) -> Bool {
+        guard model.isPublished, model.isSignupOpen, row.kind == .free, let day, let start = row.start else { return false }
+        return ScheduleModel.minutesUntil(day, start) > 0
+    }
+
+    private var signUpCard: some View {
+        // The times still ahead that somebody has or can have.
+        let ahead = model.days.flatMap { day in
+            day.rows.filter { row in
+                guard row.kind == .free || row.kind == .lesson, let date = day.dateKey, let start = row.start else { return false }
+                return ScheduleModel.minutesUntil(date, start) > 0
+            }
+        }
+        let free = ahead.filter { $0.kind == .free }.count
+
+        return HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "calendar.badge.plus")
+                .font(.title3)
+                .foregroundStyle(Theme.accent)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(free > 0 ? "Zapiš se na lekci – volných časů: \(free) z \(ahead.count)" : "Všechny časy jsou obsazené")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(Theme.ink)
+                Text("Na lekci přijď \(ScheduleModel.arriveMinutes) minut předem.")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Theme.ink)
+                Text(signUpRules(hasFree: free > 0))
+                    .font(.footnote)
+                    .foregroundStyle(Theme.inkMuted)
+            }
+            Spacer(minLength: 0)
+        }
+        .card(padding: 14)
+    }
+
+    private func signUpRules(hasFree: Bool) -> String {
+        var parts = [hasFree ? "Klepni na volný čas. Kdo dřív přijde, ten ho má." : "Když se někdo odepíše, čas se tu objeví jako volný."]
+        if let limit = model.selected?.signupLimit {
+            parts.append("Každý si může zapsat nejvýš \(limit)×.")
+        }
+        if let until = model.cancelUntil {
+            parts.append(model.canCancel ? "Odepsat se jde do \(Dates.dayTitle(until)), potom jen do hodiny po zápisu." : "Odepsat se jde do hodiny po zápisu.")
+        }
+        if model.days.contains(where: { $0.rows.contains { $0.text == ScheduleParser.hiddenName } }) {
+            parts.append("Jména ostatních se ukážou až první den.")
+        }
+        return parts.joined(separator: " ")
     }
 
     private func isMine(_ date: String?, _ row: ScheduleRow) -> Bool {
@@ -495,8 +629,9 @@ struct ScheduleScreen: View {
     }
 
     private func canAsk(day: String?, row: ScheduleRow) -> Bool {
-        guard model.isPublished, let day, row.kind == .lesson, !isPast(day: day, row: row) else { return false }
-        return model.canCancel || model.canMove(day, start: row.start)
+        guard model.isPublished, let day, row.kind == .lesson, row.text != ScheduleParser.hiddenName,
+              !isPast(day: day, row: row) else { return false }
+        return model.canSignOff(day, start: row.start) || model.canCancel || model.canMove(day, start: row.start)
     }
 
     private var requestRules: String {
@@ -514,12 +649,16 @@ struct ScheduleRowView: View {
     let isNow: Bool
     let canRequest: Bool
     var isMine = false
+    var canSignUp = false
+
+    private var isHidden: Bool { row.text == ScheduleParser.hiddenName }
 
     private var style: KindStyle {
         switch row.kind {
         case .group: return Theme.event
         case .pause: return Theme.closed
-        case .lesson: return isNow ? Theme.free : Theme.training
+        case .lesson: return isNow ? Theme.free : isHidden ? Theme.closed : Theme.training
+        case .free: return Theme.free
         case .note: return Theme.closed
         }
     }
@@ -544,7 +683,7 @@ struct ScheduleRowView: View {
                 case .pause:
                     Label(row.text, systemImage: "cup.and.saucer.fill").font(.subheadline.italic())
                 default:
-                    Text(row.text.isEmpty ? "–" : row.text).font(.body.weight(.semibold))
+                    Text(row.label.isEmpty ? "–" : row.label).font(.body.weight(isHidden ? .regular : .semibold))
                 }
 
                 Spacer(minLength: 4)
@@ -552,7 +691,14 @@ struct ScheduleRowView: View {
                 if isMine {
                     Badge(text: "Ty", style: Theme.event)
                 }
-                if isNow {
+                if canSignUp {
+                    Label("Zapsat se", systemImage: "plus")
+                        .font(.footnote.weight(.bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 32)
+                        .background(Capsule().fill(Theme.accent))
+                } else if isNow {
                     Badge(text: "Teď", style: Theme.free)
                 } else if canRequest {
                     Image(systemName: "ellipsis.circle")
@@ -581,6 +727,8 @@ struct ScheduleRequestView: View {
     let days: [ScheduleDay]
     let canCancel: Bool
     let canMove: Bool
+    // The schedule's id: this lesson the account can sign off from by itself.
+    let signOffFrom: Int?
     let onDone: (String) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var kind: String
@@ -593,19 +741,23 @@ struct ScheduleRequestView: View {
     @State private var isSending = false
     @State private var error: String?
 
-    init(date: String, row: ScheduleRow, days: [ScheduleDay], canCancel: Bool, canMove: Bool, onDone: @escaping (String) -> Void) {
+    init(
+        date: String, row: ScheduleRow, days: [ScheduleDay], canCancel: Bool, canMove: Bool, signOffFrom: Int?,
+        onDone: @escaping (String) -> Void
+    ) {
         self.date = date
         self.row = row
         self.days = days
         self.canCancel = canCancel
         self.canMove = canMove
+        self.signOffFrom = signOffFrom
         self.onDone = onDone
-        _kind = State(initialValue: canCancel ? "cancel" : "move")
+        _kind = State(initialValue: signOffFrom != nil ? "off" : canCancel ? "cancel" : "move")
         _name = State(initialValue: row.text)
     }
 
     private var kinds: [(String, String)] {
-        (canCancel ? [("cancel", "Zrušit")] : []) + (canMove ? [("move", "Přesunout")] : [])
+        (signOffFrom != nil ? [("off", "Odepsat se")] : canCancel ? [("cancel", "Zrušit")] : []) + (canMove ? [("move", "Přesunout")] : [])
     }
 
     private struct Option: Identifiable {
@@ -621,9 +773,9 @@ struct ScheduleRequestView: View {
         return days.flatMap { day -> [Option] in
             guard let key = day.dateKey, key >= today else { return [] }
             return day.rows.compactMap { item in
-                guard item.kind == .lesson, let start = item.start, !(key == date && start == row.start),
+                guard item.kind == .lesson || item.kind == .free, let start = item.start, !(key == date && start == row.start),
                       ScheduleModel.canMove(key, start: start) else { return nil }
-                return Option(date: key, start: start, text: item.text)
+                return Option(date: key, start: start, text: item.label)
             }
         }
     }
@@ -631,6 +783,9 @@ struct ScheduleRequestView: View {
     // What the managers read: the picked lesson, or the time written by hand.
     private var wish: String {
         if let target, let option = options.first(where: { $0.id == target }) {
+            let time = "\(Dates.shortDay(option.date)) \(option.start)"
+            if option.text == "Volno" { return "na volný čas \(time)" }
+            if option.text == ScheduleParser.hiddenName { return "prohodit s lekcí \(time)" }
             return String("prohodit s \(option.text) (\(Dates.shortDay(option.date)) \(option.start))".prefix(120))
         }
         return preferred.trimmingCharacters(in: .whitespaces)
@@ -688,9 +843,9 @@ struct ScheduleRequestView: View {
 
     var body: some View {
         BrandSheet(
-            title: canCancel ? "Zrušit nebo přesunout" : "Přesunout lekci",
+            title: signOffFrom != nil ? "Odepsat se nebo přesunout" : canCancel ? "Zrušit nebo přesunout" : "Přesunout lekci",
             subtitle: row.text,
-            primaryTitle: "Odeslat žádost",
+            primaryTitle: kind == "off" ? "Odepsat se z lekce" : "Odeslat žádost",
             primaryDisabled: name.trimmingCharacters(in: .whitespaces).isEmpty || (kind == "move" && wish.isEmpty),
             isWorking: isSending,
             onPrimary: { Task { await send() } }
@@ -710,7 +865,9 @@ struct ScheduleRequestView: View {
                 if kinds.count > 1 {
                     ChoicePills(options: kinds, selection: $kind)
                 }
-                if !canCancel {
+                if kind == "off" {
+                    FieldNote(text: "Lekce se hned uvolní a může si ji zapsat někdo jiný.")
+                } else if !canCancel, signOffFrom == nil {
                     FieldNote(text: "Zrušit lekci už přes rozpis nejde (šlo týden před příjezdem trenéra) – jen po osobní domluvě s organizátorem.")
                 }
                 if kind == "move" {
@@ -724,7 +881,7 @@ struct ScheduleRequestView: View {
                         Text("Kam přesunout")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Theme.ink)
-                        FieldNote(text: "Ťukni na lekci, se kterou by ses prohodil/a, nebo dole napiš jiný čas.")
+                        FieldNote(text: "Ťukni na volný čas nebo na lekci, se kterou by ses prohodil/a, nebo dole napiš jiný čas.")
                         picker
                     }
                     FieldBox(label: options.isEmpty ? "Kam přesunout" : "Nebo jiný čas") {
@@ -737,19 +894,21 @@ struct ScheduleRequestView: View {
             }
             .card()
 
-            VStack(spacing: 14) {
-                FieldBox(label: "Tvoje jméno") {
-                    TextField("jméno", text: $name)
+            if kind != "off" {
+                VStack(spacing: 14) {
+                    FieldBox(label: "Tvoje jméno") {
+                        TextField("jméno", text: $name)
+                    }
+                    FieldBox(label: "Telefon (nepovinné)") {
+                        TextField("abychom se ozvali", text: $phone)
+                            .keyboardType(.phonePad)
+                    }
+                    NoteField(label: "Poznámka", placeholder: "nepovinné", text: $note)
                 }
-                FieldBox(label: "Telefon (nepovinné)") {
-                    TextField("abychom se ozvali", text: $phone)
-                        .keyboardType(.phonePad)
-                }
-                NoteField(label: "Poznámka", placeholder: "nepovinné", text: $note)
-            }
-            .card()
+                .card()
 
-            FieldNote(text: "Lekce platí, dokud ti zrušení nebo přesun nepotvrdíme.")
+                FieldNote(text: "Lekce platí, dokud ti zrušení nebo přesun nepotvrdíme.")
+            }
 
             if let error {
                 ErrorBanner(text: error)
@@ -762,6 +921,12 @@ struct ScheduleRequestView: View {
         defer { isSending = false }
 
         do {
+            if kind == "off", let schedule = signOffFrom {
+                onDone(try await ScheduleModel.changeSignUp("DELETE", schedule: schedule, date: date, start: row.start ?? ""))
+                dismiss()
+                return
+            }
+
             let response = try await API.send(
                 "POST",
                 "/api/rozpis/zadosti",
@@ -778,6 +943,115 @@ struct ScheduleRequestView: View {
                 as: MessageResponse.self
             )
             onDone(response.message ?? "Žádost je odeslaná.")
+            dismiss()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}
+
+// Signs up for a free time of the visiting trainer; the name goes to the
+// schedule right away.
+struct ScheduleSignUpView: View {
+    let schedule: Int
+    let date: String
+    let row: ScheduleRow
+    // Whom the account can sign up with one tap: the couple, one of them, children.
+    let names: [String]
+    let onDone: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var isSending = false
+    @State private var error: String?
+
+    var body: some View {
+        BrandSheet(
+            title: "Zapsat se na lekci",
+            subtitle: "Externí trenér",
+            primaryTitle: "Zapsat se na lekci",
+            primaryDisabled: name.trimmingCharacters(in: .whitespaces).isEmpty,
+            isWorking: isSending,
+            onPrimary: { Task { await send() } }
+        ) {
+            VStack(alignment: .leading, spacing: 6) {
+                Badge(text: "Volno", style: Theme.free)
+                Text("\(row.start ?? "")–\(row.end ?? "")").font(.largeTitle.weight(.heavy).monospacedDigit())
+                Text(Dates.dayTitle(date).capitalized(with: Dates.czech)).font(.subheadline.weight(.semibold))
+            }
+            .foregroundStyle(Theme.free.ink)
+            .padding(18)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.free.background))
+
+            Label("Na lekci přijď \(ScheduleModel.arriveMinutes) minut předem.", systemImage: "clock.fill")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.training.ink)
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 12).fill(Theme.training.background))
+
+            VStack(alignment: .leading, spacing: 14) {
+                if names.count > 1 {
+                    Text("Koho zapsat")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Theme.inkMuted)
+                    ForEach(names, id: \.self) { option in
+                        let isOn = option == name
+
+                        Button {
+                            withAnimation(.snappy) { name = option }
+                        } label: {
+                            HStack(spacing: 12) {
+                                Text(option)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(isOn ? Color.white : Theme.ink)
+                                    .multilineTextAlignment(.leading)
+                                Spacer(minLength: 0)
+                                if isOn {
+                                    Image(systemName: "checkmark").font(.subheadline.weight(.bold)).foregroundStyle(.white)
+                                }
+                            }
+                            .padding(.horizontal, 12)
+                            .frame(minHeight: 44)
+                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(isOn ? Theme.accent : Theme.surface))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .stroke(isOn ? Color.clear : Theme.line, lineWidth: 1)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                FieldBox(label: "Jméno v rozpisu") {
+                    TextField("Jan Novák / Eva Dvořáková", text: $name)
+                        .textInputAutocapitalization(.words)
+                        .autocorrectionDisabled()
+                }
+                FieldNote(text: "Jdete v páru? Napiš obě jména, třeba „Jan Novák / Eva Dvořáková“.")
+            }
+            .card()
+
+            if let error {
+                ErrorBanner(text: error)
+            }
+        }
+        .onAppear {
+            if name.isEmpty { name = names.first ?? "" }
+        }
+    }
+
+    private func send() async {
+        isSending = true
+        defer { isSending = false }
+
+        do {
+            onDone(try await ScheduleModel.changeSignUp(
+                "POST",
+                schedule: schedule,
+                date: date,
+                start: row.start ?? "",
+                name: name.trimmingCharacters(in: .whitespaces)
+            ))
             dismiss()
         } catch {
             self.error = error.localizedDescription

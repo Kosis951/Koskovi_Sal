@@ -6,7 +6,7 @@ import SwiftUI
 // explains it. The steps are in navod/navod.json (TourSteps.swift).
 
 enum TourTarget: String, Hashable {
-    case hallStatus, calendarCard, dayCard, lessons, scheduleMine, market, info, settings, partner
+    case hallStatus, calendarCard, dayCard, lessons, scheduleMine, scheduleSignup, market, info, settings, partner
 }
 
 struct TourStep {

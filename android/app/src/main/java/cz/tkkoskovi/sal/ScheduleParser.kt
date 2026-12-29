@@ -12,11 +12,17 @@ import kotlin.math.abs
 //   10:00–10:45 – Bílý
 //   13:00–13:45 – Oběd
 //   18:00-19:00 - GROUP
-enum class RowKind { Pause, Group, Lesson, Note }
+//   19:00–19:45 – volno
+enum class RowKind { Pause, Group, Lesson, Free, Note }
 
 data class ScheduleRow(val kind: RowKind, val start: String?, val end: String?, val text: String) {
     // "GROUP" is called a seminar ("GROUP LAT" → "Seminář LAT").
-    val label: String get() = if (kind == RowKind.Group) ScheduleParser.groupWord.replace(text, "Seminář") else text
+    val label: String
+        get() = when (kind) {
+            RowKind.Group -> ScheduleParser.groupWord.replace(text, "Seminář")
+            RowKind.Free -> "Volno"
+            else -> text
+        }
 }
 
 data class ScheduleDay(
@@ -32,6 +38,10 @@ object ScheduleParser {
     private val breakWords = Regex("oběd|obed|coffee|káva|kafe|pauza|přestávka|prestavka|break|svačina", options)
     private val groupWords = Regex("group|skupin|semin[aá][rř]", options)
     val groupWord = Regex("""\bgroup\b""", options)
+    private val freeWords = Regex("voln[oýáéi]|free|[-–—]|", options)
+
+    // What the web writes instead of the others' names until the first day.
+    const val hiddenName = "obsazeno"
 
     // `todayKey` picks the year for dates written without one: the one that
     // puts the date closest to today.
@@ -63,6 +73,7 @@ object ScheduleParser {
             if (time != null && values != null && values[0] < 24 && values[1] < 60 && values[2] < 24 && values[3] < 60) {
                 val text = time.groupValues[5].trim()
                 val kind = when {
+                    freeWords.matches(text) -> RowKind.Free
                     breakWords.containsMatchIn(text) -> RowKind.Pause
                     groupWords.containsMatchIn(text) -> RowKind.Group
                     else -> RowKind.Lesson

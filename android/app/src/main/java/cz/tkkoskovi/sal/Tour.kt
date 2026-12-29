@@ -77,7 +77,7 @@ import kotlin.math.roundToInt
 // in the iPhone app: it goes through the tabs, darkens the screen around one
 // thing at a time and explains it, on made-up data.
 
-enum class TourTarget { HallStatus, CalendarCard, DayCard, Lessons, ScheduleMine, Market, Info, Settings, Partner }
+enum class TourTarget { HallStatus, CalendarCard, DayCard, Lessons, ScheduleMine, ScheduleSignup, Market, Info, Settings, Partner }
 
 data class TourStep(
     // The screen, by its web address.

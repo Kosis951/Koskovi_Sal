@@ -1,10 +1,12 @@
 import { normalizeUsername, readStoredAdminUsersSync, type StoredAdminUser } from "@/lib/auth";
 import { getPartnerMap } from "@/lib/partners-db";
-import { rowBelongsTo, type ScheduleDay } from "@/lib/public-schedule";
+import { nameKey, rowBelongsTo, type ScheduleDay } from "@/lib/public-schedule";
+import { getSignupAccounts } from "@/lib/schedule-signups-db";
 
 // Whose lessons are in the visiting trainer's schedule. A row ("Novák /
 // Dvořáková") is a dancer's when:
 // - it has the name they wrote in their profile (scheduleName), or
+// - they signed up for it themselves, or
 // - it has their surname – and among namesakes also their first name or its
 //   initial ("J. Novák") – and they confirmed once that such rows are theirs;
 // and it is also their accepted partner's.
@@ -54,9 +56,29 @@ export function matchByName(text: string, users: StoredAdminUser[]) {
   return found;
 }
 
+// Whether a row is somebody's without an account, by their name: the surname
+// alone is enough, with a first name or an initial next to it that has to fit.
+export function isNamed(text: string, name: string) {
+  const [first, ...rest] = fold(name).split(/\s+/);
+  const last = rest.at(-1) ?? first;
+
+  return people(text).some((person) => {
+    const words = fold(person).split(/[^\p{L}]+/u).filter(Boolean);
+    const others = words.filter((word) => word !== last);
+
+    return others.length < words.length && (others.length === 0 || others.some((word) => word[0] === first[0]));
+  });
+}
+
 // Accounts (login names) the row belongs to, partners included.
-export function rowOwners(text: string, users = readStoredAdminUsersSync(), partners = getPartnerMap()) {
+export function rowOwners(
+  text: string,
+  users = readStoredAdminUsersSync(),
+  partners = getPartnerMap(),
+  signups = getSignupAccounts(),
+) {
   const byName = matchByName(text, users);
+  const signed = signups.get(nameKey(text));
   const owners = new Set<string>();
 
   for (const user of users) {
@@ -67,7 +89,7 @@ export function rowOwners(text: string, users = readStoredAdminUsersSync(), part
     const own = user.scheduleName?.trim() ? rowBelongsTo(text, user.scheduleName) : false;
     const linked = user.scheduleLink === "confirmed" && byName.has(user.username);
 
-    if (own || linked) {
+    if (own || linked || signed?.has(normalizeUsername(user.username))) {
       owners.add(user.username);
       const partner = partners.get(normalizeUsername(user.username));
       if (partner) {
@@ -83,13 +105,14 @@ export function rowOwners(text: string, users = readStoredAdminUsersSync(), part
 export function myLessonKeys(username: string, days: ScheduleDay[]) {
   const users = readStoredAdminUsersSync();
   const partners = getPartnerMap();
+  const signups = getSignupAccounts();
   const key = normalizeUsername(username);
   const keys: string[] = [];
 
   for (const day of days) {
     for (const row of day.rows) {
       if (row.kind === "lesson" && row.start && day.dateKey) {
-        const owners = rowOwners(row.text, users, partners);
+        const owners = rowOwners(row.text, users, partners, signups);
         if ([...owners].some((owner) => normalizeUsername(owner) === key)) {
           keys.push(`${day.dateKey}|${row.start}`);
         }
@@ -110,9 +133,14 @@ export function linkSuggestion(username: string, days: ScheduleDay[]) {
     return null;
   }
 
+  // What they signed up for is theirs without asking.
+  const signups = getSignupAccounts();
+
   for (const day of days) {
     for (const row of day.rows) {
-      if (row.kind === "lesson" && matchByName(row.text, users).has(user.username)) {
+      const isSigned = signups.get(nameKey(row.text))?.has(normalizeUsername(user.username));
+
+      if (row.kind === "lesson" && !isSigned && matchByName(row.text, users).has(user.username)) {
         return row.text;
       }
     }

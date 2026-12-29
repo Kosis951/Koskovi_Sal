@@ -19,6 +19,7 @@ import {
 } from "@/lib/push";
 import { getRelayUrl } from "@/lib/push-relay";
 import { closedTitle, isClosedBooking, type Booking } from "@/lib/schedule";
+import { getSignupAccounts } from "@/lib/schedule-signups-db";
 
 // When the morning summary goes out, and after which hour changes to today
 // are no longer announced (the hall closes at 22:00 at the latest).
@@ -185,6 +186,7 @@ async function checkLessons(now: PragueNow) {
 
   const users = readStoredAdminUsersSync();
   const partners = getPartnerMap();
+  const signups = getSignupAccounts();
 
   // Every published schedule (more trainers can come at once).
   for (const { days, schedule } of getPublishedScheduleDays(now.dateKey)) {
@@ -202,7 +204,7 @@ async function checkLessons(now: PragueNow) {
       }
 
       // The dancers whose lesson it is (their name, or confirmed surname, and partners).
-      const owners = new Set([...rowOwners(row.text, users, partners)].map(normalizeUsername));
+      const owners = new Set([...rowOwners(row.text, users, partners, signups)].map(normalizeUsername));
       const due = devices.filter(
         (device) =>
           owners.has(normalizeUsername(device.username!)) && !readPushState(lessonKey(device.token, now.dateKey, row.start!)),

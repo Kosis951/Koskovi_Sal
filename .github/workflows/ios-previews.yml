@@ -122,6 +122,11 @@ jobs:
           shot 15-docasny-ucet -tab info -part guest
           shot 15-docasny-ucet-ucet -tab account -part guest
           shot 12-rozpis-casy -tab admin -open admin-plan -part settings
+          shot 16-externi -tab schedule
+          shot 16-externi-zapis -tab schedule -open signup
+          shot 16-externi-pruvodce -open tour -part scheduleSignup
+          shot 17-sprava-rozpis -tab admin -open admin-schedule
+          shot 17-sprava-rozpis-casy -tab admin -open admin-schedule -part slots
           for part in days trainers price places meals info cancel publish; do
             shot "10-upravit-$part" -tab admin -open admin-edit -part "$part"
           done

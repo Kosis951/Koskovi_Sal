@@ -1,5 +1,6 @@
 import { getDb } from "@/lib/db";
 import { parseSchedule, type ScheduleDay } from "@/lib/public-schedule";
+import { deleteSignupsOf } from "@/lib/schedule-signups-db";
 
 // The visiting trainers' schedules (see public-schedule.ts for their text
 // format). There can be more of them at once, each with its own trainer.
@@ -7,27 +8,44 @@ export type PublicSchedule = {
   body: string;
   // The blocks in the hall calendar cancel regular trainings at that time.
   cancelTrainings: boolean;
+  // Until the first day others see only their own lessons, not whose the rest are.
+  hideNames: boolean;
   id: number;
   published: boolean;
   // When it was last made public.
   publishedAt?: string;
+  // People sign up for the free times by themselves (schedule-signup.ts).
+  signup: boolean;
+  // The most lessons of one of them; null: any number.
+  signupLimit: number | null;
   title: string;
   updatedAt?: string;
   updatedBy?: string;
 };
+
+export type PublicScheduleInput = Pick<
+  PublicSchedule,
+  "body" | "cancelTrainings" | "hideNames" | "published" | "signup" | "signupLimit" | "title"
+> & { id?: number };
 
 export const defaultScheduleTitle = "Externí trenér";
 
 type ScheduleRow = {
   body: string;
   cancel_trainings: number;
+  hide_names: number;
   id: number;
   published: number;
   published_at: string | null;
+  signup: number;
+  signup_limit: number | null;
   title: string;
   updated_at: string | null;
   updated_by: string | null;
 };
+
+const columns =
+  "id, title, body, published, published_at, cancel_trainings, signup, signup_limit, hide_names, updated_at, updated_by";
 
 const pragueDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Prague" });
 
@@ -39,9 +57,12 @@ function toSchedule(row: ScheduleRow): PublicSchedule {
   return {
     body: row.body,
     cancelTrainings: row.cancel_trainings === 1,
+    hideNames: row.hide_names === 1,
     id: row.id,
     published: row.published === 1,
     publishedAt: row.published === 1 ? row.published_at ?? undefined : undefined,
+    signup: row.signup === 1,
+    signupLimit: row.signup_limit,
     title: row.title,
     updatedAt: row.updated_at ?? undefined,
     updatedBy: row.updated_by ?? undefined,
@@ -62,9 +83,7 @@ export function scheduleRange(schedule: PublicSchedule, today = todayKey()) {
 export function getPublicSchedules(): PublicSchedule[] {
   const today = todayKey();
   const rows = getDb()
-    .prepare(
-      "SELECT id, title, body, published, published_at, cancel_trainings, updated_at, updated_by FROM public_schedule ORDER BY id",
-    )
+    .prepare(`SELECT ${columns} FROM public_schedule ORDER BY id`)
     .all() as ScheduleRow[];
   const ranked = rows.map((row) => {
     const schedule = toSchedule(row);
@@ -93,9 +112,7 @@ export function getPublishedSchedules() {
 
 export function getPublicScheduleById(id: number): PublicSchedule | null {
   const row = getDb()
-    .prepare(
-      "SELECT id, title, body, published, published_at, cancel_trainings, updated_at, updated_by FROM public_schedule WHERE id = ?",
-    )
+    .prepare(`SELECT ${columns} FROM public_schedule WHERE id = ?`)
     .get(id) as ScheduleRow | undefined;
 
   return row ? toSchedule(row) : null;
@@ -111,8 +128,11 @@ export function getPublicSchedule(includeDrafts = false): PublicSchedule {
     (includeDrafts ? all[0] : undefined) ?? {
       body: "",
       cancelTrainings: false,
+      hideNames: false,
       id: 0,
       published: false,
+      signup: false,
+      signupLimit: null,
       title: defaultScheduleTitle,
     }
   );
@@ -134,10 +154,7 @@ export function findScheduleWithLesson(date: string, start: string, today = toda
 
 // Publishing starts the request window; saving changes while published keeps
 // it, unpublishing ends it. Without an id a new schedule is made.
-export function savePublicSchedule(
-  input: { body: string; cancelTrainings: boolean; id?: number; published: boolean; title: string },
-  actor: string,
-): PublicSchedule {
+export function savePublicSchedule(input: PublicScheduleInput, actor: string): PublicSchedule {
   const updatedAt = new Date().toISOString();
   const title = input.title || defaultScheduleTitle;
   const previous = input.id ? getPublicScheduleById(input.id) : null;
@@ -148,6 +165,9 @@ export function savePublicSchedule(
     input.published ? 1 : 0,
     publishedAt ?? null,
     input.cancelTrainings ? 1 : 0,
+    input.signup ? 1 : 0,
+    input.signupLimit,
+    input.hideNames ? 1 : 0,
     updatedAt,
     actor,
   ];
@@ -157,31 +177,30 @@ export function savePublicSchedule(
   if (id) {
     db.prepare(
       `UPDATE public_schedule SET title = ?, body = ?, published = ?, published_at = ?, cancel_trainings = ?,
-         updated_at = ?, updated_by = ? WHERE id = ?`,
+         signup = ?, signup_limit = ?, hide_names = ?, updated_at = ?, updated_by = ? WHERE id = ?`,
     ).run(...values, id);
   } else {
     id = Number(
       db
         .prepare(
-          `INSERT INTO public_schedule (title, body, published, published_at, cancel_trainings, updated_at, updated_by)
-           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO public_schedule (title, body, published, published_at, cancel_trainings, signup, signup_limit,
+             hide_names, updated_at, updated_by)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(...values).lastInsertRowid,
     );
   }
 
-  return {
-    body: input.body,
-    cancelTrainings: input.cancelTrainings,
-    id,
-    published: input.published,
-    publishedAt,
-    title,
-    updatedAt,
-    updatedBy: actor,
-  };
+  return { ...input, id, publishedAt, title, updatedAt, updatedBy: actor };
+}
+
+// Somebody signed up or off: only the text changes.
+export function saveScheduleBody(id: number, body: string) {
+  getDb().prepare("UPDATE public_schedule SET body = ?, updated_at = ? WHERE id = ?").run(body, new Date().toISOString(), id);
 }
 
 export function deletePublicSchedule(id: number) {
+  deleteSignupsOf(id);
+
   return getDb().prepare("DELETE FROM public_schedule WHERE id = ?").run(id).changes > 0;
 }

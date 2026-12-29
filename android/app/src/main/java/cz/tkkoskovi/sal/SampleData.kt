@@ -79,13 +79,15 @@ object SampleData {
         fun label(offset: Long) = Dates.date(day(offset))!!.let { "${it.dayOfMonth}.${it.monthValue}." }
         val body = listOf(
             label(9),
-            "10:00–10:45 – Novák / Dvořáková", "10:45–11:30 – Svoboda / Černá", "11:30–12:15 – Procházka / Veselá",
-            "13:00–13:45 – Oběd", "13:45–14:30 – Novák / Dvořáková", "15:15–15:30 – Coffee break", "18:00–19:00 – GROUP LAT",
+            "10:00–10:45 – Novák / Dvořáková", "10:45–11:30 – Svoboda / Černá", "11:30–12:15 – volno",
+            "13:00–13:45 – Oběd", "13:45–14:30 – Novák / Dvořáková", "14:30–15:15 – volno", "15:15–15:30 – Coffee break", "18:00–19:00 – GROUP LAT",
             label(10),
-            "9:30–10:15 – Kučera / Horáková", "10:15–11:00 – Procházka / Veselá",
+            "9:30–10:15 – Kučera / Horáková", "10:15–11:00 – Procházka / Veselá", "11:00–11:45 – volno",
         ).joinToString("\\n")
         val own = if (mine) ""","mine":["${day(9)}|10:00","${day(9)}|13:45"]""" else ""
-        return """{"body":"$body","published":true,"title":"Externí trenér – Massimo"$own}"""
+        return """{"body":"$body","published":true,"title":"Externí trenér – Massimo"$own,
+            "schedules":[{"id":1,"title":"Externí trenér – Massimo","body":"$body","published":true,"signup":true,"signupLimit":2,"hideNames":false}],
+            "signupNames":["Martin Novák / Tereza Nováková","Tereza Nováková"]}"""
     }
 
     fun info(canEdit: Boolean) = """{"canEdit":$canEdit,

@@ -14,6 +14,16 @@ private struct ScheduleSaved: Decodable {
     let schedule: ScheduleEntry?
 }
 
+private struct SlotsAnswer: Decodable {
+    let added: Int
+    let body: String
+}
+
+private struct SheetsAnswer: Decodable {
+    let sheets: [CampDaySheet]
+    let namelessSheets: [CampDaySheet]?
+}
+
 // The visiting trainer's schedule: plain text as the trainer sends it. The
 // text is edited in its own full-screen window, so the page never scrolls
 // inside the text; saving stays at the bottom of the screen.
@@ -29,7 +39,16 @@ struct AdminScheduleView: View {
     @State private var text = ""
     @State private var published = false
     @State private var cancelTrainings = false
+    // People sign up for the free times by themselves (0: as many as they like).
+    @State private var signup = false
+    @State private var signupLimit = 0
+    @State private var hideNames = false
+    // The text as it came from the web: who signs up meanwhile is kept.
+    @State private var base = ""
     @State private var saved: ScheduleDraftState?
+    @State private var isAddingSlots = false
+    @State private var isPrinting = false
+    @State private var sheets: CampDaySheets?
     @State private var isSaving = false
     @State private var isEditingText = false
     @State private var showsPreview = false
@@ -40,8 +59,14 @@ struct AdminScheduleView: View {
 
     private var isLoaded: Bool { saved != nil }
     private var current: ScheduleDraftState {
-        ScheduleDraftState(title: title, text: text, published: published, cancelTrainings: cancelTrainings)
+        ScheduleDraftState(
+            title: title, text: text, published: published, cancelTrainings: cancelTrainings,
+            signup: signup, signupLimit: signupLimit, hideNames: hideNames
+        )
     }
+    // An older web does not know signing up yet.
+    private var knowsSignup: Bool { hasList && (entries.isEmpty || entries.contains { $0.signup != nil }) }
+    private var freeCount: Int { days.reduce(0) { $0 + $1.rows.filter { $0.kind == .free }.count } }
     private var hasChanges: Bool { saved != nil && saved != current }
     private var days: [ScheduleDay] { ScheduleParser.parse(text, todayKey: Dates.todayKey()) }
     private var lessonCount: Int { days.reduce(0) { $0 + $1.rows.filter { $0.kind == .lesson }.count } }
@@ -54,7 +79,7 @@ struct AdminScheduleView: View {
 
                 if saved?.published == true, session.canEditNews {
                     Button {
-                        announcing = .schedule(title: title.trimmingCharacters(in: .whitespaces))
+                        announcing = .schedule(title: title.trimmingCharacters(in: .whitespaces), signup: saved?.signup == true)
                     } label: {
                         Label("Oznámit lidem v Info", systemImage: "megaphone")
                     }
@@ -87,9 +112,29 @@ struct AdminScheduleView: View {
                 .card()
                 .disabled(!isLoaded)
 
+                if knowsSignup {
+                    signupCard.disabled(!isLoaded)
+                }
+
                 Button { isEditingText = true } label: { textCard }
                     .buttonStyle(.plain)
                     .disabled(!isLoaded)
+
+                if knowsSignup {
+                    Button { isAddingSlots = true } label: {
+                        Label("Vypsat volné časy", systemImage: "calendar.badge.plus")
+                    }
+                    .buttonStyle(SecondaryButtonStyle())
+                    .disabled(!isLoaded)
+
+                    if days.contains(where: { $0.dateKey != nil && !$0.rows.isEmpty }) {
+                        Button { Task { await makeSheets() } } label: {
+                            if isPrinting { ProgressView() } else { Label("Rozpis k tisku (PDF)", systemImage: "printer") }
+                        }
+                        .buttonStyle(SecondaryButtonStyle())
+                        .disabled(isPrinting)
+                    }
+                }
 
                 if !days.isEmpty {
                     DisclosureGroup(isExpanded: $showsPreview) {
@@ -153,6 +198,67 @@ struct AdminScheduleView: View {
         .sheet(isPresented: $isEditingText) {
             ScheduleTextEditor(text: $text)
         }
+        .sheet(isPresented: $isAddingSlots) {
+            ScheduleSlotsView(text: $text)
+        }
+        .sheet(item: $sheets) { sheets in
+            CampPlanSheetView(sheets: sheets)
+        }
+    }
+
+    private var limitOptions: [(String, String)] {
+        let counts: [Int] = Set([1, 2, 3, 4, 5, 6, 8, 10, max(signupLimit, 1)]).sorted()
+        return [("0", "Bez omezení")] + counts.map { (String($0), String($0)) }
+    }
+
+    private var signupCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ToggleCard(
+                title: "Lidé se zapisují sami",
+                detail: "U volných časů uvidí Zapsat se, jméno se do rozpisu doplní samo. Potřebují účet. Odepsat se můžou do týdne před prvním dnem, potom jen do hodiny po zápisu.",
+                // Before the first day nobody is to compare who has how many.
+                isOn: Binding(get: { signup }, set: { isOn in
+                    withAnimation { signup = isOn }
+                    if isOn { hideNames = true }
+                })
+            )
+            if signup {
+                MenuField(
+                    label: "Nejvíc lekcí na jednoho (pár se počítá jako jeden)",
+                    options: limitOptions,
+                    selection: Binding(get: { "\(signupLimit)" }, set: { signupLimit = Int($0) ?? 0 })
+                )
+            }
+            ToggleCard(
+                title: "Skrýt jména ostatních do prvního dne",
+                detail: "Každý uvidí svoje lekce a volné časy, u ostatních jen „obsazeno“. První den se ukáže celý rozpis. Ty vidíš jména pořád.",
+                isOn: $hideNames
+            )
+            if signup, freeCount + lessonCount > 0 {
+                HStack(spacing: 8) {
+                    Badge(text: "Obsazeno \(lessonCount) z \(freeCount + lessonCount)", style: Theme.training)
+                    Badge(text: "Volných \(freeCount)", style: Theme.free)
+                }
+            }
+        }
+        .card()
+    }
+
+    // The web draws the pages, with who has signed up since this was opened.
+    private func makeSheets() async {
+        isPrinting = true
+        defer { isPrinting = false }
+
+        do {
+            var body: [String: Any] = ["base": base, "body": text, "title": title.trimmingCharacters(in: .whitespaces)]
+            if let selectedID { body["id"] = selectedID }
+            let answer = try await API.send("POST", "/api/rozpis/tisk", body: body, as: SheetsAnswer.self)
+            let name = title.trimmingCharacters(in: .whitespaces)
+            sheets = CampDaySheets(sheets: answer.sheets, nameless: answer.namelessSheets ?? [], title: name.isEmpty ? "Externí trenér" : name)
+            error = nil
+        } catch {
+            self.error = error.localizedDescription
+        }
     }
 
     private var textCard: some View {
@@ -175,6 +281,9 @@ struct AdminScheduleView: View {
                 HStack(spacing: 8) {
                     Badge(text: days.count == 1 ? "1 den" : "\(days.count) dní", style: Theme.training)
                     Badge(text: "\(lessonCount) lekcí", style: Theme.event)
+                    if freeCount > 0 {
+                        Badge(text: "\(freeCount) volných", style: Theme.free)
+                    }
                 }
             }
         }
@@ -256,10 +365,22 @@ struct AdminScheduleView: View {
         text = entry?.body ?? ""
         published = entry?.published ?? false
         cancelTrainings = entry?.cancelTrainings ?? false
+        signup = entry?.signup ?? false
+        signupLimit = entry?.signupLimit ?? 0
+        hideNames = entry?.hideNames ?? false
+        base = text
         saved = current
     }
 
     private func load(select id: Int? = nil) async {
+        if Demo.isOn {
+            hasList = true
+            entries = Demo.schedule.schedules ?? []
+            open(entries.first)
+            isAddingSlots = Demo.part == "slots"
+            return
+        }
+
         do {
             let draft = try await API.get("/api/rozpis", as: ScheduleDraft.self)
             if let list = draft.schedules {
@@ -308,6 +429,12 @@ struct AdminScheduleView: View {
             if hasList {
                 body["id"] = selectedID.map { $0 as Any } ?? "new"
             }
+            if knowsSignup {
+                body["base"] = base
+                body["signup"] = signup
+                body["signupLimit"] = signupLimit > 0 ? signupLimit as Any : NSNull()
+                body["hideNames"] = hideNames
+            }
             let response = try await API.send("PUT", "/api/rozpis", body: body, as: ScheduleSaved.self)
             saved = current
             notice = response.message ?? "Uloženo."
@@ -326,6 +453,91 @@ private struct ScheduleDraftState: Equatable {
     let text: String
     let published: Bool
     let cancelTrainings: Bool
+    let signup: Bool
+    let signupLimit: Int
+    let hideNames: Bool
+}
+
+// When the trainer teaches → free times written into the schedule's text, day
+// by day.
+private struct ScheduleSlotsView: View {
+    private static let lengths: [(String, String)] = stride(from: 20, through: 120, by: 5).map { (String($0), "\($0) minut") }
+
+    @Binding var text: String
+    @State private var date = Date()
+    @State private var from = "10:00"
+    @State private var to = "18:00"
+    @State private var minutes = 45
+    @State private var hasPause = true
+    @State private var pauseFrom = "13:00"
+    @State private var pauseTo = "14:00"
+    @State private var isWorking = false
+    @State private var notice: String?
+    @State private var error: String?
+
+    var body: some View {
+        BrandSheet(
+            title: "Vypsat volné časy",
+            subtitle: "Od kdy do kdy trenér učí",
+            primaryTitle: "Přidat časy do rozpisu",
+            primaryDisabled: from >= to,
+            isWorking: isWorking,
+            onPrimary: { Task { await add() } }
+        ) {
+            if let notice { NoticeBanner(text: notice) }
+            if let error { ErrorBanner(text: error) }
+
+            VStack(spacing: 14) {
+                DateField(label: "Den", date: $date, from: Date())
+                HStack(spacing: 12) {
+                    TimeField(label: "Od", selection: $from)
+                    TimeField(label: "Do", selection: $to)
+                }
+                MenuField(
+                    label: "Délka lekce",
+                    options: Self.lengths,
+                    selection: Binding(get: { "\(minutes)" }, set: { minutes = Int($0) ?? 45 })
+                )
+            }
+            .card()
+
+            VStack(spacing: 14) {
+                ToggleCard(title: "Pauza na oběd", isOn: $hasPause)
+                if hasPause {
+                    HStack(spacing: 12) {
+                        TimeField(label: "Pauza od", selection: $pauseFrom)
+                        TimeField(label: "Pauza do", selection: $pauseTo)
+                    }
+                }
+            }
+            .card()
+
+            FieldNote(text: "Časy se rozepíšou do textu rozpisu. Můžeš přidat víc dní za sebou, potom rozpis ulož.")
+        }
+    }
+
+    private func add() async {
+        isWorking = true
+        defer { isWorking = false }
+
+        do {
+            let key = Dates.key(date)
+            var body: [String: Any] = ["body": text, "date": key, "from": from, "minutes": minutes, "to": to]
+            if hasPause, pauseFrom < pauseTo {
+                body["pauseFrom"] = pauseFrom
+                body["pauseTo"] = pauseTo
+            }
+            let answer = try await API.send("POST", "/api/rozpis/casy", body: body, as: SlotsAnswer.self)
+            text = answer.body
+            notice = "\(Dates.shortDay(key)): volných časů přidáno \(answer.added)."
+            error = nil
+            // The next day, usually with the same hours.
+            if let next = Dates.date(Dates.addDays(1, to: key)) { date = next }
+        } catch {
+            notice = nil
+            self.error = error.localizedDescription
+        }
+    }
 }
 
 // The schedule's text on the whole screen: only the text scrolls here.
@@ -337,7 +549,7 @@ private struct ScheduleTextEditor: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                Text("Řádek s datem (5.11.) začíná den, „10:00–10:45 – Jméno“ je lekce. Oběd a pauza se poznají, GROUP je seminář.")
+                Text("Řádek s datem (5.11.) začíná den, „10:00–10:45 – Jméno“ je lekce, „10:00–10:45 – volno“ volný čas. Oběd a pauza se poznají, GROUP je seminář.")
                     .font(.caption)
                     .foregroundStyle(Theme.inkMuted)
                     .frame(maxWidth: .infinity, alignment: .leading)
