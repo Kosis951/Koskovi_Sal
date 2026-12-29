@@ -172,7 +172,7 @@ enum Demo {
         return InfoOverview(
             announcements: [
                 Announcement(id: "a1", title: "Je tu rozpis externího trenéra", body: "Massimo přijede za týden. Podívej se, kdy máš lekci.", kind: "schedule", audience: "all", pinned: true, createdAt: posted(0.1)),
-                Announcement(id: "a2", title: "Vánoční provoz sálu", body: "Mezi svátky je sál otevřený každý den od 10:30.", kind: "hall", audience: "all", pinned: false, createdAt: posted(3)),
+                Announcement(id: "a2", title: "Vánoční provoz sálu", body: "Mezi svátky je sál otevřený každý den od 10:30.", kind: "hall", audience: "all", pinned: false, createdAt: posted(3), link: AnnouncementLink(label: "Celý provoz na webu", url: "https://tkkoskovi.cz/")),
             ],
             canEdit: false,
             schedule: InfoSchedule(title: "Externí trenér – Massimo", from: day(9), to: day(10)),
@@ -181,7 +181,8 @@ enum Demo {
             planned: [
                 PlannedItem(title: "Seminář LAT s Marií", from: day(13), to: day(13), label: "Seminář"),
                 PlannedItem(title: "Zimní soustředění", from: day(20), to: day(22), label: "Přihlášky jsou spuštěné", link: "/soustredeni/zima"),
-            ]
+            ],
+            links: true
         )
     }
 

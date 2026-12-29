@@ -17,13 +17,14 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     return auth.error;
   }
 
-  const input = parseAnnouncement(await request.json().catch(() => null));
+  const { id } = await context.params;
+  const input = parseAnnouncement(await request.json().catch(() => null), readAnnouncement(id));
 
   if (typeof input === "string") {
     return NextResponse.json({ message: input }, { status: 400 });
   }
 
-  const announcement = updateAnnouncement((await context.params).id, input);
+  const announcement = updateAnnouncement(id, input);
 
   if (announcement) {
     logAdminAction(auth.access.username, "info.update", input.title);

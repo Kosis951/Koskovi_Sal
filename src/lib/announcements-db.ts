@@ -2,11 +2,15 @@ import { randomUUID } from "node:crypto";
 import {
   announcementKinds,
   audienceOf,
+  defaultLinkLabel,
   maxAnnouncementBodyLength,
   maxAnnouncementTitleLength,
   lessonOptions,
+  linkAsText,
+  parseAnnouncementLink,
   parsePollOptions,
   type Announcement,
+  type AnnouncementLink,
   type PollSpec,
   type AnnouncementAudience,
   type AnnouncementKind,
@@ -36,6 +40,8 @@ type Row = {
   created_at: string;
   id: string;
   kind: string;
+  link_label: string | null;
+  link_url: string | null;
   pinned: number;
   poll: string | null;
   poll_closed_at: string | null;
@@ -47,6 +53,9 @@ export type AnnouncementInput = {
   audience: AnnouncementAudience;
   body: string;
   kind: AnnouncementKind;
+  // null: none; undefined (an app that does not know links yet): the stored
+  // one stays when editing.
+  link?: AnnouncementLink | null;
   pinned: boolean;
   // The vote's options or { lessons: max }; null: none; undefined (an app
   // that does not know votes yet): the stored one stays when editing.
@@ -86,6 +95,7 @@ function fromRow(row: Row, viewer?: PollViewer): Announcement {
     createdAt: row.created_at,
     id: row.id,
     kind: announcementKinds.find((item) => item.value === row.kind)?.value ?? "info",
+    ...(row.link_url && { link: { label: row.link_label ?? defaultLinkLabel, url: row.link_url } }),
     pinned: row.pinned === 1,
     ...(spec && {
       poll: { ...pollOf(row.id, spec.options, viewer, spec.lessons), ...(row.poll_closed_at && { closed: true }) },
@@ -150,11 +160,34 @@ function pollOf(id: string, options: string[], viewer?: PollViewer, lessons?: nu
   };
 }
 
+// For apps that do not know the link's button: the link ends the text.
+export function withLinkInText({ link, ...item }: Announcement): Announcement {
+  return link ? { ...item, body: [item.body, linkAsText(link)].filter(Boolean).join("\n\n") } : item;
+}
+
 // The sent announcement, checked; a string says what is wrong with it.
-export function parseAnnouncement(value: unknown): AnnouncementInput | string {
+// `stored`: the one being changed.
+export function parseAnnouncement(value: unknown, stored?: Announcement | null): AnnouncementInput | string {
   const input = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
   const title = typeof input.title === "string" ? input.title.replace(/\s+/g, " ").trim() : "";
-  const body = typeof input.body === "string" ? input.body.replace(/\r\n?/g, "\n").trim() : "";
+  let body = typeof input.body === "string" ? input.body.replace(/\r\n?/g, "\n").trim() : "";
+  let link = input.link === undefined ? undefined : parseAnnouncementLink(input.link);
+
+  if (typeof link === "string") {
+    return link;
+  }
+
+  // An app that does not know links has it in the text: left there, it stays
+  // the button; changed or deleted, the text is as sent.
+  if (link === undefined && stored?.link) {
+    const text = linkAsText(stored.link);
+
+    if (body === text || body.endsWith(`\n${text}`)) {
+      body = body.slice(0, -text.length).trim();
+    } else {
+      link = null;
+    }
+  }
 
   if (!title) {
     return "Vyplň nadpis.";
@@ -178,6 +211,7 @@ export function parseAnnouncement(value: unknown): AnnouncementInput | string {
     audience: audienceOf(input.audience),
     body,
     kind: announcementKinds.find((item) => item.value === input.kind)?.value ?? "info",
+    link,
     pinned: input.pinned === true,
     poll,
     title,
@@ -217,8 +251,8 @@ export function addAnnouncement(input: AnnouncementInput, actor: string): Announ
 
   getDb()
     .prepare(
-      `INSERT INTO announcements (id, title, body, kind, audience, pinned, poll, created_by, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO announcements (id, title, body, kind, audience, pinned, poll, link_url, link_label, created_by, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       id,
@@ -228,6 +262,8 @@ export function addAnnouncement(input: AnnouncementInput, actor: string): Announ
       input.audience,
       input.pinned ? 1 : 0,
       input.poll ? JSON.stringify(input.poll) : null,
+      input.link?.url ?? null,
+      input.link?.label ?? null,
       actor,
       new Date().toISOString(),
     );
@@ -242,6 +278,14 @@ export function updateAnnouncement(id: string, input: AnnouncementInput) {
     db.prepare(
       "UPDATE announcements SET title = ?, body = ?, kind = ?, audience = ?, pinned = ?, updated_at = ? WHERE id = ?",
     ).run(input.title, input.body, input.kind, input.audience, input.pinned ? 1 : 0, new Date().toISOString(), id);
+
+    if (input.link !== undefined) {
+      db.prepare("UPDATE announcements SET link_url = ?, link_label = ? WHERE id = ?").run(
+        input.link?.url ?? null,
+        input.link?.label ?? null,
+        id,
+      );
+    }
 
     if (input.poll !== undefined) {
       db.prepare("UPDATE announcements SET poll = ? WHERE id = ?").run(input.poll ? JSON.stringify(input.poll) : null, id);

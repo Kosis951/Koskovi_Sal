@@ -25,12 +25,16 @@ export type Announcement = {
   createdAt: string;
   id: string;
   kind: AnnouncementKind;
+  // A button under it that opens a web page.
+  link?: AnnouncementLink;
   pinned: boolean;
   // A vote under it ("Přijdu / Nepřijdu", "Ano / Ne"…).
   poll?: AnnouncementPoll;
   title: string;
   updatedAt?: string;
 };
+
+export type AnnouncementLink = { label: string; url: string };
 
 export type AnnouncementPoll = {
   // No more answers (closed by those who write the announcements).
@@ -156,6 +160,44 @@ export type InfoOverview = {
   // Camps and seminars in the next weeks.
   upcoming: Array<{ eventType: string; from: string; title: string; to: string }>;
 };
+
+export const maxLinkLength = 1000;
+export const maxLinkLabelLength = 40;
+export const defaultLinkLabel = "Otevřít odkaz";
+
+// The link as sent; null: none, a string says what is wrong with it. Without
+// "https://" it is added; other schemes, names before "@" and bare words are
+// not web addresses.
+export function parseAnnouncementLink(value: unknown): AnnouncementLink | null | string {
+  const input = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  const typed = typeof input.url === "string" ? input.url.trim() : "";
+  const label = typeof input.label === "string" ? input.label.replace(/\s+/g, " ").trim() : "";
+
+  if (!typed) {
+    return null;
+  }
+
+  if (label.length > maxLinkLabelLength) {
+    return `Text tlačítka může mít nejvýš ${maxLinkLabelLength} znaků.`;
+  }
+
+  const address = /^https?:\/\//i.test(typed) ? typed : `https://${typed}`;
+  const url = URL.canParse(address) ? new URL(address) : null;
+
+  if (!url || url.username || url.password || !/\.[a-z0-9-]{2,}$/i.test(url.hostname)) {
+    return "Odkaz není platná webová adresa, třeba https://tkkoskovi.cz.";
+  }
+
+  return url.href.length > maxLinkLength
+    ? `Odkaz může mít nejvýš ${maxLinkLength} znaků.`
+    : { label: label || defaultLinkLabel, url: url.href };
+}
+
+// The link as the last line of the text, for apps that do not know the button
+// (web addresses in the text open there).
+export function linkAsText(link: AnnouncementLink) {
+  return `${link.label}: ${link.url}`;
+}
 
 export const maxAnnouncementTitleLength = 80;
 export const maxAnnouncementBodyLength = 2000;
