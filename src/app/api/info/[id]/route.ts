@@ -18,7 +18,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
   }
 
   const { id } = await context.params;
-  const input = parseAnnouncement(await request.json().catch(() => null), readAnnouncement(id));
+  const input = await parseAnnouncement(await request.json().catch(() => null), readAnnouncement(id));
 
   if (typeof input === "string") {
     return NextResponse.json({ message: input }, { status: 400 });

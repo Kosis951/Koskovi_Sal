@@ -53,6 +53,7 @@ import {
   type AnnouncementKind,
   type AnnouncementLink,
   type AnnouncementPoll,
+  type AnnouncementTrainer,
   type InfoOverview,
 } from "@/lib/announcements";
 import type { CampTeaching, CampTimetableLink } from "@/lib/camps";
@@ -106,6 +107,8 @@ type Draft = {
   poll: PollSpec | null;
   push: boolean;
   title: string;
+  // Whose lessons it opens (the account; empty: the trainers).
+  trainer: string;
 };
 
 const emptyDraft: Draft = {
@@ -117,6 +120,7 @@ const emptyDraft: Draft = {
   poll: null,
   push: true,
   title: "",
+  trainer: "",
 };
 
 // /info: what goes on in the club, with announcements from its managers.
@@ -259,6 +263,7 @@ export function InfoPage({
                                 link: item.link ?? emptyDraft.link,
                                 poll: item.poll?.lessons ? { lessons: item.poll.lessons } : (item.poll?.options ?? null),
                                 push: false,
+                                trainer: item.trainer?.trainer ?? "",
                               })
                             }
                             type="button"
@@ -369,6 +374,7 @@ export function InfoPage({
           <AnnouncementForm
             initial={draft}
             key={draft.id ?? "new"}
+            trainers={overview.trainers ?? []}
             onSaved={(text) => {
               setDraft(null);
               setNotice({ ok: true, text });
@@ -465,7 +471,7 @@ function withLinks(text: string) {
 
 function AnnouncementCard({ actions, isSignedIn, item }: { actions: ReactNode; isSignedIn: boolean; item: Announcement }) {
   const Icon = kindIcons[item.kind];
-  const href = announcementHref(item.kind);
+  const href = announcementHref(item);
 
   return (
     <article className={`rounded-xl border bg-surface p-4 sm:p-5 ${item.pinned ? "border-accent" : "border-line"}`}>
@@ -492,29 +498,47 @@ function AnnouncementCard({ actions, isSignedIn, item }: { actions: ReactNode; i
           {withLinks(item.body)}
         </p>
       ) : null}
-      {item.link ? (
-        <a
-          className={`${buttonSecondary} mt-3 h-auto min-h-10 max-w-full py-2 text-center`}
-          href={item.link.url}
-          rel="noreferrer noopener"
-          target="_blank"
-        >
-          <span className="min-w-0 [overflow-wrap:anywhere]">{item.link.label}</span>
-          <ExternalLink className="shrink-0" size={15} />
-        </a>
-      ) : null}
       {item.poll ? <PollBlock id={item.id} initial={item.poll} isSignedIn={isSignedIn} /> : null}
-      {href !== "/info" ? (
-        <Link className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-accent hover:underline" href={href}>
-          {item.kind === "schedule" ? "Otevřít rozpis" : item.kind === "lessons" ? "Otevřít lekce" : item.kind === "camp" ? "Přihlášky na soustředění" : "Otevřít kalendář"}
-          <ChevronRight size={15} />
-        </Link>
+      {item.link || href !== "/info" ? (
+        <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2.5">
+          {item.link ? (
+            <a
+              className={`${buttonSecondary} h-auto min-h-10 max-w-full py-2 text-center`}
+              href={item.link.url}
+              rel="noreferrer noopener"
+              target="_blank"
+            >
+              <span className="min-w-0 [overflow-wrap:anywhere]">{item.link.label}</span>
+              <ExternalLink className="shrink-0" size={15} />
+            </a>
+          ) : null}
+          {href !== "/info" ? (
+            <Link className="inline-flex items-center gap-1 text-sm font-semibold text-accent hover:underline" href={href}>
+              {item.kind === "schedule"
+                ? "Otevřít rozpis"
+                : item.kind === "lessons"
+                  ? `Otevřít lekce${item.trainer ? `: ${item.trainer.name}` : ""}`
+                  : item.kind === "camp"
+                    ? "Přihlášky na soustředění"
+                    : "Otevřít kalendář"}
+              <ChevronRight className="shrink-0" size={15} />
+            </Link>
+          ) : null}
+        </div>
       ) : null}
     </article>
   );
 }
 
-function AnnouncementForm({ initial, onSaved }: { initial: Draft; onSaved: (message: string) => void }) {
+function AnnouncementForm({
+  initial,
+  onSaved,
+  trainers,
+}: {
+  initial: Draft;
+  onSaved: (message: string) => void;
+  trainers: AnnouncementTrainer[];
+}) {
   const [draft, setDraft] = useState(initial);
   const [error, setError] = useState("");
   const [isSaving, setIsSaving] = useState(false);
@@ -526,7 +550,7 @@ function AnnouncementForm({ initial, onSaved }: { initial: Draft; onSaved: (mess
     setError("");
 
     try {
-      const { audience, body, id, kind, link, pinned, poll, push, title } = draft;
+      const { audience, body, id, kind, link, pinned, poll, push, title, trainer } = draft;
       const options = Array.isArray(poll) ? poll.map((option) => option.trim()).filter(Boolean) : poll;
       const response = await fetch(id ? `/api/info/${id}` : "/api/info", {
         body: JSON.stringify({
@@ -537,6 +561,7 @@ function AnnouncementForm({ initial, onSaved }: { initial: Draft; onSaved: (mess
           pinned,
           poll: options,
           title,
+          trainer: kind === "lessons" && trainer ? trainer : null,
           ...(id ? {} : { push }),
         }),
         headers: { "Content-Type": "application/json" },
@@ -574,6 +599,19 @@ function AnnouncementForm({ initial, onSaved }: { initial: Draft; onSaved: (mess
           ))}
         </div>
       </div>
+      {draft.kind === "lessons" && trainers.length > 0 ? (
+        <label className="field-label">
+          Čí lekce se otevřou
+          <select className="field-input mt-1" onChange={(event) => set({ trainer: event.target.value })} value={draft.trainer}>
+            <option value="">Všichni trenéři</option>
+            {trainers.map(({ name, trainer }) => (
+              <option key={trainer} value={trainer}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
       <label className="field-label">
         Nadpis
         <input

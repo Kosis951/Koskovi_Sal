@@ -1,5 +1,6 @@
 package cz.tkkoskovi.sal
 
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,11 +32,18 @@ object AppNavigation {
     // public schedule for the others.
     var lessonsSection by mutableStateOf<LessonsSection?>(null)
 
+    // The trainer whose lessons Lekce should open.
+    var trainer by mutableStateOf<String?>(null)
+
     fun open(path: String) {
         when {
             path.startsWith("/burza-lekci") -> lessonsSection = LessonsSection.Market
             path.startsWith("/rozpis") -> lessonsSection = LessonsSection.Schedule
-            path.startsWith("/lekce") -> lessonsSection = LessonsSection.Trainers
+            // "/lekce/<trainer>"
+            path.startsWith("/lekce") -> {
+                lessonsSection = LessonsSection.Trainers
+                path.trim('/').split("/").takeIf { it.size == 2 }?.let { trainer = Uri.decode(it[1]) }
+            }
             // "/soustredeni/<id>", "/soustredeni/<id>/rozpis",
             // "/soustredeni/platba/<token>" or "/soustredeni/trener/<token>"
             path.startsWith("/soustredeni") -> {

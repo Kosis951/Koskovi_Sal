@@ -11,6 +11,7 @@ import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.Campaign
 import android.Manifest
 import android.content.Context
+import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -91,6 +92,8 @@ data class Announcement(
     val poll: AnnouncementPoll? = null,
     // A button under it that opens a web page.
     val link: AnnouncementLink? = null,
+    // With the kind "lessons": whose lessons it opens (null: the trainers).
+    val trainer: TrainerInfo? = null,
 )
 
 @Serializable
@@ -171,6 +174,8 @@ data class InfoOverview(
     val planned: List<PlannedItem>? = null,
     // This web takes links in announcements (false: an older one).
     val links: Boolean = false,
+    // Whose lessons an announcement can open; only for those who write them.
+    val trainers: List<TrainerInfo> = emptyList(),
 ) {
     val plannedItems
         get() = planned ?: upcoming.map {
@@ -182,6 +187,10 @@ class InfoModel(context: Context) {
     companion object {
         // An older web would drop an announcement's link: no field for it.
         var knowsLinks by mutableStateOf(false)
+            private set
+
+        // None: also an older web, which does not take a trainer.
+        var trainers by mutableStateOf<List<TrainerInfo>>(emptyList())
             private set
     }
 
@@ -206,6 +215,7 @@ class InfoModel(context: Context) {
             .onSuccess {
                 overview = it
                 knowsLinks = it.links
+                trainers = it.trainers
                 error = null
             }
             .onFailure { error = it.message }
@@ -236,6 +246,8 @@ data class AnnouncementDraft(
     val pollLessons: Int? = null,
     // A button that opens a web page.
     val link: AnnouncementLink? = null,
+    // Whose lessons it opens (the account; empty: the trainers).
+    val trainer: String = "",
 ) {
     companion object {
         // What Správa → Rozpis offers once the schedule is published.
@@ -345,6 +357,7 @@ fun InfoScreen(model: InfoModel, session: SessionModel) {
                             announcement.poll?.options?.takeIf { announcement.poll.lessons == null },
                             announcement.poll?.lessons,
                             announcement.link,
+                            announcement.trainer?.trainer.orEmpty(),
                         )
                     }),
                     onDelete = if (!canEdit) null else ({ deleting = announcement }),
@@ -528,7 +541,7 @@ private fun AnnouncementCard(
         item.poll?.let { PollSection(item.id, it, isSignedIn) }
         val link = when (item.kind) {
             "schedule" -> "Otevřít rozpis" to "/rozpis"
-            "lessons" -> "Otevřít lekce" to "/lekce"
+            "lessons" -> item.trainer?.let { "Otevřít lekce: ${it.name}" to "/lekce/${Uri.encode(it.trainer)}" } ?: ("Otevřít lekce" to "/lekce")
             // Several camps are right above, among the planned events.
             "camp" -> Camps.camps.singleOrNull()?.let { "Přihláška na soustředění" to "/soustredeni/${it.id}" }
             "hall" -> "Otevřít kalendář" to "/"
@@ -809,6 +822,7 @@ fun AnnouncementSheet(draft: AnnouncementDraft, onDismiss: () -> Unit, onDone: (
     var pollLessons by remember { mutableStateOf(draft.pollLessons) }
     var linkUrl by remember { mutableStateOf(draft.link?.url ?: "") }
     var linkLabel by remember { mutableStateOf(draft.link?.label ?: "") }
+    var trainer by remember { mutableStateOf(draft.trainer) }
     // "none", a preset's index, "own" or "lessons".
     var pollKind by remember {
         mutableStateOf(
@@ -840,6 +854,7 @@ fun AnnouncementSheet(draft: AnnouncementDraft, onDismiss: () -> Unit, onDone: (
                     put("pinned", pinned)
                     put("poll", pollLessons?.let { mapOf("lessons" to it) } ?: poll?.map { it.trim() }?.filter { it.isNotEmpty() })
                     put("title", title.trim())
+                    if (InfoModel.trainers.isNotEmpty()) put("trainer", if (kind == "lessons") trainer else "")
                     if (InfoModel.knowsLinks) {
                         put("link", linkUrl.trim().takeIf { it.isNotEmpty() }?.let { mapOf("label" to linkLabel, "url" to it) })
                     }
@@ -860,6 +875,13 @@ fun AnnouncementSheet(draft: AnnouncementDraft, onDismiss: () -> Unit, onDone: (
     ) {
         Card {
             MenuField("Čeho se týká", announcementKinds, kind) { kind = it }
+            if (kind == "lessons" && InfoModel.trainers.isNotEmpty()) {
+                MenuField(
+                    "Čí lekce se otevřou",
+                    listOf("" to "Všichni trenéři") + InfoModel.trainers.map { it.trainer to it.name },
+                    trainer,
+                ) { trainer = it }
+            }
             Field("Nadpis", title, { title = it }, placeholder = "Je tu rozpis externího trenéra")
             Field("Text (nepovinné)", body, { body = it }, placeholder = "co mají lidé vědět", singleLine = false, minLines = 4)
         }

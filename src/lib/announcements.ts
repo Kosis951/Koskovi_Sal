@@ -31,8 +31,13 @@ export type Announcement = {
   // A vote under it ("Přijdu / Nepřijdu", "Ano / Ne"…).
   poll?: AnnouncementPoll;
   title: string;
+  // With the kind "lessons": whose lessons it opens (none: the trainers).
+  trainer?: AnnouncementTrainer;
   updatedAt?: string;
 };
+
+// The account and the name to show, as in GET /api/lessons.
+export type AnnouncementTrainer = { name: string; trainer: string };
 
 export type AnnouncementLink = { label: string; url: string };
 
@@ -155,6 +160,8 @@ export type InfoOverview = {
   // The visiting trainer's published schedule (until its last day).
   // `signup`: there is one people can sign up for.
   schedule: { from: string; signup?: boolean; title: string; to: string } | null;
+  // Whose lessons an announcement can open; only for those who write them.
+  trainers?: AnnouncementTrainer[];
   // Today in the hall besides the regular trainings.
   today: Array<{ end: string; kind: "block" | "cancelled"; start: string; title: string }>;
   // Camps and seminars in the next weeks.
@@ -202,6 +209,8 @@ export function linkAsText(link: AnnouncementLink) {
 export const maxAnnouncementTitleLength = 80;
 export const maxAnnouncementBodyLength = 2000;
 
-export function announcementHref(kind: AnnouncementKind) {
-  return announcementKinds.find((item) => item.value === kind)?.href ?? "/info";
+export function announcementHref({ kind, trainer }: Pick<Announcement, "kind" | "trainer">) {
+  const href = announcementKinds.find((item) => item.value === kind)?.href ?? "/info";
+
+  return kind === "lessons" && trainer ? `${href}/${encodeURIComponent(trainer.trainer)}` : href;
 }

@@ -100,7 +100,7 @@ object SampleData {
             {"id":"1","title":"Je tu rozpis externího trenéra","body":"Massimo přijede za týden. Podívej se, kdy máš lekci.","kind":"schedule","audience":"all","pinned":true,"createdAt":"${day(0)}T08:00:00.000Z"},
             {"id":"2","title":"Vánoční provoz sálu","body":"Mezi svátky je sál otevřený každý den od 10:30.","kind":"hall","audience":"all","pinned":false,"createdAt":"${day(-3)}T10:00:00.000Z",
                 "link":{"label":"Celý provoz na webu","url":"https://tkkoskovi.cz/"}}],
-        "links":true}"""
+        "links":true,"trainers":[{"name":"Jirka","trainer":"jirka"}]}"""
 
     private fun camp(full: Boolean) = """{"id":"zima","title":"Zimní soustředění","style":"ten","place":"Penzion U Lesa",
         "description":"Tři dny s trenéry, večer společný trénink.",

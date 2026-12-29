@@ -69,6 +69,9 @@ struct LessonsScreen: View {
             .toolbar(.hidden, for: .navigationBar)
             .tourOverlay(.lessons)
             .task(id: session.isSignedIn) { await loadTrainers() }
+            .onChange(of: AppNavigation.shared.pendingTrainer) {
+                if let trainer = pendingTrainer() { choose(trainer) }
+            }
             // The guide shows made-up lessons, then the real again.
             .onChange(of: TourModel.shared.isActive) {
                 if !TourModel.shared.isActive {
@@ -294,6 +297,13 @@ struct LessonsScreen: View {
         Task { await loadCalendar() }
     }
 
+    // Whose lessons an announcement asks for; it waits until the trainers load.
+    private func pendingTrainer() -> String? {
+        guard let wanted = AppNavigation.shared.pendingTrainer, !trainers.isEmpty else { return nil }
+        AppNavigation.shared.pendingTrainer = nil
+        return trainers.first { $0.trainer == wanted }?.trainer
+    }
+
     private func loadTrainers() async {
         guard session.isSignedIn else {
             trainers = []
@@ -310,6 +320,7 @@ struct LessonsScreen: View {
             } else {
                 trainers = try await API.get("/api/lessons", as: TrainersResponse.self).trainers
             }
+            if let trainer = pendingTrainer() { lastTrainer = trainer }
             selected = trainers.first { $0.trainer == lastTrainer }?.trainer ?? trainers.first?.trainer
             error = nil
             await loadCalendar()
