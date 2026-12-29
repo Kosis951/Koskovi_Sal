@@ -1234,6 +1234,23 @@ function roundAccusative(round: string) {
 
 // --- For the apps ---
 
+// "2 tento víkend · 3 další · porotuješ 1×", for the card in Info.
+export function competitionsSummary({ events, international = [], judging = [], upcoming = [] }: WeekendCompetitions) {
+  const mine = [...events, ...upcoming].filter((event) => event.mine).length;
+
+  return (
+    [
+      events.length > 0 && `${events.length} tento víkend`,
+      upcoming.length > 0 && `${upcoming.length} ${upcoming.length < 5 ? "další" : "dalších"}`,
+      mine > 0 && `můj pár ${mine}×`,
+      judging.length > 0 && `porotuješ ${judging.length}×`,
+      international.length > 0 && `v zahraničí ${international.length}`,
+    ]
+      .filter(Boolean)
+      .join(" · ") || "Přihlášky a výsledky párů z klubu"
+  );
+}
+
 export function getWeekendCompetitions(username?: string | null, date = new Date(), canWatch = false): WeekendCompetitions {
   const { from, to } = weekendWindow(date);
   const following = getFollowing(username);

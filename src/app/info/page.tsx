@@ -5,7 +5,7 @@ import { announcementKinds } from "@/lib/announcements";
 import { getInfoOverview } from "@/lib/announcements-db";
 import { getAdminAccess } from "@/lib/auth";
 import { getTeaching, getTimetables } from "@/lib/camp-plan-db";
-import { getWeekendCompetitions } from "@/lib/csts";
+import { competitionsSummary, getWeekendCompetitions } from "@/lib/csts";
 import { can } from "@/lib/permissions";
 
 export const dynamic = "force-dynamic";
@@ -25,7 +25,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ n
     <InfoPage
       // People here only for a camp see the camps alone.
       competitions={
-        can.seeNews(access) ? getWeekendCompetitions(access?.username, new Date(), can.watchCouples(access)) : null
+        can.seeNews(access)
+          ? competitionsSummary(getWeekendCompetitions(access?.username, new Date(), can.watchCouples(access)))
+          : null
       }
       initialSession={access ? { permissions: access.permissions, role: access.role, username: access.username } : null}
       newKind={canEdit ? announcementKinds.find((kind) => kind.value === nove)?.value : undefined}

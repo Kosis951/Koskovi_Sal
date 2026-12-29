@@ -44,7 +44,8 @@ final class InfoModel {
         defer { isLoading = false }
 
         do {
-            let loaded = try await API.get("/api/info", as: InfoOverview.self)
+            // `odkaz`: links in announcements come as such, not in the text.
+            let loaded = try await API.get("/api/info?odkaz=1", as: InfoOverview.self)
             // The guide may have started meanwhile, with its own data.
             guard !TourModel.shared.isActive else { return }
             overview = loaded
@@ -185,6 +186,8 @@ struct InfoScreen: View {
                 async let competitions: Void = CompetitionModel.shared.load()
                 await model.load()
                 model.markSeen()
+                // Only for pictures of these screens (Demo).
+                if Demo.opens == "announcement", let item = model.overview?.announcements.last { editing = AnnouncementDraft(item) }
                 await competitions
             }
             .onDisappear { model.markSeen() }
@@ -364,6 +367,7 @@ private struct AnnouncementCard: View {
     let onDelete: (() -> Void)?
     var onResend: (() -> Void)? = nil
     var isSignedIn = false
+    @Environment(\.openURL) private var openURL
 
     private var icon: String {
         switch item.kind {
@@ -437,6 +441,16 @@ private struct AnnouncementCard: View {
                     .foregroundStyle(Theme.inkMuted)
                     .tint(Theme.accent)
                     .textSelection(.enabled)
+            }
+            if let link = item.link, let url = URL(string: link.url) {
+                Button { openURL(url) } label: {
+                    Label(link.label, systemImage: "arrow.up.right.square")
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 6)
+                }
+                .buttonStyle(SecondaryButtonStyle())
+                .accessibilityHint("Otevře se v prohlížeči")
             }
             if let poll = item.poll {
                 PollSection(id: item.id, poll: poll, isSignedIn: isSignedIn)
@@ -712,6 +726,9 @@ struct AnnouncementDraft: Identifiable {
     var poll: [String]?
     // Interest in lessons instead: the most one may want.
     var pollLessons: Int?
+    // The button's web address (empty: none) and text.
+    var linkURL = ""
+    var linkLabel = ""
 
     init() {}
 
@@ -722,6 +739,8 @@ struct AnnouncementDraft: Identifiable {
         kind = item.kind
         audience = item.audience
         pinned = item.pinned
+        linkURL = item.link?.url ?? ""
+        linkLabel = item.link?.label ?? ""
         if let lessons = item.poll?.lessons {
             pollLessons = lessons
         } else {
@@ -792,6 +811,8 @@ struct AnnouncementEditView: View {
             }
             .card()
 
+            if knowsLinks { linkCard }
+
             pollCard
 
             VStack(alignment: .leading, spacing: 14) {
@@ -823,6 +844,31 @@ struct AnnouncementEditView: View {
                 ErrorBanner(text: error)
             }
         }
+    }
+
+    // An older web would drop the link.
+    private var knowsLinks: Bool { InfoModel.shared.overview?.links == true }
+    private var linkURL: String { draft.linkURL.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private var linkCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            FieldBox(label: "Odkaz na web (nepovinné)") {
+                TextField("https://…", text: $draft.linkURL)
+                    .keyboardType(.URL)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+            }
+            if !linkURL.isEmpty {
+                FieldBox(label: "Text tlačítka") {
+                    TextField("Otevřít odkaz", text: $draft.linkLabel)
+                        .onChange(of: draft.linkLabel) { _, value in
+                            if value.count > 40 { draft.linkLabel = String(value.prefix(40)) }
+                        }
+                }
+            }
+            FieldNote(text: "Pod oznámením se ukáže jako tlačítko a otevře se v prohlížeči.")
+        }
+        .card()
     }
 
     private var pollCard: some View {
@@ -902,6 +948,10 @@ struct AnnouncementEditView: View {
             payload["poll"] = NSNull()
         } else {
             payload["poll"] = options
+        }
+
+        if knowsLinks {
+            payload["link"] = linkURL.isEmpty ? NSNull() as Any : ["label": draft.linkLabel, "url": linkURL]
         }
 
         if isNew {

@@ -1,7 +1,7 @@
 // Generated from navod/navod.json by scripts/navod.mjs, do not edit.
 
 extension HelpTopic {
-    static let version = "1.2.7"
+    static let version = "1.2.8"
 
     static let news: [String] = [
         "Externí trenér: na volný čas v rozpisu se zapíšeš přímo v aplikaci. V Lekcích pod Externí trenér klepni u volného času na Zapsat se a lekce je tvoje. Na lekci přijď 15 minut předem.",
@@ -9,20 +9,8 @@ extension HelpTopic {
         "Externí trenér: rodič zapíše i svoje děti, které má u účtu v poli Děti, a v rozpisu uvidí jejich lekce.",
         "Správa → Rozpis: tlačítkem Vypsat volné časy zadáš, od kdy do kdy trenér učí, a časy se rozepíšou samy. Když zapneš Lidé se zapisují sami, vybírají si je tanečníci. Můžeš omezit počet lekcí na jednoho a skrýt jména ostatních do prvního dne.",
         "Správa → Rozpis: tlačítkem Rozpis k tisku (PDF) dostaneš rozpis externího trenéra v barvách klubu na A4 na šířku, i ve verzi bez jmen. Na webu jsou na to tlačítka Stáhnout PDF a Bez jmen (PDF).",
-        "Soustředění: hodinu před tvojí lekcí a před společným blokem (třeba seminář nebo pohybovka) přijde upozornění a spustí se odpočet. Zapneš to v Účtu → Nastavení aplikace.",
-        "Přihlášení: uložené jméno i heslo se vyplní najednou, ať klepneš na kterékoli pole. Klávesnice se ukáže, až na pole klepneš, a nezakrývá Zaregistrovat se.",
-        "Přihláška na soustředění: kdo nemá účet TK Koškovi, zvolí si rovnou v přihlášce přihlašovací jméno a heslo. V aplikaci pak má záložku Soustředění s rozpisem a svými lekcemi. Po skončení soustředění se účet sám smaže.",
-        "Uživatelé: u účtu z přihlášky na soustředění správce vidí, kdy se smaže. Natrvalo zůstane, když ho označí TK Koškovi nebo mu změní práva.",
-        "Průvodce aplikací ti v Burze lekcí ukáže smyšlené nabídky, ať vidíš, jak burza vypadá. Skutečné nabídky se vrátí hned po průvodci.",
-        "Rozpis soustředění: rodič uvidí na svém účtu i lekce svých dětí a druhý účet nepotřebuje. Správce doplní jméno dítěte ve Správě → Uživatelé do pole Děti.",
-        "Rozpis soustředění: svoje lekce najdeš i tehdy, když má tvoje příjmení v přihlášce překlep, a neuvidíš místo nich lekce jmenovce.",
-        "Přihlášky na soustředění: správce na webu u každé přihlášky vidí, komu se její lekce v rozpisu ukážou.",
-        "Rozpis lekcí na soustředění: v části Odkaz pro cizí pár napíšeš jméno partnera a partnerky a pošleš jim odkaz. Bez účtu a přihlášení v něm uvidí svoje lekce, den po skončení soustředění se odkaz sám smaže.",
-        "Rozpis soustředění je zase přehledný seznam pod sebou, jeden čas za druhým. Trenéra najdeš přímo u svojí lekce.",
-        "Rozpis soustředění: do začátku soustředění je u lekcí jen Lekce a svoje jméno vidíš jen u svých lekcí. Celý rozpis se všemi jmény se ukáže první den soustředění.",
-        "Rozpis soustředění: svoje lekce ze všech dnů najdeš nahoře pod Tvoje lekce a v rozpisu jsou zvýrazněné. Poznáme je podle příjmení v účtu, při stejném příjmení i podle prvního písmene jména, a taky podle spárovaného partnera a odeslané přihlášky.",
-        "Rozpis lekcí na soustředění: správce vidí po zveřejnění všechna jména pořád, ostatní až od prvního dne.",
-        "Rozpis lekcí na soustředění: v Rozpisu dne k tisku zapneš Bez jmen a v PDF i na obrázku bude u lekcí jen Lekce. Na webu je na to tlačítko Stáhnout bez jmen (PDF).",
+        "Oznámení: pod oznámením v Infu může být tlačítko s odkazem. Klepni na něj a stránka se otevře v prohlížeči.",
+        "Nové oznámení: kdo píše oznámení, vloží adresu do pole Odkaz na web a do pole Text tlačítka napíše, co má na tlačítku být.",
     ]
 
     static let all: [HelpTopic] = [
@@ -30,7 +18,7 @@ extension HelpTopic {
                   text: "Nahoře hned vidíš, jestli je sál volný: zelená znamená volno, červená obsazeno, šedá zavřeno. Čeká na úklid neznamená obsazeno, akce už skončila a trénovat můžeš. Kdo sál uklidí, klepne na Uklidil jsem sál. Klepnutím na den uvidíš jeho program, tažením do strany přepneš týden nebo měsíc.",
                   path: "/"),
         HelpTopic(id: "news", icon: "megaphone", audience: .all, isNew: false, title: "Oznámení a hlasování", place: "Info",
-                  text: "Oznámení klubu najdeš úplně nahoře v Infu. Pod některými se hlasuje: klepni na odpověď, dalším klepnutím na ni hlas zrušíš. Hlasovat můžeš po přihlášení.",
+                  text: "Oznámení klubu najdeš úplně nahoře v Infu. Pod některými se hlasuje: klepni na odpověď, dalším klepnutím na ni hlas zrušíš. Hlasovat můžeš po přihlášení. Když je pod oznámením tlačítko s odkazem, otevře ti stránku v prohlížeči.",
                   path: "/info"),
         HelpTopic(id: "interest", icon: "hand.raised", audience: .all, isNew: false, title: "Zájem o lekce u zahraničního trenéra", place: "Info → Oznámení",
                   text: "Když se chystá zahraniční trenér, klepni u oznámení na Mám zájem a tlačítky − a + vyber, kolik lekcí chceš. Počet můžeš měnit, dokud se zájem sbírá. Máš v Účtu partnera nebo partnerku? Zájem stačí dát jednomu z vás, uvidíte ho oba a oba ho můžete změnit i zrušit. Rozmyslel/a sis to? Klepni na Zrušit zájem. Zájem ještě není objednaná lekce, časy pak najdeš v rozpisu externího trenéra.",
@@ -101,6 +89,9 @@ extension HelpTopic {
         HelpTopic(id: "polls", icon: "checklist", audience: .admin, isNew: false, title: "Hlasování a sběr zájmu", place: "Info → plus nahoře",
                   text: "V novém oznámení vyber v části Hlasování Zájem o lekce a kolik lekcí může jeden člověk chtít nejvýš. Dny a jméno trenéra napiš do textu. Pod oznámením pak uvidíš, kdo má zájem (jménem a příjmením, pár na jednom řádku) a o kolik lekcí. Lekce páru se počítají jednou. Až budeš mít dost, klepni na Ukončit hlasování: odpovědi zůstanou, jen už nejdou měnit. Kdykoli ho můžeš znovu otevřít. Smazáním oznámení zmizí i odpovědi.",
                   path: "/info"),
+        HelpTopic(id: "news-link", icon: "link", audience: .admin, isNew: true, title: "Odkaz v oznámení", place: "Info → plus nahoře",
+                  text: "Chceš lidi poslat na něco, co v aplikaci není? V oznámení vlož adresu do pole Odkaz na web a do pole Text tlačítka napiš třeba Přihlásit se na webu. Pod oznámením se ukáže tlačítko, které stránku otevře v prohlížeči. Kdo má starší verzi aplikace, uvidí odkaz na konci textu.",
+                  path: "/info"),
         HelpTopic(id: "admin", icon: "gearshape.2", audience: .admin, isNew: false, title: "Pro správce", place: "Správa",
                   text: "Ve Správě najdeš akce a tréninky v sále, prázdniny, rozpis externího trenéra i žádosti k němu, soustředění, uživatele, Problémy a nápady a Historii změn. U uživatele můžeš upravit jméno a e-mail, poslat mu odkaz na nové heslo a v části Partner / partnerka ho spárovat s účtem partnera, i když si žádost neposlali. Oznámení v Infu jde poslat znovu jako upozornění. Rodiči v Uživatelích doplníš u jeho účtu do pole Děti jméno a příjmení dítěte a on v rozpisu soustředění uvidí i jeho lekce. Účty z přihlášek na soustředění mají u sebe datum, po kterém se samy smažou. Natrvalo je necháš tak, že je označíš TK Koškovi nebo jim změníš práva. V právech u Info (oznámení) znamená Jen soustředění, že účet nevidí oznámení ani soutěže.",
                   path: nil),
@@ -113,7 +104,7 @@ extension HelpTopic {
         HelpTopic(id: "camp-teaching", icon: "figure.dance", audience: .all, isNew: false, title: "Učím na soustředění", place: "Info → Učím na soustředění",
                   text: "Trenér tu vidí, koho a kdy na soustředění učí. Ukáže se to, když organizátor vybere v rozpisu tvůj účet, nebo když otevřeš odkaz, který ti poslal, a klepneš na Otevřít v aplikaci. Bez účtu pak aplikace ukazuje jen tvůj rozpis, tlačítkem Celá aplikace TK Koškovi se dostaneš i k ostatnímu. Odkaz jde vložit i ručně: v přihlášení klepni na Jsem externí trenér a mám odkaz. V den lekcí nahoře běží odpočet do konce lekce a na jejím konci přijde upozornění, kdo jde další. Vypneš to přepínačem Odpočet a upozornění na konec lekce. Když se rozpis během dne změní, otevři aplikaci, ať se načte nový.",
                   path: "/info"),
-        HelpTopic(id: "camp-timetable", icon: "text.magnifyingglass", audience: .all, isNew: true, title: "Rozpis soustředění", place: "Info → Rozpis soustředění",
+        HelpTopic(id: "camp-timetable", icon: "text.magnifyingglass", audience: .all, isNew: false, title: "Rozpis soustředění", place: "Info → Rozpis soustředění",
                   text: "Když správce rozpis lekcí na soustředění zveřejní, uvidíš ho v Infu. Otevřeš ho i klepnutím na soustředění v Plánovaných akcích. Časy jsou pod sebou, den vybereš nahoře. Než soustředění začne, je u lekcí jen Lekce. Když se přihlásíš, uvidíš u svých lekcí svoje jméno a trenéra a nahoře je najdeš pod Tvoje lekce. Poznáme je podle příjmení v účtu, při stejném příjmení i podle prvního písmene jména, a taky podle spárovaného partnera a odeslané přihlášky. Rodič tu má i lekce dětí, které mu k účtu přidal správce. Od prvního dne soustředění vidí celý rozpis se jmény každý, i bez přihlášení, a do pole Najdi svoje jméno jde napsat tanečník nebo trenér. Páry jsou v něm podle příjmení.",
                   path: "/info"),
     ]

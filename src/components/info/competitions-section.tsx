@@ -34,7 +34,7 @@ const toneClass: Record<CompetitionTone, string> = {
   waiting: "border-line-strong bg-surface text-ink-muted",
 };
 
-// Info → "Soutěže": the club's couples at this weekend's ČSTS competitions,
+// Info → "Soutěže" (/info/souteze): the club's couples at this weekend's ČSTS competitions,
 // each category with the club's people and, once it has finished, everybody's
 // placing (opens on a tap).
 export function CompetitionsSection({ data }: { data: WeekendCompetitions }) {
@@ -43,12 +43,8 @@ export function CompetitionsSection({ data }: { data: WeekendCompetitions }) {
   const international = data.international ?? [];
   const favouriteIds = (data.favourites ?? []).map((favourite) => favourite.id);
 
-  if (data.events.length === 0 && upcoming.length === 0 && international.length === 0 && !data.canFollow) {
-    return null;
-  }
-
   return (
-    <section className="grid gap-2.5 scroll-mt-20" id="souteze">
+    <section className="grid gap-2.5">
       {data.canFollow ? <CstsLink me={data.me ?? null} /> : null}
       {(data.favourites ?? []).length > 0 ? (
         <div className="grid gap-1.5 rounded-xl border border-line bg-surface p-3.5">
@@ -234,6 +230,12 @@ export function CompetitionsSection({ data }: { data: WeekendCompetitions }) {
             <InternationalCard event={event} key={event.id} />
           ))}
         </>
+      ) : null}
+
+      {data.events.length === 0 && upcoming.length === 0 && international.length === 0 ? (
+        <p className="rounded-xl border border-line bg-surface px-5 py-8 text-center text-sm text-ink-muted">
+          Na příštích 6 týdnů není nikdo z klubu přihlášený na žádnou soutěž.
+        </p>
       ) : null}
 
       {data.calendarUrl ? (
