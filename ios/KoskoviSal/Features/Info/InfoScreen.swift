@@ -242,7 +242,11 @@ struct InfoScreen: View {
     @ViewBuilder
     private func nowCards(_ overview: InfoOverview) -> some View {
         if let schedule = overview.schedule {
-            NowCard(icon: "list.bullet.rectangle", title: schedule.title, text: Self.range(schedule.from, schedule.to)) {
+            NowCard(
+                icon: "list.bullet.rectangle",
+                title: schedule.title,
+                text: Self.range(schedule.from, schedule.to) + (schedule.signup == true ? " · zápis na lekce je otevřený" : "")
+            ) {
                 AppNavigation.shared.openLessons(.schedule)
             }
         }
@@ -726,11 +730,12 @@ struct AnnouncementDraft: Identifiable {
     }
 
     // What Správa → Rozpis offers once the schedule is published.
-    static func schedule(title: String) -> AnnouncementDraft {
+    static func schedule(title: String, signup: Bool = false) -> AnnouncementDraft {
         var draft = AnnouncementDraft()
         draft.kind = "schedule"
-        draft.title = "Je tu rozpis externího trenéra"
-        draft.body = title.isEmpty ? "Podívej se, kdy máš lekci." : "\(title)\nPodívej se, kdy máš lekci."
+        draft.title = signup ? "Zapiš se na lekce k externímu trenérovi" : "Je tu rozpis externího trenéra"
+        let text = signup ? "Vyber si volný čas a zapiš se na lekci." : "Podívej se, kdy máš lekci."
+        draft.body = title.isEmpty ? text : "\(title)\n\(text)"
         return draft
     }
 }

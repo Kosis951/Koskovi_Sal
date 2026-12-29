@@ -405,7 +405,11 @@ function plannedItems(access: AdminAccess | null, upcoming: InfoOverview["upcomi
 // The published schedules still to come, as one line (titles together).
 function scheduleNow(todayKey: string): InfoOverview["schedule"] {
   const ahead = getPublishedSchedules()
-    .map((schedule) => ({ range: scheduleRange(schedule, todayKey), title: schedule.title || "Externí trenér" }))
+    .map((schedule) => ({
+      range: scheduleRange(schedule, todayKey),
+      signup: schedule.signup,
+      title: schedule.title || "Externí trenér",
+    }))
     .filter((item) => item.range.to && item.range.to >= todayKey);
 
   if (ahead.length === 0) {
@@ -414,6 +418,7 @@ function scheduleNow(todayKey: string): InfoOverview["schedule"] {
 
   return {
     from: ahead.map((item) => item.range.from).sort()[0],
+    signup: ahead.some((item) => item.signup),
     title: [...new Set(ahead.map((item) => item.title))].join(" · "),
     to: ahead.map((item) => item.range.to).sort().at(-1) as string,
   };

@@ -249,18 +249,18 @@ enum Demo {
         \(label(first))
         10:00–10:45 – Novák / Dvořáková
         10:45–11:30 – Svoboda / Černá
-        11:30–12:15 – Procházka / Veselá
+        11:30–12:15 – volno
         12:15–13:00 – Kučera / Horáková
         13:00–13:45 – Oběd
         13:45–14:30 – Novák / Dvořáková
-        14:30–15:15 – Marek / Pokorná
+        14:30–15:15 – volno
         15:15–15:30 – Coffee break
         15:30–16:15 – Svoboda / Černá
         18:00–19:00 – GROUP LAT
         \(label(second))
         9:30–10:15 – Kučera / Horáková
         10:15–11:00 – Procházka / Veselá
-        11:00–11:45 – Marek / Pokorná
+        11:00–11:45 – volno
         12:00–13:00 – Oběd
         13:00–14:00 – GROUP STT
         """
@@ -269,7 +269,11 @@ enum Demo {
             body: body,
             published: true,
             publishedAt: ISO8601DateFormatter().string(from: Date()),
-            title: "Externí trenér – Massimo"
+            title: "Externí trenér – Massimo",
+            schedules: [
+                ScheduleEntry(id: 1, title: "Externí trenér – Massimo", body: body, published: true, signup: true, signupLimit: 2, hideNames: false),
+            ],
+            signupNames: ["Martin Novák / Tereza Nováková", "Tereza Nováková"]
         )
     }
 

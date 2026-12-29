@@ -124,7 +124,13 @@ private val pollPresets = listOf(
 )
 
 @Serializable
-data class InfoSchedule(val title: String = "", val from: String = "", val to: String = "")
+data class InfoSchedule(
+    val title: String = "",
+    val from: String = "",
+    val to: String = "",
+    // People can sign up for its free times.
+    val signup: Boolean = false,
+)
 
 // kind: "block" or "cancelled" (a regular training).
 @Serializable
@@ -213,9 +219,9 @@ data class AnnouncementDraft(
 ) {
     companion object {
         // What Správa → Rozpis offers once the schedule is published.
-        fun schedule(title: String) = AnnouncementDraft(
-            title = "Je tu rozpis externího trenéra",
-            body = listOf(title.trim(), "Podívej se, kdy máš lekci.").filter { it.isNotEmpty() }.joinToString("\n"),
+        fun schedule(title: String, signup: Boolean = false) = AnnouncementDraft(
+            title = if (signup) "Zapiš se na lekce k externímu trenérovi" else "Je tu rozpis externího trenéra",
+            body = listOf(title.trim(), if (signup) "Vyber si volný čas a zapiš se na lekci." else "Podívej se, kdy máš lekci.").filter { it.isNotEmpty() }.joinToString("\n"),
             kind = "schedule",
         )
     }
@@ -330,7 +336,8 @@ fun InfoScreen(model: InfoModel, session: SessionModel) {
         item {
             Column(Modifier.tourTarget(TourTarget.Info), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 overview.schedule?.takeIf { seesNews }?.let { schedule ->
-                    NowCard(kindIcon("schedule"), schedule.title, range(schedule.from, schedule.to)) { AppNavigation.open("/rozpis") }
+                    val text = range(schedule.from, schedule.to) + if (schedule.signup) " · zápis na lekce je otevřený" else ""
+                    NowCard(kindIcon("schedule"), schedule.title, text) { AppNavigation.open("/rozpis") }
                 }
                 if (seesNews && overview.today.isNotEmpty()) {
                     NowCard(

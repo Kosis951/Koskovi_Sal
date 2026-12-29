@@ -37,6 +37,9 @@ export type AuditAction =
   | "info.delete"
   | "info.notify"
   | "info.update"
+  // Only people's own sign-ups in the visiting trainer's schedule.
+  | "schedule.signoff"
+  | "schedule.signup"
   | "training.create"
   | "training.delete"
   | "training.update";

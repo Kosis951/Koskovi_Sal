@@ -55,6 +55,8 @@ struct InfoSchedule: Decodable, Hashable {
     let title: String
     let from: String
     let to: String
+    // People can sign up for its free times.
+    var signup: Bool? = nil
 }
 
 struct InfoToday: Decodable, Hashable {

@@ -1,11 +1,13 @@
 "use client";
 
-import { CalendarX2, Clock3, Pencil, Send } from "lucide-react";
+import { CalendarPlus, CalendarX2, Pencil, Send, Undo2 } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { useNow } from "@/components/dashboard/use-now";
 import { LessonsSubnav } from "@/components/lessons/lessons-subnav";
 import { ScheduleView, type ScheduleLesson } from "@/components/schedule/schedule-view";
+import { changeSignUp, LessonCard, SignUpForm } from "@/components/schedule/sign-up";
 import {
   LessonPicker,
   optionKey,
@@ -17,10 +19,12 @@ import {
 import { AppHeader, type HeaderSession } from "@/components/ui/app-header";
 import { Sheet } from "@/components/ui/sheet";
 import { buttonPrimary, chipClass, eyebrow, noticeTone, pageContainer } from "@/components/ui/styles";
-import { logoutAdmin } from "@/lib/admin-auth-client";
+import { loginAdmin, logoutAdmin } from "@/lib/admin-auth-client";
 import {
+  arriveMinutes,
   cancelUntilKey,
   formatDayKey,
+  freeName,
   lessonKey,
   canStillMove,
   lessonRequestKinds,
@@ -29,7 +33,6 @@ import {
 } from "@/lib/public-schedule";
 import type { ScheduleSwap } from "@/lib/schedule-swaps-db";
 
-const lessonDay = new Intl.DateTimeFormat("cs-CZ", { day: "numeric", month: "numeric", weekday: "long" });
 const pragueDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Prague" });
 const pragueTime = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hourCycle: "h23", minute: "2-digit", timeZone: "Europe/Prague" });
 
@@ -38,6 +41,11 @@ export type ScheduleTab = {
   id: number;
   // A hall manager looking at a schedule that is not published yet.
   isDraft: boolean;
+  // The others' names are hidden until the first day.
+  isMasked: boolean;
+  // People sign up for the free times by themselves, for at most so many lessons.
+  signup: boolean;
+  signupLimit: number | null;
   title: string;
 };
 
@@ -50,6 +58,8 @@ export function PublicSchedulePage({
   mineKeys: mineList,
   pendingKeys: initialPendingKeys,
   schedules,
+  signOffKeys,
+  signupNames,
 }: {
   canEdit: boolean;
   initialSession: HeaderSession;
@@ -60,8 +70,13 @@ export function PublicSchedulePage({
   // Lessons someone already asked to cancel or move (lessonKey).
   pendingKeys: string[];
   schedules: ScheduleTab[];
+  // The account's lessons it can still sign off from by itself ("date|start").
+  signOffKeys: string[];
+  // Whom the account can sign up: the couple, one of them, children.
+  signupNames: string[];
 }) {
-  const [session, setSession] = useState(initialSession);
+  const router = useRouter();
+  const session = initialSession;
   const [tabId, setTabId] = useState(schedules[0]?.id ?? 0);
   const tab = schedules.find((item) => item.id === tabId) ?? schedules[0];
   const days = tab?.days ?? [];
@@ -73,8 +88,13 @@ export function PublicSchedulePage({
   const [pendingKeys, setPendingKeys] = useState(() => new Set(initialPendingKeys));
   // The lesson the request form is open for.
   const [requestLesson, setRequestLesson] = useState<ScheduleLesson | null>(null);
+  // The free time the sign-up is open for.
+  const [signUpLesson, setSignUpLesson] = useState<ScheduleLesson | null>(null);
   const [notice, setNotice] = useState("");
-  const [swaps, setSwaps] = useState(initialSwaps);
+  const [warning, setWarning] = useState("");
+  // null: as they came with the page.
+  const [changedSwaps, setSwaps] = useState<ScheduleSwap[] | null>(null);
+  const swaps = changedSwaps ?? initialSwaps;
   const mineKeys = new Set(mineList);
   const now = useNow();
   const canRequest = !isDraft && requestsOpen && Boolean(now);
@@ -85,10 +105,43 @@ export function PublicSchedulePage({
   // The own lesson can be swapped until the day before (with a lesson on a later day, until the day before it).
   const canSwap = (lesson: ScheduleLesson) => Boolean(session) && isMine(lesson) && canStillMove(lesson.date, lesson.start, todayKey, nowTime);
   const cancelUntil = cancelUntilKey(days);
+  const canSignOff = (lesson: ScheduleLesson) => signOffKeys.includes(`${lesson.date}|${lesson.start}`);
+  const isSignupOpen = Boolean(tab?.signup) && !isDraft;
+  // The times still ahead that somebody has or can have.
+  const ahead = days.flatMap((day) =>
+    day.rows.filter(
+      (row) =>
+        day.dateKey && row.start && (row.kind === "free" || row.kind === "lesson") && `${day.dateKey} ${row.start}` > `${todayKey} ${nowTime}`,
+    ),
+  );
+  const freeCount = ahead.filter((row) => row.kind === "free").length;
 
   async function logout() {
     await logoutAdmin();
-    setSession(null);
+    setSwaps(null);
+    router.refresh();
+  }
+
+  async function signIn(username: string, password: string, remember: boolean) {
+    try {
+      await loginAdmin(username, password, remember);
+    } catch (error) {
+      return error instanceof Error ? error.message : "Přihlášení se nepodařilo.";
+    }
+
+    setSwaps(null);
+    router.refresh();
+
+    return null;
+  }
+
+  // What changed is read again from the server, with what others did meanwhile.
+  function finish(message: string, isProblem = false) {
+    setRequestLesson(null);
+    setSignUpLesson(null);
+    setNotice(isProblem ? "" : message);
+    setWarning(isProblem ? message : "");
+    router.refresh();
   }
 
   return (
@@ -148,6 +201,34 @@ export function PublicSchedulePage({
                   {notice}
                 </p>
               ) : null}
+              {warning ? (
+                <p className={`rounded-lg border px-3 py-2 text-sm font-semibold ${noticeTone.warning}`} role="alert">
+                  {warning}
+                </p>
+              ) : null}
+              {isSignupOpen && now && ahead.length > 0 ? (
+                <div className="flex items-start gap-3 rounded-xl border border-accent bg-surface p-4">
+                  <CalendarPlus className="mt-0.5 shrink-0 text-accent" size={22} />
+                  <div className="min-w-0">
+                    <p className="font-semibold">
+                      {freeCount > 0 ? `Zapiš se na lekci – volných časů: ${freeCount} z ${ahead.length}` : "Všechny časy jsou obsazené"}
+                    </p>
+                    <p className="mt-0.5 text-sm font-semibold">Na lekci přijď {arriveMinutes} minut předem.</p>
+                    <p className="mt-0.5 text-sm text-ink-muted">
+                      {freeCount > 0
+                        ? "U volného času klikni na Zapsat se. Kdo dřív přijde, ten ho má."
+                        : "Když se někdo odepíše, čas se tu objeví jako volný."}
+                      {tab?.signupLimit ? ` Každý si může zapsat nejvýš ${tab.signupLimit}×.` : ""}
+                      {cancelUntil
+                        ? todayKey <= cancelUntil
+                          ? ` Odepsat se jde do ${formatDayKey(cancelUntil)}, potom jen do hodiny po zápisu.`
+                          : " Odepsat se jde do hodiny po zápisu."
+                        : ""}
+                      {tab?.isMasked ? " Jména ostatních se ukážou až první den." : ""}
+                    </p>
+                  </div>
+                </div>
+              ) : null}
               <SwapsCard
                 onChange={(next, message) => {
                   setSwaps(next);
@@ -160,11 +241,13 @@ export function PublicSchedulePage({
               <ScheduleView
                 canRequest={(lesson) => {
                   const kinds = kindsFor(lesson);
-                  return kinds.cancel || kinds.move || canSwap(lesson);
+                  return kinds.cancel || kinds.move || canSwap(lesson) || canSignOff(lesson);
                 }}
                 days={days}
                 key={tab?.id}
+                mineKeys={mineKeys}
                 onRequest={canRequest ? setRequestLesson : undefined}
+                onSignUp={isSignupOpen ? setSignUpLesson : undefined}
                 pendingKeys={pendingKeys}
               />
               {!canRequest ? null : (
@@ -187,10 +270,34 @@ export function PublicSchedulePage({
         </div>
       </main>
 
+      <Sheet onClose={() => setSignUpLesson(null)} open={signUpLesson !== null} title="Zapsat se na lekci">
+        {signUpLesson && tab ? (
+          <SignUpForm
+            isSignedIn={Boolean(session)}
+            key={`${signUpLesson.date}|${signUpLesson.start}`}
+            lesson={signUpLesson}
+            names={signupNames}
+            onDone={(message) => finish(message)}
+            onTaken={(message) => finish(message, true)}
+            scheduleId={tab.id}
+            signIn={signIn}
+          />
+        ) : null}
+      </Sheet>
+
       <Sheet onClose={() => setRequestLesson(null)} open={requestLesson !== null} title="Zrušit nebo přesunout lekci">
         {requestLesson ? (
           <RequestForm
             days={days}
+            signOff={
+              tab && canSignOff(requestLesson)
+                ? async () => {
+                    const result = await changeSignUp("DELETE", tab.id, requestLesson);
+
+                    finish(result.message, !result.ok);
+                  }
+                : null
+            }
             key={lessonKey(requestLesson)}
             kinds={kindsFor(requestLesson)}
             nowTime={nowTime}
@@ -236,6 +343,7 @@ function RequestForm({
   lesson,
   nowTime,
   onSent,
+  signOff,
   swap,
   todayKey,
 }: {
@@ -244,23 +352,25 @@ function RequestForm({
   lesson: ScheduleLesson;
   nowTime: string;
   onSent: (message: string) => void;
+  // Who signed up by themselves can also sign off, without asking anybody.
+  signOff: (() => Promise<void>) | null;
   // Swapping with another couple (the own lesson, signed in).
   swap: React.ReactNode;
   todayKey: string;
 }) {
-  const [kind, setKind] = useState<"cancel" | "move" | "swap">(kinds.cancel ? "cancel" : kinds.move ? "move" : "swap");
+  const [kind, setKind] = useState<"cancel" | "move" | "swap">(kinds.cancel || signOff ? "cancel" : kinds.move ? "move" : "swap");
   // Where to move: another couple's lesson picked in the schedule, or a time written by hand.
   const moveOptions: LessonOption[] = days.flatMap((day) =>
     day.dateKey && day.dateKey >= todayKey
       ? day.rows
           .filter(
             (row) =>
-              row.kind === "lesson" &&
+              (row.kind === "lesson" || row.kind === "free") &&
               row.start &&
               !(day.dateKey === lesson.date && row.start === lesson.start) &&
               canStillMove(day.dateKey as string, row.start, todayKey, nowTime),
           )
-          .map((row) => ({ date: day.dateKey as string, start: row.start as string, text: row.text }))
+          .map((row) => ({ date: day.dateKey as string, start: row.start as string, text: row.kind === "free" ? freeName : row.text }))
       : [],
   );
   const [target, setTarget] = useState<LessonOption | null>(null);
@@ -276,6 +386,11 @@ function RequestForm({
     event.preventDefault();
     setError("");
     setIsSending(true);
+
+    if (kind === "cancel" && signOff) {
+      await signOff();
+      return;
+    }
 
     try {
       const response = await fetch("/api/rozpis/zadosti", {
@@ -307,19 +422,11 @@ function RequestForm({
 
   return (
     <form className="grid gap-3" onSubmit={handleSubmit}>
-      <div className="rounded-lg border border-line bg-subtle p-3">
-        <p className="font-semibold text-ink first-letter:uppercase">
-          {lessonDay.format(new Date(`${lesson.date}T12:00:00`))}
-        </p>
-        <p className="flex items-center gap-1.5 text-sm text-ink-muted">
-          <Clock3 size={14} />
-          {lesson.start}–{lesson.end} · {lesson.lessonName}
-        </p>
-      </div>
+      <LessonCard lesson={lesson} />
       <div className="flex flex-wrap gap-1.5">
-        {kinds.cancel ? (
+        {kinds.cancel || signOff ? (
           <button aria-pressed={kind === "cancel"} className={chipClass(kind === "cancel")} onClick={() => setKind("cancel")} type="button">
-            Zrušit lekci
+            {signOff ? "Odepsat se" : "Zrušit lekci"}
           </button>
         ) : null}
         {kinds.move ? (
@@ -334,7 +441,16 @@ function RequestForm({
         ) : null}
       </div>
       {kind === "swap" ? swap : null}
-      {kind === "swap" ? null : (
+      {kind === "cancel" && signOff ? (
+        <>
+          <p className="text-sm text-ink-muted">Lekce se hned uvolní a může si ji zapsat někdo jiný.</p>
+          <button className={`${buttonPrimary} h-11`} disabled={isSending} type="submit">
+            <Undo2 size={16} />
+            {isSending ? "Odepisuji…" : "Odepsat se z lekce"}
+          </button>
+        </>
+      ) : null}
+      {kind === "swap" || (kind === "cancel" && signOff) ? null : (
         <>
       {!kinds.cancel ? (
         <p className="text-xs text-ink-soft">

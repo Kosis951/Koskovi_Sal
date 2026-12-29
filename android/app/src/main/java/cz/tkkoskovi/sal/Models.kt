@@ -255,6 +255,10 @@ data class PublicScheduleResponse(
     // Every trainer's schedule (more can come at once); null: an older web,
     // then the fields above are the only one.
     val schedules: List<ScheduleEntry>? = null,
+    // The account's lessons it can still sign off from by itself ("date|start")
+    // and whom it can sign up: the couple, one of them, children.
+    val signOff: List<String>? = null,
+    val signupNames: List<String>? = null,
 )
 
 // A swap of two lessons: valid once everybody with an account confirmed it.
@@ -284,6 +288,11 @@ data class ScheduleEntry(
     val body: String = "",
     val published: Boolean = false,
     val cancelTrainings: Boolean? = null,
+    // People sign up for the free times by themselves, for at most so many
+    // lessons; the others' names are hidden until the first day. null: an older web.
+    val signup: Boolean? = null,
+    val signupLimit: Int? = null,
+    val hideNames: Boolean? = null,
 )
 
 // --- Account ---

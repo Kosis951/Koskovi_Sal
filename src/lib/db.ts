@@ -17,7 +17,7 @@ export type Database = {
   transaction: <T extends (...args: never[]) => unknown>(fn: T) => T & { immediate: T };
 };
 
-const schemaVersion = 53;
+const schemaVersion = 54;
 
 // Regular trainings that existed before they became editable. `weekday` is
 // ISO (1 = Monday … 7 = Sunday); `alternate_title` is used every other week.
@@ -453,6 +453,26 @@ function migrate(db: Database) {
     // Accounts from a camp's registration, until its end (temporary-accounts-db.ts).
     if (version < 53) {
       db.exec("CREATE TABLE temporary_accounts (account TEXT PRIMARY KEY, until TEXT NOT NULL);");
+    }
+
+    // People signing up for the visiting trainer's free times by themselves
+    // (schedule-signup.ts); signup_limit: the most lessons of one of them.
+    if (version < 54) {
+      db.exec(`
+        ALTER TABLE public_schedule ADD COLUMN signup INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE public_schedule ADD COLUMN signup_limit INTEGER;
+        ALTER TABLE public_schedule ADD COLUMN hide_names INTEGER NOT NULL DEFAULT 0;
+        CREATE TABLE schedule_signups (
+          id INTEGER PRIMARY KEY,
+          schedule_id INTEGER NOT NULL,
+          date TEXT NOT NULL,
+          start TEXT NOT NULL,
+          name TEXT NOT NULL,
+          account TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          UNIQUE (schedule_id, date, start)
+        );
+      `);
     }
 
     db.pragma(`user_version = ${schemaVersion}`);

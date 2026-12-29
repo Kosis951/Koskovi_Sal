@@ -5,6 +5,7 @@ import { getDb } from "@/lib/db";
 import { myLessonKeys, rowOwners } from "@/lib/my-lessons";
 import { addDaysToKey, canStillMove, confirmHoursBefore, swapLessonTexts, type ScheduleDay } from "@/lib/public-schedule";
 import { getPublishedScheduleDays, savePublicSchedule } from "@/lib/public-schedule-db";
+import { settleSignups } from "@/lib/schedule-signups-db";
 import { sendToUsers } from "@/lib/push";
 import { addScheduleRequest } from "@/lib/schedule-requests-db";
 import { getPartnerMap } from "@/lib/partners-db";
@@ -295,7 +296,8 @@ export async function answerSwap(id: string, username: string, action: string) {
     return { error: "Rozpis se mezitím změnil nebo už je pozdě, lekce se neprohodily. Domluvte se s organizátorem." };
   }
 
-  savePublicSchedule({ body, cancelTrainings: schedule.cancelTrainings, id: schedule.id, published: true, title: schedule.title }, "prohození lekcí");
+  savePublicSchedule({ ...schedule, body }, "prohození lekcí");
+  settleSignups(schedule.id, body, today);
   db.prepare("UPDATE schedule_swaps SET status = 'done', done_at = ? WHERE id = ?").run(stamp, id);
 
   const text = `${row.a_text} má teď ${dayText(row.b_date)} ${row.b_start}, ${row.b_text} ${dayText(row.a_date)} ${row.a_start}.`;

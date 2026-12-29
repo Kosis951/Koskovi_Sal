@@ -4,7 +4,7 @@ import { ArrowLeftRight, Check, X } from "lucide-react";
 import { useState } from "react";
 import { buttonPrimary, buttonSecondary, noticeTone } from "@/components/ui/styles";
 import type { ScheduleLesson } from "@/components/schedule/schedule-view";
-import { canStillMove, type ScheduleDay } from "@/lib/public-schedule";
+import { canStillMove, freeName, hiddenName, type ScheduleDay } from "@/lib/public-schedule";
 import type { ScheduleSwap } from "@/lib/schedule-swaps-db";
 
 const shortDay = new Intl.DateTimeFormat("cs-CZ", { day: "numeric", month: "numeric", weekday: "short", timeZone: "UTC" });
@@ -15,8 +15,15 @@ export type LessonOption = { date: string; start: string; text: string };
 export const optionKey = (option: LessonOption) => `${option.date}|${option.start}`;
 
 // What the managers read in a move request picked from the schedule.
-export const swapWishText = (option: LessonOption) =>
-  `prohodit s ${option.text} (${dayText(option.date)} ${option.start})`.slice(0, 120);
+export function swapWishText(option: LessonOption) {
+  const time = `${dayText(option.date)} ${option.start}`;
+
+  return option.text === freeName
+    ? `na volný čas ${time}`
+    : option.text === hiddenName
+      ? `prohodit s lekcí ${time}`
+      : `prohodit s ${option.text} (${time})`.slice(0, 120);
+}
 
 // The schedule's lessons by day to pick one by a click: time and who has it.
 export function LessonPicker({

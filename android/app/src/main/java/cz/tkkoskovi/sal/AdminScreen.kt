@@ -37,6 +37,9 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BeachAccess
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.EventAvailable
+import androidx.compose.material.icons.rounded.Print
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.EventNote
@@ -575,7 +578,16 @@ private fun HolidaySheet(onDismiss: () -> Unit, onDone: () -> Unit) {
 
 // --- The visiting trainer's schedule ---
 
-private data class ScheduleDraftState(val title: String, val text: String, val published: Boolean, val cancelTrainings: Boolean)
+private data class ScheduleDraftState(
+    val title: String,
+    val text: String,
+    val published: Boolean,
+    val cancelTrainings: Boolean,
+    // People sign up for the free times by themselves (limit 0: as many as they like).
+    val signup: Boolean = false,
+    val signupLimit: Int = 0,
+    val hideNames: Boolean = false,
+)
 
 // A trainer's schedule in the list of schedules.
 @Composable
@@ -603,6 +615,14 @@ private fun AdminSchedule(session: SessionModel, onBack: () -> Unit) {
     var text by remember { mutableStateOf("") }
     var published by remember { mutableStateOf(false) }
     var cancelTrainings by remember { mutableStateOf(false) }
+    var signup by remember { mutableStateOf(false) }
+    var signupLimit by remember { mutableIntStateOf(0) }
+    var hideNames by remember { mutableStateOf(false) }
+    // The text as it came from the web: who signs up meanwhile is kept.
+    var base by remember { mutableStateOf("") }
+    var addingSlots by remember { mutableStateOf(false) }
+    var printing by remember { mutableStateOf(false) }
+    var sheets by remember { mutableStateOf<ScheduleSheets?>(null) }
     var saved by remember { mutableStateOf<ScheduleDraftState?>(null) }
     var saving by remember { mutableStateOf(false) }
     var editingText by remember { mutableStateOf(false) }
@@ -618,7 +638,10 @@ private fun AdminSchedule(session: SessionModel, onBack: () -> Unit) {
     var deleting by remember { mutableStateOf(false) }
     val days = remember(text) { ScheduleParser.parse(text, Dates.todayKey()) }
     val lessonCount = days.sumOf { day -> day.rows.count { it.kind == RowKind.Lesson } }
-    val current = ScheduleDraftState(title, text, published, cancelTrainings)
+    val freeCount = days.sumOf { day -> day.rows.count { it.kind == RowKind.Free } }
+    // An older web does not know signing up yet.
+    val knowsSignup = entries?.let { list -> list.isEmpty() || list.any { it.signup != null } } == true
+    val current = ScheduleDraftState(title, text, published, cancelTrainings, signup, signupLimit, hideNames)
     val loaded = saved != null
     val hasChanges = loaded && saved != current
 
@@ -628,7 +651,11 @@ private fun AdminSchedule(session: SessionModel, onBack: () -> Unit) {
         text = entry?.body.orEmpty()
         published = entry?.published ?: false
         cancelTrainings = entry?.cancelTrainings ?: false
-        saved = ScheduleDraftState(title, text, published, cancelTrainings)
+        signup = entry?.signup ?: false
+        signupLimit = entry?.signupLimit ?: 0
+        hideNames = entry?.hideNames ?: false
+        base = text
+        saved = ScheduleDraftState(title, text, published, cancelTrainings, signup, signupLimit, hideNames)
     }
 
     suspend fun load(select: Int? = selectedId) {
@@ -696,7 +723,13 @@ private fun AdminSchedule(session: SessionModel, onBack: () -> Unit) {
                                     "cancelTrainings" to sending.cancelTrainings,
                                     "published" to sending.published,
                                     "title" to sending.title.trim(),
-                                ) + (if (entries != null) mapOf("id" to (selectedId ?: "new")) else emptyMap()),
+                                ) + (if (entries != null) mapOf("id" to (selectedId ?: "new")) else emptyMap()) +
+                                    (if (knowsSignup) mapOf(
+                                        "base" to base,
+                                        "signup" to sending.signup,
+                                        "signupLimit" to sending.signupLimit.takeIf { it > 0 },
+                                        "hideNames" to sending.hideNames,
+                                    ) else emptyMap()),
                             )
                         }
                             .onSuccess {
@@ -734,6 +767,36 @@ private fun AdminSchedule(session: SessionModel, onBack: () -> Unit) {
                 ToggleRow("Zrušit tréninky v té době", cancelTrainings, "Jinak poběží tréninky vedle bloku trenéra.") { cancelTrainings = it }
             }
         }
+        if (knowsSignup) {
+            item {
+                Card {
+                    ToggleRow(
+                        "Lidé se zapisují sami",
+                        signup,
+                        "U volných časů uvidí Zapsat se, jméno se do rozpisu doplní samo. Potřebují účet. Odepsat se můžou do týdne před prvním dnem, potom jen do hodiny po zápisu.",
+                    ) {
+                        signup = it
+                        // Before the first day nobody is to compare who has how many.
+                        if (it) hideNames = true
+                    }
+                    if (signup) {
+                        ToggleRow("Omezit počet lekcí na jednoho", signupLimit > 0, "Pár se počítá jako jeden.") { signupLimit = if (it) 2 else 0 }
+                        if (signupLimit > 0) CountStepper("Nejvíc lekcí", signupLimit, 1..20) { signupLimit = it }
+                    }
+                    ToggleRow(
+                        "Skrýt jména ostatních do prvního dne",
+                        hideNames,
+                        "Každý uvidí svoje lekce a volné časy, u ostatních jen „obsazeno“. První den se ukáže celý rozpis. Ty vidíš jména pořád.",
+                    ) { hideNames = it }
+                    if (signup && freeCount + lessonCount > 0) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Badge("Obsazeno $lessonCount z ${freeCount + lessonCount}", P.training)
+                            Badge("Volných $freeCount", P.free)
+                        }
+                    }
+                }
+            }
+        }
         item {
             Column(
                 Modifier
@@ -760,6 +823,34 @@ private fun AdminSchedule(session: SessionModel, onBack: () -> Unit) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Badge(if (days.size == 1) "1 den" else "${days.size} dní", P.training)
                         Badge("$lessonCount lekcí", P.event)
+                        if (freeCount > 0) Badge("$freeCount volných", P.free)
+                    }
+                }
+            }
+        }
+        if (knowsSignup) {
+            item { SecondaryButton("Vypsat volné časy", icon = Icons.Rounded.EventAvailable) { if (loaded) addingSlots = true } }
+            if (days.any { it.dateKey != null && it.rows.isNotEmpty() }) {
+                item {
+                    SecondaryButton(if (printing) "Připravuji…" else "Rozpis k tisku (PDF)", icon = Icons.Rounded.Print) {
+                        if (!printing) {
+                            printing = true
+                            scope.launch {
+                                runCatching {
+                                    Api.send<ScheduleSheets>(
+                                        "POST",
+                                        "/api/rozpis/tisk",
+                                        mapOf("base" to base, "body" to text, "id" to selectedId, "title" to title.trim()),
+                                    )
+                                }
+                                    .onSuccess {
+                                        sheets = it
+                                        error = null
+                                    }
+                                    .onFailure { error = it.message }
+                                printing = false
+                            }
+                        }
                     }
                 }
             }
@@ -833,7 +924,7 @@ private fun AdminSchedule(session: SessionModel, onBack: () -> Unit) {
     }
 
     if (announcing) {
-        AnnouncementSheet(AnnouncementDraft.schedule(title), onDismiss = { announcing = false }) { message ->
+        AnnouncementSheet(AnnouncementDraft.schedule(title, saved?.signup == true), onDismiss = { announcing = false }) { message ->
             notice = message
             announcing = false
         }
@@ -844,6 +935,107 @@ private fun AdminSchedule(session: SessionModel, onBack: () -> Unit) {
             text = it
             editingText = false
         })
+    }
+
+    if (addingSlots) {
+        ScheduleSlotsSheet(text, onDismiss = { addingSlots = false }) { text = it }
+    }
+
+    sheets?.let { SchedulePrintSheet(it, title.trim().ifEmpty { "Externí trenér" }) { sheets = null } }
+}
+
+// When the trainer teaches → free times written into the schedule's text, day
+// by day.
+@Composable
+private fun ScheduleSlotsSheet(text: String, onDismiss: () -> Unit, onChange: (String) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var date by remember { mutableStateOf(Dates.todayKey()) }
+    var from by remember { mutableStateOf("10:00") }
+    var to by remember { mutableStateOf("18:00") }
+    var minutes by remember { mutableStateOf("45") }
+    var hasPause by remember { mutableStateOf(true) }
+    var pauseFrom by remember { mutableStateOf("13:00") }
+    var pauseTo by remember { mutableStateOf("14:00") }
+    var working by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val length = minutes.toIntOrNull() ?: 0
+
+    BrandSheet(
+        title = "Vypsat volné časy",
+        subtitle = "Od kdy do kdy trenér učí",
+        onDismiss = onDismiss,
+        primaryTitle = "Přidat časy do rozpisu",
+        primaryEnabled = Dates.minutes(from) < Dates.minutes(to) && length in 10..240,
+        working = working,
+        onPrimary = {
+            working = true
+            scope.launch {
+                runCatching {
+                    Api.send<ScheduleSlots>(
+                        "POST",
+                        "/api/rozpis/casy",
+                        mapOf("body" to text, "date" to date, "from" to from, "minutes" to length, "to" to to) +
+                            (if (hasPause && Dates.minutes(pauseFrom) < Dates.minutes(pauseTo)) mapOf("pauseFrom" to pauseFrom, "pauseTo" to pauseTo) else emptyMap()),
+                    )
+                }
+                    .onSuccess {
+                        onChange(it.body)
+                        notice = "${Dates.shortDay(date)}: volných časů přidáno ${it.added}."
+                        error = null
+                        // The next day, usually with the same hours.
+                        date = Dates.addDays(1, date)
+                    }
+                    .onFailure {
+                        notice = null
+                        error = it.message
+                    }
+                working = false
+            }
+        },
+    ) {
+        notice?.let { NoticeBanner(it) }
+        error?.let { ErrorBanner(it) }
+        Card {
+            DateField("Den", date) { date = it }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TimePicker("Od", from, Modifier.weight(1f)) { from = it }
+                TimePicker("Do", to, Modifier.weight(1f)) { to = it }
+            }
+            Field("Délka lekce (min)", minutes, { minutes = it.filter(Char::isDigit).take(3) }, keyboard = KeyboardType.Number)
+        }
+        Card {
+            ToggleRow("Pauza na oběd", hasPause) { hasPause = it }
+            if (hasPause) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    TimePicker("Pauza od", pauseFrom, Modifier.weight(1f)) { pauseFrom = it }
+                    TimePicker("Pauza do", pauseTo, Modifier.weight(1f)) { pauseTo = it }
+                }
+            }
+        }
+        FieldNote("Časy se rozepíšou do textu rozpisu. Můžeš přidat víc dní za sebou, potom rozpis ulož.")
+    }
+}
+
+// The pages the web drew, with the names or only with "Lekce" instead of them.
+@Composable
+private fun SchedulePrintSheet(sheets: ScheduleSheets, title: String, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    var nameless by remember { mutableStateOf(false) }
+
+    BrandSheet(
+        title = "Rozpis k tisku",
+        subtitle = title,
+        onDismiss = onDismiss,
+        primaryTitle = "Vytisknout nebo uložit PDF",
+        onPrimary = {
+            SheetPrint.print(context, if (nameless) sheets.namelessSheets else sheets.sheets, "$title rozpis${if (nameless) " bez jmen" else ""}")
+        },
+    ) {
+        Card {
+            ToggleRow("Bez jmen", nameless, "Místo jmen bude v rozpisu jen Lekce.") { nameless = it }
+        }
+        FieldNote("Otevře se okno tisku. Pro soubor v něm vyber Uložit jako PDF.")
     }
 }
 
@@ -884,7 +1076,7 @@ private fun ScheduleTextEditor(initial: String, onDone: (String) -> Unit) {
                 }
             }
             Text(
-                "Řádek s datem (5.11.) začíná den, „10:00–10:45 – Jméno“ je lekce. Oběd a pauza se poznají, GROUP je seminář.",
+                "Řádek s datem (5.11.) začíná den, „10:00–10:45 – Jméno“ je lekce, „10:00–10:45 – volno“ volný čas. Oběd a pauza se poznají, GROUP je seminář.",
                 color = P.inkMuted,
                 fontSize = 12.sp,
                 modifier = Modifier.fillMaxWidth().background(P.subtle).padding(horizontal = 16.dp, vertical = 10.dp),

@@ -60,12 +60,14 @@ const actionLabels: Record<string, { className: string; label: string }> = {
   "info.delete": { className: "bg-busy text-busy-ink", label: "smazal oznámení" },
   "info.notify": { className: "bg-subtle text-ink-muted", label: "rozeslal oznámení" },
   "info.update": { className: "bg-training text-training-ink", label: "upravil oznámení" },
+  "schedule.signoff": { className: "bg-busy text-busy-ink", label: "se odepsal z lekce" },
+  "schedule.signup": { className: "bg-event text-event-ink", label: "se zapsal na lekci" },
   "training.create": { className: "bg-event text-event-ink", label: "přidal trénink" },
   "training.delete": { className: "bg-busy text-busy-ink", label: "smazal trénink" },
   "training.update": { className: "bg-training text-training-ink", label: "upravil trénink" },
 };
 
-type Area = "all" | "hall" | "accounts" | "camps" | "info";
+type Area = "all" | "hall" | "accounts" | "camps" | "info" | "schedule";
 
 const areas: Array<{ label: string; prefixes: string[]; value: Area }> = [
   { label: "Vše", prefixes: [], value: "all" },
@@ -73,6 +75,7 @@ const areas: Array<{ label: string; prefixes: string[]; value: Area }> = [
   { label: "Účty", prefixes: ["account."], value: "accounts" },
   { label: "Soustředění", prefixes: ["camp."], value: "camps" },
   { label: "Oznámení", prefixes: ["info."], value: "info" },
+  { label: "Externí trenér", prefixes: ["schedule."], value: "schedule" },
 ];
 
 function inArea(entry: AuditLogEntry, area: Area) {

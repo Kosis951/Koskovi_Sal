@@ -14,9 +14,7 @@ struct LoginView: View {
     @State private var isLinking = false
     @State private var link = ""
     @State private var error: String?
-    @FocusState private var focused: Field?
-
-    enum Field { case username, password }
+    @State private var focusesPassword = false
 
     var body: some View {
         ZStack {
@@ -43,30 +41,25 @@ struct LoginView: View {
 
                     VStack(spacing: 16) {
                         FieldBox(label: "Přihlašovací jméno") {
-                            TextField("jméno", text: $username)
-                                .textContentType(.username)
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled()
-                                .focused($focused, equals: .username)
-                                .submitLabel(.next)
-                                .onSubmit { focused = .password }
+                            CredentialField(
+                                kind: .username,
+                                placeholder: "jméno",
+                                text: $username,
+                                takesFocus: .constant(false),
+                                onSubmit: { focusesPassword = true }
+                            )
                         }
 
                         FieldBox(label: "Heslo") {
                             HStack {
-                                Group {
-                                    if showsPassword {
-                                        TextField("heslo", text: $password)
-                                            .textInputAutocapitalization(.never)
-                                            .autocorrectionDisabled()
-                                    } else {
-                                        SecureField("heslo", text: $password)
-                                    }
-                                }
-                                .textContentType(.password)
-                                .focused($focused, equals: .password)
-                                .submitLabel(.go)
-                                .onSubmit { Task { await signIn() } }
+                                CredentialField(
+                                    kind: .password,
+                                    placeholder: "heslo",
+                                    text: $password,
+                                    showsPassword: showsPassword,
+                                    takesFocus: $focusesPassword,
+                                    onSubmit: { Task { await signIn() } }
+                                )
 
                                 Button {
                                     showsPassword.toggle()
@@ -143,7 +136,6 @@ struct LoginView: View {
             .padding(16)
             .accessibilityLabel("Zavřít")
         }
-        .onAppear { focused = .username }
         .alert("Odkaz na tvůj rozpis", isPresented: $isLinking) {
             TextField("https://…", text: $link)
                 .textInputAutocapitalization(.never)

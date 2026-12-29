@@ -5,15 +5,18 @@ import { sortedDays, type Camp, type CampRegistration } from "@/lib/camps";
 // The timetable of one day as a picture in the club's colours, an A4 page on
 // its side to hang up, print or send. An SVG with everything inside, so that the web, the
 // iPhone and the Windows app show the same one.
-export type DaySheet = { date: string; height: number; svg: string; width: number };
+// `label`: what is on it, where one page has more days.
+export type DaySheet = { date: string; height: number; label?: string; svg: string; width: number };
 
 type SheetCamp = Pick<Camp, "days" | "place" | "title" | "trainers">;
 type SheetPerson = Pick<CampRegistration, "firstName" | "id" | "isCouple" | "lastName" | "partnerName">;
 
 // A little less than A4: rounding must not spill onto another page.
-const width = 1123;
-const height = 791;
-const margin = 36;
+export const width = 1123;
+export const height = 791;
+export const margin = 36;
+// The strip in the club's colours at the top.
+export const header = 92;
 const timeWidth = 74;
 const gap = 6;
 
@@ -22,14 +25,14 @@ const logo =
 const emblem =
   "M26.65,7.43C26.71,3.26,23.24-.07,18.66,0c-4.59-.08-8.06,3.25-7.99,7.43-.06,4.17,3.4,7.47,7.99,7.38,4.59.08,8.06-3.22,7.99-7.38M25.34,26.95l13.81-4.75-3.65-9.47L0,24.94l3.65,9.47,10.16-3.49v31.44h11.53V26.95ZM60.2,7.43C60.27,3.26,56.8-.07,52.21,0c-4.59-.08-8.05,3.25-7.99,7.43-.06,4.17,3.4,7.47,7.99,7.38,4.59.08,8.06-3.22,7.99-7.38M70.87,62.36l-18.16-21.98,17.5-21.85h-13.65l-13.19,16.84h-3.91v-10.82l-11.53,4.06v33.75h11.53v-16.97h3.78l13.59,16.97h14.05Z";
 
-const dayTitle = new Intl.DateTimeFormat("cs-CZ", { day: "numeric", month: "long", timeZone: "UTC", weekday: "long", year: "numeric" });
+export const dayTitle = new Intl.DateTimeFormat("cs-CZ", { day: "numeric", month: "long", timeZone: "UTC", weekday: "long", year: "numeric" });
 const madeOn = new Intl.DateTimeFormat("cs-CZ", { day: "numeric", month: "numeric", timeZone: "Europe/Prague", year: "numeric" });
 
 const escape = (value: string) =>
   value.replace(/[&<>"]/g, (char) => ({ '"': "&quot;", "&": "&amp;", "<": "&lt;", ">": "&gt;" })[char] as string);
 
 // The text no wider than the place for it: smaller first, then shortened.
-function text(
+export function text(
   value: string,
   { anchor = "start", color, size, weight = 600, width, x, y }: {
     anchor?: "end" | "middle" | "start";
@@ -49,8 +52,34 @@ function text(
   return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="${fitted.toFixed(1)}" font-weight="${weight}" fill="${color}" text-anchor="${anchor}">${escape(shown)}</text>`;
 }
 
-const box = (x: number, y: number, width: number, height: number, fill: string, more = "") =>
+export const box = (x: number, y: number, width: number, height: number, fill: string, more = "") =>
   `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${width.toFixed(1)}" height="${height.toFixed(1)}" rx="8" fill="${fill}" ${more}/>`;
+
+// The whole page: the strip with the club's logo and two lines (what it is,
+// large the title), `parts` and the line at the bottom. `key` is unique among
+// the pages shown together.
+export function clubPage(
+  parts: string[],
+  { fontCss, key, now, place, small, title }: { fontCss: string; key: string; now: Date; place: string; small: string; title: string },
+) {
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" font-family="'BR Firma', 'Segoe UI', -apple-system, Roboto, Arial, sans-serif">` +
+    `<defs><style>${fontCss}</style><linearGradient id="club-${key}" x1="0" y1="0" x2="1" y2="0.35"><stop offset="0" stop-color="#003758"/><stop offset="0.48" stop-color="#014d76"/><stop offset="1" stop-color="#008fcc"/></linearGradient></defs>` +
+    [
+      `<rect width="${width}" height="${height}" fill="#ffffff"/>`,
+      `<rect width="${width}" height="${header}" fill="url(#club-${key})"/>`,
+      `<svg x="0" y="0" width="${width}" height="${header}"><path d="${emblem}" fill="#ffffff" fill-opacity="0.07" transform="translate(${width - 330} -26) scale(3.1)"/></svg>`,
+      `<path d="${logo}" fill="#ffffff" transform="translate(${width - margin - 176} 31) scale(0.4776)"/>`,
+      text(small, { color: "#afdff9", size: 15, width: width - 2 * margin - 200, x: margin, y: 35 }),
+      text(title, { color: "#ffffff", size: 29, weight: 700, width: width - 2 * margin - 200, x: margin, y: 68 }),
+      ...parts,
+      `<rect x="${margin}" y="${height - 34}" width="${width - 2 * margin}" height="1" fill="#dbe6ee"/>`,
+      text(["TK Koškovi", place].filter(Boolean).join(" · "), { color: "#4f6b7e", size: 11, width: width / 2, x: margin, y: height - 15 }),
+      text(`Rozpis k ${madeOn.format(now)}`, { anchor: "end", color: "#4f6b7e", size: 11, width: width / 3, x: width - margin, y: height - 15 }),
+    ].join("") +
+    "</svg>"
+  );
+}
 
 // fontCss: the club's font as @font-face with the data inside; without it the
 // system one is used. mine: the registrations whose lessons stand out.
@@ -74,19 +103,9 @@ export function daySheets(
 
   return days.map(({ date, rows, trainers }) => {
     const parts: string[] = [];
-    const header = 92;
     const columnWidth = (width - 2 * margin - timeWidth - gap * (trainers.length - 1)) / trainers.length;
     const columnX = (index: number) => margin + timeWidth + index * (columnWidth + gap);
     const title = dayTitle.format(new Date(`${date}T12:00:00Z`));
-
-    parts.push(
-      `<rect width="${width}" height="${height}" fill="#ffffff"/>`,
-      `<rect width="${width}" height="${header}" fill="url(#club-${date})"/>`,
-      `<svg x="0" y="0" width="${width}" height="${header}"><path d="${emblem}" fill="#ffffff" fill-opacity="0.07" transform="translate(${width - 330} -26) scale(3.1)"/></svg>`,
-      `<path d="${logo}" fill="#ffffff" transform="translate(${width - margin - 176} 31) scale(0.4776)"/>`,
-      text(camp.title, { color: "#afdff9", size: 15, width: width - 2 * margin - 200, x: margin, y: 35 }),
-      text(title.charAt(0).toUpperCase() + title.slice(1), { color: "#ffffff", size: 29, weight: 700, width: width - 2 * margin - 200, x: margin, y: 68 }),
-    );
 
     const headY = header + 14;
 
@@ -231,19 +250,17 @@ export function daySheets(
       });
     });
 
-    parts.push(
-      `<rect x="${margin}" y="${height - 34}" width="${width - 2 * margin}" height="1" fill="#dbe6ee"/>`,
-      text(["TK Koškovi", camp.place].filter(Boolean).join(" · "), { color: "#4f6b7e", size: 11, width: width / 2, x: margin, y: height - 15 }),
-      text(`Rozpis k ${madeOn.format(now)}`, { anchor: "end", color: "#4f6b7e", size: 11, width: width / 3, x: width - margin, y: height - 15 }),
-    );
-
     return {
       date,
       height,
-      svg:
-        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" font-family="'BR Firma', 'Segoe UI', -apple-system, Roboto, Arial, sans-serif">` +
-        `<defs><style>${fontCss}</style><linearGradient id="club-${date}" x1="0" y1="0" x2="1" y2="0.35"><stop offset="0" stop-color="#003758"/><stop offset="0.48" stop-color="#014d76"/><stop offset="1" stop-color="#008fcc"/></linearGradient></defs>` +
-        `${parts.join("")}</svg>`,
+      svg: clubPage(parts, {
+        fontCss,
+        key: date,
+        now,
+        place: camp.place,
+        small: camp.title,
+        title: title.charAt(0).toUpperCase() + title.slice(1),
+      }),
       width,
     };
   });
