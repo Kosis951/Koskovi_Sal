@@ -53,17 +53,23 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.AutofillNode
+import androidx.compose.ui.autofill.AutofillType
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -73,6 +79,10 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalAutofill
+import androidx.compose.ui.platform.LocalAutofillTree
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -472,6 +482,36 @@ fun FieldBox(
     }
 }
 
+// What a saved password fills into a field.
+enum class SavedPassword { Username, Password }
+
+// Lets saved passwords fill the field: every such field on the screen is offered
+// together, so tapping the name fills the password too.
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun Modifier.savedPassword(part: SavedPassword, onFill: (String) -> Unit): Modifier {
+    val fill by rememberUpdatedState(onFill)
+    val tree = LocalAutofillTree.current
+    val autofill = LocalAutofill.current
+    val node = remember(part) {
+        val type = if (part == SavedPassword.Username) AutofillType.Username else AutofillType.Password
+        AutofillNode(autofillTypes = listOf(type), onFill = { fill(it) })
+    }
+
+    DisposableEffect(node) {
+        tree += node
+        onDispose { tree.children.remove(node.id) }
+    }
+
+    return this
+        .onGloballyPositioned { node.boundingBox = it.boundsInWindow() }
+        .onFocusChanged {
+            if (node.boundingBox != null) {
+                if (it.isFocused) autofill?.requestAutofillForNode(node) else autofill?.cancelAutofillForNode(node)
+            }
+        }
+}
+
 @Composable
 fun Field(
     label: String,
@@ -483,6 +523,7 @@ fun Field(
     singleLine: Boolean = true,
     minLines: Int = 1,
     icon: ImageVector? = null,
+    autofill: SavedPassword? = null,
 ) {
     var shown by remember { mutableStateOf(false) }
     val hint = placeholder.ifEmpty { if (password) "heslo" else "" }
@@ -502,6 +543,7 @@ fun Field(
             visualTransformation = if (password && !shown) PasswordVisualTransformation() else VisualTransformation.None,
             modifier = Modifier
                 .weight(1f)
+                .then(if (autofill != null) Modifier.savedPassword(autofill, onChange) else Modifier)
                 .padding(vertical = 12.dp)
                 .semantics { contentDescription = label },
             decorationBox = { inner ->

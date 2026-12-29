@@ -149,7 +149,8 @@ export type InfoOverview = {
   // two are for the apps that do not know this).
   planned: PlannedItem[];
   // The visiting trainer's published schedule (until its last day).
-  schedule: { from: string; title: string; to: string } | null;
+  // `signup`: there is one people can sign up for.
+  schedule: { from: string; signup?: boolean; title: string; to: string } | null;
   // Today in the hall besides the regular trainings.
   today: Array<{ end: string; kind: "block" | "cancelled"; start: string; title: string }>;
   // Camps and seminars in the next weeks.

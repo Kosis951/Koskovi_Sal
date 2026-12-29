@@ -288,6 +288,10 @@ struct PublicScheduleResponse: Decodable {
     // Every trainer's schedule (more can come at once); nil: an older web,
     // then the fields above are the only one.
     var schedules: [ScheduleEntry]? = nil
+    // The account's lessons it can still sign off from by itself ("date|start")
+    // and whom it can sign up: the couple, one of them, children.
+    var signOff: [String]? = nil
+    var signupNames: [String]? = nil
 }
 
 struct ScheduleEntry: Codable, Identifiable, Hashable {
@@ -296,6 +300,11 @@ struct ScheduleEntry: Codable, Identifiable, Hashable {
     var body: String
     var published: Bool
     var cancelTrainings: Bool? = nil
+    // People sign up for the free times by themselves, for at most so many
+    // lessons; the others' names are hidden until the first day. nil: an older web.
+    var signup: Bool? = nil
+    var signupLimit: Int? = nil
+    var hideNames: Bool? = nil
 }
 
 struct ScheduleSwap: Decodable, Identifiable, Hashable {

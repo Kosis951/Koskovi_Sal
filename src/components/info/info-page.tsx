@@ -80,10 +80,10 @@ function draftFor(kind: AnnouncementKind, overview: InfoOverview): Draft {
     return {
       ...emptyDraft,
       body: schedule
-        ? `${schedule.title}, ${formatRange(schedule.from, schedule.to)}\nPodívej se, kdy máš lekci.`
+        ? `${schedule.title}, ${formatRange(schedule.from, schedule.to)}\n${schedule.signup ? "Vyber si volný čas a zapiš se na lekci." : "Podívej se, kdy máš lekci."}`
         : "Podívej se, kdy máš lekci.",
       kind,
-      title: "Je tu rozpis externího trenéra",
+      title: schedule?.signup ? "Zapiš se na lekce k externímu trenérovi" : "Je tu rozpis externího trenéra",
     };
   }
 
@@ -216,7 +216,7 @@ export function InfoPage({
                 <NowCard
                   href="/rozpis"
                   icon={ClipboardList}
-                  text={formatRange(overview.schedule.from, overview.schedule.to)}
+                  text={`${formatRange(overview.schedule.from, overview.schedule.to)}${overview.schedule.signup ? " · zápis na lekce je otevřený" : ""}`}
                   title={overview.schedule.title}
                 />
               ) : null}

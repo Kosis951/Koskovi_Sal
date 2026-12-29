@@ -1,9 +1,9 @@
 "use client";
 
-import { Coffee, Users, UtensilsCrossed, X } from "lucide-react";
+import { Coffee, Plus, Users, UtensilsCrossed, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useNow } from "@/components/dashboard/use-now";
-import { lessonKey, rowLabel, type ScheduleDay, type ScheduleRow } from "@/lib/public-schedule";
+import { hiddenName, lessonKey, placeKey, rowLabel, type ScheduleDay, type ScheduleRow } from "@/lib/public-schedule";
 
 export type ScheduleLesson = { date: string; end: string; lessonName: string; start: string };
 
@@ -28,16 +28,22 @@ function toDateKey(date: Date) {
 // The schedule as one table per day. Today's card is marked, and the row
 // that is on right now gets "Teď". With `onRequest`, lessons still ahead (that
 // `canRequest` allows) get a cross for asking to cancel or move them;
-// `pendingKeys` (lessonKey) are the ones already asked about.
+// `pendingKeys` (lessonKey) are the ones already asked about. With `onSignUp`
+// the free times still ahead can be taken; `mineKeys` (placeKey) are the
+// viewer's own lessons.
 export function ScheduleView({
   canRequest,
   days,
+  mineKeys,
   onRequest,
+  onSignUp,
   pendingKeys,
 }: {
   canRequest?: (lesson: ScheduleLesson) => boolean;
   days: ScheduleDay[];
+  mineKeys?: ReadonlySet<string>;
   onRequest?: (lesson: ScheduleLesson) => void;
+  onSignUp?: (lesson: ScheduleLesson) => void;
   pendingKeys?: Set<string>;
 }) {
   const now = useNow();
@@ -125,22 +131,36 @@ export function ScheduleView({
                 <tr>
                   <th scope="col">Čas</th>
                   <th scope="col">Lekce</th>
-                  {onRequest ? <th scope="col">Žádost</th> : null}
+                  {onRequest || onSignUp ? <th scope="col">Zápis nebo žádost</th> : null}
                 </tr>
               </thead>
               <tbody>
                 {day.rows.map((row, rowIndex) => {
                   const isPast =
                     isPastDay || (isToday && row.end !== undefined && toMinutes(row.end) <= nowMinutes);
-                  const lesson =
-                    day.dateKey && row.kind === "lesson" && row.text && row.start && row.end
+                  const place =
+                    day.dateKey && row.start && row.end
                       ? { date: day.dateKey, end: row.end, lessonName: row.text, start: row.start }
                       : null;
+                  const lesson = row.kind === "lesson" && row.text && row.text !== hiddenName ? place : null;
+                  const free = row.kind === "free" ? place : null;
 
                   return (
                     <Row
                       action={
-                        !onRequest ? undefined : !lesson || isPast || !now ? null : pendingKeys?.has(lessonKey(lesson)) ? (
+                        !onRequest && !onSignUp ? undefined : isPast || !now ? null : free ? (
+                          onSignUp && (!isToday || toMinutes(free.start) > nowMinutes) ? (
+                            <button
+                              aria-label={`Zapsat se ${free.start}–${free.end}`}
+                              className="inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-full bg-accent px-3 text-xs font-semibold text-white transition hover:bg-accent-hover"
+                              onClick={() => onSignUp(free)}
+                              type="button"
+                            >
+                              <Plus size={14} />
+                              Zapsat se
+                            </button>
+                          ) : null
+                        ) : !lesson || !onRequest ? null : pendingKeys?.has(lessonKey(lesson)) ? (
                           <span className="whitespace-nowrap rounded-full bg-cleanup px-2 py-0.5 text-[11px] font-semibold text-cleanup-ink">
                             žádost odeslána
                           </span>
@@ -163,6 +183,7 @@ export function ScheduleView({
                         toMinutes(row.start) <= nowMinutes &&
                         nowMinutes < toMinutes(row.end)
                       }
+                      isMine={Boolean(place && mineKeys?.has(placeKey(place)))}
                       isPast={isPast}
                       key={`${row.start ?? "note"}-${rowIndex}`}
                       row={row}
@@ -181,12 +202,14 @@ export function ScheduleView({
 
 function Row({
   action,
+  isMine,
   isNow,
   isPast,
   row,
 }: {
   // The request cell: undefined = no such column, null = an empty cell.
   action?: ReactNode;
+  isMine: boolean;
   isNow: boolean;
   isPast: boolean;
   row: ScheduleRow;
@@ -206,13 +229,17 @@ function Row({
       ? "bg-subtle text-ink-muted"
       : row.kind === "group"
         ? "bg-training text-training-ink"
-        : "text-ink";
+        : row.kind === "free"
+          ? "bg-free text-free-ink"
+          : row.text === hiddenName
+            ? "text-ink-soft"
+            : "text-ink";
 
   return (
     <tr
       aria-current={isNow ? "time" : undefined}
       className={`border-t border-line first:border-t-0 ${tone} ${isPast && !isNow ? "opacity-55" : ""} ${
-        isNow ? "shadow-[inset_4px_0_0_var(--k-accent)]" : ""
+        isNow || isMine ? "shadow-[inset_4px_0_0_var(--k-accent)]" : ""
       }`}
     >
       <td className="w-[7.5rem] whitespace-nowrap py-2.5 pl-4 pr-2 align-top font-semibold tabular-nums text-ink-muted">
@@ -229,6 +256,9 @@ function Row({
           ) : null}
           {row.kind === "group" ? <Users aria-hidden="true" className="shrink-0" size={15} /> : null}
           <span className={row.kind === "break" ? "italic" : "font-semibold"}>{rowLabel(row) || "–"}</span>
+          {isMine ? (
+            <span className="rounded-full bg-event px-2 py-px text-[11px] font-semibold text-event-ink">Ty</span>
+          ) : null}
           {isNow ? (
             <span className="rounded-full bg-accent px-2 py-px text-[11px] font-semibold not-italic text-white">Teď</span>
           ) : null}

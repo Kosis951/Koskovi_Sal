@@ -7,8 +7,9 @@ import Foundation
 //   10:00–10:45 – Bílý
 //   13:00–13:45 – Oběd
 //   18:00-19:00 - GROUP
+//   19:00–19:45 – volno
 enum ScheduleRowKind: Hashable {
-    case pause, group, lesson, note
+    case pause, group, lesson, free, note
 }
 
 struct ScheduleRow: Hashable, Identifiable {
@@ -20,6 +21,7 @@ struct ScheduleRow: Hashable, Identifiable {
 
     // "GROUP" is called a seminar ("GROUP LAT" → "Seminář LAT").
     var label: String {
+        if kind == .free { return "Volno" }
         guard kind == .group else { return text }
         return ScheduleParser.groupWord.stringByReplacingMatches(
             in: text,
@@ -42,6 +44,9 @@ enum ScheduleParser {
     private static let breakWords = regex("oběd|obed|coffee|káva|kafe|pauza|přestávka|prestavka|break|svačina")
     private static let groupWords = regex("group|skupin|semin[aá][rř]")
     static let groupWord = regex(#"\bgroup\b"#)
+    private static let freeWords = regex("^(?:voln[oýáéi]|free|[-–—])?$")
+    // What the web writes instead of the others' names until the first day.
+    static let hiddenName = "obsazeno"
 
     private static func regex(_ pattern: String) -> NSRegularExpression {
         // The patterns are fixed, so this cannot fail.
@@ -85,7 +90,7 @@ enum ScheduleParser {
                let h2 = time[3].flatMap(Int.init), let m2 = time[4].flatMap(Int.init),
                h1 < 24, m1 < 60, h2 < 24, m2 < 60 {
                 let text = (time[5] ?? "").trimmingCharacters(in: .whitespaces)
-                let kind: ScheduleRowKind = contains(breakWords, text) ? .pause : contains(groupWords, text) ? .group : .lesson
+                let kind: ScheduleRowKind = contains(freeWords, text) ? .free : contains(breakWords, text) ? .pause : contains(groupWords, text) ? .group : .lesson
                 days[days.count - 1].rows.append(
                     ScheduleRow(
                         kind: kind,

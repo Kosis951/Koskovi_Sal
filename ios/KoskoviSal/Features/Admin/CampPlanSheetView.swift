@@ -6,6 +6,8 @@ import WebKit
 struct CampDaySheet: Decodable, Identifiable {
     let date: String
     let height: Double
+    // The days on it, when there are more.
+    var label: String? = nil
     let svg: String
     let width: Double
 
@@ -38,7 +40,7 @@ struct CampPlanSheetView: View {
                 if sheets.sheets.count > 1 {
                     MenuField(
                         label: "Den",
-                        options: [("", "Všechny dny")] + sheets.sheets.map { ($0.date, Dates.shortDay($0.date)) },
+                        options: [("", "Všechny dny")] + sheets.sheets.map { ($0.date, $0.label ?? Dates.shortDay($0.date)) },
                         selection: $date
                     )
                 }

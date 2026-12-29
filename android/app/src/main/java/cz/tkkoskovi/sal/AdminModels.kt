@@ -135,6 +135,17 @@ data class ScheduleDraft(
     val schedules: List<ScheduleEntry>? = null,
 )
 
+// Free times written into the schedule's text (/api/rozpis/casy).
+@Serializable
+data class ScheduleSlots(val added: Int = 0, val body: String = "")
+
+// The schedule as pages to print (/api/rozpis/tisk).
+@Serializable
+data class ScheduleSheets(val sheets: List<PrintSheet> = emptyList(), val namelessSheets: List<PrintSheet> = emptyList())
+
+@Serializable
+data class PrintSheet(val svg: String = "")
+
 @Serializable
 data class ScheduleSaved(val message: String? = null, val schedule: ScheduleEntry? = null)
 

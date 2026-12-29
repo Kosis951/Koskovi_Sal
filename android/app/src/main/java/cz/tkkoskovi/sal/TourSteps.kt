@@ -37,6 +37,10 @@ internal val tourSteps = listOf(
         "Když přijede externí trenér, přepni nahoře v Lekcích na jeho rozpis. Tvoje lekce najdeme podle příjmení, zvýrazní se a připomeneme ti je hodinu předem.",
     ),
     TourStep(
+        "/rozpis", TourTarget.ScheduleSignup, "Zápis na volný čas",
+        "Když je otevřený zápis, klepni u volného času na Zapsat se a lekce je tvoje. Na lekci přijď 15 minut předem. Odepsat se můžeš do týdne před příjezdem trenéra.",
+    ),
+    TourStep(
         "/rozpis", TourTarget.ScheduleMine, "Prohození s jiným párem",
         "Klepni na svou lekci v rozpisu, zvol Přesunout a vyber lekci páru, se kterým se chceš prohodit. Ostatní to potvrdí v aplikaci. Požádat jde nejpozději 4 hodiny před lekcí, potvrdit 2 hodiny před.",
     ),

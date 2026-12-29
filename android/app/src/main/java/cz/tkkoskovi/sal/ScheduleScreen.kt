@@ -12,6 +12,8 @@ import androidx.compose.material.icons.rounded.LocalCafe
 import androidx.compose.material.icons.rounded.HowToReg
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.EventAvailable
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,6 +65,12 @@ class ScheduleModel {
 
     val isPublished get() = schedule?.published == true
 
+    // People can take the shown trainer's free times.
+    val isSignupOpen get() = isPublished && selected?.signup == true
+
+    // Who signed up by themselves can also sign off, without asking anybody.
+    fun canSignOff(date: String, start: String?) = schedule?.signOff.orEmpty().contains("$date|$start")
+
     // The server's list of the dancer's lessons (null: an older web).
     val mineKeys: Set<String>? get() = schedule?.mine?.toSet()
 
@@ -77,6 +86,17 @@ class ScheduleModel {
     fun canMove(date: String, start: String?) = canMoveAt(date, start)
 
     companion object {
+        // How long before their lesson people are to be there.
+        const val arriveMinutes = 15
+
+        // Signs up for a free time ("POST") or off again ("DELETE").
+        suspend fun changeSignUp(method: String, schedule: Int, date: String, start: String, name: String = ""): String =
+            Api.send<MessageResponse>(
+                method,
+                "/api/rozpis/zapis",
+                mapOf("date" to date, "id" to schedule, "name" to name, "start" to start),
+            ).message ?: "Hotovo."
+
         // Minutes from now to `start` on `date` (as minutesUntil on the web).
         fun minutesUntil(date: String, start: String): Long {
             val today = Dates.date(Dates.todayKey())
@@ -113,6 +133,8 @@ private data class RowRef(val day: ScheduleDay, val row: ScheduleRow)
 fun ScheduleScreen(model: ScheduleModel, session: SessionModel, onSignIn: () -> Unit) {
     val scope = rememberCoroutineScope()
     var requesting by remember { mutableStateOf<RowRef?>(null) }
+    // The free time to sign up for.
+    var signingUp by remember { mutableStateOf<RowRef?>(null) }
     var naming by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
     // The day shown (null: today or the next day of the schedule; "all").
@@ -126,6 +148,13 @@ fun ScheduleScreen(model: ScheduleModel, session: SessionModel, onSignIn: () -> 
         model.mineKeys?.let { return "${day.dateKey}|${row.start}" in it }
         return name != null && ScheduleParser.belongsTo(row.text, name)
     }
+
+    // Another account sees (and may do) something else in the schedule; also
+    // back from signing in.
+    LaunchedEffect(session.isSignedIn) { model.load() }
+
+    fun isAhead(day: ScheduleDay, row: ScheduleRow) =
+        day.dateKey != null && row.start != null && ScheduleModel.minutesUntil(day.dateKey, row.start) > 0
 
     fun isPast(day: ScheduleDay, row: ScheduleRow): Boolean {
         val key = day.dateKey ?: return false
@@ -234,6 +263,50 @@ fun ScheduleScreen(model: ScheduleModel, session: SessionModel, onSignIn: () -> 
                             .onSuccess { notice = it.message }
                             .onFailure { model.error = it.message }
                         model.load()
+                    }
+                }
+            }
+        }
+
+        if (model.isSignupOpen) {
+            // The times still ahead that somebody has or can have.
+            val ahead = model.days.flatMap { day ->
+                day.rows.filter { (it.kind == RowKind.Free || it.kind == RowKind.Lesson) && isAhead(day, it) }
+            }
+            val free = ahead.count { it.kind == RowKind.Free }
+            item(key = "signup") {
+                Card(Modifier.tourTarget(TourTarget.ScheduleSignup), padding = 14) {
+                    Row {
+                        Icon(Icons.Rounded.EventAvailable, contentDescription = null, tint = P.accent, modifier = Modifier.size(24.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                if (free > 0) "Zapiš se na lekci – volných časů: $free z ${ahead.size}" else "Všechny časy jsou obsazené",
+                                color = P.ink,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                "Na lekci přijď ${ScheduleModel.arriveMinutes} minut předem.",
+                                color = P.ink,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Muted(
+                                listOfNotNull(
+                                    if (free > 0) "Klepni na volný čas. Kdo dřív přijde, ten ho má." else "Když se někdo odepíše, čas se tu objeví jako volný.",
+                                    model.selected?.signupLimit?.let { "Každý si může zapsat nejvýš $it×." },
+                                    model.cancelUntil?.let {
+                                        if (model.canCancel) "Odepsat se jde do ${Dates.dayTitle(it)}, potom jen do hodiny po zápisu."
+                                        else "Odepsat se jde do hodiny po zápisu."
+                                    },
+                                    "Jména ostatních se ukážou až první den.".takeIf {
+                                        model.days.any { day -> day.rows.any { it.text == ScheduleParser.hiddenName } }
+                                    },
+                                ).joinToString(" "),
+                                13,
+                            )
+                        }
                     }
                 }
             }
@@ -364,10 +437,16 @@ fun ScheduleScreen(model: ScheduleModel, session: SessionModel, onSignIn: () -> 
                         val past = isPast(day, row)
                         val current = day.dateKey == today && row.start != null && row.end != null &&
                             Dates.minutes(row.start) <= now && now < Dates.minutes(row.end)
-                        val canRequest = row.kind == RowKind.Lesson && !past && day.dateKey != null &&
-                            (model.canCancel || model.canMove(day.dateKey, row.start))
-                        ScheduleRowView(row, past, current, isMine(day, row), canRequest) {
-                            if (canRequest) requesting = RowRef(day, row)
+                        val canRequest = row.kind == RowKind.Lesson && row.text != ScheduleParser.hiddenName && !past && day.dateKey != null &&
+                            (model.canCancel || model.canMove(day.dateKey, row.start) || model.canSignOff(day.dateKey, row.start))
+                        val canSignUp = model.isSignupOpen && row.kind == RowKind.Free && isAhead(day, row)
+                        ScheduleRowView(row, past, current && !canSignUp, isMine(day, row), canRequest, canSignUp) {
+                            when {
+                                canRequest -> requesting = RowRef(day, row)
+                                !canSignUp || Tour.isActive -> Unit
+                                session.isSignedIn -> signingUp = RowRef(day, row)
+                                else -> onSignIn()
+                            }
                         }
                     }
                     }
@@ -378,9 +457,27 @@ fun ScheduleScreen(model: ScheduleModel, session: SessionModel, onSignIn: () -> 
 
     requesting?.let { ref ->
         val date = ref.day.dateKey.orEmpty()
-        ScheduleRequestSheet(ref, model.days, session, model.canCancel, model.canMove(date, ref.row.start), onDismiss = { requesting = null }) { message ->
+        ScheduleRequestSheet(
+            ref,
+            model.days,
+            session,
+            model.canCancel,
+            model.canMove(date, ref.row.start),
+            signOffFrom = model.selected?.id?.takeIf { model.canSignOff(date, ref.row.start) },
+            onDismiss = { requesting = null },
+        ) { message ->
             notice = message
             requesting = null
+            scope.launch { model.load() }
+        }
+    }
+
+    signingUp?.let { ref ->
+        ScheduleSignUpSheet(ref, model.selected?.id ?: 0, model.schedule?.signupNames.orEmpty(), onDismiss = { signingUp = null }) { message ->
+            notice = message
+            model.error = null
+            signingUp = null
+            scope.launch { model.load() }
         }
     }
 
@@ -399,16 +496,19 @@ internal fun ScheduleRowView(
     current: Boolean,
     mine: Boolean,
     canRequest: Boolean = false,
+    canSignUp: Boolean = false,
     onClick: () -> Unit,
 ) {
     if (row.kind == RowKind.Note) {
         Muted(row.text, 13)
         return
     }
+    val isHidden = row.text == ScheduleParser.hiddenName
     val style = when (row.kind) {
         RowKind.Pause -> P.closed
         RowKind.Group -> P.event
-        else -> if (current) P.free else P.training
+        RowKind.Free -> P.free
+        else -> if (current) P.free else if (isHidden) P.closed else P.training
     }
     val line = when {
         mine -> P.accent
@@ -423,7 +523,7 @@ internal fun ScheduleRowView(
             .clip(shape)
             .background(style.background)
             .border(if (mine) 2.dp else 1.dp, line, shape)
-            .clickable(enabled = canRequest, onClick = onClick)
+            .clickable(enabled = canRequest || canSignUp, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = if (row.kind == RowKind.Pause) 8.dp else 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -445,7 +545,7 @@ internal fun ScheduleRowView(
             fontWeight = when (row.kind) {
                 RowKind.Group -> FontWeight.Bold
                 RowKind.Pause -> FontWeight.Normal
-                else -> FontWeight.SemiBold
+                else -> if (isHidden) FontWeight.Normal else FontWeight.SemiBold
             },
             fontStyle = if (row.kind == RowKind.Pause) FontStyle.Italic else FontStyle.Normal,
             modifier = Modifier.weight(1f),
@@ -454,7 +554,20 @@ internal fun ScheduleRowView(
             Spacer(Modifier.width(6.dp))
             Badge("Ty", P.event)
         }
-        if (current) {
+        if (canSignUp) {
+            Spacer(Modifier.width(6.dp))
+            Text(
+                "+ Zapsat se",
+                color = Color.White,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(P.accent)
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+        } else if (current) {
             Spacer(Modifier.width(6.dp))
             Badge("Teď", P.free)
         } else if (canRequest) {
@@ -477,12 +590,15 @@ private fun ScheduleRequestSheet(
     session: SessionModel,
     canCancel: Boolean,
     canMove: Boolean,
+    // The schedule's id: this lesson the account can sign off from by itself.
+    signOffFrom: Int?,
     onDismiss: () -> Unit,
     onDone: (String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    var kind by remember { mutableStateOf(if (canCancel) "cancel" else "move") }
-    val kinds = listOfNotNull(if (canCancel) "cancel" to "Zrušit" else null, if (canMove) "move" to "Přesunout" else null)
+    var kind by remember { mutableStateOf(if (signOffFrom != null) "off" else if (canCancel) "cancel" else "move") }
+    val kinds = listOfNotNull(
+        if (signOffFrom != null) "off" to "Odepsat se" else if (canCancel) "cancel" to "Zrušit" else null, if (canMove) "move" to "Přesunout" else null)
     var preferred by remember { mutableStateOf("") }
     // Another couple's lesson to swap with.
     var target by remember { mutableStateOf<RowRef?>(null) }
@@ -490,14 +606,20 @@ private fun ScheduleRequestSheet(
     val options = days.filter { (it.dateKey ?: "") >= today }.flatMap { day ->
         day.rows
             .filter {
-                it.kind == RowKind.Lesson && it.start != null && !(day.dateKey == ref.day.dateKey && it.start == ref.row.start) &&
+                (it.kind == RowKind.Lesson || it.kind == RowKind.Free) && it.start != null && !(day.dateKey == ref.day.dateKey && it.start == ref.row.start) &&
                     ScheduleModel.canMoveAt(day.dateKey.orEmpty(), it.start)
             }
             .map { RowRef(day, it) }
     }
     // What the managers read: the picked lesson, or the time written by hand.
-    val wish = target?.let { "prohodit s ${it.row.text} (${Dates.shortDay(it.day.dateKey.orEmpty())} ${it.row.start})".take(120) }
-        ?: preferred.trim()
+    val wish = target?.let {
+        val time = "${Dates.shortDay(it.day.dateKey.orEmpty())} ${it.row.start}"
+        when {
+            it.row.kind == RowKind.Free -> "na volný čas $time"
+            it.row.text == ScheduleParser.hiddenName -> "prohodit s lekcí $time"
+            else -> "prohodit s ${it.row.text} ($time)".take(120)
+        }
+    } ?: preferred.trim()
     var name by remember { mutableStateOf(session.displayName) }
     var phone by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
@@ -505,16 +627,21 @@ private fun ScheduleRequestSheet(
     var error by remember { mutableStateOf<String?>(null) }
 
     BrandSheet(
-        title = if (canCancel) "Zrušit nebo přesunout" else "Přesunout lekci",
+        title = if (signOffFrom != null) "Odepsat se nebo přesunout" else if (canCancel) "Zrušit nebo přesunout" else "Přesunout lekci",
         subtitle = ref.row.text,
         onDismiss = onDismiss,
-        primaryTitle = "Odeslat žádost",
+        primaryTitle = if (kind == "off") "Odepsat se z lekce" else "Odeslat žádost",
         primaryEnabled = name.isNotBlank() && (kind != "move" || wish.isNotEmpty()),
         working = working,
         onPrimary = {
             working = true
             scope.launch {
                 runCatching {
+                    if (kind == "off" && signOffFrom != null) {
+                        return@runCatching MessageResponse(
+                            ScheduleModel.changeSignUp("DELETE", signOffFrom, ref.day.dateKey.orEmpty(), ref.row.start.orEmpty()),
+                        )
+                    }
                     Api.send<MessageResponse>(
                         "POST",
                         "/api/rozpis/zadosti",
@@ -546,14 +673,16 @@ private fun ScheduleRequestSheet(
             if (kinds.size > 1) {
                 ChoicePills(kinds, kind) { kind = it }
             }
-            if (!canCancel) {
+            if (kind == "off") {
+                FieldNote("Lekce se hned uvolní a může si ji zapsat někdo jiný.")
+            } else if (!canCancel && signOffFrom == null) {
                 FieldNote("Zrušit lekci už přes rozpis nejde (šlo týden před příjezdem trenéra) – jen po osobní domluvě s organizátorem.")
             }
             if (kind == "move") {
                 WarningBanner("Přesun nemusí jít – záleží na volných časech trenéra. Dokud ho nepotvrdíme, lekce platí.")
                 if (options.isNotEmpty()) {
                     Text("Kam přesunout", color = P.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    FieldNote("Ťukni na lekci, se kterou by ses prohodil/a, nebo dole napiš jiný čas.")
+                    FieldNote("Ťukni na volný čas nebo na lekci, se kterou by ses prohodil/a, nebo dole napiš jiný čas.")
                     LessonPicker(options, target) { picked ->
                         target = if (target == picked) null else picked
                         preferred = ""
@@ -565,12 +694,99 @@ private fun ScheduleRequestSheet(
                 }, placeholder = "např. po 16:00")
             }
         }
-        Card {
+        if (kind != "off") Card {
             Field("Tvoje jméno", name, { name = it })
             Field("Telefon (nepovinné)", phone, { phone = it }, keyboard = androidx.compose.ui.text.input.KeyboardType.Phone, placeholder = "abychom se ozvali")
             Field("Poznámka", note, { note = it }, placeholder = "nepovinné", singleLine = false, minLines = 2)
         }
-        FieldNote("Lekce platí, dokud ti zrušení nebo přesun nepotvrdíme.")
+        if (kind != "off") FieldNote("Lekce platí, dokud ti zrušení nebo přesun nepotvrdíme.")
+        error?.let { ErrorBanner(it) }
+    }
+}
+
+// Signs up for a free time of the visiting trainer; the name goes to the
+// schedule right away. As on iOS.
+@Composable
+private fun ScheduleSignUpSheet(
+    ref: RowRef,
+    schedule: Int,
+    // Whom the account can sign up with one tap: the couple, one of them, children.
+    names: List<String>,
+    onDismiss: () -> Unit,
+    onDone: (String) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var name by remember { mutableStateOf(names.firstOrNull().orEmpty()) }
+    var working by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    BrandSheet(
+        title = "Zapsat se na lekci",
+        subtitle = "Externí trenér",
+        onDismiss = onDismiss,
+        primaryTitle = "Zapsat se na lekci",
+        primaryEnabled = name.isNotBlank(),
+        working = working,
+        onPrimary = {
+            working = true
+            scope.launch {
+                runCatching {
+                    ScheduleModel.changeSignUp("POST", schedule, ref.day.dateKey.orEmpty(), ref.row.start.orEmpty(), name.trim())
+                }
+                    .onSuccess { onDone(it) }
+                    .onFailure { error = it.message }
+                working = false
+            }
+        },
+    ) {
+        HeroCard(P.free, "Volno", "${ref.row.start}–${ref.row.end}", ref.day.dateKey?.let { dayTitleCapital(it) }.orEmpty())
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(P.training.background)
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Rounded.Schedule, contentDescription = null, tint = P.training.ink, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "Na lekci přijď ${ScheduleModel.arriveMinutes} minut předem.",
+                color = P.training.ink,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+        Card {
+            if (names.size > 1) {
+                Text("Koho zapsat", color = P.inkMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                names.forEach { option ->
+                    val isOn = option == name
+                    val shape = RoundedCornerShape(10.dp)
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(shape)
+                            .background(if (isOn) P.accent else P.surface)
+                            .border(1.dp, if (isOn) Color.Transparent else P.line, shape)
+                            .clickable { name = option }
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            option,
+                            color = if (isOn) Color.White else P.ink,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (isOn) Text("✓", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+            Field("Jméno v rozpisu", name, { name = it }, placeholder = "Jan Novák / Eva Dvořáková")
+            FieldNote("Jdete v páru? Napiš obě jména, třeba „Jan Novák / Eva Dvořáková“.")
+        }
         error?.let { ErrorBanner(it) }
     }
 }
@@ -604,7 +820,7 @@ private fun LessonPicker(options: List<RowRef>, selected: RowRef?, onPick: (RowR
                             modifier = Modifier.width(48.dp),
                         )
                         Text(
-                            item.row.text,
+                            item.row.label,
                             color = if (isOn) Color.White else P.ink,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.SemiBold,

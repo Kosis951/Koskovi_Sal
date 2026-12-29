@@ -336,8 +336,8 @@ private fun NotificationsCard(session: SessionModel) {
             if (PushTopic.lessons in Push.topics) {
                 FieldNote(
                     when (val name = session.scheduleName) {
-                        null -> "Pro připomínky lekcí vyplň v profilu, jak tě píše trenér v rozpisu."
-                        else -> "Hodinu před tvou lekcí ($name) přijde upozornění s odpočtem do začátku."
+                        null -> "Pro připomínky lekcí vyplň v profilu, jak tě píše trenér v rozpisu. Na soustředění stačí jméno a příjmení z profilu."
+                        else -> "Hodinu před tvou lekcí ($name) přijde upozornění s odpočtem do začátku. Na soustředění přijde i před lekcemi z jeho rozpisu a před společným blokem."
                     },
                 )
             }
@@ -468,8 +468,8 @@ fun LoginScreen(session: SessionModel, onClose: () -> Unit) {
                     .padding(22.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Field("Přihlašovací jméno", username, { username = it }, placeholder = "jméno")
-                Field("Heslo", password, { password = it }, password = true)
+                Field("Přihlašovací jméno", username, { username = it }, placeholder = "jméno", autofill = SavedPassword.Username)
+                Field("Heslo", password, { password = it }, password = true, autofill = SavedPassword.Password)
                 error?.let { ErrorBanner(it) }
                 PrimaryButton("Přihlásit se", enabled = username.isNotBlank() && password.isNotEmpty(), working = working) {
                     working = true

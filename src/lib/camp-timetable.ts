@@ -41,7 +41,7 @@ export function campTimetable(camp: Camp, people: CampRegistration[], plan: Camp
 
       for (const { id, name, rows: taught } of there) {
         for (const { end = "", kind, start = "", text } of taught) {
-          if (kind === "note") {
+          if (kind === "note" || kind === "free") {
             continue;
           }
 

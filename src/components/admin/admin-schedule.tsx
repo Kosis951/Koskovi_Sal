@@ -1,12 +1,15 @@
 "use client";
 
-import { ExternalLink, Megaphone, Plus, Save, Trash2 } from "lucide-react";
+import { ExternalLink, FileDown, Megaphone, Plus, Save, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useAdminAccess } from "@/components/admin/admin-layout";
 import { ScheduleRequests, ScheduleWhatsApp } from "@/components/admin/admin-schedule-messages";
+import { ScheduleSlots } from "@/components/admin/schedule-slots";
 import { ScheduleView } from "@/components/schedule/schedule-view";
 import { buttonPrimary, buttonSecondary, chipClass, noticeTone } from "@/components/ui/styles";
+import type { DaySheet } from "@/lib/camp-sheet";
+import { downloadPdf } from "@/lib/camp-sheet-files";
 import { can } from "@/lib/permissions";
 import {
   cancelUntilKey,
@@ -15,8 +18,10 @@ import {
   maxScheduleBodyLength,
   maxScheduleTitleLength,
   parseSchedule,
+  signOffMinutes,
   type ScheduleDay,
 } from "@/lib/public-schedule";
+import type { PublicSchedule } from "@/lib/public-schedule-db";
 
 const placeholder = `5.11.
 10:00–10:45 – Bílý
@@ -40,13 +45,29 @@ function todayKey() {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Prague" }).format(new Date());
 }
 
-type SavedSchedule = {
-  body: string;
-  cancelTrainings: boolean;
-  id: number;
-  published: boolean;
-  title: string;
+// What the editor changes.
+type Draft = Pick<PublicSchedule, "body" | "cancelTrainings" | "hideNames" | "published" | "signup" | "signupLimit" | "title">;
+type SavedSchedule = Draft & { id: number };
+
+const emptyDraft: Draft = {
+  body: "",
+  cancelTrainings: false,
+  hideNames: false,
+  published: false,
+  signup: false,
+  signupLimit: null,
+  title: "",
 };
+
+const draftOf = ({ body, cancelTrainings, hideNames, published, signup, signupLimit, title }: Draft): Draft => ({
+  body,
+  cancelTrainings,
+  hideNames,
+  published,
+  signup,
+  signupLimit,
+  title,
+});
 
 // Správa → Rozpis: the visiting trainers' schedules as text (more at once,
 // one tab each), with a live preview of the public page.
@@ -54,35 +75,29 @@ export function AdminSchedule() {
   const [schedules, setSchedules] = useState<SavedSchedule[]>([]);
   // The schedule being edited; "new" for one not saved yet.
   const [selectedId, setSelectedId] = useState<number | "new">("new");
-  const [title, setTitle] = useState("");
-  const [body, setBody] = useState("");
-  const [published, setPublished] = useState(false);
-  // As stored: a published schedule can be announced in Info.
-  const [savedPublished, setSavedPublished] = useState(false);
+  const [draft, setDraft] = useState(emptyDraft);
+  const { body, cancelTrainings, hideNames, published, signup, signupLimit, title } = draft;
+  const change = (next: Partial<Draft>) => setDraft((current) => ({ ...current, ...next }));
   const canAnnounce = can.editNews(useAdminAccess());
-  const [cancelTrainings, setCancelTrainings] = useState(false);
+  const [isPrinting, setIsPrinting] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [notice, setNotice] = useState<{ text: string; tone: "error" | "success" | "warning" } | null>(null);
   const days = useMemo(() => parseSchedule(body, todayKey()), [body]);
   const unreadable = days.flatMap((day) => day.rows.filter((row) => row.kind === "note"));
   const blocks = getScheduleBlocks(days).filter((block) => block.date >= todayKey());
+  const rows = days.flatMap((day) => day.rows);
+  const freeCount = rows.filter((row) => row.kind === "free").length;
+  const lessonCount = rows.filter((row) => row.kind === "lesson").length;
 
   const selected = schedules.find((schedule) => schedule.id === selectedId);
   const isDirty = selected
-    ? selected.title !== title ||
-      selected.body !== body ||
-      selected.published !== published ||
-      selected.cancelTrainings !== cancelTrainings
+    ? JSON.stringify(draftOf(selected)) !== JSON.stringify(draftOf(draft))
     : Boolean(title.trim() || body.trim());
 
   function open(schedule: SavedSchedule | undefined) {
     setSelectedId(schedule?.id ?? "new");
-    setTitle(schedule?.title ?? "");
-    setBody(schedule?.body ?? "");
-    setPublished(schedule?.published ?? false);
-    setSavedPublished(schedule?.published ?? false);
-    setCancelTrainings(schedule?.cancelTrainings ?? false);
+    setDraft(schedule ? draftOf(schedule) : emptyDraft);
   }
 
   function switchTo(schedule: SavedSchedule | undefined) {
@@ -119,6 +134,32 @@ export function AdminSchedule() {
     }
   }
 
+  // The server draws the pages, with who has signed up since this was opened.
+  async function print(isNameless: boolean) {
+    setIsPrinting(true);
+    setNotice(null);
+
+    try {
+      const response = await fetch("/api/rozpis/tisk", {
+        body: JSON.stringify({ base: selected?.body, body, id: selected?.id, title }),
+        headers: { "Content-Type": "application/json" },
+        method: "POST",
+      });
+      const data = (await response.json().catch(() => ({}))) as { message?: string; namelessSheets?: DaySheet[]; sheets?: DaySheet[] };
+      const sheets = isNameless ? data.namelessSheets : data.sheets;
+
+      if (!response.ok || !sheets) {
+        throw new Error(data.message);
+      }
+
+      await downloadPdf(sheets, `${title.trim() || "Externí trenér"} rozpis${isNameless ? " bez jmen" : ""}`);
+    } catch (error) {
+      setNotice({ text: (error instanceof Error && error.message) || "PDF se nepodařilo vytvořit.", tone: "error" });
+    } finally {
+      setIsPrinting(false);
+    }
+  }
+
   useEffect(() => {
     let isCancelled = false;
 
@@ -150,7 +191,7 @@ export function AdminSchedule() {
 
     try {
       const response = await fetch("/api/rozpis", {
-        body: JSON.stringify({ body, cancelTrainings, id: selectedId, published, title }),
+        body: JSON.stringify({ ...draft, base: selected?.body, id: selectedId }),
         headers: { "Content-Type": "application/json" },
         method: "PUT",
       });
@@ -213,7 +254,7 @@ export function AdminSchedule() {
           <input
             className="field-input mt-1"
             maxLength={maxScheduleTitleLength}
-            onChange={(event) => setTitle(event.target.value)}
+            onChange={(event) => change({ title: event.target.value })}
             placeholder="Externí trenér"
             value={title}
           />
@@ -221,20 +262,21 @@ export function AdminSchedule() {
             Třeba jméno trenéra: „Lekce – Marek Novák“.
           </span>
         </label>
+        <ScheduleSlots body={body} key={selectedId} onChange={(next) => change({ body: next })} todayKey={todayKey()} />
         <label className="field-label">
           Rozpis
           <textarea
             className="field-input mt-1 font-mono text-sm leading-relaxed"
             maxLength={maxScheduleBodyLength}
-            onChange={(event) => setBody(event.target.value)}
+            onChange={(event) => change({ body: event.target.value })}
             placeholder={placeholder}
             rows={16}
             spellCheck={false}
             value={body}
           />
           <span className="mt-1 block text-xs font-normal text-ink-soft">
-            Den začíná datem (5.11.), pod ním řádky „10:00–10:45 – jméno“. Oběd a coffee break se
-            zašedí, GROUP zvýrazní. Rozpis jde vložit rovnou z e-mailu nebo WhatsAppu.
+            Den začíná datem (5.11.), pod ním řádky „10:00–10:45 – jméno“, volný čas je „10:00–10:45 – volno“. Oběd a
+            coffee break se zašedí, GROUP zvýrazní. Rozpis jde vložit rovnou z e-mailu nebo WhatsAppu.
           </span>
         </label>
         {unreadable.length > 0 ? (
@@ -243,11 +285,62 @@ export function AdminSchedule() {
             {unreadable.map((row) => `„${row.text}“`).join(", ")}
           </p>
         ) : null}
+        <div className="grid gap-3 rounded-lg border border-line p-3 text-sm">
+          <label className="flex items-start gap-3 font-semibold text-ink">
+            <input
+              checked={signup}
+              className="mt-0.5 h-4 w-4 accent-[var(--k-brand)]"
+              // Before the first day nobody is to compare who has how many.
+              onChange={(event) => change({ signup: event.target.checked, ...(event.target.checked ? { hideNames: true } : {}) })}
+              type="checkbox"
+            />
+            <span>
+              Lidé se zapisují sami
+              <span className="mt-0.5 block text-xs font-normal text-ink-muted">
+                U volných časů uvidí tlačítko Zapsat se, jméno se do rozpisu doplní samo. Potřebují účet TK Koškovi. Odepsat se můžou
+                do týdne před prvním dnem, potom jen do {signOffMinutes} minut po zápisu.
+              </span>
+            </span>
+          </label>
+          {signup ? (
+            <label className="field-label">
+              Nejvíc lekcí na jednoho (pár se počítá jako jeden)
+              <select
+                className="field-input mt-1"
+                onChange={(event) => change({ signupLimit: Number(event.target.value) || null })}
+                value={signupLimit ?? 0}
+              >
+                <option value={0}>Bez omezení</option>
+                {[...new Set([1, 2, 3, 4, 5, 6, 8, 10, ...(signupLimit ? [signupLimit] : [])])]
+                  .sort((left, right) => left - right)
+                  .map((count) => (
+                    <option key={count} value={count}>
+                      {count}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          ) : null}
+          <label className="flex items-start gap-3 font-semibold text-ink">
+            <input
+              checked={hideNames}
+              className="mt-0.5 h-4 w-4 accent-[var(--k-brand)]"
+              onChange={(event) => change({ hideNames: event.target.checked })}
+              type="checkbox"
+            />
+            <span>
+              Skrýt jména ostatních do prvního dne
+              <span className="mt-0.5 block text-xs font-normal text-ink-muted">
+                Každý uvidí svoje lekce a volné časy, u ostatních jen „obsazeno“. První den se ukáže celý rozpis. Ty vidíš jména pořád.
+              </span>
+            </span>
+          </label>
+        </div>
         <label className="flex items-start gap-3 rounded-lg border border-line bg-subtle p-3 text-sm font-semibold text-ink">
           <input
             checked={published}
             className="mt-0.5 h-4 w-4 accent-[var(--k-brand)]"
-            onChange={(event) => setPublished(event.target.checked)}
+            onChange={(event) => change({ published: event.target.checked })}
             type="checkbox"
           />
           <span>
@@ -274,7 +367,7 @@ export function AdminSchedule() {
             <input
               checked={cancelTrainings}
               className="mt-0.5 h-4 w-4 accent-[var(--k-brand)]"
-              onChange={(event) => setCancelTrainings(event.target.checked)}
+              onChange={(event) => change({ cancelTrainings: event.target.checked })}
               type="checkbox"
             />
             <span>
@@ -307,7 +400,7 @@ export function AdminSchedule() {
               Smazat rozpis
             </button>
           ) : null}
-          {savedPublished && canAnnounce ? (
+          {selected?.published && canAnnounce ? (
             <Link className={buttonSecondary} href="/info?nove=schedule">
               <Megaphone size={15} />
               Oznámit lidem
@@ -317,7 +410,27 @@ export function AdminSchedule() {
       </form>
 
       <section className="grid min-w-0 gap-3">
-        <h2 className="text-sm font-semibold uppercase tracking-[0.12em] text-ink-muted">Náhled</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold uppercase tracking-[0.12em] text-ink-muted">Náhled</h2>
+          {days.some((day) => day.dateKey && day.rows.length > 0) ? (
+            <div className="flex flex-wrap gap-2">
+              <button className={buttonSecondary} disabled={isPrinting} onClick={() => void print(false)} type="button">
+                <FileDown size={15} />
+                {isPrinting ? "Připravuji…" : "Stáhnout PDF"}
+              </button>
+              <button className={buttonSecondary} disabled={isPrinting} onClick={() => void print(true)} type="button">
+                <FileDown size={15} />
+                Bez jmen (PDF)
+              </button>
+            </div>
+          ) : null}
+        </div>
+        {signup && freeCount + lessonCount > 0 ? (
+          <p className="text-sm text-ink-muted">
+            Obsazeno <strong className="text-ink">{lessonCount}</strong> z {freeCount + lessonCount} časů, volných zbývá{" "}
+            <strong className="text-ink">{freeCount}</strong>.
+          </p>
+        ) : null}
         {days.length > 0 ? (
           <div className="grid gap-2">
             <p className="text-xl font-black text-ink">{title.trim() || "Externí trenér"}</p>
