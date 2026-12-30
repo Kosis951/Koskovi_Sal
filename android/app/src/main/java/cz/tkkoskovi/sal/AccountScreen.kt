@@ -475,7 +475,11 @@ fun LoginScreen(session: SessionModel, onClose: () -> Unit) {
                 Field("Přihlašovací jméno", username, { username = it }, placeholder = "jméno", autofill = SavedPassword.Username)
                 Field("Heslo", password, { password = it }, password = true, autofill = SavedPassword.Password)
                 error?.let { ErrorBanner(it) }
-                PrimaryButton("Přihlásit se", enabled = username.isNotBlank() && password.isNotEmpty(), working = working) {
+                PrimaryButton("Přihlásit se", working = working) {
+                    if (username.isBlank() || password.isEmpty()) {
+                        error = "Vyplň přihlašovací jméno i heslo."
+                        return@PrimaryButton
+                    }
                     working = true
                     scope.launch {
                         runCatching { session.signIn(username.trim(), password) }

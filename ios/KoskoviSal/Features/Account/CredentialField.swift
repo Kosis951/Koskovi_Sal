@@ -1,6 +1,12 @@
 import SwiftUI
 import UIKit
 
+// The two fields themselves: signing in takes what is really written in them.
+final class CredentialFields {
+    weak var username: UITextField?
+    weak var password: UITextField?
+}
+
 // The sign-in's name and password. A UIKit field, because saved passwords fill
 // both fields at once and SwiftUI's own field forgets the text put into the one
 // that is not being edited: tapping the name then filled only the name.
@@ -8,6 +14,7 @@ struct CredentialField: UIViewRepresentable {
     enum Kind { case username, password }
 
     let kind: Kind
+    let fields: CredentialFields
     let placeholder: String
     @Binding var text: String
     var showsPassword = false
@@ -35,8 +42,16 @@ struct CredentialField: UIViewRepresentable {
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         field.setContentHuggingPriority(.required, for: .vertical)
         field.addTarget(context.coordinator, action: #selector(Coordinator.edited(_:)), for: .editingChanged)
+        field.addTarget(context.coordinator, action: #selector(Coordinator.edited(_:)), for: .editingDidEnd)
         // Text put in from outside (a saved password) without editing the field.
-        field.onFill = { [weak coordinator = context.coordinator] text in coordinator?.filled(text) }
+        field.onFill = { [weak coordinator = context.coordinator, weak field] in
+            guard let field else { return }
+            coordinator?.filled(field)
+        }
+        switch kind {
+        case .username: fields.username = field
+        case .password: fields.password = field
+        }
         return field
     }
 
@@ -77,8 +92,13 @@ struct CredentialField: UIViewRepresentable {
             pass(field.text ?? "")
         }
 
-        func filled(_ text: String) {
-            DispatchQueue.main.async { self.pass(text) }
+        // The text is read only when it is passed on: filling may clear the field
+        // first, and the older empty text would then replace the filled one.
+        func filled(_ field: UITextField) {
+            DispatchQueue.main.async { [weak field] in
+                guard let field else { return }
+                self.pass(field.text ?? "")
+            }
         }
 
         private func pass(_ text: String) {
@@ -95,12 +115,12 @@ struct CredentialField: UIViewRepresentable {
 }
 
 final class FilledTextField: UITextField {
-    var onFill: ((String) -> Void)?
+    var onFill: (() -> Void)?
     private var isQuiet = false
 
     override var text: String? {
         didSet {
-            if !isQuiet { onFill?(text ?? "") }
+            if !isQuiet { onFill?() }
         }
     }
 

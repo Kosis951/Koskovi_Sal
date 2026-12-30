@@ -10,6 +10,7 @@ extension HelpTopic {
         "Problém nebo nápad: z každého hlášení je teď chat se správcem. Odpověď ti přijde jako upozornění a celý chat najdeš v Účtu pod Moje hlášení. Musíš být přihlášený/á.",
         "Správa → Problémy a nápady: každému hlášení nastavíš prioritu Vysoká, Běžná nebo Nízká a důležitá jsou nahoře. Tlačítkem Odepsat napíšeš člověku přímo do aplikace. Prioritu vidí jen správci.",
         "Správa → Maily: vidíš, komu aplikace za poslední měsíc poslala mail, a u neodeslaných i důvod. Když se mail neodešle, třeba s odkazem na nové heslo, přijde správcům upozornění.",
+        "Přihlášení: tlačítko Přihlásit se už nezůstane neaktivní, když jméno a heslo vyplní telefon.",
     ]
 
     static let all: [HelpTopic] = [

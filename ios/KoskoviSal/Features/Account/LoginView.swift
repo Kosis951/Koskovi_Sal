@@ -15,6 +15,7 @@ struct LoginView: View {
     @State private var link = ""
     @State private var error: String?
     @State private var focusesPassword = false
+    @State private var fields = CredentialFields()
 
     var body: some View {
         ZStack {
@@ -43,6 +44,7 @@ struct LoginView: View {
                         FieldBox(label: "Přihlašovací jméno") {
                             CredentialField(
                                 kind: .username,
+                                fields: fields,
                                 placeholder: "jméno",
                                 text: $username,
                                 takesFocus: .constant(false),
@@ -54,6 +56,7 @@ struct LoginView: View {
                             HStack {
                                 CredentialField(
                                     kind: .password,
+                                    fields: fields,
                                     placeholder: "heslo",
                                     text: $password,
                                     showsPassword: showsPassword,
@@ -85,7 +88,7 @@ struct LoginView: View {
                             }
                         }
                         .buttonStyle(PrimaryButtonStyle())
-                        .disabled(isSigningIn || username.isEmpty || password.isEmpty)
+                        .disabled(isSigningIn)
                         Button("Zapomenuté heslo?") { openURL(AppConfig.webURL("/zapomenute-heslo")) }
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Theme.accent)
@@ -158,14 +161,24 @@ struct LoginView: View {
     }
 
     private func signIn() async {
-        guard !username.isEmpty, !password.isEmpty, !isSigningIn else { return }
+        guard !isSigningIn else { return }
+
+        // What is written in the fields, also when a saved password got there
+        // without the screen noticing.
+        let username = (fields.username?.text ?? self.username).trimmingCharacters(in: .whitespacesAndNewlines)
+        let password = fields.password?.text ?? self.password
+
+        guard !username.isEmpty, !password.isEmpty else {
+            error = "Vyplň přihlašovací jméno i heslo."
+            return
+        }
 
         isSigningIn = true
         defer { isSigningIn = false }
 
         do {
-            try await session.signIn(username: username.trimmingCharacters(in: .whitespaces), password: password)
-            password = ""
+            try await session.signIn(username: username, password: password)
+            self.password = ""
             error = nil
             dismiss()
         } catch {
