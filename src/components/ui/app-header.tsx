@@ -8,6 +8,7 @@ import {
   GraduationCap,
   KeyRound,
   LayoutDashboard,
+  Lightbulb,
   LogIn,
   LogOut,
   Megaphone,
@@ -20,6 +21,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { feedbackChangeEvent } from "@/components/ui/feedback-chat";
 import { NavDropdown } from "@/components/ui/nav-dropdown";
 import { pageContainer } from "@/components/ui/styles";
 import { getAdminSession, type AdminRole } from "@/lib/admin-auth-client";
@@ -181,6 +183,12 @@ export function AppHeader({
 // Fired after the profile is saved, so the header shows the new name.
 export const profileChangeEvent = "koskovi-profile-change";
 
+function UnreadCount({ count }: { count: number }) {
+  return count > 0 ? (
+    <span className="ml-auto rounded-full bg-accent px-2 py-0.5 text-xs font-bold text-white">{count}</span>
+  ) : null;
+}
+
 function AccountMenu({
   displayName,
   onChangePassword,
@@ -199,6 +207,9 @@ function AccountMenu({
   const [isOpen, setIsOpen] = useState(false);
   // The profile name for this account, fetched here unless the page passed it.
   const [fetched, setFetched] = useState<{ name: string; username: string } | null>(null);
+  // Replies to the account's problems and ideas, and for the managers those
+  // to read in Správa.
+  const [unread, setUnread] = useState({ mine: 0, staff: 0 });
   const menuRef = useRef<HTMLDivElement | null>(null);
   const canManage = can.administer({ permissions, role });
   const canManageUsers = can.manageUsers({ permissions, role });
@@ -231,6 +242,28 @@ function AccountMenu({
       window.removeEventListener(profileChangeEvent, load);
     };
   }, [displayName, username]);
+
+  useEffect(() => {
+    let isCancelled = false;
+
+    async function load() {
+      const response = await fetch("/api/feedback/mine", { cache: "no-store" }).catch(() => null);
+
+      if (response?.ok && !isCancelled) {
+        const data = (await response.json()) as { staffUnread: number; unread: number };
+
+        setUnread({ mine: data.unread, staff: data.staffUnread });
+      }
+    }
+
+    void load();
+    window.addEventListener(feedbackChangeEvent, load);
+
+    return () => {
+      isCancelled = true;
+      window.removeEventListener(feedbackChangeEvent, load);
+    };
+  }, [username]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -266,8 +299,13 @@ function AccountMenu({
         onClick={() => setIsOpen((current) => !current)}
         type="button"
       >
-        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white/15 text-xs uppercase">
+        <span className="relative flex h-7 w-7 items-center justify-center rounded-full bg-white/15 text-xs uppercase">
           {shownName.slice(0, 1)}
+          {unread.mine + unread.staff > 0 ? (
+            <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-accent-soft">
+              <span className="sr-only">Nové zprávy</span>
+            </span>
+          ) : null}
         </span>
         {/* Without a profile name this is the login, which the session
             carries in lower case. */}
@@ -289,7 +327,15 @@ function AccountMenu({
           <Link className={itemClass} href="/profil" onClick={() => setIsOpen(false)}>
             <UserRound size={16} />
             Můj profil
+            <UnreadCount count={unread.mine} />
           </Link>
+          {unread.staff > 0 ? (
+            <Link className={itemClass} href="/admin/napady" onClick={() => setIsOpen(false)}>
+              <Lightbulb size={16} />
+              Problémy a nápady
+              <UnreadCount count={unread.staff} />
+            </Link>
+          ) : null}
           {canManage ? (
             <Link className={itemClass} href="/admin" onClick={() => setIsOpen(false)}>
               <LayoutDashboard size={16} />

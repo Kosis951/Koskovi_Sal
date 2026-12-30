@@ -153,7 +153,7 @@ private fun AdminHome(session: SessionModel, open: (AdminPage) -> Unit) {
                     if (session.canManageUsers) {
                         AdminLink(Icons.Rounded.ManageAccounts, "Uživatelé", "Práva, žádosti trenérů, hesla") { open(AdminPage.Users) }
                         AdminDivider()
-                        AdminLink(Icons.Rounded.Lightbulb, "Problémy a nápady", "Co lidé poslali otazníkem v Účtu") { open(AdminPage.Feedback) }
+                        AdminLink(Icons.Rounded.Lightbulb, "Problémy a nápady", "Hlášení s prioritou a chatem") { open(AdminPage.Feedback) }
                     }
                     if (session.canManageUsers && session.canSeeStats) AdminDivider()
                     if (session.canSeeStats) {

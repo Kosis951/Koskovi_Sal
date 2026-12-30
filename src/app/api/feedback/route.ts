@@ -1,11 +1,11 @@
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
-import { getAdminUsers, getUserProfile } from "@/lib/admin-users-db";
+import { getUserProfile } from "@/lib/admin-users-db";
 import { requireUserManager } from "@/lib/api-auth";
 import { getAdminAccess } from "@/lib/auth";
 import { addFeedback, getFeedback } from "@/lib/feedback-db";
+import { notifyFeedbackStaff } from "@/lib/feedback-push";
 import { getClientIp } from "@/lib/login-rate-limit";
-import { sendToUsers } from "@/lib/push";
 import { isRateLimited } from "@/lib/simple-rate-limit";
 
 export const dynamic = "force-dynamic";
@@ -60,7 +60,7 @@ export async function POST(request: NextRequest) {
 
   const authorName = access ? getUserProfile(access.username).displayName || access.username : undefined;
 
-  addFeedback({
+  const id = addFeedback({
     authorName,
     contact: contact || undefined,
     kind,
@@ -70,21 +70,16 @@ export async function POST(request: NextRequest) {
   });
 
   // Whoever manages the accounts learns about it on their phone.
-  void getAdminUsers()
-    .then((users) =>
-      sendToUsers(
-        users.filter((user) => user.permissions.users === "manage").map((user) => user.username),
-        {
-          body: `${authorName ?? (contact || "Bez přihlášení")}: ${message.replace(/\s+/g, " ").slice(0, 140)}`,
-          tag: "feedback",
-          title: kind === "problem" ? "Nahlášený problém" : "Nový nápad",
-          url: "/admin/napady",
-        },
-      ),
-    )
-    .catch(() => undefined);
+  void notifyFeedbackStaff(
+    id,
+    kind === "problem" ? "Nahlášený problém" : "Nový nápad",
+    authorName ?? (contact || "Bez přihlášení"),
+    message,
+  ).catch(() => undefined);
 
   return NextResponse.json({
+    // The chat about it, for signed-in people.
+    id: access ? id : undefined,
     message:
       kind === "problem"
         ? "Díky, problém jsme dostali a podíváme se na něj."

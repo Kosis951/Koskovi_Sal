@@ -12,6 +12,8 @@ struct AccountScreen: View {
     @State private var isShowingHelp = false
     @State private var isShowingSettings = false
     @State private var notice: String?
+    // The chat about what was just sent, opened after its form closes.
+    @State private var sentTicket: String?
 
     var body: some View {
         NavigationStack {
@@ -23,6 +25,9 @@ struct AccountScreen: View {
 
                     if session.isSignedIn {
                         profileCard
+                        if !TourModel.shared.isActive {
+                            MyTicketsCard()
+                        }
                         // An account from a camp's registration: nobody's partner, no diary.
                         if session.info?.temporaryUntil == nil || TourModel.shared.isActive {
                             PartnerCard()
@@ -91,8 +96,15 @@ struct AccountScreen: View {
                     Task { await session.refresh() }
                 }
             }
-            .sheet(isPresented: $isSendingFeedback) {
-                FeedbackView(isSignedIn: session.isSignedIn) { message in notice = message }
+            .sheet(isPresented: $isSendingFeedback, onDismiss: {
+                guard let id = sentTicket else { return }
+                sentTicket = nil
+                AppNavigation.shared.openedTicket = TicketLink(id: id)
+            }) {
+                FeedbackView(isSignedIn: session.isSignedIn) { message, id in
+                    notice = message
+                    sentTicket = id
+                }
             }
             .sheet(isPresented: $isShowingSettings) {
                 AppSettingsView()

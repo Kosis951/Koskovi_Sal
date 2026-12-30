@@ -140,6 +140,8 @@ fun AccountScreen(session: SessionModel) {
                 }
             }
 
+            if (!Tour.isActive && Tickets.mine.isNotEmpty()) item { MyTicketsCard() }
+
             // An account from a camp's registration: nobody's partner, no diary.
             val isTemporary = session.info?.temporaryUntil != null
             if (!isTemporary || Tour.isActive) {
@@ -226,9 +228,11 @@ fun AccountScreen(session: SessionModel) {
     }
 
     if (sendingFeedback) {
-        FeedbackSheet(session.isSignedIn, onDismiss = { sendingFeedback = false }) { message ->
+        FeedbackSheet(session.isSignedIn, onDismiss = { sendingFeedback = false }) { message, id ->
             notice = message
             sendingFeedback = false
+            // Signed-in people go straight to the chat about it.
+            id?.let { AppNavigation.ticket = it }
         }
     }
 

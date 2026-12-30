@@ -8,8 +8,9 @@ import { buttonPrimary, chipClass, noticeTone } from "@/components/ui/styles";
 type Kind = "idea" | "problem";
 
 // The "?" in the profile: report a problem or send an idea. Whoever manages
-// the accounts gets it on their phone and in Správa → Nápady.
-export function FeedbackButton({ isSignedIn }: { isSignedIn: boolean }) {
+// the accounts gets it on their phone and in Správa → Nápady. Signed-in people
+// then get a chat about it (`onSent`).
+export function FeedbackButton({ isSignedIn, onSent }: { isSignedIn: boolean; onSent: (id: string) => void }) {
   const [isOpen, setIsOpen] = useState(false);
 
   return (
@@ -25,13 +26,21 @@ export function FeedbackButton({ isSignedIn }: { isSignedIn: boolean }) {
         <span className="hidden sm:inline">Problém / nápad</span>
       </button>
       <Sheet onClose={() => setIsOpen(false)} open={isOpen} title="Problém nebo nápad">
-        {isOpen ? <FeedbackForm isSignedIn={isSignedIn} /> : null}
+        {isOpen ? (
+          <FeedbackForm
+            isSignedIn={isSignedIn}
+            onSent={(id) => {
+              setIsOpen(false);
+              onSent(id);
+            }}
+          />
+        ) : null}
       </Sheet>
     </>
   );
 }
 
-function FeedbackForm({ isSignedIn }: { isSignedIn: boolean }) {
+function FeedbackForm({ isSignedIn, onSent }: { isSignedIn: boolean; onSent: (id: string) => void }) {
   const [kind, setKind] = useState<Kind>("problem");
   const [message, setMessage] = useState("");
   const [contact, setContact] = useState("");
@@ -49,7 +58,7 @@ function FeedbackForm({ isSignedIn }: { isSignedIn: boolean }) {
         headers: { "Content-Type": "application/json" },
         method: "POST",
       });
-      const data = (await response.json().catch(() => ({}))) as { message?: string };
+      const data = (await response.json().catch(() => ({}))) as { id?: string; message?: string };
 
       setResult({
         ok: response.ok,
@@ -59,6 +68,10 @@ function FeedbackForm({ isSignedIn }: { isSignedIn: boolean }) {
       if (response.ok) {
         setMessage("");
         setContact("");
+
+        if (data.id) {
+          onSent(data.id);
+        }
       }
     } catch {
       setResult({ ok: false, text: "Zprávu se nepodařilo odeslat, zkontroluj připojení." });
@@ -70,7 +83,10 @@ function FeedbackForm({ isSignedIn }: { isSignedIn: boolean }) {
   return (
     <form className="grid gap-4" onSubmit={handleSubmit}>
       <p className="text-sm text-ink-muted">
-        Něco nefunguje, jak má, nebo ti v aplikaci něco chybí? Napiš nám to – přečteme každou zprávu.
+        Něco nefunguje, jak má, nebo ti v aplikaci něco chybí? Napiš nám to – přečteme každou zprávu.{" "}
+        {isSignedIn
+          ? "Odpověď dostaneš do chatu v profilu."
+          : "Když se přihlásíš, odpovíme ti přímo tady v chatu."}
       </p>
       <div className="flex flex-wrap gap-2">
         <button className={chipClass(kind === "problem")} onClick={() => setKind("problem")} type="button">

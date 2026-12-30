@@ -631,6 +631,18 @@ function removeAccountData(key: string, name: string) {
 
   db.prepare("DELETE FROM diary_trainers WHERE trainer = ?").run(key);
 
+  // Their tickets stay for the managers without a name or contact, so a new
+  // account with the same login does not get the old chat.
+  for (const row of db.prepare("SELECT id, username FROM feedback WHERE username IS NOT NULL").all() as {
+    id: string;
+    username: string;
+  }[]) {
+    if (isTheirs(row.username)) {
+      db.prepare("UPDATE feedback SET username = NULL, author_name = 'Smazaný účet', contact = NULL WHERE id = ?").run(row.id);
+      db.prepare("UPDATE feedback_messages SET author = '', author_name = 'Smazaný účet' WHERE feedback_id = ? AND from_staff = 0").run(row.id);
+    }
+  }
+
   // The phones stay subscribed to what they chose, but belong to nobody.
   for (const row of db.prepare("SELECT token, username FROM native_push_devices WHERE username IS NOT NULL").all() as {
     token: string;

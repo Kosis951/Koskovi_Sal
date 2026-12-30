@@ -35,7 +35,13 @@ object AppNavigation {
     // The trainer whose lessons Lekce should open.
     var trainer by mutableStateOf<String?>(null)
 
+    // The problem or idea whose chat is open over the app.
+    var ticket by mutableStateOf<String?>(null)
+
     fun open(path: String) {
+        // "/profil?zprava=<id>" for its sender, "/admin/napady?zprava=<id>" for
+        // the managers.
+        Uri.parse(path).getQueryParameter("zprava")?.takeIf { it.isNotEmpty() }?.let { ticket = it }
         when {
             path.startsWith("/burza-lekci") -> lessonsSection = LessonsSection.Market
             path.startsWith("/rozpis") -> lessonsSection = LessonsSection.Schedule

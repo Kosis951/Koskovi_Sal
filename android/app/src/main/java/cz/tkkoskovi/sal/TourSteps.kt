@@ -66,7 +66,7 @@ internal val tourSteps = listOf(
     ),
     TourStep(
         "/profil", null, "Problém nebo nápad",
-        "Něco nefunguje nebo ti něco chybí? Klepni na otazník nahoře v Účtu a napiš nám to.",
+        "Něco nefunguje nebo ti něco chybí? Klepni na otazník nahoře v Účtu a napiš nám to. Odpovíme ti v chatu tady v Účtu.",
     ),
     TourStep(
         "/profil", null, "Hotovo!",

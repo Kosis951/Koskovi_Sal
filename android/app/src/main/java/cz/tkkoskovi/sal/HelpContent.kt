@@ -11,6 +11,8 @@ object HelpContent {
         "Externí trenér: jméno trenéra je teď velké a barevné nahoře v Lekcích pod Externí trenér, i s datem, kdy učí. Uvidíš ho i při zápisu na lekci. Když je trenérů víc, vybereš si klepnutím na jeho kartu.",
         "Správa → Rozpis: tlačítkem Doplnit zájemce zapíšeš do volných časů všechny, kdo dali pod oznámením Mám zájem, podle toho, kolik lekcí chtějí. Rozpis pro trenéra tak máš hotový za chvilku, stačí ho zkontrolovat a uložit.",
         "Externí trenér: když je v rozpisu tvoje celé jméno a příjmení jako v účtu, lekce se zvýrazní a připomene sama. Nemusíš nic potvrzovat.",
+        "Problém nebo nápad: z každého hlášení je teď chat se správcem. Odpověď ti přijde jako upozornění a celý chat najdeš v Účtu pod Moje hlášení. Musíš být přihlášený/á.",
+        "Správa → Problémy a nápady: každému hlášení nastavíš prioritu Vysoká, Běžná nebo Nízká a důležitá jsou nahoře. Tlačítkem Odepsat napíšeš člověku přímo do aplikace. Prioritu vidí jen správci.",
     )
 
     val all = listOf(
@@ -77,8 +79,8 @@ object HelpContent {
         HelpTopic("look", Icons.Rounded.Contrast, HelpAudience.All, false, "Světlý a tmavý vzhled", "Účet → Nastavení aplikace",
             "Vyber si světlý nebo tmavý vzhled, nebo nech aplikaci řídit se nastavením telefonu.",
             "/profil"),
-        HelpTopic("feedback", Icons.Rounded.HelpOutline, HelpAudience.All, false, "Problém nebo nápad", "Účet → otazník nahoře",
-            "Něco nefunguje, nebo ti v aplikaci něco chybí? Klepni na otazník v hlavičce Účtu a napiš nám to. Zprávu dostanou správci.",
+        HelpTopic("feedback", Icons.Rounded.HelpOutline, HelpAudience.All, true, "Problém nebo nápad", "Účet → otazník nahoře",
+            "Něco nefunguje, nebo ti v aplikaci něco chybí? Klepni na otazník v hlavičce Účtu a napiš nám to. Když jsi přihlášený/á, otevře se chat se správcem. Najdeš ho v Účtu pod Moje hlášení a u nové odpovědi uvidíš na záložce Účet číslo. Když máš zapnutá upozornění, dáme ti o odpovědi vědět. Když ti vyřízená věc zase zlobí, napiš do stejného chatu a znovu se otevře.",
             "/profil"),
         HelpTopic("password", Icons.Rounded.Key, HelpAudience.All, false, "Zapomenuté heslo", "Přihlášení",
             "Na přihlášení klepni na Zapomenuté heslo. Pošleme ti e-mailem odkaz na nové heslo (na e-mail z tvého profilu).",
@@ -101,5 +103,8 @@ object HelpContent {
         HelpTopic("camp-timetable", Icons.Rounded.Search, HelpAudience.All, false, "Rozpis soustředění", "Info → Rozpis soustředění",
             "Když správce rozpis lekcí na soustředění zveřejní, uvidíš ho v Infu. Otevřeš ho i klepnutím na soustředění v Plánovaných akcích. Časy jsou pod sebou, den vybereš nahoře. Než soustředění začne, je u lekcí jen Lekce. Když se přihlásíš, uvidíš u svých lekcí svoje jméno a trenéra a nahoře je najdeš pod Tvoje lekce. Poznáme je podle příjmení v účtu, při stejném příjmení i podle prvního písmene jména, a taky podle spárovaného partnera a odeslané přihlášky. Rodič tu má i lekce dětí, které mu k účtu přidal správce. Od prvního dne soustředění vidí celý rozpis se jmény každý, i bez přihlášení, a do pole Najdi svoje jméno jde napsat tanečník nebo trenér. Páry jsou v něm podle příjmení.",
             "/info"),
+        HelpTopic("tickets-admin", Icons.Rounded.Forum, HelpAudience.Admin, true, "Hlášení, priorita a chat", "Správa → Problémy a nápady",
+            "Co lidé pošlou otazníkem v Účtu, najdeš tady jako seznam. Každému hlášení nastav prioritu Vysoká, Běžná nebo Nízká. Důležitá jsou nahoře a prioritu vidí jen správci. Tlačítkem Odepsat otevřeš chat a zpráva přijde člověku do aplikace, takže nemusíš hledat kontakt. Číslo na záložce Správa ukazuje, kolik hlášení má něco nepřečteného. Hotové označ Vyřízeno a člověk se to dozví. Když odepíše, hlášení se znovu otevře. Kdo napsal bez přihlášení, chat nemá a uvidíš u něj jen kontakt, pokud ho vyplnil.",
+            null),
     )
 }

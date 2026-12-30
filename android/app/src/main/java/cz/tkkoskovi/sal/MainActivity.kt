@@ -53,6 +53,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -194,6 +195,7 @@ fun App() {
         // Announcements and camps for members only.
         info.load()
         Camps.load()
+        Tickets.load(fresh = true)
     }
 
     // A trainer's link: over the app for those signed in, for the others there
@@ -231,6 +233,7 @@ fun App() {
             path.startsWith("/rozpis") || path.startsWith("/lekce") || path.startsWith("/burza-lekci") -> Tab.Lessons
             path.startsWith("/info") || path.startsWith("/soustredeni") -> Tab.Info
             path.startsWith("/profil") -> Tab.Account
+            path.startsWith("/admin") && session.canAdminister -> Tab.Admin
             else -> Tab.Calendar
         }
         AppNavigation.done()
@@ -243,6 +246,7 @@ fun App() {
             hall.load()
             info.load()
             Camps.load()
+            launch { Tickets.load() }
             launch { Updates.check(context) }
             // The home screen widget shows the same fresh data.
             if (!Tour.isActive) runCatching { HallWidget().updateAll(context) }
@@ -266,6 +270,7 @@ fun App() {
             launch { schedule.load() }
             launch { info.load() }
             launch { Camps.load() }
+            launch { Tickets.load() }
         }
     }
 
@@ -299,10 +304,21 @@ fun App() {
             }
         }
         if (!Tour.isActive) UpdateBar()
-        TabBar(tabs, tab, info.unread, session.seesNews) {
+        val badges = mapOf(Tab.Info to info.unread, Tab.Admin to Tickets.staffUnread, Tab.Account to Tickets.unread)
+        TabBar(tabs, tab, badges, session.seesNews) {
             TrainerAccess.opened = null
             Camps.openedTimetable = null
             tab = it
+        }
+    }
+
+    // A chat about a problem or idea.
+    AppNavigation.ticket?.takeIf { session.isSignedIn }?.let { id ->
+        key(id) {
+            TicketChat(id) {
+                AppNavigation.ticket = null
+                scope.launch { Tickets.load() }
+            }
         }
     }
 
@@ -318,7 +334,7 @@ fun App() {
 
 // The bottom bar as on the iPhone: icon and name, the open one in colour.
 @Composable
-private fun TabBar(tabs: List<Tab>, selected: Tab, unread: Int, seesNews: Boolean, onSelect: (Tab) -> Unit) {
+private fun TabBar(tabs: List<Tab>, selected: Tab, badges: Map<Tab, Int>, seesNews: Boolean, onSelect: (Tab) -> Unit) {
     Column(Modifier.fillMaxWidth().background(P.surface)) {
         HorizontalDivider(color = P.line, thickness = 0.5.dp)
         Row(Modifier.fillMaxWidth().navigationBarsPadding().height(56.dp)) {
@@ -338,7 +354,8 @@ private fun TabBar(tabs: List<Tab>, selected: Tab, unread: Int, seesNews: Boolea
                     verticalArrangement = Arrangement.Center,
                 ) {
                     BadgedBox(badge = {
-                        if (item == Tab.Info && unread > 0) {
+                        val unread = badges[item] ?: 0
+                        if (unread > 0) {
                             androidx.compose.material3.Badge(containerColor = P.now, contentColor = Color.White) { Text("$unread") }
                         }
                     }) {

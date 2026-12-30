@@ -17,7 +17,7 @@ export type Database = {
   transaction: <T extends (...args: never[]) => unknown>(fn: T) => T & { immediate: T };
 };
 
-const schemaVersion = 56;
+const schemaVersion = 57;
 
 // Regular trainings that existed before they became editable. `weekday` is
 // ISO (1 = Monday … 7 = Sunday); `alternate_title` is used every other week.
@@ -486,6 +486,28 @@ function migrate(db: Database) {
     // The trainer whose lessons an announcement about lessons opens.
     if (version < 56) {
       db.exec("ALTER TABLE announcements ADD COLUMN trainer TEXT;");
+    }
+
+    // The problems and ideas as tickets: a priority only the managers see, and
+    // a chat with whoever sent it (feedback-db.ts). What came before counts as
+    // read.
+    if (version < 57) {
+      db.exec(`
+        ALTER TABLE feedback ADD COLUMN priority TEXT NOT NULL DEFAULT 'normal';
+        ALTER TABLE feedback ADD COLUMN staff_read_at TEXT;
+        ALTER TABLE feedback ADD COLUMN user_read_at TEXT;
+        UPDATE feedback SET staff_read_at = created_at;
+        CREATE TABLE feedback_messages (
+          id TEXT PRIMARY KEY,
+          feedback_id TEXT NOT NULL REFERENCES feedback(id) ON DELETE CASCADE,
+          author TEXT NOT NULL,
+          author_name TEXT NOT NULL,
+          from_staff INTEGER NOT NULL,
+          message TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX feedback_messages_feedback ON feedback_messages (feedback_id, created_at);
+      `);
     }
 
     db.pragma(`user_version = ${schemaVersion}`);

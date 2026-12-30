@@ -11,7 +11,9 @@ import { can } from "@/lib/permissions";
 import { PartnerCard } from "@/components/profile/partner-card";
 import { RegisterForm } from "@/components/profile/register-form";
 import { DeleteAccountForm } from "@/components/ui/delete-account-form";
+import { MyFeedbackCard } from "@/components/profile/my-feedback";
 import { FeedbackButton } from "@/components/ui/feedback-button";
+import { FeedbackChat } from "@/components/ui/feedback-chat";
 import { PasswordChangeForm } from "@/components/ui/password-change-form";
 import { buttonPrimary, eyebrow, noticeTone, pageContainer } from "@/components/ui/styles";
 import { loginAdmin, logoutAdmin } from "@/lib/admin-auth-client";
@@ -25,16 +27,20 @@ export function ProfilePage({
   csts,
   initialProfile,
   initialSession,
+  openFeedback,
   temporaryUntil,
 }: {
   // The link to a ČSTS member (by IDT).
   csts: CompetitionMe | null;
   initialProfile: UserProfile;
   initialSession: HeaderSession;
+  // The ticket whose chat a link opens.
+  openFeedback: string | null;
   // An account from a camp's registration: its last day.
   temporaryUntil: string | null;
 }) {
   const router = useRouter();
+  const [chat, setChat] = useState(openFeedback);
 
   async function login(username: string, password: string, remember: boolean) {
     try {
@@ -63,7 +69,7 @@ export function ProfilePage({
               <p className={eyebrow}>Účet {initialSession?.username ?? ""}</p>
               <h1 className="mt-1 text-2xl font-black sm:text-3xl">Můj profil</h1>
             </div>
-            <FeedbackButton isSignedIn={Boolean(initialSession)} />
+            <FeedbackButton isSignedIn={Boolean(initialSession)} onSent={setChat} />
           </div>
           {!initialSession ? (
             <>
@@ -86,6 +92,7 @@ export function ProfilePage({
                   Účet máš z přihlášky na soustředění. Po jeho skončení ({formatCampDay(temporaryUntil)}) se sám smaže.
                 </p>
               ) : null}
+              <MyFeedbackCard onOpen={setChat} />
               <section className="rounded-xl border border-line bg-surface p-4 sm:p-5">
                 <ProfileForm
                   initialProfile={initialProfile}
@@ -108,6 +115,7 @@ export function ProfilePage({
           )}
         </div>
       </main>
+      <FeedbackChat id={initialSession ? chat : null} onClose={() => setChat(null)} />
     </div>
   );
 }

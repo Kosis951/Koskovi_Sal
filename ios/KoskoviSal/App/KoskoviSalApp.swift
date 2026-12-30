@@ -36,6 +36,7 @@ struct RootView: View {
     @State private var info = InfoModel.shared
     @State private var navigation = AppNavigation.shared
     @State private var trainer = TrainerAccess.shared
+    @State private var tickets = TicketsModel.shared
 
     var body: some View {
         // A trainer with a link and no account has only their lessons here.
@@ -67,17 +68,20 @@ struct RootView: View {
             if session.canAdminister {
                 AdminScreen()
                     .tabItem { Label("Správa", systemImage: "gearshape.2") }
+                    .badge(tickets.staffUnread)
                     .tag(AppTab.admin)
             }
 
             AccountScreen()
                 .tabItem { Label("Účet", systemImage: "person.crop.circle") }
+                .badge(tickets.unread)
                 .tag(AppTab.account)
         }
         .task { await schedule.load() }
         .task { await info.load() }
         .task { await CampModel.shared.load() }
         .task { await AppUpdate.shared.check() }
+        .task { await tickets.load() }
         .task {
             // For the previews: the guide at the step about Demo.part.
             if Demo.opens == "tour" { TourModel.shared.start(at: Demo.part.flatMap { TourTarget(rawValue: $0) }) }
@@ -86,6 +90,7 @@ struct RootView: View {
         // What's new, once after an update.
         .modifier(HelpOnUpdate())
         .sheet(item: $trainer.opened) { TrainerPlanSheet(token: $0.id) }
+        .sheet(item: $navigation.openedTicket, onDismiss: { Task { await tickets.load() } }) { TicketChatView(id: $0.id).id($0.id) }
         // Pulling any screen down also checks the account and whether the
         // visiting trainer's schedule was published.
         .environment(\.refreshApp, refreshApp)
@@ -97,6 +102,7 @@ struct RootView: View {
             // Announcements and camps for members only.
             Task { await info.load() }
             Task { await CampModel.shared.load() }
+            Task { await tickets.load() }
         }
         // The guide switches the tabs as it goes.
         .onChange(of: TourModel.shared.index) {
@@ -121,6 +127,7 @@ struct RootView: View {
                 Task { await info.load() }
                 Task { await CampModel.shared.load() }
                 Task { await AppUpdate.shared.check() }
+                Task { await tickets.load() }
             }
         }
     }
@@ -130,7 +137,8 @@ struct RootView: View {
         async let published: Void = schedule.load()
         async let news: Void = info.load()
         async let camps: Void = CampModel.shared.load()
-        _ = await (account, published, news, camps)
+        async let chats: Void = tickets.load()
+        _ = await (account, published, news, camps, chats)
     }
 }
 

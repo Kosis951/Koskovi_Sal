@@ -1,10 +1,12 @@
 import SwiftUI
 
 // The "?" in Účet: report a problem or send an idea. Whoever manages the
-// accounts gets it on their phone and in Správa → Problémy a nápady.
+// accounts gets it on their phone and in Správa → Problémy a nápady; signed-in
+// people then have a chat about it.
 struct FeedbackView: View {
     let isSignedIn: Bool
-    let onSent: (String) -> Void
+    // What to say, and the chat's id for signed-in people.
+    let onSent: (String, String?) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var kind = "problem"
     @State private var message = ""
@@ -22,7 +24,7 @@ struct FeedbackView: View {
             onPrimary: { Task { await send() } }
         ) {
             VStack(alignment: .leading, spacing: 14) {
-                Text("Něco nefunguje, jak má, nebo ti v aplikaci něco chybí? Napiš nám to.")
+                Text("Něco nefunguje, jak má, nebo ti v aplikaci něco chybí? Napiš nám to. " + (isSignedIn ? "Odpovíme ti v chatu, najdeš ho v Účtu." : "Když se přihlásíš, odpovíme ti přímo v aplikaci."))
                     .font(.subheadline)
                     .foregroundStyle(Theme.inkMuted)
                 Picker("Druh", selection: $kind) {
@@ -76,14 +78,19 @@ struct FeedbackView: View {
                 "POST",
                 "/api/feedback",
                 body: ["contact": isSignedIn ? "" : contact, "kind": kind, "message": message, "platform": platform],
-                as: MessageResponse.self
+                as: FeedbackSent.self
             )
-            onSent(response.message ?? "Odesláno, díky.")
+            onSent(response.message ?? "Odesláno, díky.", response.id)
             dismiss()
         } catch {
             self.error = error.localizedDescription
         }
     }
+}
+
+private struct FeedbackSent: Decodable {
+    let message: String?
+    let id: String?
 }
 
 // --- Správa ---
@@ -98,12 +105,18 @@ struct FeedbackItem: Decodable, Identifiable, Hashable {
     var username: String?
     var contact: String?
     var platform: String?
+    // "high", "normal" or "low"; an older web leaves these out.
+    var priority: String?
+    var messageCount: Int?
+    var unread: Bool?
+    var awaitsReply: Bool?
 }
 
 private struct FeedbackResponse: Decodable {
     let feedback: [FeedbackItem]
 }
 
+// Each one is a ticket: the urgent ones first, with a chat with its sender.
 struct AdminFeedbackView: View {
     @State private var items: [FeedbackItem] = []
     @State private var isLoading = false
@@ -119,12 +132,12 @@ struct AdminFeedbackView: View {
         ScrollView {
             VStack(spacing: 10) {
                 Picker("Zobrazit", selection: $showsDone) {
-                    Text("Nové").tag(false)
+                    Text("Otevřené").tag(false)
                     Text("Všechny").tag(true)
                 }
                 .pickerStyle(.segmented)
 
-                AdminState(isLoading: isLoading, error: error, isEmpty: shown.isEmpty, emptyText: showsDone ? "Zatím nikdo nic neposlal." : "Nic nového.")
+                AdminState(isLoading: isLoading, error: error, isEmpty: shown.isEmpty, emptyText: showsDone ? "Zatím nikdo nic neposlal." : "Nic otevřeného.")
 
                 ForEach(shown) { item in
                     VStack(alignment: .leading, spacing: 8) {
@@ -133,7 +146,15 @@ struct AdminFeedbackView: View {
                             if item.status == "done" {
                                 Badge(text: "Vyřízeno", style: Theme.free)
                             }
+                            if item.unread == true {
+                                Badge(text: "Nepřečtené", style: Theme.event)
+                            } else if item.awaitsReply == true, item.username != nil {
+                                Badge(text: "Čeká na odpověď", style: Theme.cleanup)
+                            }
                             Spacer()
+                            if let priority = item.priority {
+                                priorityMenu(item, priority)
+                            }
                         }
                         Text(item.message)
                             .font(.body)
@@ -143,8 +164,14 @@ struct AdminFeedbackView: View {
                             .font(.footnote)
                             .foregroundStyle(Theme.inkMuted)
                         HStack(spacing: 10) {
-                            Button(item.status == "done" ? "Vrátit mezi nové" : "Vyřízeno") {
-                                Task { await setStatus(item, item.status == "done" ? "new" : "done") }
+                            if item.priority != nil {
+                                Button(chatTitle(item)) {
+                                    AppNavigation.shared.openedTicket = TicketLink(id: item.id)
+                                }
+                                .buttonStyle(SecondaryButtonStyle())
+                            }
+                            Button(item.status == "done" ? "Znovu otevřít" : "Vyřízeno") {
+                                Task { await change(item, ["status": item.status == "done" ? "new" : "done"]) }
                             }
                             .buttonStyle(SecondaryButtonStyle())
                             Button(role: .destructive) {
@@ -168,6 +195,10 @@ struct AdminFeedbackView: View {
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await load() }
         .task { await load() }
+        // The chat marks a ticket read and moves it up.
+        .onChange(of: AppNavigation.shared.openedTicket) { _, opened in
+            if opened == nil { Task { await load() } }
+        }
         .alert("Smazat zprávu?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
             Button("Zpět", role: .cancel) {}
             Button("Smazat", role: .destructive) {
@@ -176,8 +207,36 @@ struct AdminFeedbackView: View {
                 }
             }
         } message: {
-            Text("Zpráva zmizí natrvalo. Když je jen vyřízená, stačí Vyřízeno.")
+            Text("Zmizí natrvalo i s chatem, také odesílateli. Když je jen vyřízená, stačí Vyřízeno.")
         }
+    }
+
+    private func chatTitle(_ item: FeedbackItem) -> String {
+        if item.username == nil { return "Otevřít" }
+        let count = item.messageCount ?? 0
+        return count > 0 ? "Chat (\(count))" : "Odepsat"
+    }
+
+    private func priorityMenu(_ item: FeedbackItem, _ priority: String) -> some View {
+        Menu {
+            ForEach(ticketPriorities, id: \.0) { value, title in
+                Button {
+                    Task { await change(item, ["priority": value]) }
+                } label: {
+                    if value == priority {
+                        Label(title, systemImage: "checkmark")
+                    } else {
+                        Text(title)
+                    }
+                }
+            }
+        } label: {
+            Badge(
+                text: (ticketPriorities.first { $0.0 == priority }?.1 ?? "Běžná") + " ▾",
+                style: priority == "high" ? Theme.busy : priority == "low" ? Theme.closed : Theme.training
+            )
+        }
+        .accessibilityLabel("Priorita: \(ticketPriorities.first { $0.0 == priority }?.1 ?? "Běžná")")
     }
 
     private func details(_ item: FeedbackItem) -> String {
@@ -203,10 +262,11 @@ struct AdminFeedbackView: View {
         }
     }
 
-    private func setStatus(_ item: FeedbackItem, _ status: String) async {
+    private func change(_ item: FeedbackItem, _ patch: [String: Any]) async {
         do {
-            _ = try await API.send("PATCH", "/api/feedback/\(API.segment(item.id))", body: ["status": status], as: Empty.self)
+            _ = try await API.send("PATCH", "/api/feedback/\(API.segment(item.id))", body: patch, as: Empty.self)
             await load()
+            await TicketsModel.shared.load()
         } catch {
             self.error = error.localizedDescription
         }
@@ -216,8 +276,11 @@ struct AdminFeedbackView: View {
         do {
             _ = try await API.send("DELETE", "/api/feedback/\(API.segment(item.id))", as: Empty.self)
             await load()
+            await TicketsModel.shared.load()
         } catch {
             self.error = error.localizedDescription
         }
     }
 }
+
+private let ticketPriorities = [("high", "Vysoká"), ("normal", "Běžná"), ("low", "Nízká")]

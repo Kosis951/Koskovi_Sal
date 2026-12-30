@@ -1,10 +1,11 @@
 "use client";
 
-import { Bug, Check, Lightbulb, RotateCcw, Trash2 } from "lucide-react";
+import { Bug, Check, Lightbulb, MessageCircle, RotateCcw, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { FeedbackChat, feedbackChangeEvent } from "@/components/ui/feedback-chat";
 import { chipClass, noticeTone } from "@/components/ui/styles";
-import type { Feedback } from "@/lib/feedback-db";
+import type { Feedback, FeedbackPriority } from "@/lib/feedback-db";
 
 const dateTime = new Intl.DateTimeFormat("cs-CZ", {
   day: "numeric",
@@ -16,13 +17,22 @@ const dateTime = new Intl.DateTimeFormat("cs-CZ", {
 
 const platformLabel = (platform?: string) => platform?.replace(/^ios\b/, "iPhone").replace(/^android\b/, "Android");
 
-// Správa → Nápady: problems and ideas from the "?" in the profile.
-export function AdminFeedback() {
+const priorities: Array<{ label: string; tone: string; value: FeedbackPriority }> = [
+  { label: "Vysoká", tone: noticeTone.error, value: "high" },
+  { label: "Běžná", tone: noticeTone.info, value: "normal" },
+  { label: "Nízká", tone: "border-line-strong bg-subtle text-ink-muted", value: "low" },
+];
+
+// Správa → Nápady: problems and ideas from the "?" in the profile as tickets,
+// the urgent ones first, each with a chat with its sender. `open`: the one a
+// notification leads to.
+export function AdminFeedback({ open }: { open: string | null }) {
   const [items, setItems] = useState<Feedback[] | null>(null);
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState("");
   const [showsDone, setShowsDone] = useState(false);
   const [deleting, setDeleting] = useState<Feedback | null>(null);
+  const [chat, setChat] = useState(open);
 
   const load = useCallback(async () => {
     const response = await fetch("/api/feedback", { cache: "no-store" });
@@ -38,19 +48,31 @@ export function AdminFeedback() {
   useEffect(() => {
     const timeout = window.setTimeout(() => void load(), 0);
 
-    return () => window.clearTimeout(timeout);
+    // The chat marks a ticket read and moves it up.
+    window.addEventListener(feedbackChangeEvent, load);
+
+    return () => {
+      window.clearTimeout(timeout);
+      window.removeEventListener(feedbackChangeEvent, load);
+    };
   }, [load]);
 
-  async function setStatus(id: string, status: "done" | "new") {
+  async function change(id: string, patch: { priority?: FeedbackPriority; status?: "done" | "new" }) {
     setBusyId(id);
 
     try {
-      await fetch(`/api/feedback/${id}`, {
-        body: JSON.stringify({ status }),
+      const response = await fetch(`/api/feedback/${id}`, {
+        body: JSON.stringify(patch),
         headers: { "Content-Type": "application/json" },
         method: "PATCH",
       });
       await load();
+
+      if (!response.ok) {
+        setError("Změnu se nepodařilo uložit.");
+      }
+    } catch {
+      setError("Změnu se nepodařilo uložit, zkontroluj připojení.");
     } finally {
       setBusyId("");
     }
@@ -75,7 +97,7 @@ export function AdminFeedback() {
     <section className="grid gap-3 rounded-xl border border-line bg-surface p-4 sm:p-5">
       <div className="flex flex-wrap items-center gap-2">
         <button className={chipClass(!showsDone)} onClick={() => setShowsDone(false)} type="button">
-          Nové{fresh.length > 0 ? ` (${fresh.length})` : ""}
+          Otevřené{fresh.length > 0 ? ` (${fresh.length})` : ""}
         </button>
         <button className={chipClass(showsDone)} onClick={() => setShowsDone(true)} type="button">
           Všechny
@@ -86,7 +108,7 @@ export function AdminFeedback() {
         <p className="text-sm text-ink-muted">Načítám…</p>
       ) : shown.length === 0 ? (
         <p className="text-sm text-ink-muted">
-          {showsDone ? "Zatím nikdo nic neposlal." : "Nic nového. Lidé píšou otazníkem v Profilu (na webu) nebo v Účtu (v aplikaci)."}
+          {showsDone ? "Zatím nikdo nic neposlal." : "Nic otevřeného. Lidé píšou otazníkem v Profilu (na webu) nebo v Účtu (v aplikaci)."}
         </p>
       ) : (
         <ul className="divide-y divide-line">
@@ -106,6 +128,13 @@ export function AdminFeedback() {
                     Vyřízeno
                   </span>
                 ) : null}
+                {item.unread ? (
+                  <span className="rounded-full bg-accent px-2 py-0.5 text-xs font-bold text-white">Nepřečtené</span>
+                ) : item.awaitsReply && item.username ? (
+                  <span className={`rounded-full border px-2 py-0.5 text-xs font-semibold ${noticeTone.warning}`}>
+                    Čeká na odpověď
+                  </span>
+                ) : null}
                 <span className="text-ink-muted">
                   {[
                     item.authorName ?? "Bez přihlášení",
@@ -119,15 +148,40 @@ export function AdminFeedback() {
                 </span>
               </div>
               <p className="whitespace-pre-line break-words text-ink">{item.message}</p>
+              <div aria-label="Priorita" className="flex flex-wrap items-center gap-1.5" role="group">
+                <span className="mr-1 text-xs font-semibold text-ink-muted">Priorita</span>
+                {priorities.map(({ label, tone, value }) => (
+                  <button
+                    aria-pressed={item.priority === value}
+                    className={`inline-flex h-7 items-center rounded-full border px-2.5 text-xs font-semibold transition disabled:opacity-60 ${
+                      item.priority === value ? tone : "border-transparent text-ink-soft hover:border-line-strong hover:text-ink"
+                    }`}
+                    disabled={busyId === item.id}
+                    key={value}
+                    onClick={() => (item.priority === value ? undefined : void change(item.id, { priority: value }))}
+                    type="button"
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
               <div className="flex flex-wrap gap-2">
+                <button
+                  className="inline-flex h-8 items-center gap-1.5 rounded-full bg-accent px-3 text-xs font-semibold text-white transition hover:bg-accent-hover"
+                  onClick={() => setChat(item.id)}
+                  type="button"
+                >
+                  <MessageCircle size={14} />
+                  {!item.username ? "Otevřít" : item.messageCount > 0 ? `Chat (${item.messageCount})` : "Odepsat"}
+                </button>
                 <button
                   className="inline-flex h-8 items-center gap-1.5 rounded-full border border-line-strong px-3 text-xs font-semibold text-ink transition hover:border-accent hover:bg-subtle disabled:opacity-60"
                   disabled={busyId === item.id}
-                  onClick={() => void setStatus(item.id, item.status === "done" ? "new" : "done")}
+                  onClick={() => void change(item.id, { status: item.status === "done" ? "new" : "done" })}
                   type="button"
                 >
                   {item.status === "done" ? <RotateCcw size={14} /> : <Check size={14} />}
-                  {item.status === "done" ? "Vrátit mezi nové" : "Vyřízeno"}
+                  {item.status === "done" ? "Znovu otevřít" : "Vyřízeno"}
                 </button>
                 <button
                   className="inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-busy-ink transition hover:bg-busy disabled:opacity-60"
@@ -143,6 +197,7 @@ export function AdminFeedback() {
           ))}
         </ul>
       )}
+      <FeedbackChat id={chat} onClose={() => setChat(null)} />
       <ConfirmDialog
         confirmLabel="Smazat"
         isBusy={Boolean(deleting && busyId === deleting.id)}
@@ -151,7 +206,7 @@ export function AdminFeedback() {
         open={deleting !== null}
         title="Smazat zprávu?"
       >
-        Zpráva zmizí natrvalo. Když je jen vyřízená, stačí Vyřízeno.
+        Zmizí natrvalo i s chatem, také odesílateli. Když je jen vyřízená, stačí Vyřízeno.
       </ConfirmDialog>
     </section>
   );

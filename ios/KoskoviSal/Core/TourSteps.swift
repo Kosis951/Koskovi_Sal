@@ -41,7 +41,7 @@ extension TourModel {
         TourStep(tab: .account, target: .partner, title: "Partner/ka",
                  text: "Tančíte každý na svůj účet? Najdi partnera nebo partnerku a uvidíte lekce společně."),
         TourStep(tab: .account, target: nil, title: "Problém nebo nápad",
-                 text: "Něco nefunguje nebo ti něco chybí? Klepni na otazník nahoře v Účtu a napiš nám to."),
+                 text: "Něco nefunguje nebo ti něco chybí? Klepni na otazník nahoře v Účtu a napiš nám to. Odpovíme ti v chatu tady v Účtu."),
         TourStep(tab: .account, target: nil, title: "Hotovo!",
                  text: "Průvodce i podrobný Návod a novinky najdeš kdykoli v Účtu. Ať se ti dobře tančí!"),
     ]

@@ -46,7 +46,7 @@ struct AdminScreen: View {
                         if session.canManageUsers {
                             AdminLink(icon: "person.2.badge.gearshape", title: "Uživatelé", detail: "Práva, žádosti trenérů, hesla") { AdminUsersView() }
                             Divider().padding(.leading, 52)
-                            AdminLink(icon: "lightbulb", title: "Problémy a nápady", detail: "Co lidé poslali otazníkem v Účtu") { AdminFeedbackView() }
+                            AdminLink(icon: "lightbulb", title: "Problémy a nápady", detail: "Hlášení s prioritou a chatem") { AdminFeedbackView() }
                         }
                         if session.canManageUsers && session.canSeeStats {
                             Divider().padding(.leading, 52)

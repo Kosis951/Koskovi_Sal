@@ -39,6 +39,9 @@ final class AppNavigation {
     // The trainer whose lessons Lekce should open.
     var pendingTrainer: String?
 
+    // The problem or idea whose chat is open over the app.
+    var openedTicket: TicketLink?
+
     func openTrainer(_ trainer: String) {
         pendingTrainer = trainer
         openLessons(.trainers)
@@ -51,6 +54,11 @@ final class AppNavigation {
 
     // A web address from a notification ("/rozpis", "/info"…).
     func open(_ path: String) {
+        // "/profil?zprava=<id>" for its sender, "/admin/napady?zprava=<id>" for
+        // the managers.
+        if let id = URLComponents(string: path)?.queryItems?.first(where: { $0.name == "zprava" })?.value, !id.isEmpty {
+            openedTicket = TicketLink(id: id)
+        }
         if path.hasPrefix("/burza-lekci") {
             openLessons(.market)
         } else if path.hasPrefix("/rozpis") {
@@ -73,6 +81,9 @@ final class AppNavigation {
             tab = .info
         } else if path.hasPrefix("/profil") {
             tab = .account
+        } else if path.hasPrefix("/admin") {
+            // The chat opens over whatever is there; Správa may not be loaded yet.
+            return
         } else {
             tab = .calendar
         }

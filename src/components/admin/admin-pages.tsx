@@ -94,14 +94,14 @@ export function AdminCampsPage() {
   );
 }
 
-export function AdminFeedbackPage() {
+export function AdminFeedbackPage({ open }: { open: string | null }) {
   return (
     <AdminLayout
-      description="Problémy a nápady, které lidé poslali otazníkem v profilu na webu nebo v aplikaci."
+      description="Co lidé poslali otazníkem v profilu na webu nebo v aplikaci. Nastav prioritu a odepiš jim v chatu."
       section="feedback"
       title="Problémy a nápady"
     >
-      <AdminFeedback />
+      <AdminFeedback open={open} />
     </AdminLayout>
   );
 }

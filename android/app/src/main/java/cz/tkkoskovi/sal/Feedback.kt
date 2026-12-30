@@ -29,9 +29,10 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
 // The "?" in Účet: report a problem or send an idea. Whoever manages the
-// accounts gets it on their phone and in Správa → Problémy a nápady.
+// accounts gets it on their phone and in Správa → Problémy a nápady; signed-in
+// people then have a chat about it (its id goes to `onSent`).
 @Composable
-fun FeedbackSheet(isSignedIn: Boolean, onDismiss: () -> Unit, onSent: (String) -> Unit) {
+fun FeedbackSheet(isSignedIn: Boolean, onDismiss: () -> Unit, onSent: (String, String?) -> Unit) {
     val scope = rememberCoroutineScope()
     var kind by remember { mutableStateOf("problem") }
     var message by remember { mutableStateOf("") }
@@ -50,7 +51,7 @@ fun FeedbackSheet(isSignedIn: Boolean, onDismiss: () -> Unit, onSent: (String) -
             working = true
             scope.launch {
                 runCatching {
-                    Api.send<MessageResponse>(
+                    Api.send<FeedbackSent>(
                         "POST",
                         "/api/feedback",
                         mapOf(
@@ -61,14 +62,17 @@ fun FeedbackSheet(isSignedIn: Boolean, onDismiss: () -> Unit, onSent: (String) -
                         ),
                     )
                 }
-                    .onSuccess { onSent(it.message ?: "Odesláno, díky.") }
+                    .onSuccess { onSent(it.message ?: "Odesláno, díky.", it.id) }
                     .onFailure { error = it.message }
                 working = false
             }
         },
     ) {
         Card {
-            Muted("Něco nefunguje, jak má, nebo ti v aplikaci něco chybí? Napiš nám to.")
+            Muted(
+                "Něco nefunguje, jak má, nebo ti v aplikaci něco chybí? Napiš nám to. " +
+                    if (isSignedIn) "Odpovíme ti v chatu, najdeš ho v Účtu." else "Když se přihlásíš, odpovíme ti přímo v aplikaci.",
+            )
             ChoicePills(listOf("problem" to "Problém", "idea" to "Nápad na zlepšení"), kind) { kind = it }
             Field(
                 if (kind == "problem") "Co se stalo?" else "Co bys chtěl/a přidat nebo změnit?",
@@ -93,6 +97,9 @@ fun FeedbackSheet(isSignedIn: Boolean, onDismiss: () -> Unit, onSent: (String) -
     }
 }
 
+@Serializable
+data class FeedbackSent(val message: String? = null, val id: String? = null)
+
 // --- Správa ---
 
 @Serializable
@@ -106,11 +113,19 @@ data class FeedbackItem(
     val username: String? = null,
     val contact: String? = null,
     val platform: String? = null,
+    // "high", "normal" or "low"; an older web leaves these out.
+    val priority: String? = null,
+    val messageCount: Int = 0,
+    val unread: Boolean = false,
+    val awaitsReply: Boolean = false,
 )
 
 @Serializable
 data class FeedbackResponse(val feedback: List<FeedbackItem> = emptyList())
 
+private val ticketPriorities = listOf("high" to "Vysoká", "normal" to "Běžná", "low" to "Nízká")
+
+// Each one is a ticket: the urgent ones first, with a chat with its sender.
 @Composable
 fun AdminFeedback(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
@@ -132,21 +147,38 @@ fun AdminFeedback(onBack: () -> Unit) {
         loading = false
     }
 
-    LaunchedEffect(Unit) { load() }
+    // Again when a chat closes: it marks the ticket read and moves it up.
+    LaunchedEffect(AppNavigation.ticket) { if (AppNavigation.ticket == null) load() }
+
+    fun change(item: FeedbackItem, patch: Map<String, String>) {
+        scope.launch {
+            val failure = runCatching {
+                Api.send<MessageResponse>("PATCH", "/api/feedback/${Api.segment(item.id)}", patch)
+            }.exceptionOrNull()
+            load()
+            failure?.let { error = it.message }
+            Tickets.load()
+        }
+    }
 
     ScreenScaffold(header = { SubHeader("Problémy a nápady", "Správa", onBack) }, onRefresh = { load() }) {
         item {
-            ChoicePills(listOf("new" to "Nové", "all" to "Všechny"), if (showAll) "all" else "new") {
+            ChoicePills(listOf("new" to "Otevřené", "all" to "Všechny"), if (showAll) "all" else "new") {
                 showAll = it == "all"
             }
         }
-        item { ListState(loading, error, shown.isEmpty(), if (showAll) "Zatím nikdo nic neposlal." else "Nic nového.") }
+        item { ListState(loading, error, shown.isEmpty(), if (showAll) "Zatím nikdo nic neposlal." else "Nic otevřeného.") }
         shown.forEach { item ->
             item(key = item.id) {
                 Card {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Badge(if (item.kind == "problem") "Problém" else "Nápad", if (item.kind == "problem") P.busy else P.training)
                         if (item.status == "done") Badge("Vyřízeno", P.free)
+                        if (item.unread) {
+                            Badge("Nepřečtené", P.event)
+                        } else if (item.awaitsReply && item.username != null) {
+                            Badge("Čeká na odpověď", P.cleanup)
+                        }
                     }
                     Text(item.message, color = P.ink, fontSize = 15.sp, lineHeight = 21.sp)
                     Muted(
@@ -158,18 +190,22 @@ fun AdminFeedback(onBack: () -> Unit) {
                         ).filter { it.isNotBlank() }.joinToString(" · "),
                         13,
                     )
+                    item.priority?.let { priority ->
+                        Muted("Priorita", 13)
+                        ChoicePills(ticketPriorities, priority) { if (it != priority) change(item, mapOf("priority" to it)) }
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        SecondaryButton(if (item.status == "done") "Vrátit mezi nové" else "Vyřízeno", Modifier.weight(1f)) {
-                            scope.launch {
-                                runCatching {
-                                    Api.send<MessageResponse>(
-                                        "PATCH",
-                                        "/api/feedback/${Api.segment(item.id)}",
-                                        mapOf("status" to if (item.status == "done") "new" else "done"),
-                                    )
-                                }.onFailure { error = it.message }
-                                load()
+                        if (item.priority != null) {
+                            val title = when {
+                                item.username == null -> "Otevřít"
+                                item.messageCount > 0 -> "Chat (${item.messageCount})"
+                                else -> "Odepsat"
                             }
+                            SecondaryButton(title, Modifier.weight(1f)) { AppNavigation.ticket = item.id }
+                            Spacer(Modifier.size(10.dp))
+                        }
+                        SecondaryButton(if (item.status == "done") "Znovu otevřít" else "Vyřízeno", Modifier.weight(1f)) {
+                            change(item, mapOf("status" to if (item.status == "done") "new" else "done"))
                         }
                         Spacer(Modifier.size(10.dp))
                         Box(
@@ -188,13 +224,14 @@ fun AdminFeedback(onBack: () -> Unit) {
         ConfirmDialog(
             title = "Smazat zprávu?",
             confirm = "Smazat",
-            text = "Zpráva zmizí natrvalo. Když je jen vyřízená, stačí Vyřízeno.",
+            text = "Zmizí natrvalo i s chatem, také odesílateli. Když je jen vyřízená, stačí Vyřízeno.",
             onDismiss = { deleting = null },
         ) {
             scope.launch {
                 runCatching { Api.send<MessageResponse>("DELETE", "/api/feedback/${Api.segment(item.id)}") }
                     .onFailure { error = it.message }
                 load()
+                Tickets.load()
             }
         }
     }
