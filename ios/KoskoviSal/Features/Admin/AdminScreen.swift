@@ -47,6 +47,8 @@ struct AdminScreen: View {
                             AdminLink(icon: "person.2.badge.gearshape", title: "Uživatelé", detail: "Práva, žádosti trenérů, hesla") { AdminUsersView() }
                             Divider().padding(.leading, 52)
                             AdminLink(icon: "lightbulb", title: "Problémy a nápady", detail: "Hlášení s prioritou a chatem") { AdminFeedbackView() }
+                            Divider().padding(.leading, 52)
+                            AdminLink(icon: "envelope", title: "Maily", detail: "Co se odeslalo a co ne") { AdminMailsView() }
                         }
                         if session.canManageUsers && session.canSeeStats {
                             Divider().padding(.leading, 52)

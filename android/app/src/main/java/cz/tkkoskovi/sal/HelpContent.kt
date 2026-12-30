@@ -13,6 +13,7 @@ object HelpContent {
         "Externí trenér: když je v rozpisu tvoje celé jméno a příjmení jako v účtu, lekce se zvýrazní a připomene sama. Nemusíš nic potvrzovat.",
         "Problém nebo nápad: z každého hlášení je teď chat se správcem. Odpověď ti přijde jako upozornění a celý chat najdeš v Účtu pod Moje hlášení. Musíš být přihlášený/á.",
         "Správa → Problémy a nápady: každému hlášení nastavíš prioritu Vysoká, Běžná nebo Nízká a důležitá jsou nahoře. Tlačítkem Odepsat napíšeš člověku přímo do aplikace. Prioritu vidí jen správci.",
+        "Správa → Maily: vidíš, komu aplikace za poslední měsíc poslala mail, a u neodeslaných i důvod. Když se mail neodešle, třeba s odkazem na nové heslo, přijde správcům upozornění.",
     )
 
     val all = listOf(
@@ -105,6 +106,9 @@ object HelpContent {
             "/info"),
         HelpTopic("tickets-admin", Icons.Rounded.Forum, HelpAudience.Admin, true, "Hlášení, priorita a chat", "Správa → Problémy a nápady",
             "Co lidé pošlou otazníkem v Účtu, najdeš tady jako seznam. Každému hlášení nastav prioritu Vysoká, Běžná nebo Nízká. Důležitá jsou nahoře a prioritu vidí jen správci. Tlačítkem Odepsat otevřeš chat a zpráva přijde člověku do aplikace, takže nemusíš hledat kontakt. Číslo na záložce Správa ukazuje, kolik hlášení má něco nepřečteného. Hotové označ Vyřízeno a člověk se to dozví. Když odepíše, hlášení se znovu otevře. Kdo napsal bez přihlášení, chat nemá a uvidíš u něj jen kontakt, pokud ho vyplnil.",
+            null),
+        HelpTopic("mails-admin", Icons.Rounded.MailOutline, HelpAudience.Admin, true, "Odeslané maily", "Správa → Maily",
+            "Najdeš tu maily za poslední měsíc: komu šly, kdy a s jakým předmětem. U neodeslaných je i důvod, třeba že účet nemá vyplněný e-mail nebo že takový účet není. Dostaneš o nich i upozornění, když je máš v telefonu zapnutá. Odesláno znamená, že mail převzala služba Resend. Když ho člověk nemá, ať se podívá do spamu, a zkontroluj, jestli je v jeho adrese překlep. Nový odkaz na heslo mu pošleš ve Správě → Uživatelé.",
             null),
     )
 }

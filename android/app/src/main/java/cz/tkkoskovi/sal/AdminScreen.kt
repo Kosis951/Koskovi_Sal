@@ -46,6 +46,7 @@ import androidx.compose.material.icons.rounded.EventNote
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.MailOutline
 import androidx.compose.material.icons.rounded.ManageAccounts
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Repeat
@@ -90,6 +91,7 @@ enum class AdminPage(val title: String) {
     Users("Uživatelé"),
     History("Historie změn"),
     Feedback("Problémy a nápady"),
+    Mails("Maily"),
 }
 
 @Composable
@@ -110,6 +112,7 @@ fun AdminScreen(session: SessionModel) {
         AdminPage.Users -> AdminUsers(back)
         AdminPage.History -> AdminHistory(back)
         AdminPage.Feedback -> AdminFeedback(back)
+        AdminPage.Mails -> AdminMails(back)
     }
 }
 
@@ -154,6 +157,8 @@ private fun AdminHome(session: SessionModel, open: (AdminPage) -> Unit) {
                         AdminLink(Icons.Rounded.ManageAccounts, "Uživatelé", "Práva, žádosti trenérů, hesla") { open(AdminPage.Users) }
                         AdminDivider()
                         AdminLink(Icons.Rounded.Lightbulb, "Problémy a nápady", "Hlášení s prioritou a chatem") { open(AdminPage.Feedback) }
+                        AdminDivider()
+                        AdminLink(Icons.Rounded.MailOutline, "Maily", "Co se odeslalo a co ne") { open(AdminPage.Mails) }
                     }
                     if (session.canManageUsers && session.canSeeStats) AdminDivider()
                     if (session.canSeeStats) {

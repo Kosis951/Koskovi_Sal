@@ -38,10 +38,14 @@ object AppNavigation {
     // The problem or idea whose chat is open over the app.
     var ticket by mutableStateOf<String?>(null)
 
+    // Správa → Maily over the app, from a notification.
+    var showingMails by mutableStateOf(false)
+
     fun open(path: String) {
         // "/profil?zprava=<id>" for its sender, "/admin/napady?zprava=<id>" for
         // the managers.
         Uri.parse(path).getQueryParameter("zprava")?.takeIf { it.isNotEmpty() }?.let { ticket = it }
+        if (path.startsWith("/admin/maily")) showingMails = true
         when {
             path.startsWith("/burza-lekci") -> lessonsSection = LessonsSection.Market
             path.startsWith("/rozpis") -> lessonsSection = LessonsSection.Schedule

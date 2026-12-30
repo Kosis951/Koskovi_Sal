@@ -6,6 +6,7 @@ import {
   History,
   LayoutDashboard,
   Lightbulb,
+  Mail,
   Palmtree,
   Repeat,
   Tent,
@@ -44,6 +45,7 @@ export type AdminSection =
   | "camps"
   | "users"
   | "feedback"
+  | "mails"
   | "history";
 
 type AdminAccess = { permissions: Permissions; role: AdminRole; username: string };
@@ -55,6 +57,7 @@ const sectionAllowed: Record<AdminSection, (access: AdminAccess) => boolean> = {
   feedback: can.manageUsers,
   history: can.seeStats,
   holidays: can.manageHall,
+  mails: can.manageUsers,
   overview: can.seeStats,
   schedule: can.editSchedule,
   trainings: can.manageHall,
@@ -87,6 +90,7 @@ const navItems: Array<{
   { href: "/admin/soustredeni", icon: Tent, label: "Soustředění", section: "camps" },
   { href: "/admin/users", icon: Users, label: "Uživatelé", section: "users" },
   { href: "/admin/napady", icon: Lightbulb, label: "Nápady", section: "feedback" },
+  { href: "/admin/maily", icon: Mail, label: "Maily", section: "mails" },
   { href: "/admin/historie", icon: History, label: "Historie", section: "history" },
 ];
 

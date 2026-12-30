@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getClientIp } from "@/lib/login-rate-limit";
 import { isMailOn } from "@/lib/mail";
-import { findAccountWithEmail, sendResetLink } from "@/lib/password-reset";
+import { logMail } from "@/lib/mail-log";
+import { findAccountWithEmail, resetSubject, sendResetLink, whyNoResetMail } from "@/lib/password-reset";
 import { isRateLimited } from "@/lib/simple-rate-limit";
 
 export const dynamic = "force-dynamic";
@@ -29,7 +30,16 @@ export async function POST(request: NextRequest) {
 
   const account = findAccountWithEmail(login);
 
-  if (account && !isRateLimited(`reset-account:${account.username.toLowerCase()}`, 3, 60 * 60 * 1000)) {
+  // Who asks gets the same answer either way; the managers see what happened.
+  if (!account) {
+    logMail({ reason: whyNoResetMail(login), recipient: login, subject: resetSubject });
+  } else if (isRateLimited(`reset-account:${account.username.toLowerCase()}`, 3, 60 * 60 * 1000)) {
+    logMail({
+      reason: "O nové heslo žádal účet víc než třikrát za hodinu. Platí odkaz z posledního mailu.",
+      recipient: account.email ?? account.username,
+      subject: resetSubject,
+    });
+  } else {
     await sendResetLink(account.username, false);
   }
 

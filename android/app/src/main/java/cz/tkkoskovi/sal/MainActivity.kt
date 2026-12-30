@@ -8,6 +8,7 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
@@ -309,6 +310,14 @@ fun App() {
             TrainerAccess.opened = null
             Camps.openedTimetable = null
             tab = it
+        }
+    }
+
+    if (AppNavigation.showingMails && session.canManageUsers) {
+        // Nothing under it can be tapped.
+        Box(Modifier.fillMaxSize().background(P.page).pointerInput(Unit) { detectTapGestures {} }) {
+            BackHandler { AppNavigation.showingMails = false }
+            AdminMails { AppNavigation.showingMails = false }
         }
     }
 

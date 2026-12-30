@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { upsertAdminUserPassword } from "@/lib/admin-users-db";
-import { normalizeUsername, readStoredAdminUsersSync } from "@/lib/auth";
+import { listAdminUsernames, normalizeUsername, readStoredAdminUsersSync } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { sendMail, siteUrl } from "@/lib/mail";
 
@@ -8,6 +8,8 @@ import { sendMail, siteUrl } from "@/lib/mail";
 // its hash is kept; it works once, for an hour.
 
 const validMinutes = 60;
+
+export const resetSubject = "Nové heslo do aplikace TK Koškovi";
 
 const hash = (token: string) => createHash("sha256").update(token).digest("hex");
 
@@ -18,6 +20,15 @@ export function findAccountWithEmail(login: string) {
   return readStoredAdminUsersSync().find(
     (user) => !user.deleted && user.passwordHash && user.email && (user.email === key || normalizeUsername(user.username) === normalizeUsername(login)),
   );
+}
+
+// Why nobody was found by findAccountWithEmail, for the managers only.
+export function whyNoResetMail(login: string) {
+  const exists = listAdminUsernames().some((username) => normalizeUsername(username) === normalizeUsername(login));
+
+  return exists
+    ? "Účet nemá vyplněný e-mail. Doplň ho ve Správě → Uživatelé a pošli mu odkaz na nové heslo."
+    : "Žádný účet s tímhle jménem nebo e-mailem není, možná je to překlep.";
 }
 
 // Sends the link; false when the account has no e-mail or it was not sent.
@@ -52,7 +63,7 @@ export async function sendResetLink(username: string, byManager: boolean) {
       "Když jsi o nic nežádal/a, e-mail klidně smaž, heslo zůstane stejné.",
     ],
     eyebrow: "Účet",
-    subject: "Nové heslo do aplikace TK Koškovi",
+    subject: resetSubject,
     to: user.email,
   });
 }

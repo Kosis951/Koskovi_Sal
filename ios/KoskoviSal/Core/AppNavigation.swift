@@ -41,6 +41,8 @@ final class AppNavigation {
 
     // The problem or idea whose chat is open over the app.
     var openedTicket: TicketLink?
+    // Správa → Maily over the app, from a notification.
+    var isShowingMails = false
 
     func openTrainer(_ trainer: String) {
         pendingTrainer = trainer
@@ -82,7 +84,8 @@ final class AppNavigation {
         } else if path.hasPrefix("/profil") {
             tab = .account
         } else if path.hasPrefix("/admin") {
-            // The chat opens over whatever is there; Správa may not be loaded yet.
+            // They open over whatever is there; Správa may not be loaded yet.
+            if path.hasPrefix("/admin/maily") { isShowingMails = true }
             return
         } else {
             tab = .calendar

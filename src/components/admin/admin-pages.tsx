@@ -5,6 +5,7 @@ import { useState } from "react";
 import { AdminBookingsList } from "@/components/admin/admin-bookings-list";
 import { AdminCamps } from "@/components/admin/admin-camps";
 import { AdminFeedback } from "@/components/admin/admin-feedback";
+import { AdminMails } from "@/components/admin/admin-mails";
 import { AdminHistory } from "@/components/admin/admin-history";
 import { AdminHolidays } from "@/components/admin/admin-holidays";
 import { AdminLayout } from "@/components/admin/admin-layout";
@@ -102,6 +103,18 @@ export function AdminFeedbackPage({ open }: { open: string | null }) {
       title="Problémy a nápady"
     >
       <AdminFeedback open={open} />
+    </AdminLayout>
+  );
+}
+
+export function AdminMailsPage() {
+  return (
+    <AdminLayout
+      description="Co aplikace komu poslala za poslední měsíc a co se neodeslalo i s důvodem."
+      section="mails"
+      title="Maily"
+    >
+      <AdminMails />
     </AdminLayout>
   );
 }

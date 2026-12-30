@@ -17,7 +17,7 @@ export type Database = {
   transaction: <T extends (...args: never[]) => unknown>(fn: T) => T & { immediate: T };
 };
 
-const schemaVersion = 57;
+const schemaVersion = 58;
 
 // Regular trainings that existed before they became editable. `weekday` is
 // ISO (1 = Monday … 7 = Sunday); `alternate_title` is used every other week.
@@ -507,6 +507,20 @@ function migrate(db: Database) {
           created_at TEXT NOT NULL
         );
         CREATE INDEX feedback_messages_feedback ON feedback_messages (feedback_id, created_at);
+      `);
+    }
+
+    // E-mails sent and not sent, without their text (mail-log.ts).
+    if (version < 58) {
+      db.exec(`
+        CREATE TABLE mail_log (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          created_at TEXT NOT NULL,
+          recipient TEXT NOT NULL,
+          subject TEXT NOT NULL,
+          sent INTEGER NOT NULL,
+          reason TEXT
+        );
       `);
     }
 

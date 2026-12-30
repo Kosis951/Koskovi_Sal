@@ -91,6 +91,16 @@ struct RootView: View {
         .modifier(HelpOnUpdate())
         .sheet(item: $trainer.opened) { TrainerPlanSheet(token: $0.id) }
         .sheet(item: $navigation.openedTicket, onDismiss: { Task { await tickets.load() } }) { TicketChatView(id: $0.id).id($0.id) }
+        .sheet(isPresented: $navigation.isShowingMails) {
+            NavigationStack {
+                AdminMailsView()
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Hotovo") { navigation.isShowingMails = false }
+                        }
+                    }
+            }
+        }
         // Pulling any screen down also checks the account and whether the
         // visiting trainer's schedule was published.
         .environment(\.refreshApp, refreshApp)

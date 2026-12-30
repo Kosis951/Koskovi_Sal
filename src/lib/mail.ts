@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { logMail } from "@/lib/mail-log";
 
 // E-mails through Resend (resend.com), from the club's domain. Without
 // RESEND_API_KEY nothing is sent and the parts that need e-mail say so.
@@ -30,6 +31,20 @@ function logoBase64() {
   }
 
   return logo;
+}
+
+function refusal(status: number) {
+  if (status === 400 || status === 422) {
+    return "Resend mail nepřijal, nejspíš je v adrese překlep.";
+  }
+
+  if (status === 401 || status === 403) {
+    return "Resend odmítl náš klíč nebo adresu odesílatele. Zkontroluj nastavení v Resendu.";
+  }
+
+  return status === 429
+    ? "Resend hlásí vyčerpaný limit mailů."
+    : `Resend mail nepřijal (chyba ${status}).`;
 }
 
 // An e-mail in the club's look: the header with the logo and the gradient,
@@ -122,6 +137,8 @@ ${
     ...(input.image ? [{ content: input.image.base64, content_id: "obrazek", filename: input.image.name }] : []),
   ];
 
+  const logged = { recipient: Array.isArray(input.to) ? input.to.join(", ") : input.to, subject: input.subject };
+
   try {
     const response = await fetch("https://api.resend.com/emails", {
       body: JSON.stringify({
@@ -142,9 +159,12 @@ ${
       console.error("Resend:", response.status, (await response.text()).slice(0, 300));
     }
 
+    logMail(response.ok ? logged : { ...logged, reason: refusal(response.status) });
+
     return response.ok;
   } catch (error) {
     console.error("Resend:", error);
+    logMail({ ...logged, reason: "Službu Resend se nepodařilo zastihnout, zkus to znovu." });
     return false;
   }
 }
