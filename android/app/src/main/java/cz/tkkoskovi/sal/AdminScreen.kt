@@ -623,6 +623,9 @@ private fun AdminSchedule(session: SessionModel, onBack: () -> Unit) {
     var addingSlots by remember { mutableStateOf(false) }
     var printing by remember { mutableStateOf(false) }
     var sheets by remember { mutableStateOf<ScheduleSheets?>(null) }
+    // Announcements with interest in lessons, to fill the free times from.
+    var interests by remember { mutableStateOf<List<ScheduleInterest>>(emptyList()) }
+    var filling by remember { mutableStateOf(false) }
     var saved by remember { mutableStateOf<ScheduleDraftState?>(null) }
     var saving by remember { mutableStateOf(false) }
     var editingText by remember { mutableStateOf(false) }
@@ -689,6 +692,10 @@ private fun AdminSchedule(session: SessionModel, onBack: () -> Unit) {
     }
 
     LaunchedEffect(Unit) { load() }
+    // An older web does not know it: no button then.
+    LaunchedEffect(Unit) {
+        runCatching { Api.get<ScheduleInterests>("/api/rozpis/zajem") }.onSuccess { interests = it.interests }
+    }
 
     val saveTitle = when {
         published && saved?.published == false -> "Uložit a zveřejnit"
@@ -830,6 +837,9 @@ private fun AdminSchedule(session: SessionModel, onBack: () -> Unit) {
         }
         if (knowsSignup) {
             item { SecondaryButton("Vypsat volné časy", icon = Icons.Rounded.EventAvailable) { if (loaded) addingSlots = true } }
+            if (interests.isNotEmpty()) {
+                item { SecondaryButton("Doplnit zájemce", icon = Icons.Rounded.PersonAdd) { if (loaded) filling = true } }
+            }
             if (days.any { it.dateKey != null && it.rows.isNotEmpty() }) {
                 item {
                     SecondaryButton(if (printing) "Připravuji…" else "Rozpis k tisku (PDF)", icon = Icons.Rounded.Print) {
@@ -941,6 +951,10 @@ private fun AdminSchedule(session: SessionModel, onBack: () -> Unit) {
         ScheduleSlotsSheet(text, onDismiss = { addingSlots = false }) { text = it }
     }
 
+    if (filling) {
+        ScheduleInterestSheet(text, freeCount, interests, onDismiss = { filling = false }) { text = it }
+    }
+
     sheets?.let { SchedulePrintSheet(it, title.trim().ifEmpty { "Externí trenér" }) { sheets = null } }
 }
 
@@ -1014,6 +1028,73 @@ private fun ScheduleSlotsSheet(text: String, onDismiss: () -> Unit, onChange: (S
             }
         }
         FieldNote("Časy se rozepíšou do textu rozpisu. Můžeš přidat víc dní za sebou, potom rozpis ulož.")
+    }
+}
+
+// Who gave "Mám zájem" under an announcement → names in the free times.
+@Composable
+private fun ScheduleInterestSheet(
+    text: String,
+    freeCount: Int,
+    interests: List<ScheduleInterest>,
+    onDismiss: () -> Unit,
+    onChange: (String) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var picked by remember { mutableStateOf(interests.first()) }
+    var working by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    BrandSheet(
+        title = "Doplnit zájemce",
+        subtitle = "Do volných časů v rozpisu",
+        onDismiss = onDismiss,
+        primaryTitle = "Doplnit zájemce do rozpisu",
+        primaryEnabled = freeCount > 0,
+        working = working,
+        onPrimary = {
+            working = true
+            scope.launch {
+                runCatching { Api.send<InterestAnswer>("POST", "/api/rozpis/zajem", mapOf("body" to text, "id" to picked.id)) }
+                    .onSuccess {
+                        onChange(it.body)
+                        notice = it.message
+                        error = null
+                    }
+                    .onFailure {
+                        notice = null
+                        error = it.message
+                    }
+                working = false
+            }
+        },
+    ) {
+        notice?.let { NoticeBanner(it) }
+        error?.let { ErrorBanner(it) }
+        interests.forEach { item ->
+            val on = item.id == picked.id
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (on) P.training.background else P.surface)
+                    .border(if (on) 2.dp else 1.dp, if (on) P.accent else P.line, RoundedCornerShape(14.dp))
+                    .clickable { picked = item }
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(item.title, color = P.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Muted("Zájemců (pár je jeden): ${item.people}, chtějí ${lessonsText(item.lessons)}", 13)
+            }
+        }
+        FieldNote(
+            if (freeCount == 0 && notice == null) {
+                "V rozpisu není volný čas. Nejdřív ho přidej tlačítkem Vypsat volné časy."
+            } else {
+                "Volných časů v rozpisu: $freeCount. Když nestačí, dostane každý nejdřív jednu lekci. Lekce páru ve stejný den dáme za sebe. Potom rozpis zkontroluj a ulož."
+            },
+        )
     }
 }
 

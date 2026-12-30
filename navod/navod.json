@@ -2,7 +2,9 @@
   "version": "1.2.9",
   "news": {
     "1.2.9": [
-      "Externí trenér: jméno trenéra je teď velké a barevné nahoře v Lekcích pod Externí trenér, i s datem, kdy učí. Uvidíš ho i při zápisu na lekci. Když je trenérů víc, vybereš si klepnutím na jeho kartu."
+      "Externí trenér: jméno trenéra je teď velké a barevné nahoře v Lekcích pod Externí trenér, i s datem, kdy učí. Uvidíš ho i při zápisu na lekci. Když je trenérů víc, vybereš si klepnutím na jeho kartu.",
+      "Správa → Rozpis: tlačítkem Doplnit zájemce zapíšeš do volných časů všechny, kdo dali pod oznámením Mám zájem, podle toho, kolik lekcí chtějí. Rozpis pro trenéra tak máš hotový za chvilku, stačí ho zkontrolovat a uložit.",
+      "Externí trenér: když je v rozpisu tvoje celé jméno a příjmení jako v účtu, lekce se zvýrazní a připomene sama. Nemusíš nic potvrzovat."
     ],
     "1.2.8": [
       "Externí trenér: na volný čas v rozpisu se zapíšeš přímo v aplikaci. V Lekcích pod Externí trenér klepni u volného času na Zapsat se a lekce je tvoje. Na lekci přijď 15 minut předem.",
@@ -364,7 +366,7 @@
       "since": "1.2.8",
       "title": "Lekce externího trenéra",
       "place": "Správa → Rozpis",
-      "text": "Tlačítkem Vypsat volné časy zadáš den, od kdy do kdy trenér učí, délku lekce a pauzu na oběd. Časy se rozepíšou do textu rozpisu a můžeš hned přidat další den. Zapni Lidé se zapisují sami a případně omez, kolik lekcí si jeden zapíše. Potom zapni Zveřejnit a rozpis ulož. Kdo se zapíše, toho jméno se v rozpisu objeví samo, a ty ho můžeš kdykoli změnit nebo přepsat zpátky na volno. Zapnuté Skrýt jména ostatních do prvního dne ukáže lidem jen jejich lekce a volné časy. Tlačítkem Rozpis k tisku (PDF) dostaneš hotový rozpis v barvách klubu, i bez jmen."
+      "text": "Tlačítkem Vypsat volné časy zadáš den, od kdy do kdy trenér učí, délku lekce a pauzu na oběd. Časy se rozepíšou do textu rozpisu a můžeš hned přidat další den. Sbíráš zájem o lekce v oznámení? Tlačítkem Doplnit zájemce se jejich jména rozdělí do volných časů. Když časy nestačí, dostane každý nejdřív jednu lekci a uvidíš, kdo se nevešel. Nebo to nech na lidech: zapni Lidé se zapisují sami a případně omez, kolik lekcí si jeden zapíše. Potom zapni Zveřejnit a rozpis ulož. Kdo se zapíše, toho jméno se v rozpisu objeví samo, a ty ho můžeš kdykoli změnit nebo přepsat zpátky na volno. Zapnuté Skrýt jména ostatních do prvního dne ukáže lidem jen jejich lekce a volné časy. Tlačítkem Rozpis k tisku (PDF) dostaneš hotový rozpis v barvách klubu, i bez jmen."
     },
     {
       "id": "camp-plan",

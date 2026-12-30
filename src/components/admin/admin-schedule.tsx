@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useAdminAccess } from "@/components/admin/admin-layout";
 import { ScheduleRequests, ScheduleWhatsApp } from "@/components/admin/admin-schedule-messages";
+import { ScheduleInterest } from "@/components/admin/schedule-interest";
 import { ScheduleSlots } from "@/components/admin/schedule-slots";
 import { ScheduleView } from "@/components/schedule/schedule-view";
 import { buttonPrimary, buttonSecondary, chipClass, noticeTone } from "@/components/ui/styles";
@@ -263,6 +264,12 @@ export function AdminSchedule() {
           </span>
         </label>
         <ScheduleSlots body={body} key={selectedId} onChange={(next) => change({ body: next })} todayKey={todayKey()} />
+        <ScheduleInterest
+          body={body}
+          freeCount={days.reduce((sum, day) => sum + day.rows.filter((row) => row.kind === "free").length, 0)}
+          key={`zajem-${selectedId}`}
+          onChange={(next) => change({ body: next })}
+        />
         <label className="field-label">
           Rozpis
           <textarea

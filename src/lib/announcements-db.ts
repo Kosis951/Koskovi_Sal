@@ -166,6 +166,38 @@ function pollOf(id: string, options: string[], viewer?: PollViewer, lessons?: nu
   };
 }
 
+// Interest in lessons under an announcement: who (a couple together, whoever
+// answered first is first) and how many lessons.
+export type LessonInterest = { id: string; people: Array<{ lessons: number; names: string[] }>; title: string };
+
+// All of them somebody answered, the newest first; also the closed ones.
+export function getLessonInterests(): LessonInterest[] {
+  const db = getDb();
+  const rows = db.prepare("SELECT * FROM announcements WHERE poll IS NOT NULL ORDER BY created_at DESC").all() as Row[];
+  const partners = getPartnerMap();
+  const names = createNameLookup();
+
+  return rows.flatMap((row) => {
+    const most = pollOptions(row)?.lessons;
+
+    if (!most) {
+      return [];
+    }
+
+    const votes = db
+      .prepare("SELECT username, choice FROM announcement_votes WHERE announcement_id = ? ORDER BY voted_at")
+      .all(row.id) as Vote[];
+    const people = coupleVotes(votes, partners)
+      .filter((vote) => vote.choice < most)
+      .map((vote) => ({
+        lessons: vote.choice + 1,
+        names: [vote.username, partners.get(vote.username)].flatMap((username) => (username ? [names.fullName(username)] : [])),
+      }));
+
+    return people.length > 0 ? [{ id: row.id, people, title: row.title }] : [];
+  });
+}
+
 // For apps that do not know the link's button: the link ends the text.
 export function withLinkInText({ link, ...item }: Announcement): Announcement {
   return link ? { ...item, body: [item.body, linkAsText(link)].filter(Boolean).join("\n\n") } : item;

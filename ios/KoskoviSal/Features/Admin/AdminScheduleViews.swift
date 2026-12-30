@@ -47,6 +47,9 @@ struct AdminScheduleView: View {
     @State private var base = ""
     @State private var saved: ScheduleDraftState?
     @State private var isAddingSlots = false
+    // Announcements with interest in lessons, to fill the free times from.
+    @State private var interests: [ScheduleInterest] = []
+    @State private var isFilling = false
     @State private var isPrinting = false
     @State private var sheets: CampDaySheets?
     @State private var isSaving = false
@@ -127,6 +130,14 @@ struct AdminScheduleView: View {
                     .buttonStyle(SecondaryButtonStyle())
                     .disabled(!isLoaded)
 
+                    if !interests.isEmpty {
+                        Button { isFilling = true } label: {
+                            Label("Doplnit zájemce", systemImage: "person.badge.plus")
+                        }
+                        .buttonStyle(SecondaryButtonStyle())
+                        .disabled(!isLoaded)
+                    }
+
                     if days.contains(where: { $0.dateKey != nil && !$0.rows.isEmpty }) {
                         Button { Task { await makeSheets() } } label: {
                             if isPrinting { ProgressView() } else { Label("Rozpis k tisku (PDF)", systemImage: "printer") }
@@ -192,6 +203,11 @@ struct AdminScheduleView: View {
         .navigationTitle("Rozpis")
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
+        // An older web does not know it: no button then.
+        .task { interests = (try? await API.get("/api/rozpis/zajem", as: ScheduleInterests.self))?.interests ?? [] }
+        .sheet(isPresented: $isFilling) {
+            ScheduleInterestView(text: $text, interests: interests)
+        }
         .sheet(item: $announcing) { draft in
             AnnouncementEditView(draft: draft) { notice = $0 }
         }
@@ -533,6 +549,85 @@ private struct ScheduleSlotsView: View {
             error = nil
             // The next day, usually with the same hours.
             if let next = Dates.date(Dates.addDays(1, to: key)) { date = next }
+        } catch {
+            notice = nil
+            self.error = error.localizedDescription
+        }
+    }
+}
+
+private struct ScheduleInterest: Decodable, Identifiable {
+    let id: String
+    let title: String
+    let people: Int
+    let lessons: Int
+}
+
+private struct ScheduleInterests: Decodable {
+    let interests: [ScheduleInterest]
+}
+
+private struct InterestAnswer: Decodable {
+    let body: String
+    let message: String
+}
+
+// Who gave "Mám zájem" under an announcement → names in the free times.
+private struct ScheduleInterestView: View {
+    @Binding var text: String
+    let interests: [ScheduleInterest]
+    @State private var picked = ""
+    @State private var isWorking = false
+    @State private var notice: String?
+    @State private var error: String?
+
+    private var interest: ScheduleInterest? { interests.first { $0.id == picked } ?? interests.first }
+    private var freeCount: Int {
+        ScheduleParser.parse(text, todayKey: Dates.todayKey()).reduce(0) { $0 + $1.rows.filter { $0.kind == .free }.count }
+    }
+
+    var body: some View {
+        BrandSheet(
+            title: "Doplnit zájemce",
+            subtitle: "Do volných časů v rozpisu",
+            primaryTitle: "Doplnit zájemce do rozpisu",
+            primaryDisabled: freeCount == 0,
+            isWorking: isWorking,
+            onPrimary: { Task { await fill() } }
+        ) {
+            if let notice { NoticeBanner(text: notice) }
+            if let error { ErrorBanner(text: error) }
+
+            VStack(alignment: .leading, spacing: 14) {
+                MenuField(
+                    label: "Zájem z oznámení",
+                    options: interests.map { ($0.id, $0.title) },
+                    selection: Binding(get: { interest?.id ?? "" }, set: { picked = $0 })
+                )
+                if let interest {
+                    InfoLine(label: "Zájemců (pár je jeden)", value: "\(interest.people)")
+                    InfoLine(label: "Chtějí dohromady", value: AnnouncementPoll.lessonsText(interest.lessons))
+                    InfoLine(label: "Volných časů v rozpisu", value: "\(freeCount)")
+                }
+            }
+            .card()
+
+            FieldNote(text: freeCount == 0 && notice == nil
+                ? "V rozpisu není volný čas. Nejdřív ho přidej tlačítkem Vypsat volné časy."
+                : "Když časy nestačí, dostane každý nejdřív jednu lekci. Lekce páru ve stejný den dáme za sebe. Potom rozpis zkontroluj a ulož.")
+        }
+    }
+
+    private func fill() async {
+        guard let interest else { return }
+        isWorking = true
+        defer { isWorking = false }
+
+        do {
+            let answer = try await API.send("POST", "/api/rozpis/zajem", body: ["body": text, "id": interest.id], as: InterestAnswer.self)
+            text = answer.body
+            notice = answer.message
+            error = nil
         } catch {
             notice = nil
             self.error = error.localizedDescription

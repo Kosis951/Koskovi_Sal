@@ -139,6 +139,17 @@ data class ScheduleDraft(
 @Serializable
 data class ScheduleSlots(val added: Int = 0, val body: String = "")
 
+// Announcements with interest in lessons (/api/rozpis/zajem) and the text with
+// those people in its free times.
+@Serializable
+data class ScheduleInterests(val interests: List<ScheduleInterest> = emptyList())
+
+@Serializable
+data class ScheduleInterest(val id: String, val title: String = "", val people: Int = 0, val lessons: Int = 0)
+
+@Serializable
+data class InterestAnswer(val body: String = "", val message: String = "")
+
 // The schedule as pages to print (/api/rozpis/tisk).
 @Serializable
 data class ScheduleSheets(val sheets: List<PrintSheet> = emptyList(), val namelessSheets: List<PrintSheet> = emptyList())

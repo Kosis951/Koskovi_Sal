@@ -7,6 +7,8 @@ import { getSignupAccounts } from "@/lib/schedule-signups-db";
 // Dvořáková") is a dancer's when:
 // - it has the name they wrote in their profile (scheduleName), or
 // - they signed up for it themselves, or
+// - it has exactly their first name and surname (as written from the interest
+//   in lessons) and no other account is called the same, or
 // - it has their surname – and among namesakes also their first name or its
 //   initial ("J. Novák") – and they confirmed once that such rows are theirs;
 // and it is also their accepted partner's.
@@ -56,6 +58,17 @@ export function matchByName(text: string, users: StoredAdminUser[]) {
   return found;
 }
 
+// Accounts whose whole name ("Jan Novák") is one of the people in the row.
+function matchByFullName(text: string, users: StoredAdminUser[]) {
+  const persons = new Set(people(text).map(fold));
+  const found = users.filter(
+    (user) => !user.deleted && user.firstName && user.lastName && persons.has(fold(`${user.firstName} ${user.lastName}`)),
+  );
+  const nameOf = (user: StoredAdminUser) => fold(`${user.firstName} ${user.lastName}`);
+
+  return new Set(found.filter((user) => found.filter((other) => nameOf(other) === nameOf(user)).length === 1).map((user) => user.username));
+}
+
 // Whether a row is somebody's without an account, by their name: the surname
 // alone is enough, with a first name or an initial next to it that has to fit.
 export function isNamed(text: string, name: string) {
@@ -78,6 +91,7 @@ export function rowOwners(
   signups = getSignupAccounts(),
 ) {
   const byName = matchByName(text, users);
+  const byFullName = matchByFullName(text, users);
   const signed = signups.get(nameKey(text));
   const owners = new Set<string>();
 
@@ -87,7 +101,8 @@ export function rowOwners(
     }
 
     const own = user.scheduleName?.trim() ? rowBelongsTo(text, user.scheduleName) : false;
-    const linked = user.scheduleLink === "confirmed" && byName.has(user.username);
+    const linked =
+      (user.scheduleLink === "confirmed" && byName.has(user.username)) || (!user.scheduleLink && byFullName.has(user.username));
 
     if (own || linked || signed?.has(normalizeUsername(user.username))) {
       owners.add(user.username);
@@ -138,7 +153,8 @@ export function linkSuggestion(username: string, days: ScheduleDay[]) {
 
   for (const day of days) {
     for (const row of day.rows) {
-      const isSigned = signups.get(nameKey(row.text))?.has(normalizeUsername(user.username));
+      const isSigned =
+        signups.get(nameKey(row.text))?.has(normalizeUsername(user.username)) || matchByFullName(row.text, users).has(user.username);
 
       if (row.kind === "lesson" && !isSigned && matchByName(row.text, users).has(user.username)) {
         return row.text;
