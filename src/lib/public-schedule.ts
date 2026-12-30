@@ -31,6 +31,15 @@ export const freeName = "volno";
 // What the others' lessons say while their names are hidden.
 export const hiddenName = "obsazeno";
 
+// Who comes, from the schedule's title: "Externí trenér – Massimo",
+// "Novotný - 1200 lekce" (the rest is the detail). The apps do the same.
+export function scheduleTrainer(title: string) {
+  const rest = title.replace(/^\s*(?:externí trenér|lekce|rozpis)\s*[-–—:]\s*/i, "").trim();
+  const [name, ...detail] = rest.split(/\s+[-–—]\s+/);
+
+  return { detail: detail.join(" – "), name: name || "Externí trenér" };
+}
+
 export const maxScheduleTitleLength = 80;
 export const maxScheduleBodyLength = 8000;
 

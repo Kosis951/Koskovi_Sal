@@ -31,9 +31,10 @@ export async function changeSignUp(
   }
 }
 
-export function LessonCard({ lesson }: { lesson: ScheduleLesson }) {
+export function LessonCard({ lesson, trainer }: { lesson: ScheduleLesson; trainer?: string }) {
   return (
     <div className="rounded-lg border border-line bg-subtle p-3">
+      {trainer ? <p className="text-lg font-black text-ink">{trainer}</p> : null}
       <p className="font-semibold text-ink first-letter:uppercase">{lessonDay.format(new Date(`${lesson.date}T12:00:00`))}</p>
       <p className="flex items-center gap-1.5 text-sm text-ink-muted">
         <Clock3 size={14} />
@@ -61,6 +62,7 @@ export function SignUpForm({
   onTaken,
   scheduleId,
   signIn,
+  trainer,
 }: {
   isSignedIn: boolean;
   lesson: ScheduleLesson;
@@ -71,6 +73,8 @@ export function SignUpForm({
   onTaken: (message: string) => void;
   scheduleId: number;
   signIn: (username: string, password: string, remember: boolean) => Promise<string | null>;
+  // Whose lesson it is.
+  trainer: string;
 }) {
   // null: the first of the names.
   const [typed, setTyped] = useState<string | null>(null);
@@ -99,7 +103,7 @@ export function SignUpForm({
   if (!isSignedIn) {
     return (
       <div className="grid gap-3">
-        <LessonCard lesson={{ ...lesson, lessonName: "" }} />
+        <LessonCard lesson={{ ...lesson, lessonName: "" }} trainer={trainer} />
         <ArriveEarly />
         <p className="flex items-start gap-2 text-sm text-ink-muted">
           <LogIn className="mt-0.5 shrink-0 text-accent" size={16} />
@@ -112,7 +116,7 @@ export function SignUpForm({
 
   return (
     <form className="grid gap-3" onSubmit={submit}>
-      <LessonCard lesson={{ ...lesson, lessonName: "" }} />
+      <LessonCard lesson={{ ...lesson, lessonName: "" }} trainer={trainer} />
       <ArriveEarly />
       {names.length > 1 ? (
         <div className="field-label">

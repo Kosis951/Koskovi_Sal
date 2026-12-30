@@ -63,6 +63,13 @@ class ScheduleModel {
     // All trainers' days (the dancer's own lessons).
     val allDays: List<ScheduleDay> get() = entries.flatMap { parsed[it.id].orEmpty() }
 
+    // "út 13. 1." or "út 13. 1. – čt 15. 1.": when the trainer teaches.
+    fun datesOf(id: Int): String {
+        val keys = parsed[id].orEmpty().mapNotNull { it.dateKey }.sorted()
+        if (keys.isEmpty()) return ""
+        return listOf(keys.first(), keys.last()).distinct().joinToString(" – ") { Dates.shortDay(it) }
+    }
+
     val isPublished get() = schedule?.published == true
 
     // People can take the shown trainer's free times.
@@ -129,6 +136,38 @@ class ScheduleModel {
 
 private data class RowRef(val day: ScheduleDay, val row: ScheduleRow)
 
+private val trainerPrefix = Regex("^\\s*(externí trenér|lekce|rozpis)\\s*[-–—:]\\s*", RegexOption.IGNORE_CASE)
+private val trainerDash = Regex("\\s+[-–—]\\s+")
+
+// Who comes, from the schedule's title: "Externí trenér – Massimo",
+// "Novotný - 1200 lekce" (the second is the detail). As scheduleTrainer on the web.
+private fun scheduleTrainer(title: String): Pair<String, String> {
+    val parts = title.replace(trainerPrefix, "").trim().split(trainerDash, limit = 2)
+    return parts[0].ifBlank { "Externí trenér" } to parts.getOrElse(1) { "" }
+}
+
+// The trainer's name, big and in the club's colours (the shown one).
+@Composable
+private fun TrainerCard(title: String, dates: String, isOn: Boolean, onClick: (() -> Unit)?) {
+    val (name, detail) = scheduleTrainer(title)
+    val shape = RoundedCornerShape(18.dp)
+    val muted = if (isOn) Color.White.copy(alpha = 0.85f) else P.inkMuted
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .then(if (isOn) Modifier.background(brandBrush) else Modifier.background(P.surface).border(1.dp, P.line, shape))
+            .clickable(enabled = onClick != null) { onClick?.invoke() }
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text("EXTERNÍ TRENÉR", color = muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Text(name, color = if (isOn) Color.White else P.ink, fontSize = 30.sp, lineHeight = 35.sp, fontWeight = FontWeight.ExtraBold)
+        val more = listOf(dates, detail).filter { it.isNotBlank() }.joinToString("  ·  ")
+        if (more.isNotEmpty()) Text(more, color = muted, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
 @Composable
 fun ScheduleScreen(model: ScheduleModel, session: SessionModel, onSignIn: () -> Unit) {
     val scope = rememberCoroutineScope()
@@ -162,7 +201,7 @@ fun ScheduleScreen(model: ScheduleModel, session: SessionModel, onSignIn: () -> 
     }
 
     ScreenScaffold(header = {
-        BrandHeader("Lekce", (model.selected?.title ?: model.schedule?.title)?.takeIf { model.isPublished && it.isNotBlank() } ?: "Externí trenér")
+        BrandHeader("Lekce", "Externí trenér")
         LessonsSwitcher(session)
     }, onRefresh = { model.load() }) {
         model.error?.let { item { ErrorBanner(it) } }
@@ -177,6 +216,31 @@ fun ScheduleScreen(model: ScheduleModel, session: SessionModel, onSignIn: () -> 
                 )
             }
             return@ScreenScaffold
+        }
+
+        // Whose lessons these are. More visiting trainers at once: one card each.
+        if (model.entries.isNotEmpty()) {
+            item(key = "trainers") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val hasMore = model.entries.size > 1
+                    if (hasMore) Text("Vyber trenéra", color = P.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    model.entries.forEach { entry ->
+                        TrainerCard(
+                            entry.title,
+                            model.datesOf(entry.id),
+                            isOn = !hasMore || entry.id == model.selected?.id,
+                            onClick = if (hasMore) {
+                                {
+                                    model.selectedId = entry.id
+                                    dayChoice = null
+                                }
+                            } else {
+                                null
+                            },
+                        )
+                    }
+                }
+            }
         }
 
         // "Is this you?" – lessons found by the account's surname.
@@ -333,32 +397,6 @@ fun ScheduleScreen(model: ScheduleModel, session: SessionModel, onSignIn: () -> 
             }
         }
 
-        // More trainers: one chip each.
-        if (model.entries.size > 1) {
-            item(key = "trainers") {
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    model.entries.forEach { entry ->
-                        val on = entry.id == model.selected?.id
-                        Text(
-                            entry.title,
-                            color = if (on) Color.White else P.ink,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(if (on) P.accent else P.surface)
-                                .border(1.dp, if (on) P.accent else P.line, RoundedCornerShape(50))
-                                .clickable {
-                                    model.selectedId = entry.id
-                                    dayChoice = null
-                                }
-                                .padding(horizontal = 14.dp, vertical = 9.dp),
-                        )
-                    }
-                }
-            }
-        }
-
         // One day at a time, so the schedule needs no long scrolling.
         val keys = model.days.mapNotNull { it.dateKey }
         val canPick = keys.size > 1 && keys.size == model.days.size
@@ -473,7 +511,7 @@ fun ScheduleScreen(model: ScheduleModel, session: SessionModel, onSignIn: () -> 
     }
 
     signingUp?.let { ref ->
-        ScheduleSignUpSheet(ref, model.selected?.id ?: 0, model.schedule?.signupNames.orEmpty(), onDismiss = { signingUp = null }) { message ->
+        ScheduleSignUpSheet(ref, model.selected?.id ?: 0, scheduleTrainer(model.selected?.title.orEmpty()).first, model.schedule?.signupNames.orEmpty(), onDismiss = { signingUp = null }) { message ->
             notice = message
             model.error = null
             signingUp = null
@@ -710,6 +748,8 @@ private fun ScheduleRequestSheet(
 private fun ScheduleSignUpSheet(
     ref: RowRef,
     schedule: Int,
+    // Whose lesson it is.
+    trainer: String,
     // Whom the account can sign up with one tap: the couple, one of them, children.
     names: List<String>,
     onDismiss: () -> Unit,
@@ -739,7 +779,7 @@ private fun ScheduleSignUpSheet(
             }
         },
     ) {
-        HeroCard(P.free, "Volno", "${ref.row.start}–${ref.row.end}", ref.day.dateKey?.let { dayTitleCapital(it) }.orEmpty())
+        HeroCard(P.free, trainer, "${ref.row.start}–${ref.row.end}", ref.day.dateKey?.let { dayTitleCapital(it) }.orEmpty())
         Row(
             Modifier
                 .fillMaxWidth()

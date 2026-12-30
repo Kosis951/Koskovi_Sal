@@ -16,6 +16,7 @@ import {
   swapWishText,
   type LessonOption,
 } from "@/components/schedule/swaps";
+import { TrainerCards } from "@/components/schedule/trainer-card";
 import { AppHeader, type HeaderSession } from "@/components/ui/app-header";
 import { Sheet } from "@/components/ui/sheet";
 import { buttonPrimary, chipClass, eyebrow, noticeTone, pageContainer } from "@/components/ui/styles";
@@ -28,6 +29,7 @@ import {
   lessonKey,
   canStillMove,
   lessonRequestKinds,
+  scheduleTrainer,
   type LessonRequestKinds,
   type ScheduleDay,
 } from "@/lib/public-schedule";
@@ -84,7 +86,6 @@ export function PublicSchedulePage({
   // Lessons can be asked to be cancelled or moved once published; which of
   // the two depends on the date (lessonRequestKinds).
   const requestsOpen = Boolean(tab) && !isDraft;
-  const title = tab?.title ?? "Externí trenér";
   const [pendingKeys, setPendingKeys] = useState(() => new Set(initialPendingKeys));
   // The lesson the request form is open for.
   const [requestLesson, setRequestLesson] = useState<ScheduleLesson | null>(null);
@@ -157,7 +158,7 @@ export function PublicSchedulePage({
                 <p className={eyebrow}>Rozpis lekcí</p>
                 <span aria-hidden="true" className="brand-stripes w-20" />
               </div>
-              <h1 className="mt-1 text-2xl font-black sm:text-3xl">{title}</h1>
+              {schedules.length !== 1 ? <h1 className="mt-1 text-2xl font-black sm:text-3xl">{schedules.length > 1 ? "Externí trenéři" : "Externí trenér"}</h1> : null}
             </div>
             {canEdit && session ? (
               <Link
@@ -170,23 +171,7 @@ export function PublicSchedulePage({
             ) : null}
           </div>
 
-          {schedules.length > 1 ? (
-            <div aria-label="Trenér" className="flex flex-wrap gap-1.5" role="tablist">
-              {schedules.map((item) => (
-                <button
-                  aria-selected={item.id === tab?.id}
-                  className={chipClass(item.id === tab?.id)}
-                  key={item.id}
-                  onClick={() => setTabId(item.id)}
-                  role="tab"
-                  type="button"
-                >
-                  {item.title}
-                  {item.isDraft ? " (koncept)" : ""}
-                </button>
-              ))}
-            </div>
-          ) : null}
+          {schedules.length > 0 ? <TrainerCards items={schedules} onPick={setTabId} selectedId={tab?.id} /> : null}
 
           {isDraft ? (
             <p className={`rounded-lg border px-3 py-2 text-sm font-semibold ${noticeTone.warning}`}>
@@ -280,6 +265,7 @@ export function PublicSchedulePage({
             onDone={(message) => finish(message)}
             onTaken={(message) => finish(message, true)}
             scheduleId={tab.id}
+            trainer={scheduleTrainer(tab.title).name}
             signIn={signIn}
           />
         ) : null}

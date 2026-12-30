@@ -5,17 +5,10 @@ import androidx.compose.material.icons.rounded.*
 
 // Generated from navod/navod.json by scripts/navod.mjs, do not edit.
 object HelpContent {
-    const val VERSION = "1.2.8"
+    const val VERSION = "1.2.9"
 
     val news = listOf(
-        "Externí trenér: na volný čas v rozpisu se zapíšeš přímo v aplikaci. V Lekcích pod Externí trenér klepni u volného času na Zapsat se a lekce je tvoje. Na lekci přijď 15 minut předem.",
-        "Externí trenér: ze zapsané lekce se odepíšeš tlačítkem Odepsat se, a to do týdne před příjezdem trenéra nebo do hodiny po zápisu. Volný čas můžeš vybrat i při žádosti o přesun.",
-        "Externí trenér: rodič zapíše i svoje děti, které má u účtu v poli Děti, a v rozpisu uvidí jejich lekce.",
-        "Správa → Rozpis: tlačítkem Vypsat volné časy zadáš, od kdy do kdy trenér učí, a časy se rozepíšou samy. Když zapneš Lidé se zapisují sami, vybírají si je tanečníci. Můžeš omezit počet lekcí na jednoho a skrýt jména ostatních do prvního dne.",
-        "Správa → Rozpis: tlačítkem Rozpis k tisku (PDF) dostaneš rozpis externího trenéra v barvách klubu na A4 na šířku, i ve verzi bez jmen. Na webu jsou na to tlačítka Stáhnout PDF a Bez jmen (PDF).",
-        "Oznámení: pod oznámením v Infu může být tlačítko s odkazem. Klepni na něj a stránka se otevře v prohlížeči.",
-        "Nové oznámení: kdo píše oznámení, vloží adresu do pole Odkaz na web a do pole Text tlačítka napíše, co má na tlačítku být.",
-        "Oznámení o lekcích: odkaz pod ním může otevřít rovnou lekce jednoho trenéra, třeba Otevřít lekce: Jirka. Kdo oznámení píše, zvolí Lekce a trenéra vybere v poli Čí lekce se otevřou.",
+        "Externí trenér: jméno trenéra je teď velké a barevné nahoře v Lekcích pod Externí trenér, i s datem, kdy učí. Uvidíš ho i při zápisu na lekci. Když je trenérů víc, vybereš si klepnutím na jeho kartu.",
     )
 
     val all = listOf(
@@ -50,9 +43,9 @@ object HelpContent {
             "Vykřičník u lekce znamená, že je před ní volno. Den předem se lekce posune na začátek volna a ty posun potvrdíš do hodiny. Trenér může při potvrzení posun vypnout, pak lekce zůstane ve svém čase a uvidíš to u ní.",
             "/lekce"),
         HelpTopic("schedule", Icons.Rounded.EventNote, HelpAudience.All, false, "Rozpis externího trenéra", "Lekce → Externí trenér",
-            "Když přijede externí trenér, najdeš tu jeho rozpis po dnech. Tvoje lekce najdeme podle příjmení, zvýrazní se a připomeneme ti je hodinu předem. Píše tě trenér jinak? Nastav si Jméno v rozpisu. Když je u lekcí ostatních jen obsazeno, jejich jména se ukážou první den. Zrušit lekci jde do týdne před příjezdem trenéra, o přesun nebo prohození můžeš požádat nejpozději 4 hodiny před lekcí. Potom už jen osobně u organizátora.",
+            "Když přijede externí trenér, najdeš tu nahoře jeho jméno s datem a pod ním rozpis po dnech. Když je trenérů víc, klepni na kartu toho, jehož rozpis chceš vidět. Tvoje lekce najdeme podle příjmení, zvýrazní se a připomeneme ti je hodinu předem. Píše tě trenér jinak? Nastav si Jméno v rozpisu. Když je u lekcí ostatních jen obsazeno, jejich jména se ukážou první den. Zrušit lekci jde do týdne před příjezdem trenéra, o přesun nebo prohození můžeš požádat nejpozději 4 hodiny před lekcí. Potom už jen osobně u organizátora.",
             "/rozpis"),
-        HelpTopic("schedule-signup", Icons.Rounded.EventAvailable, HelpAudience.All, true, "Zápis na lekci k externímu trenérovi", "Lekce → Externí trenér",
+        HelpTopic("schedule-signup", Icons.Rounded.EventAvailable, HelpAudience.All, false, "Zápis na lekci k externímu trenérovi", "Lekce → Externí trenér",
             "Když správce otevře zápis, uvidíš v rozpisu zelené volné časy. Klepni na Zapsat se, vyber, koho zapisuješ (pár, sebe nebo svoje dítě), a potvrď tlačítkem Zapsat se na lekci. Potřebuješ k tomu účet. Kdo dřív přijde, ten čas má. Na lekci přijď 15 minut předem. Nemůžeš? Klepni na svou lekci a zvol Odepsat se. Jde to do týdne před příjezdem trenéra, potom jen do hodiny po zápisu. Později požádej o přesun, nebo se domluv s organizátorem.",
             "/rozpis"),
         HelpTopic("swap", Icons.Rounded.SwapHoriz, HelpAudience.Dancer, false, "Prohození lekcí v rozpisu", "Lekce → Externí trenér",
@@ -91,13 +84,13 @@ object HelpContent {
         HelpTopic("polls", Icons.Rounded.Checklist, HelpAudience.Admin, false, "Hlasování a sběr zájmu", "Info → plus nahoře",
             "V novém oznámení vyber v části Hlasování Zájem o lekce a kolik lekcí může jeden člověk chtít nejvýš. Dny a jméno trenéra napiš do textu. Pod oznámením pak uvidíš, kdo má zájem (jménem a příjmením, pár na jednom řádku) a o kolik lekcí. Lekce páru se počítají jednou. Až budeš mít dost, klepni na Ukončit hlasování: odpovědi zůstanou, jen už nejdou měnit. Kdykoli ho můžeš znovu otevřít. Smazáním oznámení zmizí i odpovědi.",
             "/info"),
-        HelpTopic("news-link", Icons.Rounded.Public, HelpAudience.Admin, true, "Odkaz v oznámení", "Info → plus nahoře",
+        HelpTopic("news-link", Icons.Rounded.Public, HelpAudience.Admin, false, "Odkaz v oznámení", "Info → plus nahoře",
             "Chceš lidi poslat na něco, co v aplikaci není? V oznámení vlož adresu do pole Odkaz na web a do pole Text tlačítka napiš třeba Přihlásit se na webu. Pod oznámením se ukáže tlačítko, které stránku otevře v prohlížeči. Kdo má starší verzi aplikace, uvidí odkaz na konci textu. Když zvolíš, že se oznámení týká Lekcí, v poli Čí lekce se otevřou můžeš vybrat trenéra a odkaz pod oznámením otevře rovnou jeho lekce.",
             "/info"),
         HelpTopic("admin", Icons.Rounded.AdminPanelSettings, HelpAudience.Admin, false, "Pro správce", "Správa",
             "Ve Správě najdeš akce a tréninky v sále, prázdniny, rozpis externího trenéra i žádosti k němu, soustředění, uživatele, Problémy a nápady a Historii změn. U uživatele můžeš upravit jméno a e-mail, poslat mu odkaz na nové heslo a v části Partner / partnerka ho spárovat s účtem partnera, i když si žádost neposlali. Oznámení v Infu jde poslat znovu jako upozornění. Rodiči v Uživatelích doplníš u jeho účtu do pole Děti jméno a příjmení dítěte a on v rozpisu soustředění uvidí i jeho lekce. Účty z přihlášek na soustředění mají u sebe datum, po kterém se samy smažou. Natrvalo je necháš tak, že je označíš TK Koškovi nebo jim změníš práva. V právech u Info (oznámení) znamená Jen soustředění, že účet nevidí oznámení ani soutěže.",
             null),
-        HelpTopic("schedule-admin", Icons.Rounded.EditCalendar, HelpAudience.Admin, true, "Lekce externího trenéra", "Správa → Rozpis",
+        HelpTopic("schedule-admin", Icons.Rounded.EditCalendar, HelpAudience.Admin, false, "Lekce externího trenéra", "Správa → Rozpis",
             "Tlačítkem Vypsat volné časy zadáš den, od kdy do kdy trenér učí, délku lekce a pauzu na oběd. Časy se rozepíšou do textu rozpisu a můžeš hned přidat další den. Zapni Lidé se zapisují sami a případně omez, kolik lekcí si jeden zapíše. Potom zapni Zveřejnit a rozpis ulož. Kdo se zapíše, toho jméno se v rozpisu objeví samo, a ty ho můžeš kdykoli změnit nebo přepsat zpátky na volno. Zapnuté Skrýt jména ostatních do prvního dne ukáže lidem jen jejich lekce a volné časy. Tlačítkem Rozpis k tisku (PDF) dostaneš hotový rozpis v barvách klubu, i bez jmen.",
             null),
         HelpTopic("camp-teaching", Icons.Rounded.EventNote, HelpAudience.All, false, "Učím na soustředění", "Info → Učím na soustředění",

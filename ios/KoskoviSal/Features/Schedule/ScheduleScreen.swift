@@ -20,6 +20,13 @@ final class ScheduleModel {
     // All trainers' days (the dancer's own lessons).
     var allDays: [ScheduleDay] { entries.flatMap { parsed[$0.id] ?? [] } }
 
+    // "13. 1." or "13. 1. – 15. 1.": when the trainer teaches.
+    func dates(of id: Int) -> String {
+        let keys = (parsed[id] ?? []).compactMap(\.dateKey).sorted()
+        guard let first = keys.first, let last = keys.last else { return "" }
+        return first == last ? Dates.shortDay(first) : "\(Dates.shortDay(first)) – \(Dates.shortDay(last))"
+    }
+
     var isPublished: Bool { schedule?.published == true }
     // People can take the shown trainer's free times.
     var isSignupOpen: Bool { selected?.signup == true }
@@ -118,6 +125,76 @@ final class ScheduleModel {
     }
 }
 
+// Who comes, from the schedule's title: "Externí trenér – Massimo",
+// "Novotný - 1200 lekce" (the rest is the detail). As scheduleTrainer on the web.
+struct VisitingTrainer {
+    let name: String
+    let detail: String
+
+    init(title: String) {
+        let rest = title
+            .replacingOccurrences(
+                of: "^\\s*(externí trenér|lekce|rozpis)\\s*[-–—:]\\s*", with: "", options: [.regularExpression, .caseInsensitive]
+            )
+            .trimmingCharacters(in: .whitespaces)
+        if let dash = rest.range(of: "\\s+[-–—]\\s+", options: .regularExpression) {
+            name = String(rest[..<dash.lowerBound])
+            detail = String(rest[dash.upperBound...])
+        } else {
+            name = rest.isEmpty ? "Externí trenér" : rest
+            detail = ""
+        }
+    }
+}
+
+private struct TrainerCard: View {
+    let title: String
+    let dates: String
+    let isOn: Bool
+
+    var body: some View {
+        let trainer = VisitingTrainer(title: title)
+        let muted = isOn ? Color.white.opacity(0.85) : Theme.inkMuted
+        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Externí trenér")
+                .font(.caption.weight(.bold))
+                .textCase(.uppercase)
+                .foregroundStyle(muted)
+            Text(trainer.name)
+                .font(.largeTitle.weight(.heavy))
+                .minimumScaleFactor(0.6)
+                .lineLimit(2)
+                .foregroundStyle(isOn ? Color.white : Theme.ink)
+            if !dates.isEmpty || !trainer.detail.isEmpty {
+                HStack(spacing: 14) {
+                    if !dates.isEmpty {
+                        Label(dates, systemImage: "calendar")
+                    }
+                    if !trainer.detail.isEmpty {
+                        Text(trainer.detail)
+                    }
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(muted)
+            }
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            if isOn {
+                shape.fill(Theme.gradient)
+            } else {
+                shape.fill(Theme.surface).overlay(shape.stroke(Theme.line, lineWidth: 1))
+            }
+        }
+        .contentShape(shape)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 // A swap of two lessons: valid once everybody with an account confirmed it
 // (those without one are asked through the club's managers).
 private struct SwapCard: View {
@@ -196,6 +273,10 @@ struct ScheduleScreen: View {
                         ErrorBanner(text: error)
                     }
 
+                    if model.isPublished {
+                        trainerCards
+                    }
+
                     if model.schedule != nil, !model.isPublished {
                         EmptyCard(
                             icon: "calendar.badge.clock",
@@ -232,9 +313,6 @@ struct ScheduleScreen: View {
                         .card(padding: 14)
                     }
 
-                    if model.entries.count > 1 {
-                        trainerPicker
-                    }
                     if model.days.count > 1, model.days.allSatisfy({ $0.dateKey != nil }) {
                         dayPicker
                     }
@@ -288,7 +366,7 @@ struct ScheduleScreen: View {
             .pageBackground()
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(spacing: 0) {
-                    BrandHeader(title: "Lekce", subtitle: model.isPublished ? model.selected?.title ?? model.schedule?.title : "Externí trenér")
+                    BrandHeader(title: "Lekce", subtitle: "Externí trenér")
                     LessonsSwitcher()
                 }
             }
@@ -316,6 +394,7 @@ struct ScheduleScreen: View {
             .sheet(item: $signUpRow) { target in
                 ScheduleSignUpView(
                     schedule: model.selected?.id ?? 0,
+                    trainer: VisitingTrainer(title: model.selected?.title ?? "").name,
                     date: target.date,
                     row: target.row,
                     names: model.signupNames
@@ -549,29 +628,33 @@ struct ScheduleScreen: View {
         return key == "all" ? model.days : model.days.filter { $0.dateKey == key }
     }
 
-    private var trainerPicker: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(model.entries) { entry in
+    // Whose lessons these are, big and in the club's colours. More visiting
+    // trainers at once: one card each, the shown one coloured.
+    private var trainerCards: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if model.entries.count > 1 {
+                Text("Vyber trenéra")
+                    .font(.headline)
+                    .foregroundStyle(Theme.ink)
+            }
+            ForEach(model.entries) { entry in
+                if model.entries.count > 1 {
                     let isOn = entry.id == model.selected?.id
 
                     Button {
                         model.selectedID = entry.id
                         dayChoice = nil
                     } label: {
-                        Text(entry.title)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(isOn ? Color.white : Theme.ink)
-                            .padding(.horizontal, 14)
-                            .frame(height: 36)
-                            .background(Capsule().fill(isOn ? Theme.accent : Theme.surface))
-                            .overlay(Capsule().stroke(isOn ? Theme.accent : Theme.line, lineWidth: 1))
+                        TrainerCard(title: entry.title, dates: model.dates(of: entry.id), isOn: isOn)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityAddTraits(isOn ? .isSelected : [])
+                } else {
+                    TrainerCard(title: entry.title, dates: model.dates(of: entry.id), isOn: true)
                 }
             }
-            .padding(.horizontal, 1)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var dayPicker: some View {
@@ -954,6 +1037,8 @@ struct ScheduleRequestView: View {
 // schedule right away.
 struct ScheduleSignUpView: View {
     let schedule: Int
+    // Whose lesson it is.
+    let trainer: String
     let date: String
     let row: ScheduleRow
     // Whom the account can sign up with one tap: the couple, one of them, children.
@@ -975,6 +1060,7 @@ struct ScheduleSignUpView: View {
         ) {
             VStack(alignment: .leading, spacing: 6) {
                 Badge(text: "Volno", style: Theme.free)
+                Text(trainer).font(.title2.weight(.heavy))
                 Text("\(row.start ?? "")–\(row.end ?? "")").font(.largeTitle.weight(.heavy).monospacedDigit())
                 Text(Dates.dayTitle(date).capitalized(with: Dates.czech)).font(.subheadline.weight(.semibold))
             }

@@ -1,6 +1,9 @@
 {
-  "version": "1.2.8",
+  "version": "1.2.9",
   "news": {
+    "1.2.9": [
+      "Externí trenér: jméno trenéra je teď velké a barevné nahoře v Lekcích pod Externí trenér, i s datem, kdy učí. Uvidíš ho i při zápisu na lekci. Když je trenérů víc, vybereš si klepnutím na jeho kartu."
+    ],
     "1.2.8": [
       "Externí trenér: na volný čas v rozpisu se zapíšeš přímo v aplikaci. V Lekcích pod Externí trenér klepni u volného času na Zapsat se a lekce je tvoje. Na lekci přijď 15 minut předem.",
       "Externí trenér: ze zapsané lekce se odepíšeš tlačítkem Odepsat se, a to do týdne před příjezdem trenéra nebo do hodiny po zápisu. Volný čas můžeš vybrat i při žádosti o přesun.",
@@ -187,7 +190,7 @@
       "since": "1.2.0",
       "title": "Rozpis externího trenéra",
       "place": "Lekce → Externí trenér",
-      "text": "Když přijede externí trenér, najdeš tu jeho rozpis po dnech. Tvoje lekce najdeme podle příjmení, zvýrazní se a připomeneme ti je hodinu předem. Píše tě trenér jinak? Nastav si Jméno v rozpisu. Když je u lekcí ostatních jen obsazeno, jejich jména se ukážou první den. Zrušit lekci jde do týdne před příjezdem trenéra, o přesun nebo prohození můžeš požádat nejpozději 4 hodiny před lekcí. Potom už jen osobně u organizátora.",
+      "text": "Když přijede externí trenér, najdeš tu nahoře jeho jméno s datem a pod ním rozpis po dnech. Když je trenérů víc, klepni na kartu toho, jehož rozpis chceš vidět. Tvoje lekce najdeme podle příjmení, zvýrazní se a připomeneme ti je hodinu předem. Píše tě trenér jinak? Nastav si Jméno v rozpisu. Když je u lekcí ostatních jen obsazeno, jejich jména se ukážou první den. Zrušit lekci jde do týdne před příjezdem trenéra, o přesun nebo prohození můžeš požádat nejpozději 4 hodiny před lekcí. Potom už jen osobně u organizátora.",
       "path": "/rozpis"
     },
     {
