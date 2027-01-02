@@ -98,13 +98,18 @@ fun CalendarScreen(hall: HallModel, session: SessionModel, onSignIn: () -> Unit)
         if (Tour.isActive) day = Dates.todayKey()
     }
 
+    LaunchedEffect(session.username, Tour.isActive) { PersonalCalendar.load(session.isSignedIn) }
+
     ScreenScaffold(header = {
         BrandHeader("Kalendář sálu", Dates.monthTitle(day)) {
             if (session.canAddHallEvents) {
                 HeaderButton(Icons.Rounded.Add, "Přidat akci") { adding = true }
             }
         }
-    }, onRefresh = { hall.load() }) {
+    }, onRefresh = {
+        hall.load()
+        PersonalCalendar.load(session.isSignedIn)
+    }) {
         notice?.let { item { NoticeBanner(it) } }
         hall.error?.let { item { ErrorBanner(it) } }
 
@@ -127,6 +132,10 @@ fun CalendarScreen(hall: HallModel, session: SessionModel, onSignIn: () -> Unit)
                     prefs.edit().putString("calendar.mode", if (it) "month" else "week").apply()
                 }) { day = it }
             }
+        }
+
+        if (PersonalCalendar.url != null) {
+            item(key = "mine") { PersonalDayCard(day) { notice = it } }
         }
 
         item {
@@ -331,6 +340,7 @@ private fun CalendarCard(hall: HallModel, selected: String, month: Boolean, onMo
                                 dimmed = isMonth && key.take(7) != shown,
                                 showsWeekday = !isMonth,
                                 kinds = hall.kinds(key),
+                                own = PersonalCalendar.items(key).isNotEmpty(),
                                 modifier = Modifier.weight(1f),
                             ) { onSelect(key) }
                         }
@@ -365,6 +375,8 @@ private fun DayCell(
     dimmed: Boolean,
     showsWeekday: Boolean,
     kinds: List<DayKind>,
+    // Something of the person's own.
+    own: Boolean,
     modifier: Modifier,
     onClick: () -> Unit,
 ) {
@@ -402,6 +414,7 @@ private fun DayCell(
             fontWeight = FontWeight.SemiBold,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.height(6.dp)) {
+            if (own) Box(Modifier.size(6.dp).clip(CircleShape).background(if (selected) Color.White else P.accent))
             kinds.forEach { kind ->
                 val style = kindStyle(kind)
                 Box(
@@ -549,6 +562,7 @@ private fun CalendarLegend() {
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        LegendItem("Moje", Modifier.clip(RoundedCornerShape(3.dp)).background(P.accent))
         listOf("Trénink" to P.training, "Akce" to P.event, "Obsazeno" to P.busy, "Zavřeno" to P.closed, "Úklid" to P.cleanup, "Volno" to P.free).forEach { (label, style) ->
             LegendItem(
                 label,
@@ -601,6 +615,18 @@ internal fun DayItemRow(item: DayItem, onClick: () -> Unit) {
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                     )
+                    PersonalCalendar.attendance[booking.id]?.takeIf { it.coming > 0 || it.mine != null }?.let {
+                        Text(
+                            "Přijde ${it.coming}" + when (it.mine) {
+                                true -> " · ty ano"
+                                false -> " · ty ne"
+                                null -> ""
+                            },
+                            color = style.ink,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
                     if (booking.waitsForCleanup) Badge("Čeká na úklid", P.cleanup)
                 }
                 Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = style.ink.copy(alpha = 0.5f), modifier = Modifier.size(20.dp))
@@ -735,6 +761,8 @@ internal fun BookingDetailSheet(
         }
 
         HeroCard(style, booking.kindLabel, "${booking.start}–${booking.end}", dayTitleCapital(booking.date))
+
+        if (booking.isTraining) TrainingAttendanceCard(booking)
 
         val rows = buildList {
             booking.organizer?.takeIf { it.isNotBlank() && it != booking.title }?.let { add(Triple(Icons.Rounded.Group, "Pořádá", it)) }

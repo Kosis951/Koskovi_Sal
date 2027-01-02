@@ -3,6 +3,7 @@ package cz.tkkoskovi.sal
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.border
@@ -117,13 +118,17 @@ data class AnnouncementPoll(
     val partner: String? = null,
     // No more answers.
     val closed: Boolean = false,
+    // With `lessons`: the days the trainer comes ("2027-01-15") and when the
+    // viewer can come ("2027-01-15:am", ":pm"; empty: any time).
+    val days: List<String>? = null,
+    val myTimes: List<String>? = null,
 )
 
 // "1 lekce", "3 lekce", "5 lekcí"
 fun lessonsText(count: Int) = "$count ${if (count >= 5 || count == 0) "lekcí" else "lekce"}"
 
 @Serializable
-data class PollVoter(val choice: Int = 0, val name: String = "")
+data class PollVoter(val choice: Int = 0, val name: String = "", val times: List<String>? = null)
 
 @Serializable
 data class PollResponse(val message: String? = null, val poll: AnnouncementPoll? = null)
@@ -248,6 +253,8 @@ data class AnnouncementDraft(
     val link: AnnouncementLink? = null,
     // Whose lessons it opens (the account; empty: the trainers).
     val trainer: String = "",
+    // The days the trainer comes, so that people can say when they can.
+    val pollDays: List<String> = emptyList(),
 ) {
     companion object {
         // What Správa → Rozpis offers once the schedule is published.
@@ -358,6 +365,7 @@ fun InfoScreen(model: InfoModel, session: SessionModel) {
                             announcement.poll?.lessons,
                             announcement.link,
                             announcement.trainer?.trainer.orEmpty(),
+                            announcement.poll?.days.orEmpty(),
                         )
                     }),
                     onDelete = if (!canEdit) null else ({ deleting = announcement }),
@@ -580,13 +588,15 @@ private fun PollSection(id: String, initial: AnnouncementPoll, isSignedIn: Boole
         }
     }
 
-    fun vote(choice: Int?) = send("/api/info/${Api.segment(id)}/hlas", mapOf("choice" to choice))
+    // Without `times` the web keeps those picked before.
+    fun vote(choice: Int?, times: List<String>? = null) =
+        send("/api/info/${Api.segment(id)}/hlas", mapOf("choice" to choice) + (if (times != null) mapOf("times" to times) else emptyMap()))
 
     // Those who write the announcements stop the vote or open it again.
     fun toggleClosed() = send("/api/info/${Api.segment(id)}", mapOf("action" to if (poll.closed) "openPoll" else "closePoll"))
 
     poll.lessons?.let { max ->
-        LessonsPoll(poll, max, isSignedIn, sending, error, showVoters, { showVoters = !showVoters }, { vote(it) }, { toggleClosed() })
+        LessonsPoll(poll, max, isSignedIn, sending, error, showVoters, { showVoters = !showVoters }, { vote(it) }, { vote(poll.mine, it) }, { toggleClosed() })
         return
     }
 
@@ -722,6 +732,7 @@ private fun LessonsPoll(
     showVoters: Boolean,
     onToggleVoters: () -> Unit,
     onVote: (Int?) -> Unit,
+    onTimes: (List<String>) -> Unit,
     onToggleClosed: () -> Unit,
 ) {
     val mine = poll.mine?.plus(1) ?: 0
@@ -758,6 +769,10 @@ private fun LessonsPoll(
             }
             SecondaryButton("Zrušit zájem", enabled = !sending, icon = Icons.Rounded.Close) { onVote(null) }
         }
+        val days = poll.days.orEmpty()
+        if (mine > 0 && days.isNotEmpty()) {
+            LessonTimes(days, poll.myTimes.orEmpty(), enabled = !sending && !poll.closed, onTimes)
+        }
         Text(
             if (!isSignedIn && !poll.closed) {
                 "Zájem můžeš dát po přihlášení v Účtu."
@@ -782,7 +797,10 @@ private fun LessonsPoll(
             if (showVoters) {
                 voters.sortedByDescending { it.choice }.forEach { voter ->
                     Row {
-                        Text(voter.name, color = P.ink, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                        Column(Modifier.weight(1f)) {
+                            Text(voter.name, color = P.ink, fontSize = 14.sp)
+                            voter.times?.takeIf { it.isNotEmpty() }?.let { Muted("může ${timesText(it)}", 12) }
+                        }
                         Text(lessonsText(voter.choice + 1), color = P.inkMuted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
@@ -790,6 +808,50 @@ private fun LessonsPoll(
             ClosePollButton(poll.closed, sending, onToggleClosed)
         }
     }
+}
+
+private val dayParts = listOf("am" to "dopoledne", "pm" to "odpoledne")
+
+// "pá 15. 1. dopoledne, so 16. 1."
+private fun timesText(times: List<String>) = times.map { it.take(10) }.distinct().sorted().joinToString(", ") { day ->
+    val parts = dayParts.filter { "$day:${it.first}" in times }
+    Dates.shortDay(day) + (parts.singleOrNull()?.let { " ${it.second}" } ?: "")
+}
+
+// When one can come; none picked means any time.
+@Composable
+private fun LessonTimes(days: List<String>, times: List<String>, enabled: Boolean, onChange: (List<String>) -> Unit) {
+    Text("Kdy můžu", color = P.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+    days.forEach { day ->
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(Dates.shortDay(day), color = P.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(74.dp))
+            dayParts.forEach { (part, label) ->
+                val time = "$day:$part"
+                val on = time in times
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .heightIn(min = 38.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(if (on) P.accent else P.surface)
+                        .border(1.dp, if (on) P.accent else P.line, RoundedCornerShape(50))
+                        .clickable(enabled = enabled) { onChange(if (on) times - time else times + time) }
+                        .semantics {
+                            contentDescription = "${Dates.dayTitle(day)} $label"
+                            selected = on
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(label, color = if (on) Color.White else P.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                }
+            }
+        }
+    }
+    Text(
+        if (times.isEmpty()) "Nic nevybráno: můžeš kdykoli." else "Lekci ti dáme jen v době, kterou máš vybranou.",
+        color = P.inkSoft,
+        fontSize = 12.sp,
+    )
 }
 
 @Composable
@@ -820,6 +882,9 @@ fun AnnouncementSheet(draft: AnnouncementDraft, onDismiss: () -> Unit, onDone: (
     var pinned by remember { mutableStateOf(draft.pinned) }
     var poll by remember { mutableStateOf(draft.poll) }
     var pollLessons by remember { mutableStateOf(draft.pollLessons) }
+    var pollDays by remember { mutableStateOf(draft.pollDays) }
+    // The day about to be added to them.
+    var pollDay by remember { mutableStateOf(Dates.todayKey()) }
     var linkUrl by remember { mutableStateOf(draft.link?.url ?: "") }
     var linkLabel by remember { mutableStateOf(draft.link?.label ?: "") }
     var trainer by remember { mutableStateOf(draft.trainer) }
@@ -852,7 +917,7 @@ fun AnnouncementSheet(draft: AnnouncementDraft, onDismiss: () -> Unit, onDone: (
                     put("body", body.trim())
                     put("kind", kind)
                     put("pinned", pinned)
-                    put("poll", pollLessons?.let { mapOf("lessons" to it) } ?: poll?.map { it.trim() }?.filter { it.isNotEmpty() })
+                    put("poll", pollLessons?.let { mapOf("days" to pollDays, "lessons" to it) } ?: poll?.map { it.trim() }?.filter { it.isNotEmpty() })
                     put("title", title.trim())
                     if (InfoModel.trainers.isNotEmpty()) put("trainer", if (kind == "lessons") trainer else "")
                     if (InfoModel.knowsLinks) {
@@ -933,6 +998,31 @@ fun AnnouncementSheet(draft: AnnouncementDraft, onDismiss: () -> Unit, onDone: (
                         modifier = Modifier.clickable { poll = (poll ?: emptyList()) + "" }.padding(vertical = 4.dp),
                     )
                 }
+            }
+            if (pollLessons != null) {
+                DateField("Den, kdy trenér učí", pollDay) { pollDay = it }
+                if (pollDays.size < 14) {
+                    Text(
+                        "+ Přidat ${Dates.shortDay(pollDay)}",
+                        color = P.accent,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .clickable {
+                                pollDays = (pollDays + pollDay).distinct().sorted()
+                                pollDay = Dates.addDays(1, pollDay)
+                            }
+                            .padding(vertical = 4.dp),
+                    )
+                }
+                pollDays.forEach { day ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(Dates.dayTitle(day), color = P.ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        IconButton(onClick = { pollDays = pollDays - day }, modifier = Modifier.size(36.dp)) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Odebrat ${Dates.dayTitle(day)}", tint = P.inkMuted)
+                        }
+                    }
+                }
+                FieldNote("Lidi si u dnů vyberou, jestli můžou dopoledne nebo odpoledne, a Doplnit zájemce se toho drží. Bez dnů se na to neptáme.")
             }
             pollLessons?.let { lessons ->
                 Row(verticalAlignment = Alignment.CenterVertically) {

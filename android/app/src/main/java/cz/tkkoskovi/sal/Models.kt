@@ -293,6 +293,8 @@ data class ScheduleEntry(
     val signup: Boolean? = null,
     val signupLimit: Int? = null,
     val hideNames: Boolean? = null,
+    // Who waits for a free time; null: an older web.
+    val waitlist: ScheduleWaitlist? = null,
 )
 
 // --- Account ---

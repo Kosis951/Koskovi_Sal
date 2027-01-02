@@ -36,6 +36,10 @@ struct BookingDetailView: View {
             .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(style.background))
             .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(style.line, lineWidth: 1))
 
+            if booking.isTraining {
+                TrainingAttendanceCard(booking: booking, hasEnded: hasEnded)
+            }
+
             let rows = detailRows
 
             if !rows.isEmpty {

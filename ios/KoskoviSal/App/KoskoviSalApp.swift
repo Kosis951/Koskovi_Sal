@@ -112,6 +112,7 @@ struct RootView: View {
             // Announcements and camps for members only.
             Task { await info.load() }
             Task { await CampModel.shared.load() }
+            Task { await PersonalCalendarModel.shared.load(isSignedIn: session.isSignedIn) }
             Task { await tickets.load() }
         }
         // The guide switches the tabs as it goes.

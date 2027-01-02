@@ -196,6 +196,7 @@ fun App() {
         // Announcements and camps for members only.
         info.load()
         Camps.load()
+        PersonalCalendar.load(session.isSignedIn)
         Tickets.load(fresh = true)
     }
 

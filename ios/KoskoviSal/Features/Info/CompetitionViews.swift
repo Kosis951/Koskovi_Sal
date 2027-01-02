@@ -117,6 +117,8 @@ struct CompetitionEvent: Decodable, Identifiable, Hashable {
     let following: [Int]?
     // The account's own couple (linked by IDT) is entered.
     let mine: Bool?
+    // In the club's shared calendar: who goes (nil: nobody added it).
+    let going: CompetitionGoing?
 
     var isUpcoming: Bool { categories.allSatisfy { $0.status == "upcoming" } }
 
@@ -125,6 +127,12 @@ struct CompetitionEvent: Decodable, Identifiable, Hashable {
     var dates: String {
         dateFrom == dateTo ? Dates.dayTitle(dateFrom) : "\(Dates.shortDay(dateFrom)) – \(Dates.shortDay(dateTo))"
     }
+}
+
+struct CompetitionGoing: Decodable, Hashable {
+    let eventId: Int
+    let mine: Bool
+    let people: [String]
 }
 
 struct CompetitionCategory: Decodable, Identifiable, Hashable {
@@ -239,6 +247,64 @@ final class CompetitionModel {
 
     func event(_ id: Int) -> CompetitionEvent? {
         weekend?.events.first { $0.id == id } ?? weekend?.upcoming?.first { $0.id == id }
+    }
+}
+
+// Adding the competition to one's calendar, or taking it out, and who else
+// from the club goes. Who competes there has it in the calendar anyway.
+private struct CompetitionGoingCard: View {
+    let event: CompetitionEvent
+    @State private var isSaving = false
+    @State private var error: String?
+
+    var body: some View {
+        let isMine = event.going?.mine == true
+
+        VStack(alignment: .leading, spacing: 10) {
+            if event.mine == true, !isMine {
+                Label("Máš ji v kalendáři, tancuješ tam.", systemImage: "calendar.badge.checkmark")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.ink)
+            } else {
+                Button {
+                    Task { await change() }
+                } label: {
+                    Label(
+                        isMine ? "Odebrat z kalendáře" : event.going == nil ? "Přidat do kalendáře" : "Jdu taky",
+                        systemImage: isMine ? "calendar.badge.minus" : "calendar.badge.plus"
+                    )
+                }
+                .buttonStyle(SecondaryButtonStyle())
+                .disabled(isSaving)
+            }
+            if let going = event.going {
+                Text("V kalendáři ji má: \(going.people.joined(separator: ", "))")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.inkMuted)
+            }
+            if let error {
+                ErrorBanner(text: error)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card(padding: 14)
+    }
+
+    private func change() async {
+        isSaving = true
+        defer { isSaving = false }
+
+        do {
+            if let going = event.going, going.mine {
+                try await PersonalCalendarModel.shared.change("DELETE", ["eventId": going.eventId])
+            } else {
+                try await PersonalCalendarModel.shared.change("POST", ["competitionId": event.id])
+            }
+            error = nil
+            await CompetitionModel.shared.load()
+        } catch {
+            self.error = error.localizedDescription
+        }
     }
 }
 
@@ -464,6 +530,10 @@ struct CompetitionEventScreen: View {
                         if model.canFollow, let couples = event.couples, !couples.isEmpty {
                             couplesCard(event, couples, title: "Upozornění na výsledky")
                         }
+                    }
+
+                    if PersonalCalendarModel.shared.canAdd {
+                        CompetitionGoingCard(event: event)
                     }
 
                     if let url = URL(string: event.link) {

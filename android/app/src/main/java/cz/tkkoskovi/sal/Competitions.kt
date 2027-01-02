@@ -244,11 +244,16 @@ data class CompetitionEvent(
     val following: List<Int> = emptyList(),
     // The account's own couple (linked by IDT) is entered.
     val mine: Boolean = false,
+    // In the club's shared calendar: who goes (null: nobody added it).
+    val going: CompetitionGoing? = null,
 ) {
     val isUpcoming get() = categories.all { it.status == "upcoming" }
     val dates get() = if (dateFrom == dateTo) Dates.dayTitle(dateFrom) else "${Dates.shortDay(dateFrom)} – ${Dates.shortDay(dateTo)}"
     val place get() = listOf(city, dates).filter { it.isNotEmpty() }.joinToString(" · ")
 }
+
+@Serializable
+data class CompetitionGoing(val eventId: Int, val mine: Boolean = false, val people: List<String> = emptyList())
 
 @Serializable
 data class CompetitionCategory(
@@ -644,6 +649,10 @@ fun CompetitionEventScreen(eventId: Int, onCouple: (Int) -> Unit = {}, onBack: (
             item { FollowCouplesCard(event, "Upozornění na výsledky", onCouple) }
         }
 
+        if (PersonalCalendar.canAdd) {
+            item(key = "going") { CompetitionGoingCard(event) }
+        }
+
         if (event.link.isNotEmpty()) {
             item {
                 SecondaryButton(
@@ -662,6 +671,44 @@ fun CompetitionEventScreen(eventId: Int, onCouple: (Int) -> Unit = {}, onBack: (
                 },
             )
         }
+    }
+}
+
+// Adding the competition to one's calendar, or taking it out, and who else
+// from the club goes. Who competes there has it in the calendar anyway.
+@Composable
+private fun CompetitionGoingCard(event: CompetitionEvent) {
+    val scope = rememberCoroutineScope()
+    val going = event.going
+    val isMine = going?.mine == true
+    var saving by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    Card(padding = 14) {
+        if (event.mine && !isMine) {
+            Text("Máš ji v kalendáři, tancuješ tam.", color = P.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        } else {
+            SecondaryButton(
+                if (isMine) "Odebrat z kalendáře" else if (going == null) "Přidat do kalendáře" else "Jdu taky",
+                Modifier.fillMaxWidth(),
+                enabled = !saving,
+                icon = Icons.Rounded.EventAvailable,
+            ) {
+                saving = true
+                scope.launch {
+                    runCatching {
+                        if (going != null && isMine) PersonalCalendar.change("DELETE", mapOf("eventId" to going.eventId))
+                        else PersonalCalendar.change("POST", mapOf("competitionId" to event.id))
+                        Competitions.load()
+                    }
+                        .onSuccess { error = null }
+                        .onFailure { error = it.message }
+                    saving = false
+                }
+            }
+        }
+        going?.let { Muted("V kalendáři ji má: ${it.people.joinToString(", ")}", 13) }
+        error?.let { ErrorBanner(it) }
     }
 }
 
@@ -946,8 +993,7 @@ fun CompetitionsScreen(onBack: () -> Unit) {
         weekend.calendarUrl?.let { calendar ->
             item {
                 SecondaryButton("Moje soutěže do kalendáře", Modifier.fillMaxWidth(), icon = Icons.Rounded.EventAvailable) {
-                    // Google Calendar subscribes to the link (webcal).
-                    uri.openUri("https://calendar.google.com/calendar/r?cid=" + java.net.URLEncoder.encode(calendar.replace("https://", "webcal://"), "UTF-8"))
+                    uri.openUri(googleCalendar(calendar))
                 }
             }
         }

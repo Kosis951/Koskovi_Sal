@@ -12,6 +12,14 @@ struct CalendarScreen: View {
     @State private var cleaningId: String?
     @AppStorage("calendar.mode") private var mode: CalendarMode = .week
 
+    private var personal: PersonalCalendarModel { PersonalCalendarModel.shared }
+
+    private func load() async {
+        async let hall: Void = model.load()
+        async let own: Void = personal.load(isSignedIn: session.isSignedIn)
+        _ = await (hall, own)
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -34,8 +42,12 @@ struct CalendarScreen: View {
                         .tourTarget(.hallStatus)
                     }
 
-                    CalendarCard(mode: $mode, selectedDay: $selectedDay, kinds: { model.kinds(on: $0) })
+                    CalendarCard(mode: $mode, selectedDay: $selectedDay, kinds: { day in
+                        (personal.items(on: day).isEmpty ? [] : [DayKind.mine]) + model.kinds(on: day)
+                    })
                         .tourTarget(.calendarCard)
+
+                    PersonalDayCard(day: selectedDay) { notice = $0 }
 
                     dayCard
                         .tourTarget(.dayCard)
@@ -55,20 +67,20 @@ struct CalendarScreen: View {
             .toolbar(.hidden, for: .navigationBar)
             .tourOverlay(.calendar)
             .refreshable {
-                async let hall: Void = model.load()
+                async let hall: Void = load()
                 async let app: Void = refreshApp()
                 _ = await (hall, app)
             }
-            .task { await model.load() }
+            .task { await load() }
             .onChange(of: session.isSignedIn) {
-                Task { await model.load() }
+                Task { await load() }
             }
             // The guide shows made-up data (today), then the real again.
             .onChange(of: TourModel.shared.isActive) {
                 if TourModel.shared.isActive {
                     selectedDay = Dates.todayKey()
                 }
-                Task { await model.load() }
+                Task { await load() }
             }
             .sheet(item: $openBooking) { booking in
                 BookingDetailView(booking: booking, model: model, canEdit: session.canEdit(booking)) { message in
@@ -264,6 +276,10 @@ struct DayItemRow: View {
                         }
                         .font(.caption.weight(.medium))
                         .opacity(0.8)
+                        if let attendance = PersonalCalendarModel.shared.attendance[booking.id], attendance.coming > 0 || attendance.mine != nil {
+                            Text("Přijde \(attendance.coming)" + (attendance.mine.map { $0 ? " · ty ano" : " · ty ne" } ?? ""))
+                                .font(.caption.weight(.semibold))
+                        }
                         if booking.waitsForCleanup {
                             Badge(text: "Čeká na úklid", style: Theme.cleanup)
                         }

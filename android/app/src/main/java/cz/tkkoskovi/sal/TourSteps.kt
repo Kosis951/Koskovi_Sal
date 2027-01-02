@@ -18,11 +18,11 @@ internal val tourSteps = listOf(
     ),
     TourStep(
         "/", TourTarget.CalendarCard, "Kalendář sálu",
-        "Klepni na den a uvidíš jeho program. Přetažením prstem doleva nebo doprava přepneš týden či měsíc.",
+        "Klepni na den a uvidíš jeho program. Přetažením prstem doleva nebo doprava přepneš týden či měsíc. Po přihlášení tu uvidíš i svoje lekce a soutěže.",
     ),
     TourStep(
         "/", TourTarget.DayCard, "Program dne",
-        "Akce, tréninky i volné časy vybraného dne. Štítek „Čeká na úklid“ u akce neznamená obsazeno – po jejím konci je sál volný.",
+        "Akce, tréninky i volné časy vybraného dne. Štítek „Čeká na úklid“ u akce neznamená obsazeno – po jejím konci je sál volný. Klepni na trénink a dej vědět, jestli přijdeš.",
     ),
     TourStep(
         "/lekce", TourTarget.Lessons, "Lekce u trenérů",
@@ -38,7 +38,7 @@ internal val tourSteps = listOf(
     ),
     TourStep(
         "/rozpis", TourTarget.ScheduleSignup, "Zápis na volný čas",
-        "Když je otevřený zápis, klepni u volného času na Zapsat se a lekce je tvoje. Na lekci přijď 15 minut předem. Odepsat se můžeš do týdne před příjezdem trenéra.",
+        "Když je otevřený zápis, klepni u volného času na Zapsat se a lekce je tvoje. Na lekci přijď 15 minut předem. Odepsat se můžeš do týdne před příjezdem trenéra. Když je plno, přidej se mezi náhradníky.",
     ),
     TourStep(
         "/rozpis", TourTarget.ScheduleMine, "Prohození s jiným párem",

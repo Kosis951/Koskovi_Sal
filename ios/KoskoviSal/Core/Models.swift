@@ -305,6 +305,29 @@ struct ScheduleEntry: Codable, Identifiable, Hashable {
     var signup: Bool? = nil
     var signupLimit: Int? = nil
     var hideNames: Bool? = nil
+    // Who waits for a free time; nil: an older web.
+    var waitlist: ScheduleWaitlist? = nil
+}
+
+struct ScheduleWaitlist: Codable, Hashable {
+    struct Offer: Codable, Hashable {
+        let date: String
+        let start: String
+        let end: String
+        // ISO: until then the time is held for the viewer.
+        let until: String
+    }
+
+    struct Mine: Codable, Hashable {
+        let name: String
+        let position: Int
+        let offer: Offer?
+    }
+
+    let count: Int
+    // Times held for somebody else ("date|start").
+    let held: [String]
+    let mine: Mine?
 }
 
 struct ScheduleSwap: Decodable, Identifiable, Hashable {

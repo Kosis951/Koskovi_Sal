@@ -42,6 +42,10 @@ struct AnnouncementPoll: Decodable, Hashable {
     var partner: String? = nil
     // No more answers.
     var closed: Bool? = nil
+    // With `lessons`: the days the trainer comes ("2027-01-15") and when the
+    // viewer can come ("2027-01-15:am", ":pm"; empty: any time).
+    var days: [String]? = nil
+    var myTimes: [String]? = nil
 
     // "1 lekce", "3 lekce", "5 lekcí"
     static func lessonsText(_ count: Int) -> String {
@@ -52,6 +56,7 @@ struct AnnouncementPoll: Decodable, Hashable {
 struct PollVoter: Decodable, Hashable {
     let choice: Int
     let name: String
+    var times: [String]? = nil
 }
 
 struct PollResponse: Decodable {

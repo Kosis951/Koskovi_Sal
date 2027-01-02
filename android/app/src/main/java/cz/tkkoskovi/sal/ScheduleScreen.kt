@@ -195,6 +195,10 @@ fun ScheduleScreen(model: ScheduleModel, session: SessionModel, onSignIn: () -> 
     fun isAhead(day: ScheduleDay, row: ScheduleRow) =
         day.dateKey != null && row.start != null && ScheduleModel.minutesUntil(day.dateKey, row.start) > 0
 
+    // Offered to somebody waiting.
+    fun isHeld(day: ScheduleDay, row: ScheduleRow) =
+        row.kind == RowKind.Free && "${day.dateKey}|${row.start}" in model.selected?.waitlist?.held.orEmpty()
+
     fun isPast(day: ScheduleDay, row: ScheduleRow): Boolean {
         val key = day.dateKey ?: return false
         return key < today || (key == today && Dates.minutes(row.end ?: "00:00") <= now)
@@ -337,7 +341,7 @@ fun ScheduleScreen(model: ScheduleModel, session: SessionModel, onSignIn: () -> 
             val ahead = model.days.flatMap { day ->
                 day.rows.filter { (it.kind == RowKind.Free || it.kind == RowKind.Lesson) && isAhead(day, it) }
             }
-            val free = ahead.count { it.kind == RowKind.Free }
+            val free = model.days.sumOf { day -> day.rows.count { it.kind == RowKind.Free && isAhead(day, it) && !isHeld(day, it) } }
             item(key = "signup") {
                 Card(Modifier.tourTarget(TourTarget.ScheduleSignup), padding = 14) {
                     Row {
@@ -358,7 +362,7 @@ fun ScheduleScreen(model: ScheduleModel, session: SessionModel, onSignIn: () -> 
                             )
                             Muted(
                                 listOfNotNull(
-                                    if (free > 0) "Klepni na volný čas. Kdo dřív přijde, ten ho má." else "Když se někdo odepíše, čas se tu objeví jako volný.",
+                                    if (free > 0) "Klepni na volný čas. Kdo dřív přijde, ten ho má." else "Přidej se mezi náhradníky a když se někdo odepíše, nabídneme ti jeho čas.",
                                     model.selected?.signupLimit?.let { "Každý si může zapsat nejvýš $it×." },
                                     model.cancelUntil?.let {
                                         if (model.canCancel) "Odepsat se jde do ${Dates.dayTitle(it)}, potom jen do hodiny po zápisu."
@@ -370,6 +374,33 @@ fun ScheduleScreen(model: ScheduleModel, session: SessionModel, onSignIn: () -> 
                                 ).joinToString(" "),
                                 13,
                             )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Waiting for a time: when nothing is free (or the person waits already).
+        val waitlist = model.selected?.waitlist
+        if (model.isSignupOpen && waitlist != null) {
+            val ahead = model.days.flatMap { day -> day.rows.filter { isAhead(day, it) }.map { RowRef(day, it) } }
+            val hasFree = ahead.any { (day, row) -> row.kind == RowKind.Free && !isHeld(day, row) }
+            if (ahead.isNotEmpty() && (!hasFree || waitlist.mine != null)) {
+                item(key = "waitlist") {
+                    WaitlistCard(
+                        schedule = model.selected?.id ?: 0,
+                        waitlist = waitlist,
+                        names = model.schedule?.signupNames.orEmpty(),
+                        isSignedIn = session.isSignedIn,
+                        onSignIn = onSignIn,
+                        onTake = { offer ->
+                            signingUp = ahead.firstOrNull { (day, row) -> day.dateKey == offer.date && row.start == offer.start }
+                        },
+                    ) { result ->
+                        notice = result.getOrNull()
+                        scope.launch {
+                            model.load()
+                            result.exceptionOrNull()?.let { model.error = it.message }
                         }
                     }
                 }
@@ -477,8 +508,8 @@ fun ScheduleScreen(model: ScheduleModel, session: SessionModel, onSignIn: () -> 
                             Dates.minutes(row.start) <= now && now < Dates.minutes(row.end)
                         val canRequest = row.kind == RowKind.Lesson && row.text != ScheduleParser.hiddenName && !past && day.dateKey != null &&
                             (model.canCancel || model.canMove(day.dateKey, row.start) || model.canSignOff(day.dateKey, row.start))
-                        val canSignUp = model.isSignupOpen && row.kind == RowKind.Free && isAhead(day, row)
-                        ScheduleRowView(row, past, current && !canSignUp, isMine(day, row), canRequest, canSignUp) {
+                        val canSignUp = model.isSignupOpen && row.kind == RowKind.Free && isAhead(day, row) && !isHeld(day, row)
+                        ScheduleRowView(row, past, current && !canSignUp, isMine(day, row), canRequest, canSignUp, held = isHeld(day, row)) {
                             when {
                                 canRequest -> requesting = RowRef(day, row)
                                 !canSignUp || Tour.isActive -> Unit
@@ -511,7 +542,7 @@ fun ScheduleScreen(model: ScheduleModel, session: SessionModel, onSignIn: () -> 
     }
 
     signingUp?.let { ref ->
-        ScheduleSignUpSheet(ref, model.selected?.id ?: 0, scheduleTrainer(model.selected?.title.orEmpty()).first, model.schedule?.signupNames.orEmpty(), onDismiss = { signingUp = null }) { message ->
+        ScheduleSignUpSheet(ref, model.selected?.id ?: 0, scheduleTrainer(model.selected?.title.orEmpty()).first, (listOfNotNull(model.selected?.waitlist?.mine?.name) + model.schedule?.signupNames.orEmpty()).distinct(), onDismiss = { signingUp = null }) { message ->
             notice = message
             model.error = null
             signingUp = null
@@ -535,6 +566,7 @@ internal fun ScheduleRowView(
     mine: Boolean,
     canRequest: Boolean = false,
     canSignUp: Boolean = false,
+    held: Boolean = false,
     onClick: () -> Unit,
 ) {
     if (row.kind == RowKind.Note) {
@@ -605,6 +637,9 @@ internal fun ScheduleRowView(
                     .background(P.accent)
                     .padding(horizontal = 12.dp, vertical = 6.dp),
             )
+        } else if (held) {
+            Spacer(Modifier.width(6.dp))
+            Badge("čeká na náhradníka", P.cleanup)
         } else if (current) {
             Spacer(Modifier.width(6.dp))
             Badge("Teď", P.free)

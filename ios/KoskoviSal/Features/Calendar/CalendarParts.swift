@@ -2,10 +2,11 @@ import SwiftUI
 
 // What kinds of things happen on a day, for the dots under the date.
 enum DayKind: CaseIterable {
-    case training, event, busy, closed, cleanup
+    case mine, training, event, busy, closed, cleanup
 
     var style: KindStyle {
         switch self {
+        case .mine: return KindStyle(background: Theme.accent, ink: Theme.accent, line: Theme.accent)
         case .training: return Theme.training
         case .event: return Theme.event
         case .busy: return Theme.busy
@@ -313,6 +314,7 @@ struct OccupancyBar: View {
 
 struct CalendarLegend: View {
     private let items: [(String, KindStyle)] = [
+        ("Moje", DayKind.mine.style),
         ("Trénink", Theme.training),
         ("Akce", Theme.event),
         ("Obsazeno", Theme.busy),

@@ -51,6 +51,7 @@ struct AdminScheduleView: View {
     @State private var interests: [ScheduleInterest] = []
     @State private var isFilling = false
     @State private var isPrinting = false
+    @State private var showsPayments = false
     @State private var sheets: CampDaySheets?
     @State private var isSaving = false
     @State private var isEditingText = false
@@ -147,6 +148,14 @@ struct AdminScheduleView: View {
                     }
                 }
 
+                // Only a web with the waiting list has the payments too.
+                if selectedID != nil, lessonCount > 0, entries.contains(where: { $0.waitlist != nil }) {
+                    Button { showsPayments = true } label: {
+                        Label("Lekce a platby", systemImage: "creditcard")
+                    }
+                    .buttonStyle(SecondaryButtonStyle())
+                }
+
                 if !days.isEmpty {
                     DisclosureGroup(isExpanded: $showsPreview) {
                         VStack(alignment: .leading, spacing: 8) {
@@ -210,6 +219,9 @@ struct AdminScheduleView: View {
         }
         .sheet(item: $announcing) { draft in
             AnnouncementEditView(draft: draft) { notice = $0 }
+        }
+        .sheet(isPresented: $showsPayments) {
+            if let selectedID { SchedulePaymentsView(schedule: selectedID) }
         }
         .sheet(isPresented: $isEditingText) {
             ScheduleTextEditor(text: $text)

@@ -299,6 +299,7 @@ struct ScheduleScreen: View {
 
                     if model.isPublished, model.isSignupOpen {
                         signUpCard.tourTarget(.scheduleSignup)
+                        waitlistCard
                     }
 
                     if model.isPublished, !model.days.isEmpty {
@@ -353,7 +354,10 @@ struct ScheduleScreen: View {
                                     }
                                     .buttonStyle(.plain)
                                 } else {
-                                    ScheduleRowView(row: row, isPast: past, isNow: current, canRequest: false, isMine: mine)
+                                    ScheduleRowView(
+                                        row: row, isPast: past, isNow: current, canRequest: false, isMine: mine,
+                                        isHeld: model.selected?.waitlist?.held.contains("\(day.dateKey ?? "")|\(row.start ?? "")") == true
+                                    )
                                 }
                             }
                         }
@@ -397,7 +401,9 @@ struct ScheduleScreen: View {
                     trainer: VisitingTrainer(title: model.selected?.title ?? "").name,
                     date: target.date,
                     row: target.row,
-                    names: model.signupNames
+                    names: model.selected?.waitlist?.mine.map { mine in
+                        [mine.name] + model.signupNames.filter { $0 != mine.name }
+                    } ?? model.signupNames
                 ) { message in
                     notice = message
                     model.error = nil
@@ -441,8 +447,47 @@ struct ScheduleScreen: View {
     }
 
     private func canSignUp(day: String?, row: ScheduleRow) -> Bool {
-        guard model.isPublished, model.isSignupOpen, row.kind == .free, let day, let start = row.start else { return false }
+        guard model.isPublished, model.isSignupOpen, row.kind == .free, let day, let start = row.start,
+              model.selected?.waitlist?.held.contains("\(day)|\(start)") != true else { return false }
         return ScheduleModel.minutesUntil(day, start) > 0
+    }
+
+    // The free times still ahead that are not held for somebody waiting.
+    private var freeCount: Int {
+        model.days.reduce(0) { sum, day in
+            sum + day.rows.filter { canSignUp(day: day.dateKey, row: $0) }.count
+        }
+    }
+
+    // When nothing is free (or the person waits already).
+    @ViewBuilder
+    private var waitlistCard: some View {
+        if let entry = model.selected, let waitlist = entry.waitlist, freeCount == 0 || waitlist.mine != nil,
+           model.days.contains(where: { day in
+               day.rows.contains { row in
+                   day.dateKey.map { ScheduleModel.minutesUntil($0, row.start ?? "00:00") > 0 } ?? false
+               }
+           }) {
+            WaitlistCard(
+                schedule: entry.id,
+                waitlist: waitlist,
+                names: model.signupNames,
+                isSignedIn: session.isSignedIn,
+                onSignIn: { isSigningIn = true },
+                onTake: { offer in
+                    let row = model.days.first { $0.dateKey == offer.date }?.rows.first { $0.start == offer.start }
+                    if let row { signUpRow = RequestTarget(date: offer.date, row: row) }
+                },
+                onDone: { message, isProblem in
+                    notice = isProblem ? nil : message
+                    Task {
+                        await model.load()
+                        if isProblem { model.error = message }
+                    }
+                }
+            )
+            .id("\(entry.id)-\(session.isSignedIn)")
+        }
     }
 
     private var signUpCard: some View {
@@ -453,7 +498,7 @@ struct ScheduleScreen: View {
                 return ScheduleModel.minutesUntil(date, start) > 0
             }
         }
-        let free = ahead.filter { $0.kind == .free }.count
+        let free = freeCount
 
         return HStack(alignment: .top, spacing: 12) {
             Image(systemName: "calendar.badge.plus")
@@ -476,7 +521,7 @@ struct ScheduleScreen: View {
     }
 
     private func signUpRules(hasFree: Bool) -> String {
-        var parts = [hasFree ? "Klepni na volný čas. Kdo dřív přijde, ten ho má." : "Když se někdo odepíše, čas se tu objeví jako volný."]
+        var parts = [hasFree ? "Klepni na volný čas. Kdo dřív přijde, ten ho má." : "Přidej se mezi náhradníky a když se někdo odepíše, nabídneme ti jeho čas."]
         if let limit = model.selected?.signupLimit {
             parts.append("Každý si může zapsat nejvýš \(limit)×.")
         }
@@ -733,6 +778,8 @@ struct ScheduleRowView: View {
     let canRequest: Bool
     var isMine = false
     var canSignUp = false
+    // A free time offered to somebody waiting.
+    var isHeld = false
 
     private var isHidden: Bool { row.text == ScheduleParser.hiddenName }
 
@@ -781,6 +828,8 @@ struct ScheduleRowView: View {
                         .padding(.horizontal, 12)
                         .frame(minHeight: 32)
                         .background(Capsule().fill(Theme.accent))
+                } else if isHeld {
+                    Badge(text: "čeká na náhradníka", style: Theme.cleanup)
                 } else if isNow {
                     Badge(text: "Teď", style: Theme.free)
                 } else if canRequest {

@@ -579,6 +579,9 @@ private struct PollSection: View {
                 .buttonStyle(SecondaryButtonStyle())
                 .disabled(isSending)
             }
+            if mine > 0, let days = poll.days, !days.isEmpty {
+                lessonTimes(days)
+            }
             Text(!isSignedIn && !isClosed
                 ? "Zájem můžeš dát po přihlášení v Účtu."
                 : "Zájem má \(people) \(people == 1 ? "člověk" : people >= 2 && people <= 4 ? "lidi" : "lidí"), dohromady \(AnnouncementPoll.lessonsText(poll.totalLessons ?? 0)).")
@@ -602,7 +605,12 @@ private struct PollSection: View {
                 if showsVoters {
                     ForEach(Array(voters.sorted { $0.choice > $1.choice }.enumerated()), id: \.offset) { _, voter in
                         HStack {
-                            Text(voter.name).foregroundStyle(Theme.ink)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(voter.name).foregroundStyle(Theme.ink)
+                                if let times = voter.times, !times.isEmpty {
+                                    Text("může \(Self.timesText(times))").font(.caption).foregroundStyle(Theme.inkMuted)
+                                }
+                            }
                             Spacer(minLength: 8)
                             Text(AnnouncementPoll.lessonsText(voter.choice + 1)).fontWeight(.semibold).foregroundStyle(Theme.inkMuted)
                         }
@@ -614,6 +622,60 @@ private struct PollSection: View {
         }
         .padding(12)
         .background(RoundedRectangle(cornerRadius: 14).fill(Theme.subtle))
+    }
+
+    private static let dayParts = [("am", "dopoledne"), ("pm", "odpoledne")]
+
+    // "Pá 15. 1. dopoledne, So 16. 1."
+    private static func timesText(_ times: [String]) -> String {
+        Set(times.map { String($0.prefix(10)) }).sorted().map { day in
+            let parts = dayParts.filter { times.contains("\(day):\($0.0)") }
+            return Dates.shortDay(day) + (parts.count == 1 ? " \(parts[0].1)" : "")
+        }
+        .joined(separator: ", ")
+    }
+
+    // When one can come; none picked means any time.
+    private func lessonTimes(_ days: [String]) -> some View {
+        let times = poll.myTimes ?? []
+
+        return VStack(alignment: .leading, spacing: 8) {
+            Divider()
+            Text("Kdy můžu").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+            ForEach(days, id: \.self) { day in
+                HStack(spacing: 8) {
+                    Text(Dates.shortDay(day))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.ink)
+                        .timeColumn(width: 74)
+                    ForEach(Self.dayParts, id: \.0) { part in
+                        let time = "\(day):\(part.0)"
+                        let isOn = times.contains(time)
+
+                        Button {
+                            Task { await vote(poll.mine, times: isOn ? times.filter { $0 != time } : times + [time]) }
+                        } label: {
+                            Text(part.1)
+                                .font(.subheadline.weight(.semibold))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                                .foregroundStyle(isOn ? Color.white : Theme.ink)
+                                .padding(.horizontal, 6)
+                                .frame(maxWidth: .infinity, minHeight: 38)
+                                .background(Capsule().fill(isOn ? Theme.accent : Theme.surface))
+                                .overlay(Capsule().stroke(isOn ? Color.clear : Theme.line, lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(isSending || isClosed)
+                        .accessibilityLabel("\(Dates.dayTitle(day)) \(part.1)")
+                        .accessibilityAddTraits(isOn ? .isSelected : [])
+                    }
+                }
+            }
+            Text(times.isEmpty ? "Nic nevybráno: můžeš kdykoli." : "Lekci ti dáme jen v době, kterou máš vybranou.")
+                .font(.caption)
+                .foregroundStyle(Theme.inkSoft)
+        }
     }
 
     private func stepButton(_ icon: String, label: String, disabled: Bool, action: @escaping () async -> Void) -> some View {
@@ -696,12 +758,17 @@ private struct PollSection: View {
         }
     }
 
-    private func vote(_ choice: Int?) async {
+    // Without `times` the web keeps those picked before.
+    private func vote(_ choice: Int?, times: [String]? = nil) async {
         var value: Any = NSNull()
         if let choice {
             value = choice
         }
-        await send("/api/info/\(API.segment(id))/hlas", ["choice": value])
+        var body: [String: Any] = ["choice": value]
+        if let times {
+            body["times"] = times
+        }
+        await send("/api/info/\(API.segment(id))/hlas", body)
     }
 
     private func send(_ path: String, _ body: [String: Any]) async {
@@ -735,6 +802,8 @@ struct AnnouncementDraft: Identifiable {
     var poll: [String]?
     // Interest in lessons instead: the most one may want.
     var pollLessons: Int?
+    // The days the trainer comes, so that people can say when they can.
+    var pollDays: [String] = []
     // The button's web address (empty: none) and text.
     var linkURL = ""
     var linkLabel = ""
@@ -755,6 +824,7 @@ struct AnnouncementDraft: Identifiable {
         trainer = item.trainer?.trainer ?? ""
         if let lessons = item.poll?.lessons {
             pollLessons = lessons
+            pollDays = item.poll?.days ?? []
         } else {
             poll = item.poll?.options
         }
@@ -780,6 +850,8 @@ struct AnnouncementEditView: View {
     @State private var error: String?
 
     @State private var pollKind = "none"
+    // The day about to be added to the trainer's days.
+    @State private var pollDay = Date()
 
     private static let pollPresets = [["Přijdu", "Nepřijdu"], ["Ano", "Ne"], ["Přijdu", "Možná", "Nepřijdu"]]
     private static let pollKinds = [("none", "Bez hlasování")]
@@ -937,6 +1009,9 @@ struct AnnouncementEditView: View {
                     .buttonStyle(.plain)
                 }
             }
+            if draft.pollLessons != nil {
+                pollDays
+            }
             if let lessons = draft.pollLessons {
                 Stepper(value: Binding(get: { lessons }, set: { draft.pollLessons = $0 }), in: 1...10) {
                     Text("Nejvýš \(AnnouncementPoll.lessonsText(lessons)) na člověka").font(.body.weight(.semibold))
@@ -948,6 +1023,39 @@ struct AnnouncementEditView: View {
             }
         }
         .card()
+    }
+
+    @ViewBuilder
+    private var pollDays: some View {
+        HStack(alignment: .bottom, spacing: 8) {
+            DateField(label: "Den, kdy trenér učí", date: $pollDay)
+            Button {
+                let key = Dates.key(pollDay)
+                if !draft.pollDays.contains(key) { draft.pollDays = (draft.pollDays + [key]).sorted() }
+                pollDay = Dates.date(Dates.addDays(1, to: key)) ?? pollDay
+            } label: {
+                Label("Přidat", systemImage: "plus")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(Theme.accent)
+                    .frame(minHeight: 48)
+            }
+            .buttonStyle(.plain)
+            .disabled(draft.pollDays.count >= 14)
+        }
+        ForEach(draft.pollDays, id: \.self) { day in
+            HStack {
+                Text(Dates.dayTitle(day)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                Spacer()
+                Button {
+                    draft.pollDays.removeAll { $0 == day }
+                } label: {
+                    Image(systemName: "xmark.circle.fill").font(.title3).foregroundStyle(Theme.inkSoft)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Odebrat \(Dates.dayTitle(day))")
+            }
+        }
+        FieldNote(text: "Lidi si u dnů vyberou, jestli můžou dopoledne nebo odpoledne, a Doplnit zájemce se toho drží. Bez dnů se na to neptáme.")
     }
 
     private func save() async {
@@ -965,7 +1073,7 @@ struct AnnouncementEditView: View {
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
         if let lessons = draft.pollLessons {
-            payload["poll"] = ["lessons": lessons]
+            payload["poll"] = ["days": draft.pollDays, "lessons": lessons] as [String: Any]
         } else if draft.poll == nil {
             payload["poll"] = NSNull()
         } else {

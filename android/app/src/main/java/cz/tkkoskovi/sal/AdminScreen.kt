@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BeachAccess
@@ -643,6 +644,7 @@ private fun AdminSchedule(session: SessionModel, onBack: () -> Unit) {
     var selectedId by remember { mutableStateOf<Int?>(null) }
     var switchTo by remember { mutableStateOf<ScheduleEntry?>(null) }
     var switchToNew by remember { mutableStateOf(false) }
+    var paying by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     val days = remember(text) { ScheduleParser.parse(text, Dates.todayKey()) }
     val lessonCount = days.sumOf { day -> day.rows.count { it.kind == RowKind.Lesson } }
@@ -870,6 +872,10 @@ private fun AdminSchedule(session: SessionModel, onBack: () -> Unit) {
                 }
             }
         }
+        // Only a web with the waiting list has the payments too.
+        if (selectedId != null && lessonCount > 0 && entries.orEmpty().any { it.waitlist != null }) {
+            item { SecondaryButton("Lekce a platby", icon = Icons.Rounded.CreditCard) { paying = true } }
+        }
         if (days.isNotEmpty()) {
             item {
                 Card {
@@ -959,6 +965,8 @@ private fun AdminSchedule(session: SessionModel, onBack: () -> Unit) {
     if (filling) {
         ScheduleInterestSheet(text, freeCount, interests, onDismiss = { filling = false }) { text = it }
     }
+
+    if (paying) selectedId?.let { SchedulePaymentsSheet(it) { paying = false } }
 
     sheets?.let { SchedulePrintSheet(it, title.trim().ifEmpty { "Externí trenér" }) { sheets = null } }
 }
