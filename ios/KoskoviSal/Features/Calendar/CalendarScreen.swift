@@ -47,10 +47,10 @@ struct CalendarScreen: View {
                     })
                         .tourTarget(.calendarCard)
 
-                    PersonalDayCard(day: selectedDay) { notice = $0 }
-
                     dayCard
                         .tourTarget(.dayCard)
+
+                    PersonalDayCard(day: selectedDay) { notice = $0 }
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 14)

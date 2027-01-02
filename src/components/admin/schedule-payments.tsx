@@ -130,7 +130,7 @@ export function SchedulePayments({ body, scheduleId }: { body: string; scheduleI
                 −
               </button>
               <span
-                className={`min-w-32 rounded-full px-3 py-1 text-center text-xs font-semibold ${
+                className={`min-w-32 rounded-full px-3 ${data.price === null ? "" : "sm:min-w-52"} py-1 text-center text-xs font-semibold ${
                   person.paid === person.lessons ? "bg-free text-free-ink" : "bg-cleanup text-cleanup-ink"
                 }`}
               >

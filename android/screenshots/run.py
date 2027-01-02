@@ -67,6 +67,14 @@ def scroll():
     time.sleep(1)
 
 
+# Scrolls down until the text can be tapped.
+def scroll_to(text):
+    for _ in range(4):
+        if tap(text):
+            return
+        scroll()
+
+
 for setting in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
     adb("shell", "settings", "put", "global", setting, "0")
 adb("shell", "cmd", "uimode", "night", "no")
@@ -109,14 +117,21 @@ def news(prefix):
 
 
 news("60")
+# A day when one has nothing: its card stays small.
 start("dancer")
-tap("+ Přidat akci")
+tap("Ne")
+shot("60-prazdny-den")
+start("dancer")
+scroll()
+scroll()
+shot("60-moje-pod-programem")
+start("dancer")
+scroll_to("+ Přidat akci")
 shot("61-moje-akce")
 scroll()
 shot("61-moje-akce-dole")
 start("dancer")
-scroll()
-tap("Mít to i v kalendáři telefonu")
+scroll_to("Mít to i v kalendáři telefonu")
 shot("62-telefon")
 for part in ("waitlist", "waiting", "offer"):
     start("dancer", "/rozpis", "--es", "part", part)

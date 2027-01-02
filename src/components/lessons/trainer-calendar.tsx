@@ -510,7 +510,7 @@ export function TrainerCalendarPage({
           <div className="grid gap-3">
             <div className="rounded-lg border border-line bg-subtle p-3">
               <p className="text-xs font-semibold uppercase text-ink-muted">Tvoje lekce</p>
-              <p className="font-semibold capitalize text-ink">{formatLesson(swapLesson)}</p>
+              <p className="font-semibold first-letter:uppercase text-ink">{formatLesson(swapLesson)}</p>
             </div>
             <p className="text-sm text-ink-muted">
               S kým si chceš čas prohodit? Dotyčný dostane žádost, a jakmile bude souhlasit,
@@ -556,7 +556,7 @@ export function TrainerCalendarPage({
         {openLesson && calendar ? (
           <div className="grid gap-3">
             <div className="rounded-lg border border-line bg-subtle p-3">
-              <p className="font-semibold capitalize text-ink">{formatDay(openLesson.date)}</p>
+              <p className="font-semibold first-letter:uppercase text-ink">{formatDay(openLesson.date)}</p>
               <p className="flex items-center gap-1.5 text-sm text-ink-muted">
                 <Clock3 size={14} />
                 {openLesson.start}–{openLesson.end}
@@ -773,7 +773,7 @@ function LessonList({
       {lessons.map((lesson) => (
         <li className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5" key={lesson.id}>
           <div className="min-w-0 flex-1 basis-48">
-            <p className="font-semibold capitalize text-ink">{formatLesson(lesson)}</p>
+            <p className="font-semibold first-letter:uppercase text-ink">{formatLesson(lesson)}</p>
             <p className="text-sm text-ink-muted">
               {[
                 // The requester's name already carries the partner; the
@@ -992,7 +992,7 @@ function SlotsCard({
         <div className="grid gap-4">
           {[...days].map(([date, daySlots]) => (
             <div key={date}>
-              <h3 className="text-sm font-semibold capitalize text-ink-muted">{formatDay(date)}</h3>
+              <h3 className="text-sm font-semibold first-letter:uppercase text-ink-muted">{formatDay(date)}</h3>
               <div className="mt-1.5 grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4">
                 {daySlots.map((slot) => {
                   const style = slotStyle[slot.state];
@@ -1202,7 +1202,7 @@ function RequestForm({
       }}
     >
       <div className="rounded-lg border border-line bg-subtle p-3">
-        <p className="font-semibold capitalize text-ink">{formatDay(slot.date)}</p>
+        <p className="font-semibold first-letter:uppercase text-ink">{formatDay(slot.date)}</p>
         <p className="flex items-center gap-1.5 text-sm text-ink-muted">
           <Clock3 size={14} />
           {slot.start}–{slot.end} · trenér {trainer}

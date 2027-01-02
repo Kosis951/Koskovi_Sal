@@ -72,7 +72,7 @@ export function CalendarToolbar({
           <ChevronRight size={18} />
         </button>
       </div>
-      <h2 className="min-w-0 text-base font-black capitalize text-ink sm:text-lg">
+      <h2 className="min-w-0 text-base font-black first-letter:uppercase text-ink sm:text-lg">
         {getPeriodLabel(viewMode, selectedDate)}
       </h2>
       {!isShowingToday ? (
