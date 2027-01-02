@@ -17,7 +17,7 @@ permissions:
 jobs:
   previews:
     name: Náhledy
-    runs-on: macos-15-intel
+    runs-on: macos-26-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
@@ -28,8 +28,13 @@ jobs:
           xcode=$(ls -d /Applications/Xcode_[0-9]*.app 2>/dev/null | grep -vi beta | sort -V | tail -1)
           if [ -n "$xcode" ]; then sudo xcode-select -s "$xcode"; fi
           xcodebuild -version
-          brew install xcodegen
-          xcodegen generate
+          # Homebrew has no ready-made XcodeGen for Intel Macs and compiles it
+          # for up to an hour; the authors' release runs on both.
+          zip="$RUNNER_TEMP/xcodegen.zip"
+          curl -fsSL --retry 3 -o "$zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  $zip" | shasum -a 256 -c -
+          unzip -q "$zip" -d "$RUNNER_TEMP"
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
 
       - name: Simulátor
         run: |
@@ -101,36 +106,22 @@ jobs:
             sleep 15
             xcrun simctl io "$DEVICE" screenshot "shots/$1-pozdeji.png"
           }
-          shot 01-info -tab info
-          state 01-info
-          shot 02-lekce -tab lessons
-          shot 03-burza -tab market
-          shot 03-burza-pruvodce -open tour -part market
-          shot 04-prihlaska -tab info -open register
-          state 04-prihlaska
-          shot 05-obsazeno -tab info -open register -full
-          shot 06-platba -tab info -open payment
-          shot 11-aktualizace -tab calendar -open update
-          shot 07-sprava -tab admin
-          shot 08-sprava-soustredeni -tab admin -open admin-camps
-          shot 09-prihlasky -tab admin -open admin-registrations
-          shot 10-upravit -tab admin -open admin-edit
-          shot 12-rozpis -tab admin -open admin-plan
-          shot 13-denik -tab info -open diary
-          shot 13-denik-zapis -tab info -open diary -part entry
-          shot 14-info -tab info
-          shot 14-info-uprava -tab info -open announcement -part trainer
-          shot 15-docasny-ucet -tab info -part guest
-          shot 15-docasny-ucet-ucet -tab account -part guest
-          shot 12-rozpis-casy -tab admin -open admin-plan -part settings
-          shot 16-externi -tab schedule
-          shot 16-externi-zapis -tab schedule -open signup
-          shot 16-externi-pruvodce -open tour -part scheduleSignup
-          shot 17-sprava-rozpis -tab admin -open admin-schedule
-          shot 17-sprava-rozpis-casy -tab admin -open admin-schedule -part slots
-          for part in days trainers price places meals info cancel publish; do
-            shot "10-upravit-$part" -tab admin -open admin-edit -part "$part"
-          done
+          shot 20-kalendar -tab calendar
+          shot 21-trenink -tab calendar -open training
+          shot 22-moje-akce -tab calendar -open my-event
+          shot 23-telefon -tab calendar -open phone-calendar
+          shot 24-nahradnici -tab schedule -part waitlist
+          shot 25-nahradnici-ceka -tab schedule -part waiting
+          shot 26-nahradnici-nabidka -tab schedule -part offer
+          shot 27-zajem -tab info -part interest
+          shot 28-zajem-uprava -tab info -open announcement -part interest
+          shot 29-platby -tab admin -open admin-schedule -part payments
+          shot 29-sprava-rozpis -tab admin -open admin-schedule
+          xcrun simctl ui "$DEVICE" appearance dark
+          shot 30-tmavy-kalendar -tab calendar
+          shot 31-tmavy-trenink -tab calendar -open training
+          shot 32-tmavy-zajem -tab info -part interest
+          shot 33-tmavy-platby -tab admin -open admin-schedule -part payments
 
       - name: Uložení do větve ios-previews
         run: |
