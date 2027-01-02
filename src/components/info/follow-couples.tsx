@@ -1,8 +1,9 @@
 "use client";
 
-import { Bell, BellOff, Star, Users } from "lucide-react";
+import { Bell, BellOff, Star, User, Users } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { Fragment, useState } from "react";
+import { isSolo } from "@/lib/competition-text";
 import type { WeekendEvent } from "@/lib/csts";
 
 // The club's couples at a competition; signed in, a bell at each turns on
@@ -74,6 +75,10 @@ export function FollowCouples({
   }
 
   const allIds = event.couples.map((couple) => couple.id);
+  // Couples first, then the soloists; headings only when there are both.
+  const solos = event.couples.filter(isSolo);
+  const pairs = event.couples.filter((couple) => !isSolo(couple));
+  const mixed = solos.length > 0 && pairs.length > 0;
   const all = allIds.length > 0 && allIds.every((id) => following.includes(id));
 
   return (
@@ -81,7 +86,7 @@ export function FollowCouples({
       {canFollow && event.couples.length > 1 ? (
         <li className="flex items-center justify-between gap-3 px-3.5 py-2">
           <span className="text-xs text-ink-muted">
-            {following.length > 0 ? `Upozornění: ${following.length} z ${event.couples.length}` : "Upozornění na výsledky si zapni u párů"}
+            {following.length > 0 ? `Upozornění: ${following.length} z ${event.couples.length}` : "Upozornění na výsledky si zapni zvonečkem"}
           </span>
           <button
             className="text-xs font-semibold text-accent disabled:opacity-50"
@@ -93,12 +98,17 @@ export function FollowCouples({
           </button>
         </li>
       ) : null}
-      {event.couples.map((couple) => {
+      {[...pairs, ...solos].map((couple, index) => {
         const on = following.includes(couple.id);
+        const solo = isSolo(couple);
+        const heading = !mixed ? "" : index === 0 ? `Páry (${pairs.length})` : index === pairs.length ? `Sólo (${solos.length})` : "";
+        const Icon = solo ? User : Users;
 
         return (
-          <li className="flex items-center gap-3 px-3.5 py-2.5" key={couple.id}>
-            <Users className="shrink-0 text-ink-soft" size={16} />
+          <Fragment key={couple.id}>
+          {heading ? <li className="bg-subtle px-3.5 py-1.5 text-xs font-bold text-ink-muted">{heading}</li> : null}
+          <li className="flex items-center gap-3 px-3.5 py-2.5">
+            <Icon className="shrink-0 text-ink-soft" size={16} />
             <span className="min-w-0 flex-1">
               <span className="block text-sm font-semibold text-ink">{couple.names || "Bez jména"}</span>
               <span className="block text-xs text-ink-muted">{couple.categories.join(" · ")}</span>
@@ -112,7 +122,7 @@ export function FollowCouples({
                 }`}
                 disabled={busy}
                 onClick={() => void toggleFavourite(couple.id, !favourites.includes(couple.id))}
-                title="Oblíbený pár: upozornění ze všech jeho soutěží"
+                title={`${solo ? "Oblíbené sólo" : "Oblíbený pár"}: upozornění ze všech jeho soutěží`}
                 type="button"
               >
                 <Star fill={favourites.includes(couple.id) ? "currentColor" : "none"} size={16} />
@@ -133,6 +143,7 @@ export function FollowCouples({
               </button>
             ) : null}
           </li>
+          </Fragment>
         );
       })}
       {error ? <li className="px-3.5 py-2 text-xs font-semibold text-busy-ink">{error}</li> : null}

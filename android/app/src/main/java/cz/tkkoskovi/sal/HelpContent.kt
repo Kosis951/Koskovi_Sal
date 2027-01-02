@@ -15,6 +15,7 @@ object HelpContent {
         "Správa → Problémy a nápady: každému hlášení nastavíš prioritu Vysoká, Běžná nebo Nízká a důležitá jsou nahoře. Tlačítkem Odepsat napíšeš člověku přímo do aplikace. Prioritu vidí jen správci.",
         "Správa → Maily: vidíš, komu aplikace za poslední měsíc poslala mail, a u neodeslaných i důvod. Když se mail neodešle, třeba s odkazem na nové heslo, přijde správcům upozornění.",
         "Přihlášení: tlačítko Přihlásit se už nezůstane neaktivní, když jméno a heslo vyplní telefon.",
+        "Soutěže: u každé soutěže vidíš zvlášť počet párů a počet sól, třeba 2 páry · 3 sóla. Po klepnutí na soutěž jsou přihlášení rozdělení na Páry a Sólo.",
     )
 
     val all = listOf(
@@ -28,7 +29,7 @@ object HelpContent {
             "Když se chystá zahraniční trenér, klepni u oznámení na Mám zájem a tlačítky − a + vyber, kolik lekcí chceš. Počet můžeš měnit, dokud se zájem sbírá. Máš v Účtu partnera nebo partnerku? Zájem stačí dát jednomu z vás, uvidíte ho oba a oba ho můžete změnit i zrušit. Rozmyslel/a sis to? Klepni na Zrušit zájem. Zájem ještě není objednaná lekce, časy pak najdeš v rozpisu externího trenéra.",
             "/info"),
         HelpTopic("results", Icons.Rounded.EmojiEvents, HelpAudience.All, false, "Soutěže a výsledky", "Info → Soutěže",
-            "Uvidíš, kde jsou páry z klubu přihlášené na 6 týdnů dopředu, a o víkendu jejich výsledky. Klepnutím na soutěž zjistíš, kdo na ní tančí, a zvonečkem u páru si zapneš upozornění na jeho výsledky.",
+            "Uvidíš, kde jsou páry z klubu přihlášené na 6 týdnů dopředu, a o víkendu jejich výsledky. Páry a sóla se počítají zvlášť. Klepnutím na soutěž zjistíš, kdo na ní tančí, a zvonečkem u páru si zapneš upozornění na jeho výsledky.",
             "/info"),
         HelpTopic("international", Icons.Rounded.Public, HelpAudience.All, false, "Zahraniční soutěže", "Info → Soutěže → Zahraniční soutěže (WDSF)",
             "Páry z klubu na mezinárodních soutěžích WDSF najdeme samy podle jmen ze startovek ČSTS. Uvidíš, kam jsou přihlášené, a po soutěži jejich umístění. Klepnutím na pár nebo kategorii otevřeš stránku na worlddancesport.org. Přihlášky se na WDSF objeví obvykle pár týdnů před soutěží.",

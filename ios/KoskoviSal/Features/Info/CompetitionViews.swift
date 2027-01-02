@@ -96,6 +96,9 @@ struct CompetitionCouple: Decodable, Identifiable, Hashable {
     let id: Int
     let names: String
     let categories: [String]
+
+    // A couple's names are joined with " & "; a soloist has just one.
+    var isSolo: Bool { !names.isEmpty && !names.contains(" & ") }
 }
 
 struct CompetitionEvent: Decodable, Identifiable, Hashable {
@@ -489,6 +492,8 @@ struct CompetitionEventScreen: View {
     private func couplesCard(_ event: CompetitionEvent, _ couples: [CompetitionCouple], title: String) -> some View {
         let followed = model.following[event.id] ?? []
         let allIds = Set(couples.map(\.id))
+        let pairs = couples.filter { !$0.isSolo }
+        let solos = couples.filter(\.isSolo)
 
         return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
@@ -501,49 +506,14 @@ struct CompetitionEventScreen: View {
                     .font(.caption.weight(.semibold))
                     .disabled(saving)
                 } else {
-                    Text(CompetitionText.couples(couples.count)).font(.caption).foregroundStyle(Theme.inkSoft)
+                    Text(CompetitionText.entered(couples)).font(.caption).foregroundStyle(Theme.inkSoft)
                 }
             }
-            ForEach(couples) { couple in
-                let on = followed.contains(couple.id)
-                HStack(alignment: .center, spacing: 10) {
-                    NavigationLink {
-                        CoupleScreen(competitorId: couple.id).toolbar(.visible, for: .navigationBar)
-                    } label: {
-                        HStack(spacing: 10) {
-                            Image(systemName: model.favouriteIds.contains(couple.id) ? "star.fill" : "person.2")
-                                .font(.footnote)
-                                .foregroundStyle(model.favouriteIds.contains(couple.id) ? Theme.accent : Theme.inkSoft)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(couple.names.isEmpty ? "Bez jména" : couple.names)
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(Theme.ink)
-                                Text(couple.categories.joined(separator: " · "))
-                                    .font(.caption)
-                                    .foregroundStyle(Theme.inkMuted)
-                            }
-                            .multilineTextAlignment(.leading)
-                            Spacer(minLength: 0)
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    if model.canFollow {
-                        Button {
-                            save(event.id, on ? followed.subtracting([couple.id]) : followed.union([couple.id]))
-                        } label: {
-                            Image(systemName: on ? "bell.fill" : "bell.slash")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(on ? Color.white : Theme.inkSoft)
-                                .frame(width: 36, height: 36)
-                                .background(Circle().fill(on ? Theme.accent : Theme.subtle))
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(saving)
-                        .accessibilityLabel(on ? "Vypnout upozornění: \(couple.names)" : "Zapnout upozornění: \(couple.names)")
-                    }
-                }
-            }
+            // Headings only when there are both couples and soloists.
+            if !pairs.isEmpty && !solos.isEmpty { groupTitle("Páry (\(pairs.count))") }
+            ForEach(pairs) { coupleRow(event, $0, followed: followed) }
+            if !pairs.isEmpty && !solos.isEmpty { groupTitle("Sólo (\(solos.count))") }
+            ForEach(solos) { coupleRow(event, $0, followed: followed) }
             if let error {
                 Text(error).font(.caption.weight(.semibold)).foregroundStyle(.red)
             }
@@ -552,6 +522,51 @@ struct CompetitionEventScreen: View {
             }
         }
         .card(padding: 14)
+    }
+
+    private func groupTitle(_ text: String) -> some View {
+        Text(text).font(.caption.weight(.bold)).foregroundStyle(Theme.inkMuted)
+    }
+
+    private func coupleRow(_ event: CompetitionEvent, _ couple: CompetitionCouple, followed: Set<Int>) -> some View {
+        let on = followed.contains(couple.id)
+        return HStack(alignment: .center, spacing: 10) {
+            NavigationLink {
+                CoupleScreen(competitorId: couple.id).toolbar(.visible, for: .navigationBar)
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: model.favouriteIds.contains(couple.id) ? "star.fill" : couple.isSolo ? "person" : "person.2")
+                        .font(.footnote)
+                        .foregroundStyle(model.favouriteIds.contains(couple.id) ? Theme.accent : Theme.inkSoft)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(couple.names.isEmpty ? "Bez jména" : couple.names)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.ink)
+                        Text(couple.categories.joined(separator: " · "))
+                            .font(.caption)
+                            .foregroundStyle(Theme.inkMuted)
+                    }
+                    .multilineTextAlignment(.leading)
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if model.canFollow {
+                Button {
+                    save(event.id, on ? followed.subtracting([couple.id]) : followed.union([couple.id]))
+                } label: {
+                    Image(systemName: on ? "bell.fill" : "bell.slash")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(on ? Color.white : Theme.inkSoft)
+                        .frame(width: 36, height: 36)
+                        .background(Circle().fill(on ? Theme.accent : Theme.subtle))
+                }
+                .buttonStyle(.plain)
+                .disabled(saving)
+                .accessibilityLabel(on ? "Vypnout upozornění: \(couple.names)" : "Zapnout upozornění: \(couple.names)")
+            }
+        }
     }
 
     private func save(_ eventId: Int, _ ids: Set<Int>) {
@@ -692,7 +707,25 @@ enum CompetitionText {
         }
     }
 
-    // 1 pár, 2 páry, 5 párů (soloists count as one)
+    // "2 páry · 3 sóla"; only what is there.
+    static func entered(_ entered: [CompetitionCouple]) -> String {
+        let solo = entered.filter(\.isSolo).count
+        let pairs = entered.count - solo
+        return [pairs > 0 ? couples(pairs) : "", solo > 0 ? solos(solo) : ""]
+            .filter { !$0.isEmpty }
+            .joined(separator: " · ")
+    }
+
+    // 1 sólo, 2 sóla, 5 sól
+    static func solos(_ count: Int) -> String {
+        switch count {
+        case 1: return "1 sólo"
+        case 2...4: return "\(count) sóla"
+        default: return "\(count) sól"
+        }
+    }
+
+    // 1 pár, 2 páry, 5 párů
     static func couples(_ count: Int) -> String {
         switch count {
         case 1: return "1 pár"
@@ -739,7 +772,7 @@ enum CompetitionText {
 
     static func upcomingSummary(_ event: CompetitionEvent) -> String {
         var parts = event.mine == true ? ["Můj pár"] : []
-        parts.append(couples(event.couples?.count ?? 0))
+        parts.append(entered(event.couples ?? []))
         if let deadline = event.deadline, let date = Dates.isoDate(deadline) {
             parts.append("přihlášky do \(Dates.shortDay(Dates.key(date)))")
         }

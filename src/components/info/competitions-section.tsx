@@ -4,6 +4,7 @@ import { FollowCouples } from "@/components/info/follow-couples";
 import { SendToTrainer } from "@/components/info/send-to-trainer";
 import { UnwatchCouple } from "@/components/info/unwatch-couple";
 import { WatchCouple } from "@/components/info/watch-couple";
+import { enteredText } from "@/lib/competition-text";
 import type { CompetitionTone, WeekendCompetitions, WeekendEvent } from "@/lib/csts";
 import type { InternationalEvent } from "@/lib/wdsf";
 
@@ -18,11 +19,6 @@ function formatDay(key: string) {
 
 function formatDates(event: Pick<WeekendEvent, "dateFrom" | "dateTo">) {
   return event.dateFrom === event.dateTo ? formatDay(event.dateFrom) : `${formatDay(event.dateFrom)} – ${formatDay(event.dateTo)}`;
-}
-
-// 1 pár, 2 páry, 5 párů (soloists count as one)
-function couplesText(count: number) {
-  return count === 1 ? "1 pár" : count < 5 ? `${count} páry` : `${count} párů`;
 }
 
 const toneClass: Record<CompetitionTone, string> = {
@@ -203,7 +199,7 @@ export function CompetitionsSection({ data }: { data: WeekendCompetitions }) {
                 <span className="flex-1">
                   {event.following.length > 0
                     ? `Upozornění na výsledky: ${event.following.length} z ${event.couples.length}`
-                    : "Upozornění na výsledky párů"}
+                    : `Upozornění na výsledky: ${enteredText(event.couples)}`}
                 </span>
                 <ChevronDown className="text-ink-soft transition group-open:rotate-180" size={16} />
               </summary>
@@ -276,7 +272,7 @@ function UpcomingCard({ canFollow, event, favourites }: { canFollow: boolean; ev
               </span>
           <span className="block text-sm text-ink-muted">{[event.city, formatDates(event)].filter(Boolean).join(" · ")}</span>
           <span className="block text-xs font-semibold text-ink-muted">
-            {couplesText(event.couples.length)}
+            {enteredText(event.couples)}
             {deadline ? ` · přihlášky do ${deadlineFormat.format(deadline)}` : ""}
             {event.following.length > 0 ? " · " : ""}
           </span>

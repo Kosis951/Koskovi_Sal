@@ -8,7 +8,8 @@
       "Problém nebo nápad: z každého hlášení je teď chat se správcem. Odpověď ti přijde jako upozornění a celý chat najdeš v Účtu pod Moje hlášení. Musíš být přihlášený/á.",
       "Správa → Problémy a nápady: každému hlášení nastavíš prioritu Vysoká, Běžná nebo Nízká a důležitá jsou nahoře. Tlačítkem Odepsat napíšeš člověku přímo do aplikace. Prioritu vidí jen správci.",
       "Správa → Maily: vidíš, komu aplikace za poslední měsíc poslala mail, a u neodeslaných i důvod. Když se mail neodešle, třeba s odkazem na nové heslo, přijde správcům upozornění.",
-      "Přihlášení: tlačítko Přihlásit se už nezůstane neaktivní, když jméno a heslo vyplní telefon."
+      "Přihlášení: tlačítko Přihlásit se už nezůstane neaktivní, když jméno a heslo vyplní telefon.",
+      "Soutěže: u každé soutěže vidíš zvlášť počet párů a počet sól, třeba 2 páry · 3 sóla. Po klepnutí na soutěž jsou přihlášení rozdělení na Páry a Sólo."
     ],
     "1.2.8": [
       "Externí trenér: na volný čas v rozpisu se zapíšeš přímo v aplikaci. V Lekcích pod Externí trenér klepni u volného času na Zapsat se a lekce je tvoje. Na lekci přijď 15 minut předem.",
@@ -110,7 +111,7 @@
       "since": "1.2.5",
       "title": "Soutěže a výsledky",
       "place": "Info → Soutěže",
-      "text": "Uvidíš, kde jsou páry z klubu přihlášené na 6 týdnů dopředu, a o víkendu jejich výsledky. Klepnutím na soutěž zjistíš, kdo na ní tančí, a zvonečkem u páru si zapneš upozornění na jeho výsledky.",
+      "text": "Uvidíš, kde jsou páry z klubu přihlášené na 6 týdnů dopředu, a o víkendu jejich výsledky. Páry a sóla se počítají zvlášť. Klepnutím na soutěž zjistíš, kdo na ní tančí, a zvonečkem u páru si zapneš upozornění na jeho výsledky.",
       "path": "/info"
     },
     {

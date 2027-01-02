@@ -20,6 +20,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.EventAvailable
 import androidx.compose.material.icons.rounded.People
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.MilitaryTech
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.NotificationsOff
@@ -221,7 +222,10 @@ data class CompetitionCouple(
     val id: Int,
     val names: String = "",
     val categories: List<String> = emptyList(),
-)
+) {
+    // A couple's names are joined with " & "; a soloist has just one.
+    val isSolo get() = names.isNotEmpty() && " & " !in names
+}
 
 @Serializable
 data class CompetitionEvent(
@@ -372,7 +376,24 @@ private object CompetitionText {
         return if (place <= 3) "medal" else if (place <= 6) "final" else "advanced"
     }
 
-    // 1 pár, 2 páry, 5 párů (soloists count as one)
+    // "2 páry · 3 sóla"; only what is there.
+    fun entered(entered: List<CompetitionCouple>): String {
+        val solo = entered.count { it.isSolo }
+        val pairs = entered.size - solo
+        return listOfNotNull(
+            if (pairs > 0) couples(pairs) else null,
+            if (solo > 0) solos(solo) else null,
+        ).joinToString(" · ")
+    }
+
+    // 1 sólo, 2 sóla, 5 sól
+    fun solos(count: Int) = when (count) {
+        1 -> "1 sólo"
+        in 2..4 -> "$count sóla"
+        else -> "$count sól"
+    }
+
+    // 1 pár, 2 páry, 5 párů
     fun couples(count: Int) = when (count) {
         1 -> "1 pár"
         in 2..4 -> "$count páry"
@@ -478,7 +499,7 @@ private fun InternationalEventCard(event: InternationalEvent) {
 private fun UpcomingCompetitionCard(event: CompetitionEvent, onClick: () -> Unit) {
     val summary = listOfNotNull(
         if (event.mine) "Můj pár" else null,
-        CompetitionText.couples(event.couples.size),
+        CompetitionText.entered(event.couples).ifEmpty { null },
         event.deadline?.let { "přihlášky do ${CompetitionText.deadline(it).substringBeforeLast(" ")}" },
     ).joinToString(" · ")
 
@@ -680,11 +701,16 @@ private fun FollowCouplesCard(event: CompetitionEvent, title: String, onCouple: 
                         .padding(4.dp),
                 )
             } else {
-                Text(CompetitionText.couples(event.couples.size), color = P.inkSoft, fontSize = 12.sp)
+                Text(CompetitionText.entered(event.couples), color = P.inkSoft, fontSize = 12.sp)
             }
         }
         Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            event.couples.forEach { couple ->
+            // Couples first, then the soloists; headings only when there are both.
+            val (solos, pairs) = event.couples.partition { it.isSolo }
+            val mixed = solos.isNotEmpty() && pairs.isNotEmpty()
+            (pairs + solos).forEachIndexed { index, couple ->
+                if (mixed && index == 0) GroupTitle("Páry (${pairs.size})")
+                if (mixed && index == pairs.size) GroupTitle("Sólo (${solos.size})")
                 val on = couple.id in followed
                 val favourite = couple.id in Competitions.favouriteIds
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -693,7 +719,7 @@ private fun FollowCouplesCard(event: CompetitionEvent, title: String, onCouple: 
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
-                            if (favourite) Icons.Rounded.Star else Icons.Rounded.People,
+                            if (favourite) Icons.Rounded.Star else if (couple.isSolo) Icons.Rounded.Person else Icons.Rounded.People,
                             contentDescription = null,
                             tint = if (favourite) P.accent else P.inkSoft,
                             modifier = Modifier.size(18.dp),
@@ -733,6 +759,11 @@ private fun FollowCouplesCard(event: CompetitionEvent, title: String, onCouple: 
             Muted("Přihlášky jsou otevřené do ${CompetitionText.deadline(it)}.", 12)
         }
     }
+}
+
+@Composable
+private fun GroupTitle(text: String) {
+    Text(text, color = P.inkMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
 }
 
 @Composable
