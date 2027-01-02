@@ -98,7 +98,7 @@ function PersonalRow({ item, onLeave }: { item: PersonalItem; onLeave: (() => vo
       </span>
       <div className="min-w-0 flex-1 text-sm">
         <p className="font-semibold text-ink">{title}</p>
-        <p className="text-ink-muted">{item.start ? `${item.start}–${item.end}` : formatDays(item)}</p>
+        <p className="text-ink-muted">{item.start ? `${item.start}–${item.end}` : item.dateFrom === item.dateTo ? "celý den" : formatDays(item)}</p>
         {item.place ? (
           <p className="flex items-center gap-1 text-xs text-ink-muted">
             <MapPin size={12} /> {item.place}

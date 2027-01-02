@@ -109,6 +109,10 @@ def news(prefix):
 
 
 news("60")
+# A day when one has nothing: its card stays small.
+start("dancer")
+tap("Ne")
+shot("60-prazdny-den")
 start("dancer")
 tap("+ Přidat akci")
 shot("61-moje-akce")

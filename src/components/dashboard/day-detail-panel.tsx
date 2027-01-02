@@ -80,7 +80,7 @@ export function DayDetailPanel({
         <p className={eyebrow}>Vybraný den</p>
         <span aria-hidden="true" className="brand-stripes w-20" />
       </div>
-      <h2 className="mt-1 text-xl font-black capitalize text-ink">
+      <h2 className="mt-1 text-xl font-black first-letter:uppercase text-ink">
         {longDateFormatter.format(new Date(`${selectedDate}T12:00:00`))}
       </h2>
 
