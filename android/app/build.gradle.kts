@@ -110,4 +110,9 @@ dependencies {
     implementation("com.google.android.play:app-update-ktx:2.1.0")
     // The payment QR code of a camp.
     implementation("com.google.zxing:core:3.5.3")
+    // Google's libraries bring fragment 1.1.0, which Google Play reports as
+    // outdated; the app itself does not use it.
+    constraints {
+        implementation("androidx.fragment:fragment:1.8.9")
+    }
 }
