@@ -107,21 +107,11 @@ jobs:
             xcrun simctl io "$DEVICE" screenshot "shots/$1-pozdeji.png"
           }
           shot 20-kalendar -tab calendar
-          shot 21-trenink -tab calendar -open training
+          shot 20-kalendar-dole -tab calendar -part mine
           shot 22-moje-akce -tab calendar -open my-event
-          shot 23-telefon -tab calendar -open phone-calendar
-          shot 24-nahradnici -tab schedule -part waitlist
-          shot 25-nahradnici-ceka -tab schedule -part waiting
-          shot 26-nahradnici-nabidka -tab schedule -part offer
-          shot 27-zajem -tab info -part interest
-          shot 28-zajem-uprava -tab info -open announcement -part interest
           shot 29-platby -tab admin -open admin-schedule -part payments
-          shot 29-sprava-rozpis -tab admin -open admin-schedule
           xcrun simctl ui "$DEVICE" appearance dark
-          shot 30-tmavy-kalendar -tab calendar
-          shot 31-tmavy-trenink -tab calendar -open training
-          shot 32-tmavy-zajem -tab info -part interest
-          shot 33-tmavy-platby -tab admin -open admin-schedule -part payments
+          shot 30-tmavy-kalendar-dole -tab calendar -part mine
 
       - name: Uložení do větve ios-previews
         run: |

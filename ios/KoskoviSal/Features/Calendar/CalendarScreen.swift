@@ -56,6 +56,7 @@ struct CalendarScreen: View {
                 .padding(.vertical, 14)
             }
             .tourScroll(.calendar)
+            .defaultScrollAnchor(Demo.part == "mine" ? .bottom : .top)
             .pageBackground()
             .safeAreaInset(edge: .top, spacing: 0) {
                 BrandHeader(title: "Kalendář sálu", subtitle: Dates.monthTitle(selectedDay)) {
