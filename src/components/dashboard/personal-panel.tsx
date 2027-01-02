@@ -93,7 +93,7 @@ function PersonalRow({ item, onLeave }: { item: PersonalItem; onLeave: (() => vo
 
   return (
     <div className="flex items-start gap-3">
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent text-white">
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-mine text-white">
         <Icon size={17} />
       </span>
       <div className="min-w-0 flex-1 text-sm">

@@ -105,7 +105,7 @@ struct SchedulePaymentsView: View {
                 }
             }
             if let price, person.paid < person.lessons {
-                Text("Zbývá \((person.lessons - person.paid) * price) Kč").font(.caption.weight(.semibold)).foregroundStyle(Theme.cleanup.ink)
+                Text("Zbývá \(Camp.czk((person.lessons - person.paid) * price))").font(.caption.weight(.semibold)).foregroundStyle(Theme.cleanup.ink)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -129,7 +129,7 @@ struct SchedulePaymentsView: View {
     }
 
     private func money(_ count: Int, _ price: Int?) -> String {
-        price.map { " (\(count * $0) Kč)" } ?? ""
+        price.map { " (\(Camp.czk(count * $0)))" } ?? ""
     }
 
     private func load() async {

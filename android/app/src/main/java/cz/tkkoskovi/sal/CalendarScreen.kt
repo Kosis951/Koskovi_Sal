@@ -414,7 +414,7 @@ private fun DayCell(
             fontWeight = FontWeight.SemiBold,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.height(6.dp)) {
-            if (own) Box(Modifier.size(6.dp).clip(CircleShape).background(if (selected) Color.White else P.accent))
+            if (own) Box(Modifier.size(6.dp).clip(CircleShape).background(if (selected) Color.White else P.mine))
             kinds.forEach { kind ->
                 val style = kindStyle(kind)
                 Box(
@@ -562,7 +562,7 @@ private fun CalendarLegend() {
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        LegendItem("Moje", Modifier.clip(RoundedCornerShape(3.dp)).background(P.accent))
+        LegendItem("Moje", Modifier.clip(RoundedCornerShape(3.dp)).background(P.mine))
         listOf("Trénink" to P.training, "Akce" to P.event, "Obsazeno" to P.busy, "Zavřeno" to P.closed, "Úklid" to P.cleanup, "Volno" to P.free).forEach { (label, style) ->
             LegendItem(
                 label,

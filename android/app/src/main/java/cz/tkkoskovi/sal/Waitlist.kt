@@ -51,6 +51,8 @@ fun WaitlistCard(
 ) {
     val scope = rememberCoroutineScope()
     var name by remember(schedule, names.firstOrNull()) { mutableStateOf(names.firstOrNull().orEmpty()) }
+    // Writing another name than those offered.
+    var isOther by remember { mutableStateOf(false) }
     var working by remember { mutableStateOf(false) }
     val mine = waitlist.mine
     val offer = mine?.offer
@@ -99,9 +101,14 @@ fun WaitlistCard(
             SecondaryButton("Přihlásit se a čekat", Modifier.fillMaxWidth(), onClick = onSignIn)
         } else {
             if (names.size > 1) {
-                MenuField("Koho zapsat", names.map { it to it } + (if (name in names) emptyList() else listOf(name to name.ifEmpty { "Jiné jméno" })), name) { name = it }
+                MenuField("Koho zapsat", names.map { it to it } + ("" to "Jiné jméno"), if (isOther) "" else name) {
+                    isOther = it.isEmpty()
+                    name = it
+                }
             }
-            Field("Jméno v rozpisu", name, { name = it }, placeholder = "Jan Novák / Eva Dvořáková")
+            if (names.size < 2 || isOther) {
+                Field("Jméno v rozpisu", name, { name = it }, placeholder = "Jan Novák / Eva Dvořáková")
+            }
             PrimaryButton("Přidat mezi náhradníky", enabled = name.isNotBlank(), working = working) { change("POST") }
         }
     }

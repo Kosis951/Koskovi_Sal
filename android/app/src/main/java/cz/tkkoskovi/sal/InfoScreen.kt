@@ -1016,7 +1016,7 @@ fun AnnouncementSheet(draft: AnnouncementDraft, onDismiss: () -> Unit, onDone: (
                 }
                 pollDays.forEach { day ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(Dates.dayTitle(day), color = P.ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        Text(dayTitleCapital(day), color = P.ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                         IconButton(onClick = { pollDays = pollDays - day }, modifier = Modifier.size(36.dp)) {
                             Icon(Icons.Rounded.Close, contentDescription = "Odebrat ${Dates.dayTitle(day)}", tint = P.inkMuted)
                         }

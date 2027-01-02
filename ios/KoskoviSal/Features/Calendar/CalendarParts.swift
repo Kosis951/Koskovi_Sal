@@ -6,7 +6,7 @@ enum DayKind: CaseIterable {
 
     var style: KindStyle {
         switch self {
-        case .mine: return KindStyle(background: Theme.accent, ink: Theme.accent, line: Theme.accent)
+        case .mine: return KindStyle(background: Theme.mine, ink: Theme.mine, line: Theme.mine)
         case .training: return Theme.training
         case .event: return Theme.event
         case .busy: return Theme.busy

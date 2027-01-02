@@ -186,23 +186,27 @@ struct PersonalDayCard: View {
                         .buttonStyle(.plain)
                     }
                 }
-                if items.isEmpty {
-                    Text("Nic tu nemáš. Lekce, na které se zapíšeš, se tu ukážou samy.")
-                        .font(.footnote)
-                        .foregroundStyle(Theme.inkMuted)
-                }
                 ForEach(items) { item in
                     row(item)
                 }
                 if let error {
                     ErrorBanner(text: error)
                 }
-                Button { showsPhone = true } label: {
-                    Label("Mít to i v kalendáři telefonu", systemImage: "iphone")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Theme.accent)
+                // An empty day takes two lines only: the hall's day is below.
+                HStack {
+                    if items.isEmpty {
+                        Text("Nic tu nemáš.")
+                            .font(.footnote)
+                            .foregroundStyle(Theme.inkMuted)
+                        Spacer(minLength: 8)
+                    }
+                    Button { showsPhone = true } label: {
+                        Label("Mít to i v kalendáři telefonu", systemImage: "iphone")
+                            .font((items.isEmpty ? Font.footnote : .subheadline).weight(.semibold))
+                            .foregroundStyle(Theme.accent)
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .card()
@@ -226,7 +230,7 @@ struct PersonalDayCard: View {
                 .font(.subheadline.weight(.bold))
                 .foregroundStyle(.white)
                 .frame(width: 36, height: 36)
-                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.accent))
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.mine))
             VStack(alignment: .leading, spacing: 2) {
                 if let link = item.link, link.hasPrefix("http"), let url = URL(string: link) {
                     Link(item.title, destination: url)
@@ -540,8 +544,9 @@ extension Demo {
 
     static var attendance: [String: TrainingAttendance] {
         let names = TrainingAttendance.Names(coming: ["Jana Bílá", "Petr Malý", "Tereza Nováková"], notComing: ["Eva Žlutá"])
-        return Dictionary(uniqueKeysWithValues: availability.bookings.filter(\.isTraining).map {
+        let bookings = (availability.bookings + tourAvailability.bookings).filter(\.isTraining)
+        return Dictionary(bookings.map {
             ($0.id, TrainingAttendance(coming: 3, notComing: 1, mine: true, names: names))
-        })
+        }, uniquingKeysWith: { first, _ in first })
     }
 }

@@ -247,6 +247,36 @@ fun ScheduleScreen(model: ScheduleModel, session: SessionModel, onSignIn: () -> 
             }
         }
 
+        // Waiting for a time: when nothing is free (or the person waits
+        // already). A lesson offered for 2 hours comes before everything.
+        val waitlist = model.selected?.waitlist
+        val hasOffer = waitlist?.mine?.offer != null
+        fun waitlistCard() {
+            if (!model.isSignupOpen || waitlist == null) return
+            val ahead = model.days.flatMap { day -> day.rows.filter { isAhead(day, it) }.map { RowRef(day, it) } }
+            val hasFree = ahead.any { (day, row) -> row.kind == RowKind.Free && !isHeld(day, row) }
+            if (ahead.isEmpty() || (hasFree && waitlist.mine == null)) return
+            item(key = "waitlist") {
+                WaitlistCard(
+                    schedule = model.selected?.id ?: 0,
+                    waitlist = waitlist,
+                    names = model.schedule?.signupNames.orEmpty(),
+                    isSignedIn = session.isSignedIn,
+                    onSignIn = onSignIn,
+                    onTake = { offer ->
+                        signingUp = ahead.firstOrNull { (day, row) -> day.dateKey == offer.date && row.start == offer.start }
+                    },
+                ) { result ->
+                    notice = result.getOrNull()
+                    scope.launch {
+                        model.load()
+                        result.exceptionOrNull()?.let { model.error = it.message }
+                    }
+                }
+            }
+        }
+        if (hasOffer) waitlistCard()
+
         // "Is this you?" – lessons found by the account's surname.
         model.schedule?.linkSuggestion?.takeIf { session.isSignedIn }?.let { suggestion ->
             item {
@@ -362,7 +392,11 @@ fun ScheduleScreen(model: ScheduleModel, session: SessionModel, onSignIn: () -> 
                             )
                             Muted(
                                 listOfNotNull(
-                                    if (free > 0) "Klepni na volný čas. Kdo dřív přijde, ten ho má." else "Přidej se mezi náhradníky a když se někdo odepíše, nabídneme ti jeho čas.",
+                                    when {
+                                        free > 0 -> "Klepni na volný čas. Kdo dřív přijde, ten ho má."
+                                        waitlist?.mine != null -> null
+                                        else -> "Přidej se mezi náhradníky a když se někdo odepíše, nabídneme ti jeho čas."
+                                    },
                                     model.selected?.signupLimit?.let { "Každý si může zapsat nejvýš $it×." },
                                     model.cancelUntil?.let {
                                         if (model.canCancel) "Odepsat se jde do ${Dates.dayTitle(it)}, potom jen do hodiny po zápisu."
@@ -380,32 +414,7 @@ fun ScheduleScreen(model: ScheduleModel, session: SessionModel, onSignIn: () -> 
             }
         }
 
-        // Waiting for a time: when nothing is free (or the person waits already).
-        val waitlist = model.selected?.waitlist
-        if (model.isSignupOpen && waitlist != null) {
-            val ahead = model.days.flatMap { day -> day.rows.filter { isAhead(day, it) }.map { RowRef(day, it) } }
-            val hasFree = ahead.any { (day, row) -> row.kind == RowKind.Free && !isHeld(day, row) }
-            if (ahead.isNotEmpty() && (!hasFree || waitlist.mine != null)) {
-                item(key = "waitlist") {
-                    WaitlistCard(
-                        schedule = model.selected?.id ?: 0,
-                        waitlist = waitlist,
-                        names = model.schedule?.signupNames.orEmpty(),
-                        isSignedIn = session.isSignedIn,
-                        onSignIn = onSignIn,
-                        onTake = { offer ->
-                            signingUp = ahead.firstOrNull { (day, row) -> day.dateKey == offer.date && row.start == offer.start }
-                        },
-                    ) { result ->
-                        notice = result.getOrNull()
-                        scope.launch {
-                            model.load()
-                            result.exceptionOrNull()?.let { model.error = it.message }
-                        }
-                    }
-                }
-            }
-        }
+        if (!hasOffer) waitlistCard()
 
         if (model.days.isNotEmpty()) {
             item {

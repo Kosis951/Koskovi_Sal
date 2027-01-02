@@ -91,6 +91,9 @@ enum Theme {
         endPoint: .bottomTrailing
     )
 
+    // The person's own in the calendar, unlike anything in the hall.
+    static let mine = Color(light: 0xC7357F, dark: 0xD9529A)
+
     static let training = KindStyle(
         background: Color(light: 0xE2F3FD, dark: 0x113A55),
         ink: Color(light: 0x003758, dark: 0xD5EEFC),

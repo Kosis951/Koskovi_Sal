@@ -13,6 +13,8 @@ struct WaitlistCard: View {
     // The message and whether it went wrong.
     let onDone: (String, Bool) -> Void
     @State private var name = ""
+    // Writing another name than those offered.
+    @State private var isOther = false
     @State private var isSending = false
 
     var body: some View {
@@ -44,14 +46,22 @@ struct WaitlistCard: View {
                 if names.count > 1 {
                     MenuField(
                         label: "Koho zapsat",
-                        options: names.map { ($0, $0) } + (names.contains(name) ? [] : [(name, name.isEmpty ? "Jiné jméno" : name)]),
-                        selection: $name
+                        options: names.map { ($0, $0) } + [("", "Jiné jméno")],
+                        selection: Binding(
+                            get: { isOther ? "" : name },
+                            set: { chosen in
+                                isOther = chosen.isEmpty
+                                name = chosen
+                            }
+                        )
                     )
                 }
-                FieldBox(label: "Jméno v rozpisu") {
-                    TextField("Jan Novák / Eva Dvořáková", text: $name)
-                        .textInputAutocapitalization(.words)
-                        .autocorrectionDisabled()
+                if names.count < 2 || isOther {
+                    FieldBox(label: "Jméno v rozpisu") {
+                        TextField("Jan Novák / Eva Dvořáková", text: $name)
+                            .textInputAutocapitalization(.words)
+                            .autocorrectionDisabled()
+                    }
                 }
                 Button("Přidat mezi náhradníky") { Task { await change("POST") } }
                     .buttonStyle(PrimaryButtonStyle())

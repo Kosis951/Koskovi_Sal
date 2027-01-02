@@ -126,12 +126,12 @@ export function TimeGridCalendar({
 
       {days.some((day) => mine.has(day.dateKey)) ? (
         <div className="grid border-b border-line" style={{ gridTemplateColumns: columns }}>
-          <span className="self-center pr-2 text-right text-[11px] font-semibold text-accent">Moje</span>
+          <span className="self-center pr-2 text-right text-[11px] font-semibold text-mine">Moje</span>
           {days.map((day) => (
             <div className="grid min-w-0 content-start gap-0.5 border-l border-line p-1" key={day.dateKey}>
               {(mine.get(day.dateKey) ?? []).map((item) => (
                 <button
-                  className="truncate rounded bg-accent px-1.5 py-0.5 text-left text-xs font-semibold text-white"
+                  className="truncate rounded bg-mine px-1.5 py-0.5 text-left text-xs font-semibold text-white"
                   key={item.id}
                   onClick={() => onSelectDate(day.dateKey)}
                   title={`${item.start ? `${item.start}–${item.end} ` : ""}${item.title}`}
