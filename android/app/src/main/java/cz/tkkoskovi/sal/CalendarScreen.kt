@@ -134,6 +134,10 @@ fun CalendarScreen(hall: HallModel, session: SessionModel, onSignIn: () -> Unit)
             }
         }
 
+        if (PersonalCalendar.url != null) {
+            item(key = "mine") { PersonalDayCard(day) { notice = it } }
+        }
+
         item {
             Box(Modifier.tourTarget(TourTarget.DayCard)) {
                 DayCard(hall, day, onDay = { day = it }) { entry ->
@@ -144,10 +148,6 @@ fun CalendarScreen(hall: HallModel, session: SessionModel, onSignIn: () -> Unit)
                     }
                 }
             }
-        }
-
-        if (PersonalCalendar.url != null) {
-            item(key = "mine") { PersonalDayCard(day) { notice = it } }
         }
     }
 

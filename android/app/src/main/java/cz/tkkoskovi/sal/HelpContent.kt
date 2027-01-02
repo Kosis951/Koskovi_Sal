@@ -8,7 +8,7 @@ object HelpContent {
     const val VERSION = "1.3.0"
 
     val news = listOf(
-        "Kalendář: pod programem dne vidíš v části Moje v tento den svoje lekce, soustředění a soutěže. Nikdo jiný je tam neuvidí. Dny, kdy něco máš, mají v kalendáři růžovou tečku.",
+        "Kalendář: v části Moje v tento den vidíš svoje lekce, soustředění a soutěže. Nikdo jiný je tam neuvidí. Dny, kdy něco máš, mají v kalendáři růžovou tečku.",
         "Kalendář: tlačítkem Přidat akci si zapíšeš třeba workshop mimo klub. Když ji už někdo přidal, klepni jen na Jdu taky a uvidíte se u ní všichni. Soutěž si přidáš přímo na její stránce v Infu → Soutěže.",
         "Kalendář telefonu: klepni na Mít to i v kalendáři telefonu a lekce, soustředění, soutěže i přidané akce se ti tam budou samy obnovovat.",
         "Tréninky: klepni v kalendáři na trénink a dej vědět Přijdu, nebo Nepřijdu. Trenér hned vidí, kolik vás bude a kdo.",
