@@ -26,6 +26,28 @@ struct CompetitionWeekend: Decodable {
     let calendarUrl: String?
     // The club's couples at international (WDSF) competitions.
     let international: [InternationalEvent]?
+    // Where the entries close within a week, for a couple linked by its IDT,
+    // and those not entered yet in one line.
+    let closing: [ClosingCompetition]?
+    let closingText: String?
+}
+
+struct ClosingCompetition: Decodable, Identifiable, Hashable {
+    let id: Int
+    let title: String
+    let city: String
+    let dateFrom: String
+    let dateTo: String
+    let deadline: String
+    let link: String
+    let entered: Bool
+    // Those entered in, otherwise those of the couple's age and class.
+    let categories: [String]
+
+    var place: String {
+        let dates = dateFrom == dateTo ? Dates.shortDay(dateFrom) : "\(Dates.shortDay(dateFrom)) – \(Dates.shortDay(dateTo))"
+        return city.isEmpty ? dates : "\(city) · \(dates)"
+    }
 }
 
 // An international competition (worlddancesport.org) with the club's couples:
@@ -881,6 +903,10 @@ struct CompetitionsEntryCard: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Soutěže").font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
                         Text(CompetitionText.entrySummary(weekend)).font(.footnote).foregroundStyle(Theme.inkMuted)
+                        if let closing = weekend.closingText {
+                            Text("Končí přihlášky: \(closing)")
+                                .font(.footnote.weight(.semibold)).foregroundStyle(Theme.cleanup.ink)
+                        }
                     }
                     Spacer(minLength: 4)
                     Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.inkSoft)
@@ -904,6 +930,9 @@ struct CompetitionsScreen: View {
                 if let weekend = model.weekend {
                     if weekend.canFollow == true {
                         CstsLinkCard(me: weekend.me)
+                    }
+                    if let closing = weekend.closing, !closing.isEmpty {
+                        ClosingCard(events: closing)
                     }
                     if let favourites = weekend.favourites, !favourites.isEmpty {
                         SectionTitle(text: "Oblíbené páry", systemImage: "star")
@@ -961,6 +990,47 @@ struct CompetitionsScreen: View {
                 if model.weekend?.me?.state != "pending" { return }
             }
         }
+    }
+}
+
+// The reminder of entries closing soon; a tap opens the competition at ČSTS.
+private struct ClosingCard: View {
+    let events: [ClosingCompetition]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Image(systemName: "alarm").foregroundStyle(Theme.accent)
+                Text("Blíží se konec přihlášek").font(.headline).foregroundStyle(Theme.ink)
+            }
+            ForEach(events) { event in
+                if event.id != events.first?.id { Divider() }
+                Link(destination: URL(string: event.link) ?? URL(string: "https://www.csts.cz")!) {
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(event.title).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                            Text(event.place).font(.footnote).foregroundStyle(Theme.inkMuted)
+                            if !event.categories.isEmpty {
+                                Text("\(event.entered ? "Přihlášeno" : "Tvoje kategorie"): \(event.categories.joined(separator: ", "))")
+                                    .font(.footnote).foregroundStyle(Theme.inkMuted)
+                            }
+                            CompetitionChip(
+                                text: event.entered ? "máš přihlášku" : "přihlášky do \(Dates.dateTime(event.deadline))",
+                                tone: event.entered ? "final" : "medal"
+                            )
+                            .padding(.top, 4)
+                        }
+                        .multilineTextAlignment(.leading)
+                        Spacer(minLength: 4)
+                        Image(systemName: "arrow.up.right").font(.caption.weight(.bold)).foregroundStyle(Theme.inkSoft)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card(padding: 14)
     }
 }
 

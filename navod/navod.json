@@ -9,7 +9,8 @@
       "Externí trenér: když je rozpis plný, klepni na Přidat mezi náhradníky. Jakmile se někdo odepíše, nabídneme ti jeho čas a na potvrzení máš 2 hodiny.",
       "Zájem o lekce: u oznámení o externím trenérovi můžeš po klepnutí na Mám zájem vybrat, kdy můžeš: který den a jestli dopoledne nebo odpoledne.",
       "Správa → Rozpis: v části Lekce a platby vidíš, kdo měl kolik lekcí a kolik jich zaplatil. Zadáš cenu lekce, platby odškrtáš a tabulku si uložíš.",
-      "Soutěže: u každé soutěže vidíš zvlášť počet párů a počet sól, třeba 2 páry · 3 sóla. Po klepnutí na soutěž jsou přihlášení rozdělení na Páry a Sólo."
+      "Soutěže: u každé soutěže vidíš zvlášť počet párů a počet sól, třeba 2 páry · 3 sóla. Po klepnutí na soutěž jsou přihlášení rozdělení na Páry a Sólo.",
+      "Soutěže: když máš propojené ČSTS (číslo IDT), připomeneme ti soutěže, kde se blíží konec přihlášek a vypsali tam tvoji kategorii. Najdeš je nahoře v Infu → Soutěže, a když ještě nemáš přihlášku, dva dny předem přijde i upozornění."
     ],
     "1.2.9": [
       "Externí trenér: jméno trenéra je teď velké a barevné nahoře v Lekcích pod Externí trenér, i s datem, kdy učí. Uvidíš ho i při zápisu na lekci. Když je trenérů víc, vybereš si klepnutím na jeho kartu.",
@@ -186,7 +187,7 @@
       "since": "1.2.5",
       "title": "Propojení s ČSTS",
       "place": "Info → Soutěže → Můj ČSTS",
-      "text": "Zadej svoje číslo IDT (jde to i v Účtu → Můj profil). Tvoje soutěže se označí a výsledky svého páru dostaneš bez dalšího nastavování. Soutěž se sama zapíše do deníku: kolik kol jste tančili a jak jste dopadli. Z detailu soutěže můžeš výsledek poslat trenérovi, kterého máte vybraného v deníku. Kdo porotuje, uvidí i svoje porotování a večer předem dostane připomínku. Soutěže si můžeš přidat i do kalendáře v telefonu.",
+      "text": "Zadej svoje číslo IDT (jde to i v Účtu → Můj profil). Tvoje soutěže se označí a výsledky svého páru dostaneš bez dalšího nastavování. Soutěž se sama zapíše do deníku: kolik kol jste tančili a jak jste dopadli. V části Blíží se konec přihlášek uvidíš týden předem soutěže s tvojí věkovou kategorií a třídou a jestli už na nich máš přihlášku. Když ne, dva dny před koncem ti přijde upozornění. Z detailu soutěže můžeš výsledek poslat trenérovi, kterého máte vybraného v deníku. Kdo porotuje, uvidí i svoje porotování a večer předem dostane připomínku. Soutěže si můžeš přidat i do kalendáře v telefonu.",
       "path": "/info"
     },
     {

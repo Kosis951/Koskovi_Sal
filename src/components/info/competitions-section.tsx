@@ -1,4 +1,4 @@
-import { Bell, CalendarClock, CalendarPlus, ChevronDown, ExternalLink, Gavel, Globe, Medal, Star, Trophy } from "lucide-react";
+import { AlarmClock, Bell, CalendarClock, CalendarPlus, ChevronDown, ExternalLink, Gavel, Globe, Medal, Star, Trophy } from "lucide-react";
 import { CalendarGoing } from "@/components/info/calendar-going";
 import { CstsLink } from "@/components/info/csts-link";
 import { FollowCouples } from "@/components/info/follow-couples";
@@ -6,7 +6,7 @@ import { SendToTrainer } from "@/components/info/send-to-trainer";
 import { UnwatchCouple } from "@/components/info/unwatch-couple";
 import { WatchCouple } from "@/components/info/watch-couple";
 import { enteredText } from "@/lib/competition-text";
-import type { CompetitionTone, WeekendCompetitions, WeekendEvent } from "@/lib/csts";
+import type { ClosingEvent, CompetitionTone, WeekendCompetitions, WeekendEvent } from "@/lib/csts";
 import type { InternationalEvent } from "@/lib/wdsf";
 
 const dayFormat = new Intl.DateTimeFormat("cs-CZ", { day: "numeric", month: "numeric", timeZone: "Europe/Prague", weekday: "short" });
@@ -43,6 +43,7 @@ export function CompetitionsSection({ data }: { data: WeekendCompetitions }) {
   return (
     <section className="grid gap-2.5">
       {data.canFollow ? <CstsLink me={data.me ?? null} /> : null}
+      <ClosingCard closing={data.closing ?? []} />
       {(data.favourites ?? []).length > 0 ? (
         <div className="grid gap-1.5 rounded-xl border border-line bg-surface p-3.5">
           <p className="flex items-center gap-2 font-semibold text-ink">
@@ -256,6 +257,57 @@ export function CompetitionsSection({ data }: { data: WeekendCompetitions }) {
         soutěže a výsledky z webu WDSF (worlddancesport.org), páry najdeme podle jmen ze startovek ČSTS.
       </p>
     </section>
+  );
+}
+
+// Where the entries close within a week, for a couple linked by its IDT.
+function ClosingCard({ closing }: { closing: ClosingEvent[] }) {
+  if (closing.length === 0) {
+    return null;
+  }
+
+  return (
+    <div className="rounded-xl border border-cleanup-line bg-surface">
+      <p className="flex items-center gap-2 px-3.5 pt-3.5 font-semibold text-ink">
+        <AlarmClock className="text-accent" size={17} /> Blíží se konec přihlášek
+      </p>
+      <ul className="divide-y divide-line">
+        {closing.map((event) => {
+          const deadline = new Date(event.deadline);
+
+          return (
+            <li key={event.id}>
+              <a
+                className="flex items-center gap-3 rounded-xl px-3.5 py-3 transition hover:bg-subtle"
+                href={event.link}
+                rel="noreferrer"
+                target="_blank"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold text-ink">{event.title}</span>
+                  <span className="block text-sm text-ink-muted">{[event.city, formatDates(event)].filter(Boolean).join(" · ")}</span>
+                  {event.categories.length > 0 ? (
+                    <span className="block text-xs text-ink-muted">
+                      {event.entered ? "Přihlášeno" : "Tvoje kategorie"}: {event.categories.join(", ")}
+                    </span>
+                  ) : null}
+                  <span
+                    className={`mt-1.5 inline-block rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
+                      event.entered ? toneClass.final : toneClass.medal
+                    }`}
+                  >
+                    {event.entered
+                      ? "máš přihlášku"
+                      : `přihlášky do ${dayFormat.format(deadline)} ${timeFormat.format(deadline)}`}
+                  </span>
+                </span>
+                <ExternalLink className="shrink-0 text-ink-soft" size={16} />
+              </a>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }
 

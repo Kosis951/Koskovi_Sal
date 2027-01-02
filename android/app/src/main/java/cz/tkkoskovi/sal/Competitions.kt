@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.EventAvailable
 import androidx.compose.material.icons.rounded.People
@@ -28,6 +30,7 @@ import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -81,7 +84,31 @@ data class CompetitionWeekend(
     val calendarUrl: String? = null,
     // The club's couples at international (WDSF) competitions.
     val international: List<InternationalEvent> = emptyList(),
+    // Where the entries close within a week, for a couple linked by its IDT,
+    // and those not entered yet in one line.
+    val closing: List<ClosingCompetition> = emptyList(),
+    val closingText: String? = null,
 )
+
+@Serializable
+data class ClosingCompetition(
+    val id: Int,
+    val title: String = "",
+    val city: String = "",
+    val dateFrom: String = "",
+    val dateTo: String = "",
+    val deadline: String = "",
+    val link: String = "",
+    val entered: Boolean = false,
+    // Those entered in, otherwise those of the couple's age and class.
+    val categories: List<String> = emptyList(),
+) {
+    val place
+        get() = listOf(
+            city,
+            if (dateFrom == dateTo) Dates.shortDay(dateFrom) else "${Dates.shortDay(dateFrom)} – ${Dates.shortDay(dateTo)}",
+        ).filter { it.isNotEmpty() }.joinToString(" · ")
+}
 
 // An international competition (worlddancesport.org) with the club's couples:
 // their categories and, once danced, the rank (null: entered).
@@ -499,6 +526,38 @@ private fun InternationalEventCard(event: InternationalEvent) {
     }
 }
 
+// The reminder of entries closing soon; a tap opens the competition at ČSTS.
+@Composable
+private fun ClosingCard(events: List<ClosingCompetition>, onOpen: (String) -> Unit) {
+    Card(padding = 14) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Alarm, contentDescription = null, tint = P.accent, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Blíží se konec přihlášek", color = P.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            }
+            events.forEachIndexed { index, event ->
+                if (index > 0) HorizontalDivider(color = P.line)
+                Row(Modifier.fillMaxWidth().clickable { onOpen(event.link) }, verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(event.title, color = P.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        Muted(event.place, 13)
+                        if (event.categories.isNotEmpty()) {
+                            Muted("${if (event.entered) "Přihlášeno" else "Tvoje kategorie"}: ${event.categories.joinToString(", ")}", 13)
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        CompetitionChip(
+                            if (event.entered) "máš přihlášku" else "přihlášky do ${CompetitionText.deadline(event.deadline)}",
+                            if (event.entered) "final" else "medal",
+                        )
+                    }
+                    Icon(Icons.Rounded.Public, contentDescription = null, tint = P.inkSoft, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+    }
+}
+
 // A later competition in Info: how many of the club go, until when entries are open.
 @Composable
 private fun UpcomingCompetitionCard(event: CompetitionEvent, onClick: () -> Unit) {
@@ -887,6 +946,9 @@ fun CompetitionsEntryCard(onOpen: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text("Soutěže", color = P.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 Muted(CompetitionText.entrySummary(weekend), 13)
+                weekend.closingText?.let {
+                    Text("Končí přihlášky: $it", color = P.cleanup.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
             }
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = P.inkSoft)
         }
@@ -931,6 +993,8 @@ fun CompetitionsScreen(onBack: () -> Unit) {
         if (weekend == null) return@ScreenScaffold
 
         if (weekend.canFollow) item { CstsLinkCard(weekend.me) { couple = it } }
+
+        if (weekend.closing.isNotEmpty()) item { ClosingCard(weekend.closing) { uri.openUri(it) } }
 
         if (weekend.favourites.isNotEmpty()) {
             item { SectionTitle("Oblíbené páry", Icons.Rounded.Star) }

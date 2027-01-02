@@ -12,6 +12,7 @@ extension HelpTopic {
         "Zájem o lekce: u oznámení o externím trenérovi můžeš po klepnutí na Mám zájem vybrat, kdy můžeš: který den a jestli dopoledne nebo odpoledne.",
         "Správa → Rozpis: v části Lekce a platby vidíš, kdo měl kolik lekcí a kolik jich zaplatil. Zadáš cenu lekce, platby odškrtáš a tabulku si uložíš.",
         "Soutěže: u každé soutěže vidíš zvlášť počet párů a počet sól, třeba 2 páry · 3 sóla. Po klepnutí na soutěž jsou přihlášení rozdělení na Páry a Sólo.",
+        "Soutěže: když máš propojené ČSTS (číslo IDT), připomeneme ti soutěže, kde se blíží konec přihlášek a vypsali tam tvoji kategorii. Najdeš je nahoře v Infu → Soutěže, a když ještě nemáš přihlášku, dva dny předem přijde i upozornění.",
     ]
 
     static let all: [HelpTopic] = [
@@ -43,7 +44,7 @@ extension HelpTopic {
                   text: "Napiš jméno jednoho z páru a klepni na Hledat. Jméno ověříme v ČSTS, trvá to minutu až dvě. U nalezeného člověka klepni na Ukázat páry a u páru na Hlídat. Pár se přidá do oblíbených a výsledky z ČSTS i WDSF dostáváš a vidíš jen ty. Zahraniční pár najdeš podle jména, když je přihlášený na některou soutěž WDSF v příštích 5 týdnech. Jinak klepni na Najít na webu WDSF, otevři tam stránku tanečníka, zkopíruj odkaz a vlož ho místo jména. Tak přidáš i pár, kde Čech nebo Češka tančí za jinou zemi. Hlídání zrušíš na stránce páru klepnutím na Oblíbený (Android: Odebrat z oblíbených).",
                   path: "/info"),
         HelpTopic(id: "csts", icon: "person.text.rectangle", audience: .all, isNew: false, title: "Propojení s ČSTS", place: "Info → Soutěže → Můj ČSTS",
-                  text: "Zadej svoje číslo IDT (jde to i v Účtu → Můj profil). Tvoje soutěže se označí a výsledky svého páru dostaneš bez dalšího nastavování. Soutěž se sama zapíše do deníku: kolik kol jste tančili a jak jste dopadli. Z detailu soutěže můžeš výsledek poslat trenérovi, kterého máte vybraného v deníku. Kdo porotuje, uvidí i svoje porotování a večer předem dostane připomínku. Soutěže si můžeš přidat i do kalendáře v telefonu.",
+                  text: "Zadej svoje číslo IDT (jde to i v Účtu → Můj profil). Tvoje soutěže se označí a výsledky svého páru dostaneš bez dalšího nastavování. Soutěž se sama zapíše do deníku: kolik kol jste tančili a jak jste dopadli. V části Blíží se konec přihlášek uvidíš týden předem soutěže s tvojí věkovou kategorií a třídou a jestli už na nich máš přihlášku. Když ne, dva dny před koncem ti přijde upozornění. Z detailu soutěže můžeš výsledek poslat trenérovi, kterého máte vybraného v deníku. Kdo porotuje, uvidí i svoje porotování a večer předem dostane připomínku. Soutěže si můžeš přidat i do kalendáře v telefonu.",
                   path: "/info"),
         HelpTopic(id: "follow", icon: "iphone", audience: .trainer, isNew: false, title: "Den soutěže na zamčené obrazovce", place: "iPhone",
                   text: "Když sleduješ páry zvonečkem nebo je máš v oblíbených, ukáže se ti v den jejich soutěže průběh na zamčené obrazovce: poslední výsledek a kolik kategorií je hotovo. Zmizí po poslední kategorii.",

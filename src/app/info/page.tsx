@@ -20,15 +20,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ n
   const access = getAdminAccess(await cookies());
   const canEdit = can.editNews(access);
   const { nove } = await searchParams;
+  // People here only for a camp see the camps alone.
+  const competitions = can.seeNews(access) ? getWeekendCompetitions(access?.username, new Date(), can.watchCouples(access)) : null;
 
   return (
     <InfoPage
-      // People here only for a camp see the camps alone.
-      competitions={
-        can.seeNews(access)
-          ? competitionsSummary(getWeekendCompetitions(access?.username, new Date(), can.watchCouples(access)))
-          : null
-      }
+      competitions={competitions && { closing: competitions.closingText, summary: competitionsSummary(competitions) }}
       initialSession={access ? { permissions: access.permissions, role: access.role, username: access.username } : null}
       newKind={canEdit ? announcementKinds.find((kind) => kind.value === nove)?.value : undefined}
       overview={await getInfoOverview(access)}

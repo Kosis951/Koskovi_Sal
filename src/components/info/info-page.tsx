@@ -137,8 +137,9 @@ export function InfoPage({
   teaching,
   timetables,
 }: {
-  // What the competitions' page holds; null: the account sees only the camps.
-  competitions: string | null;
+  // What the competitions' page holds and where the linked couple's entries
+  // close soon; null: the account sees only the camps.
+  competitions: { closing: string | null; summary: string } | null;
   initialSession: HeaderSession;
   newKind?: AnnouncementKind;
   overview: InfoOverview;
@@ -331,7 +332,13 @@ export function InfoPage({
                   Dnes v sále nic mimořádného a žádný externí trenér se teď nechystá.
                 </p>
               ) : null}
-              <NowCard href="/info/souteze" icon={Trophy} text={competitions} title="Soutěže" />
+              <NowCard
+                href="/info/souteze"
+                icon={Trophy}
+                reminder={competitions.closing && `Končí přihlášky: ${competitions.closing}`}
+                text={competitions.summary}
+                title="Soutěže"
+              />
             </section>
           ) : null}
 
@@ -423,12 +430,14 @@ function NowCard({
   href,
   icon: Icon,
   isWarning = false,
+  reminder,
   text,
   title,
 }: {
   href?: string;
   icon: LucideIcon;
   isWarning?: boolean;
+  reminder?: string | null;
   text: string;
   title: string;
 }) {
@@ -440,6 +449,7 @@ function NowCard({
       <span className="min-w-0 flex-1">
         <span className="block font-semibold text-ink">{title}</span>
         <span className={`block whitespace-pre-line text-sm ${isWarning ? "font-semibold text-busy-ink" : "text-ink-muted"}`}>{text}</span>
+        {reminder ? <span className="mt-0.5 block text-sm font-semibold text-cleanup-ink">{reminder}</span> : null}
       </span>
       {href ? <ChevronRight className="shrink-0 text-ink-soft" size={18} /> : null}
     </>

@@ -225,6 +225,23 @@ export type JudgingEvent = {
   title: string;
 };
 
+// A competition the linked account's couple could go to (or goes) whose
+// entries close soon.
+export type ClosingEvent = {
+  // Those the couple is entered in, otherwise those of its age and class
+  // (empty: its class or age is not known).
+  categories: string[];
+  city: string;
+  dateFrom: string;
+  dateTo: string;
+  // ISO
+  deadline: string;
+  entered: boolean;
+  id: number;
+  link: string;
+  title: string;
+};
+
 // The account's link to a ČSTS member.
 export type CompetitionMe = {
   // The member's couples (and as a soloist), for its couple's page.
@@ -255,6 +272,10 @@ export type WeekendCompetitions = {
   canFollow: boolean;
   // A trainer: may also look up and watch couples of other clubs.
   canWatch: boolean;
+  // Only for an account linked by its IDT, the soonest deadline first.
+  closing: ClosingEvent[];
+  // Those not entered yet in one line for Info: "Kometa Series do 6. 1."
+  closingText: string | null;
   favourites: FavouriteCouple[];
   events: WeekendEvent[];
   // The club's couples at international (WDSF) competitions (wdsf.ts).
@@ -270,6 +291,10 @@ export type WeekendCompetitions = {
 
 // How far ahead the club's entries are looked up.
 const upcomingDays = 42;
+// How long before the deadline the couple is reminded of it in the app, and
+// by a notification.
+const closingDays = 7;
+const closingPushHours = 48;
 
 // --- The weekend ---
 
@@ -911,6 +936,9 @@ function nextTask(): Task | null {
   const calendar = readCache<StoredCalendar>(calendarKey);
   const candidates: Array<Task & { priority: number }> = [];
   const guests = guestIds();
+  const links = allLinks();
+  // Its categories are needed for the linked couples' reminder.
+  const remindsOf = (event: StoredCalendarEvent) => links.length > 0 && closesWithin(event.deadline, closingDays * 24 + 12);
   // Entries read before anybody watched a couple of another club.
   const lacksStarts = (eventId: number, competitionId: number) =>
     guests.size > 0 && !readCache(`starts:${eventId}:${competitionId}`);
@@ -938,6 +966,12 @@ function nextTask(): Task | null {
 
     // Nobody from the club or watched (or not known yet): nothing more to ask about.
     if (ours.length === 0) {
+      const key = `event:${event.id}`;
+
+      if (remindsOf(event) && !readCache(key)) {
+        candidates.push({ key, priority: 8, run: () => loadEvent(key, event.id) });
+      }
+
       continue;
     }
 
@@ -999,7 +1033,10 @@ function nextTask(): Task | null {
       const stored = readCache<StoredEntry[]>(key);
       hasOurs ||= (stored?.data ?? []).some((entry) => !entry.excused);
 
-      if (!isFresh(stored, 12 * 60 * 60_000) || lacksStarts(event.id, competitionId)) {
+      // Before the reminder of the deadline more often, so that it knows who is entered.
+      const maxAge = links.length > 0 && closesWithin(event.deadline, closingPushHours + 3) ? 3 : 12;
+
+      if (!isFresh(stored, maxAge * 60 * 60_000) || lacksStarts(event.id, competitionId)) {
         candidates.push({ key, priority: stored ? 10 : 8, run: () => loadEntries(key, event.id, competitionId) });
       }
     }
@@ -1007,15 +1044,13 @@ function nextTask(): Task | null {
     const eventKey = `event:${event.id}`;
     const stored = readCache<StoredEvent>(eventKey);
 
-    if (hasOurs && !isFresh(stored, 24 * 60 * 60_000)) {
+    if ((hasOurs || remindsOf(event)) && !isFresh(stored, 24 * 60 * 60_000)) {
       candidates.push({ key: eventKey, priority: stored ? 10 : 8, run: () => loadEvent(eventKey, event.id) });
     }
   }
 
   // Linked accounts: their member first of all (just linked), then once a
   // day; where they are officials (only with somebody linked).
-  const links = allLinks();
-
   const linkedIdts = new Set(links.map((link) => link.idt));
 
   for (const idt of new Set([...linkedIdts, ...favouriteIdts()])) {
@@ -1289,11 +1324,14 @@ export function getWeekendCompetitions(username?: string | null, date = new Date
     }
   }
   const international = getInternationalEvents((names) => watches(favourites, names));
+  const closing = closingEvents(username, [...(calendar?.data.events ?? []), ...(later?.data.events ?? [])], date);
 
   return {
     calendarUrl: username ? calendarUrl(username) : null,
     canFollow: Boolean(username),
     canWatch,
+    closing,
+    closingText: closingText(closing),
     events,
     favourites: favourites.map((favourite) => {
       const next =
@@ -2081,6 +2119,179 @@ export function getCoupleProfile(username: string | null | undefined, competitor
   };
 }
 
+// --- Entries closing soon, for the linked couples ---
+
+const ageNames = [...new Set(Object.values(ages))].sort((a, b) => b.length - a.length);
+// Who dances in one may (or from January has to) dance in the next one.
+const ageOrder = ["Do 8 let", "Děti-1", "Děti-2", "Junioři-1", "Junioři-2", "Mládež", "Do 21 let", "Dospělí"];
+const shortDisciplines: Record<string, string> = {
+  "10 tanců": "10T",
+  "Latinskoamerické tance": "LAT",
+  "Standardní tance": "STT",
+};
+
+function closesWithin(deadline: string | null | undefined, hours: number, now = Date.now()) {
+  const at = deadline ? Date.parse(deadline) : NaN;
+  return at > now && at - now <= hours * 60 * 60_000;
+}
+
+// categoryLabel() taken apart again: "Junioři-1 D Sólo STT".
+export function labelParts(label: string) {
+  const age = ageNames.find((name) => label === name || label.startsWith(`${name} `)) ?? "";
+  const words = label.slice(age.length).trim().split(" ");
+  const className = /^([A-E]|M|Open|Entry)$/.test(words[0]) ? (words.shift() ?? "") : "";
+  const solo = words[0] === "Sólo";
+
+  return { age, className, discipline: words.slice(solo ? 1 : 0).join(" "), solo };
+}
+
+// The ages the dancer may compete in, from this year's competitions (before
+// the first one from the last one); empty: not known.
+function agesOf(history: StoredHistory, today: string) {
+  const thisYear = history.filter((event) => event.date.startsWith(today.slice(0, 4)));
+  const known = (thisYear.length > 0 ? thisYear : history.slice(0, 1)).flatMap((event) =>
+    event.items.map((item) => labelParts(item.label).age).filter(Boolean),
+  );
+
+  return new Set(
+    known.flatMap((age) => {
+      const index = ageOrder.indexOf(age);
+      return [age, ...(index >= 0 ? ageOrder.slice(index + 1, index + 2) : []), ...(age === "Mládež" ? ["Dospělí"] : [])];
+    }),
+  );
+}
+
+// Is the category for somebody of these ages and classes?
+export function suitsCouple(label: string, ranking: CoupleRanking[], history: StoredHistory, today: string) {
+  const category = labelParts(label);
+  const known = agesOf(history, today);
+
+  // "Junioři" is for both Junioři-1 and Junioři-2.
+  if (category.age && known.size > 0 && ![...known].some((age) => age === category.age || age.startsWith(`${category.age}-`))) {
+    return false;
+  }
+
+  return ranking
+    .filter((item) => !item.partner === category.solo)
+    .some((item) => {
+      const discipline = shortDisciplines[item.discipline] ?? item.discipline;
+      const isBoth = !["LAT", "STT"].includes(category.discipline);
+
+      return (
+        (isBoth || discipline === category.discipline) &&
+        (!category.className || category.className === "Open" || category.className === item.class)
+      );
+    });
+}
+
+function closingEvents(username: string | null | undefined, events: StoredCalendarEvent[], date: Date): ClosingEvent[] {
+  const idt = getLinkedIdt(username);
+  const athlete = idt ? readCache<StoredAthlete>(`athlete:${idt}`)?.data : null;
+
+  if (!idt || !athlete?.found) {
+    return [];
+  }
+
+  const today = pragueNow(date).dateKey;
+  const own = new Set(athlete.competitorIds);
+  const history = readCache<StoredHistory>(`history:${idt}`)?.data ?? [];
+  const all = sortedRanking(athlete).filter((item) => !item.series);
+  // The present couple only, not the former ones.
+  const coupleId = all.find((item) => item.partner)?.competitorId;
+  const ranking = all.filter((item) => !item.partner || item.competitorId === coupleId);
+  const yearAgo = addDays(today, -365);
+
+  // Not for trainers and judges who no longer compete (or never did).
+  if (history.length === 0 && !ranking.some((item) => (item.at ?? "") >= yearAgo)) {
+    return [];
+  }
+
+  return [...new Map(events.map((event) => [event.id, event])).values()]
+    .flatMap((event): ClosingEvent[] => {
+      const stored = readCache<StoredEvent>(`event:${event.id}`)?.data;
+
+      if (!event.deadline || !stored?.categories.length || !closesWithin(event.deadline, closingDays * 24, date.getTime())) {
+        return [];
+      }
+
+      const starts = event.competitionIds.map((id) => readCache<StoredStart[]>(`starts:${event.id}:${id}`)?.data);
+      const entries = starts.flatMap((list) => list ?? []).filter((entry) => own.has(entry.competitorId));
+      const entered = new Set(entries.filter((entry) => !entry.excused).map((entry) => entry.competitionId));
+
+      // Not known yet who is entered, or they have withdrawn.
+      if (starts.includes(undefined) || (entries.length > 0 && entered.size === 0)) {
+        return [];
+      }
+
+      const categories = stored.categories.filter((category) =>
+        entered.size > 0 ? entered.has(category.id) : ranking.length > 0 && suitsCouple(category.label, ranking, history, today),
+      );
+
+      // Nothing for them there. Without a known class they see every one.
+      if (entered.size === 0 && categories.length === 0 && ranking.length > 0) {
+        return [];
+      }
+
+      return [
+        {
+          categories: entered.size > 0 || agesOf(history, today).size > 0 ? [...new Set(categories.map((category) => category.label))] : [],
+          city: stored.city || event.city || "",
+          dateFrom: event.dateFrom,
+          dateTo: event.dateTo,
+          deadline: event.deadline,
+          entered: entered.size > 0,
+          id: event.id,
+          link: `${webBase}/kalendar_akci/event/${event.id}/competition/${event.competitionIds[0]}/soutezici`,
+          title: stored.title || event.title || "Soutěž ČSTS",
+        },
+      ];
+    })
+    .sort((a, b) => Date.parse(a.deadline) - Date.parse(b.deadline) || a.dateFrom.localeCompare(b.dateFrom));
+}
+
+const deadlineDay = new Intl.DateTimeFormat("cs-CZ", { day: "numeric", month: "numeric", timeZone: "Europe/Prague" });
+const deadlineTime = new Intl.DateTimeFormat("cs-CZ", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Prague" });
+
+// "Kometa Series do 6. 1. a 2 další"
+function closingText(closing: ClosingEvent[]) {
+  const [first, ...others] = closing.filter((event) => !event.entered);
+
+  if (!first) {
+    return null;
+  }
+
+  const more = others.length === 0 ? "" : ` a ${others.length} ${others.length < 5 ? "další" : "dalších"}`;
+  return `${first.title} do ${deadlineDay.format(new Date(first.deadline))}${more}`;
+}
+
+// One notification about all that close within two days and the couple is not
+// entered in, each only once.
+async function remindOfClosing(username: string, closing: ClosingEvent[]) {
+  const stateKey = (event: ClosingEvent) => `csts-closing:${event.id}:${username}`;
+  const due = closing.filter((event) => !event.entered && closesWithin(event.deadline, closingPushHours) && !readPushState(stateKey(event)));
+
+  if (due.length === 0) {
+    return;
+  }
+
+  for (const event of due) {
+    writePushState(stateKey(event), new Date().toISOString());
+  }
+
+  const until = (event: ClosingEvent) => `${deadlineDay.format(new Date(event.deadline))} v ${deadlineTime.format(new Date(event.deadline))}`;
+  const [first] = due;
+
+  await sendToUsers([username], {
+    body:
+      due.length === 1
+        ? `Podle ČSTS zatím nemáš přihlášku.${first.categories.length > 0 ? ` Tvoje kategorie: ${first.categories.slice(0, 4).join(", ")}` : ""}`
+        : due.map((event) => `${event.title}: do ${until(event)}`).join("\n"),
+    tag: "csts-closing",
+    title: due.length === 1 ? `Přihlášky na ${first.title} končí ${until(first)}` : `Končí přihlášky na ${due.length} ${due.length < 5 ? "soutěže" : "soutěží"}`,
+    url: "/info#souteze",
+  });
+}
+
 // --- Reminders: entries closing, judging tomorrow ---
 
 const reminderState = globalThis as typeof globalThis & { __cstsRemindersAt?: number };
@@ -2110,6 +2321,8 @@ export async function runCstsReminders() {
     const data = getWeekendCompetitions(username);
     const watched = defaultFollowed(username);
     const watchedNames = getFavourites(username);
+
+    await remindOfClosing(username, data.closing);
 
     // Entries closing within a day, of a competition with the club's
     // couples: who of the account's couples is entered and who is not.
