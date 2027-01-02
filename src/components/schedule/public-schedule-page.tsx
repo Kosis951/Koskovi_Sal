@@ -4,6 +4,7 @@ import { CalendarPlus, CalendarX2, Pencil, Send, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { LoginForm } from "@/components/dashboard/login-form";
 import { useNow } from "@/components/dashboard/use-now";
 import { LessonsSubnav } from "@/components/lessons/lessons-subnav";
 import { ScheduleView, type ScheduleLesson } from "@/components/schedule/schedule-view";
@@ -16,6 +17,7 @@ import {
   swapWishText,
   type LessonOption,
 } from "@/components/schedule/swaps";
+import { WaitlistCard } from "@/components/schedule/waitlist";
 import { TrainerCards } from "@/components/schedule/trainer-card";
 import { AppHeader, type HeaderSession } from "@/components/ui/app-header";
 import { Sheet } from "@/components/ui/sheet";
@@ -33,6 +35,7 @@ import {
   type LessonRequestKinds,
   type ScheduleDay,
 } from "@/lib/public-schedule";
+import type { WaitlistView } from "@/lib/schedule-waitlist";
 import type { ScheduleSwap } from "@/lib/schedule-swaps-db";
 
 const pragueDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Prague" });
@@ -49,6 +52,7 @@ export type ScheduleTab = {
   signup: boolean;
   signupLimit: number | null;
   title: string;
+  waitlist: WaitlistView;
 };
 
 // /rozpis: the visiting trainers' lessons for everyone, without signing in.
@@ -91,6 +95,7 @@ export function PublicSchedulePage({
   const [requestLesson, setRequestLesson] = useState<ScheduleLesson | null>(null);
   // The free time the sign-up is open for.
   const [signUpLesson, setSignUpLesson] = useState<ScheduleLesson | null>(null);
+  const [isSigningIn, setIsSigningIn] = useState(false);
   const [notice, setNotice] = useState("");
   const [warning, setWarning] = useState("");
   // null: as they came with the page.
@@ -115,7 +120,11 @@ export function PublicSchedulePage({
         day.dateKey && row.start && (row.kind === "free" || row.kind === "lesson") && `${day.dateKey} ${row.start}` > `${todayKey} ${nowTime}`,
     ),
   );
-  const freeCount = ahead.filter((row) => row.kind === "free").length;
+  const heldKeys = new Set(tab?.waitlist.held ?? []);
+  const freeCount = days.reduce(
+    (sum, day) => sum + day.rows.filter((row) => row.kind === "free" && ahead.includes(row) && !heldKeys.has(`${day.dateKey}|${row.start}`)).length,
+    0,
+  );
 
   async function logout() {
     await logoutAdmin();
@@ -202,7 +211,7 @@ export function PublicSchedulePage({
                     <p className="mt-0.5 text-sm text-ink-muted">
                       {freeCount > 0
                         ? "U volného času klikni na Zapsat se. Kdo dřív přijde, ten ho má."
-                        : "Když se někdo odepíše, čas se tu objeví jako volný."}
+                        : "Přidej se mezi náhradníky a když se někdo odepíše, nabídneme ti jeho čas."}
                       {tab?.signupLimit ? ` Každý si může zapsat nejvýš ${tab.signupLimit}×.` : ""}
                       {cancelUntil
                         ? todayKey <= cancelUntil
@@ -213,6 +222,17 @@ export function PublicSchedulePage({
                     </p>
                   </div>
                 </div>
+              ) : null}
+              {isSignupOpen && tab && now && ahead.length > 0 && (freeCount === 0 || tab.waitlist.mine) ? (
+                <WaitlistCard
+                  key={`nahradnici-${tab.id}`}
+                  names={signupNames}
+                  onDone={finish}
+                  onSignIn={session ? null : () => setIsSigningIn(true)}
+                  onTake={(offer) => setSignUpLesson({ ...offer, lessonName: "" })}
+                  scheduleId={tab.id}
+                  waitlist={tab.waitlist}
+                />
               ) : null}
               <SwapsCard
                 onChange={(next, message) => {
@@ -229,6 +249,7 @@ export function PublicSchedulePage({
                   return kinds.cancel || kinds.move || canSwap(lesson) || canSignOff(lesson);
                 }}
                 days={days}
+                heldKeys={heldKeys}
                 key={tab?.id}
                 mineKeys={mineKeys}
                 onRequest={canRequest ? setRequestLesson : undefined}
@@ -261,7 +282,9 @@ export function PublicSchedulePage({
             isSignedIn={Boolean(session)}
             key={`${signUpLesson.date}|${signUpLesson.start}`}
             lesson={signUpLesson}
-            names={signupNames}
+            names={
+              tab.waitlist.mine ? [tab.waitlist.mine.name, ...signupNames.filter((name) => name !== tab.waitlist.mine?.name)] : signupNames
+            }
             onDone={(message) => finish(message)}
             onTaken={(message) => finish(message, true)}
             scheduleId={tab.id}
@@ -269,6 +292,10 @@ export function PublicSchedulePage({
             signIn={signIn}
           />
         ) : null}
+      </Sheet>
+
+      <Sheet onClose={() => setIsSigningIn(false)} open={isSigningIn && !session} title="Přihlášení">
+        <LoginForm onLogin={signIn} />
       </Sheet>
 
       <Sheet onClose={() => setRequestLesson(null)} open={requestLesson !== null} title="Zrušit nebo přesunout lekci">

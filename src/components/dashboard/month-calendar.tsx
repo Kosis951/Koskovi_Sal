@@ -6,6 +6,10 @@ import {
   type CalendarDay,
   type CalendarItem,
 } from "@/components/dashboard/calendar-events";
+import type { PersonalItem } from "@/lib/personal-calendar";
+
+// The viewer's own things by day (use-personal-calendar.ts).
+export type MineByDay = ReadonlyMap<string, PersonalItem[]>;
 
 const weekdayLabels = ["Po", "Út", "St", "Čt", "Pá", "So", "Ne"];
 const maxChips = 4;
@@ -31,12 +35,14 @@ const chipClass: Record<CalendarItem["kind"], string> = {
 // Classic month grid. `days` must start on a Monday and cover whole weeks.
 export function MonthCalendar({
   days,
+  mine,
   monthKey,
   onSelectDate,
   selectedDate,
   todayKey,
 }: {
   days: CalendarDay[];
+  mine: MineByDay;
   monthKey: string;
   onSelectDate: (dateKey: string) => void;
   selectedDate: string;
@@ -68,6 +74,9 @@ export function MonthCalendar({
           const items = day.items
             .filter((item) => item.kind !== "cleanup")
             .sort((left, right) => left.start - right.start);
+          const own = mine.get(day.dateKey) ?? [];
+          const shownOwn = own.slice(0, 2);
+          const itemLimit = maxChips - shownOwn.length;
 
           return (
             <button
@@ -90,7 +99,8 @@ export function MonthCalendar({
                 {day.date.getDate()}
               </span>
               <span className="flex flex-wrap justify-center gap-0.5 sm:hidden">
-                {items.slice(0, 4).map((item) => (
+                {own.length > 0 ? <span className="h-1.5 w-1.5 rounded-full bg-accent" /> : null}
+                {items.slice(0, own.length > 0 ? 3 : 4).map((item) => (
                   <span
                     className={`h-1.5 w-1.5 rounded-full ${itemDotClass[item.kind]}`}
                     key={item.id}
@@ -98,7 +108,17 @@ export function MonthCalendar({
                 ))}
               </span>
               <span className="hidden flex-col gap-0.5 sm:flex">
-                {items.slice(0, maxChips).map((item) => (
+                {shownOwn.map((item) => (
+                  <span
+                    className="truncate rounded bg-accent px-1 py-0.5 text-[11px] font-semibold leading-tight text-white xl:px-1.5 xl:text-xs"
+                    key={item.id}
+                    title={item.title}
+                  >
+                    {item.start ? `${item.start} ` : ""}
+                    {item.title}
+                  </span>
+                ))}
+                {items.slice(0, itemLimit).map((item) => (
                   // The time range is never shortened; only the title gives way.
                   <span
                     className={`flex min-w-0 items-baseline gap-1 rounded px-1 py-0.5 text-[11px] leading-tight xl:px-1.5 xl:text-xs ${chipClass[item.kind]}`}
@@ -111,9 +131,9 @@ export function MonthCalendar({
                     <span className="min-w-0 truncate">{item.title}</span>
                   </span>
                 ))}
-                {items.length > maxChips ? (
+                {items.length + own.length > itemLimit + shownOwn.length ? (
                   <span className="px-1 text-[11px] text-ink-muted">
-                    +{items.length - maxChips} další
+                    +{Math.max(0, items.length - itemLimit) + own.length - shownOwn.length} další
                   </span>
                 ) : null}
               </span>
@@ -128,11 +148,13 @@ export function MonthCalendar({
 // Week strip for phones: pick a day, see its agenda below.
 export function DayStrip({
   days,
+  mine,
   onSelectDate,
   selectedDate,
   todayKey,
 }: {
   days: CalendarDay[];
+  mine: MineByDay;
   onSelectDate: (dateKey: string) => void;
   selectedDate: string;
   todayKey: string;
@@ -169,6 +191,7 @@ export function DayStrip({
               {day.date.getDate()}
             </span>
             <span className="flex h-1.5 gap-0.5">
+              {mine.has(day.dateKey) ? <span className={`h-1.5 w-1.5 rounded-full ${isSelected ? "bg-on-brand" : "bg-accent"}`} /> : null}
               {items.slice(0, 3).map((item) => (
                 <span
                   className={`h-1.5 w-1.5 rounded-full ${
@@ -185,8 +208,9 @@ export function DayStrip({
   );
 }
 
-export function CalendarLegend() {
+export function CalendarLegend({ hasMine }: { hasMine: boolean }) {
   const entries: Array<{ className: string; label: string }> = [
+    ...(hasMine ? [{ className: "border-accent bg-accent", label: "Moje" }] : []),
     { className: "border-training-line bg-training", label: "Trénink" },
     { className: "border-event-line bg-event", label: "Akce" },
     { className: "border-busy-line bg-busy", label: "Obsazeno" },

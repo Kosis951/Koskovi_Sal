@@ -17,7 +17,7 @@ export type Database = {
   transaction: <T extends (...args: never[]) => unknown>(fn: T) => T & { immediate: T };
 };
 
-const schemaVersion = 58;
+const schemaVersion = 59;
 
 // Regular trainings that existed before they became editable. `weekday` is
 // ISO (1 = Monday … 7 = Sunday); `alternate_title` is used every other week.
@@ -521,6 +521,67 @@ function migrate(db: Database) {
           sent INTEGER NOT NULL,
           reason TEXT
         );
+      `);
+    }
+
+    // When those interested in lessons can come (announcements-db.ts), who waits
+    // for a free time of the visiting trainer (schedule-waitlist.ts), how many
+    // lessons are paid (schedule-payments.ts), who comes to a training
+    // (attendance-db.ts), and events people add to their calendar: one event,
+    // and the people who go (calendar-events-db.ts).
+    if (version < 59) {
+      db.exec(`
+        ALTER TABLE announcement_votes ADD COLUMN times TEXT;
+        ALTER TABLE public_schedule ADD COLUMN lesson_price INTEGER;
+        CREATE TABLE schedule_waitlist (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          schedule_id INTEGER NOT NULL,
+          account TEXT NOT NULL,
+          name TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          offer_date TEXT,
+          offer_start TEXT,
+          offer_until TEXT,
+          UNIQUE (schedule_id, account)
+        );
+        CREATE TABLE schedule_payments (
+          schedule_id INTEGER NOT NULL,
+          name_key TEXT NOT NULL,
+          paid INTEGER NOT NULL,
+          updated_at TEXT NOT NULL,
+          updated_by TEXT NOT NULL,
+          PRIMARY KEY (schedule_id, name_key)
+        );
+        CREATE TABLE training_attendance (
+          booking_id TEXT NOT NULL,
+          account TEXT NOT NULL,
+          date TEXT NOT NULL,
+          coming INTEGER NOT NULL,
+          updated_at TEXT NOT NULL,
+          PRIMARY KEY (booking_id, account)
+        );
+        CREATE INDEX training_attendance_date ON training_attendance (date);
+        CREATE TABLE calendar_events (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          source TEXT UNIQUE,
+          title TEXT NOT NULL,
+          place TEXT NOT NULL DEFAULT '',
+          date_from TEXT NOT NULL,
+          date_to TEXT NOT NULL,
+          start TEXT,
+          "end" TEXT,
+          link TEXT,
+          created_by TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX calendar_events_dates ON calendar_events (date_to);
+        CREATE TABLE calendar_event_people (
+          event_id INTEGER NOT NULL REFERENCES calendar_events(id) ON DELETE CASCADE,
+          account TEXT NOT NULL,
+          added_at TEXT NOT NULL,
+          PRIMARY KEY (event_id, account)
+        );
+        CREATE INDEX calendar_event_people_account ON calendar_event_people (account);
       `);
     }
 

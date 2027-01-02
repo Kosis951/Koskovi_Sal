@@ -41,7 +41,9 @@ import {
   maxAnnouncementTitleLength,
   defaultLinkLabel,
   defaultPollLessons,
+  dayParts,
   lessonsText,
+  maxPollDays,
   maxLinkLabelLength,
   maxLinkLength,
   maxPollLessons,
@@ -55,6 +57,7 @@ import {
   type AnnouncementPoll,
   type AnnouncementTrainer,
   type InfoOverview,
+  timesText,
 } from "@/lib/announcements";
 import type { CampTeaching, CampTimetableLink } from "@/lib/camps";
 
@@ -110,6 +113,8 @@ type Draft = {
   // Whose lessons it opens (the account; empty: the trainers).
   trainer: string;
 };
+
+const pollDay = new Intl.DateTimeFormat("cs-CZ", { day: "numeric", month: "numeric", weekday: "short" });
 
 const emptyDraft: Draft = {
   audience: "all",
@@ -261,7 +266,7 @@ export function InfoPage({
                               setDraft({
                                 ...item,
                                 link: item.link ?? emptyDraft.link,
-                                poll: item.poll?.lessons ? { lessons: item.poll.lessons } : (item.poll?.options ?? null),
+                                poll: item.poll?.lessons ? { days: item.poll.days, lessons: item.poll.lessons } : (item.poll?.options ?? null),
                                 push: false,
                                 trainer: item.trainer?.trainer ?? "",
                               })
@@ -734,6 +739,7 @@ function PollBlock({ id, initial, isSignedIn }: { id: string; initial: Announcem
   }
 
   const vote = (choice: number | null) => send(`/api/info/${id}/hlas`, { choice: poll.mine === choice ? null : choice });
+  const setTimes = (times: string[]) => send(`/api/info/${id}/hlas`, { choice: poll.mine, times });
   // Those who write the announcements stop the vote or open it again.
   const closeButton = poll.voters ? (
     <button
@@ -753,6 +759,7 @@ function PollBlock({ id, initial, isSignedIn }: { id: string; initial: Announcem
         error={error}
         isSending={isSending}
         isSignedIn={isSignedIn}
+        onTimes={(times) => void setTimes(times)}
         onVote={(choice) => void vote(choice)}
         poll={poll}
       />
@@ -827,6 +834,7 @@ function LessonsPoll({
   error,
   isSending,
   isSignedIn,
+  onTimes,
   onVote,
   poll,
 }: {
@@ -834,6 +842,7 @@ function LessonsPoll({
   error: string;
   isSending: boolean;
   isSignedIn: boolean;
+  onTimes: (times: string[]) => void;
   onVote: (choice: number | null) => void;
   poll: AnnouncementPoll;
 }) {
@@ -896,6 +905,14 @@ function LessonsPoll({
           </button>
         </div>
       )}
+      {mine > 0 && poll.days?.length ? (
+        <LessonTimes
+          days={poll.days}
+          isDisabled={isSending || Boolean(poll.closed)}
+          onChange={onTimes}
+          times={poll.myTimes ?? []}
+        />
+      ) : null}
       <p className="text-xs text-ink-soft">
         {!isSignedIn && !poll.closed
           ? "Zájem můžeš dát po přihlášení."
@@ -917,7 +934,10 @@ function LessonsPoll({
               .sort((a, b) => b.choice - a.choice || a.name.localeCompare(b.name, "cs"))
               .map((voter) => (
                 <li className="flex justify-between gap-3 text-ink-muted" key={voter.name}>
-                  <span className="text-ink">{voter.name}</span>
+                  <span className="text-ink">
+                    {voter.name}
+                    {voter.times?.length ? <span className="block text-xs text-ink-muted">může {timesText(voter.times)}</span> : null}
+                  </span>
                   <span className="font-semibold">{lessonsText(voter.choice + 1)}</span>
                 </li>
               ))}
@@ -929,10 +949,100 @@ function LessonsPoll({
   );
 }
 
+// When one can come: a tap on a part of a day adds it or takes it out; none
+// picked means any time.
+function LessonTimes({
+  days,
+  isDisabled,
+  onChange,
+  times,
+}: {
+  days: string[];
+  isDisabled: boolean;
+  onChange: (times: string[]) => void;
+  times: string[];
+}) {
+  return (
+    <div className="grid gap-1.5 border-t border-line pt-2">
+      <p className="text-sm font-semibold text-ink">Kdy můžu</p>
+      {days.map((day) => (
+        <div className="flex flex-wrap items-center gap-2" key={day}>
+          <span className="w-20 text-sm text-ink">{pollDay.format(new Date(`${day}T12:00:00`))}</span>
+          {dayParts.map((part) => {
+            const time = `${day}:${part.value}`;
+            const isOn = times.includes(time);
+
+            return (
+              <button
+                aria-pressed={isOn}
+                className={`${chipClass(isOn)} disabled:opacity-60`}
+                disabled={isDisabled}
+                key={time}
+                onClick={() => onChange(isOn ? times.filter((item) => item !== time) : [...times, time])}
+                type="button"
+              >
+                {part.label}
+              </button>
+            );
+          })}
+        </div>
+      ))}
+      <p className="text-xs text-ink-soft">
+        {times.length === 0 ? "Nic nevybráno: můžeš kdykoli." : "Lekci ti dáme jen v době, kterou máš vybranou."}
+      </p>
+    </div>
+  );
+}
+
+// The days the trainer comes, for „Kdy můžu“.
+function PollDays({ days, onChange }: { days: string[]; onChange: (days: string[]) => void }) {
+  return (
+    <div className="grid gap-2">
+      <label className="flex flex-wrap items-center gap-2 text-sm text-ink">
+        Dny, kdy trenér učí
+        <input
+          className="field-input min-h-10 w-44"
+          disabled={days.length >= maxPollDays}
+          onChange={(event) => {
+            const day = event.target.value;
+
+            // Typing a year goes through years like 0002.
+            if (day >= "2020" && !days.includes(day)) {
+              onChange([...days, day].sort());
+            }
+          }}
+          type="date"
+          value=""
+        />
+      </label>
+      {days.length > 0 ? (
+        <div className="flex flex-wrap gap-1.5">
+          {days.map((day) => (
+            <button
+              aria-label={`Odebrat den ${pollDay.format(new Date(`${day}T12:00:00`))}`}
+              className={chipClass(true)}
+              key={day}
+              onClick={() => onChange(days.filter((item) => item !== day))}
+              type="button"
+            >
+              {pollDay.format(new Date(`${day}T12:00:00`))}
+              <X className="ml-1.5" size={14} />
+            </button>
+          ))}
+        </div>
+      ) : null}
+      <p className="text-xs text-ink-muted">
+        Lidi si u nich vyberou, jestli můžou dopoledne nebo odpoledne, a Doplnit zájemce v rozpisu se toho drží. Bez dnů se na to neptáme.
+      </p>
+    </div>
+  );
+}
+
 // Whether the announcement has a vote, and its options (a preset, own ones or
 // interest in lessons).
 function PollField({ onChange, value }: { onChange: (value: PollSpec | null) => void; value: PollSpec | null }) {
   const lessons = value && !Array.isArray(value) ? value.lessons : null;
+  const days = value && !Array.isArray(value) ? (value.days ?? []) : [];
   const preset = Array.isArray(value) ? pollPresets.findIndex((item) => item.join("|") === value.join("|")) : -1;
   const [isOwn, setIsOwn] = useState(Array.isArray(value) && preset === -1);
 
@@ -959,7 +1069,7 @@ function PollField({ onChange, value }: { onChange: (value: PollSpec | null) => 
           className={chipClass(lessons !== null)}
           onClick={() => {
             setIsOwn(false);
-            onChange({ lessons: lessons ?? defaultPollLessons });
+            onChange({ days, lessons: lessons ?? defaultPollLessons });
           }}
           type="button"
         >
@@ -996,7 +1106,7 @@ function PollField({ onChange, value }: { onChange: (value: PollSpec | null) => 
           Nejvýš lekcí na člověka
           <select
             className="field-input min-h-10 w-24"
-            onChange={(event) => onChange({ lessons: Number(event.target.value) })}
+            onChange={(event) => onChange({ days, lessons: Number(event.target.value) })}
             value={lessons}
           >
             {Array.from({ length: maxPollLessons }, (_, index) => index + 1).map((count) => (
@@ -1007,6 +1117,7 @@ function PollField({ onChange, value }: { onChange: (value: PollSpec | null) => 
           </select>
         </label>
       ) : null}
+      {lessons !== null ? <PollDays days={days} onChange={(next) => onChange({ days: next, lessons })} /> : null}
       {isOwn && Array.isArray(value) ? (
         <div className="grid gap-2">
           {value.map((option, index) => (

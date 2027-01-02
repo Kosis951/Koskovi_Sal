@@ -1,4 +1,5 @@
 import { Bell, CalendarClock, CalendarPlus, ChevronDown, ExternalLink, Gavel, Globe, Medal, Star, Trophy } from "lucide-react";
+import { CalendarGoing } from "@/components/info/calendar-going";
 import { CstsLink } from "@/components/info/csts-link";
 import { FollowCouples } from "@/components/info/follow-couples";
 import { SendToTrainer } from "@/components/info/send-to-trainer";
@@ -208,6 +209,11 @@ export function CompetitionsSection({ data }: { data: WeekendCompetitions }) {
               </ul>
             </details>
           ) : null}
+          {data.canFollow ? (
+            <div className="border-t border-line px-3.5 py-2.5">
+              <CalendarGoing event={event} key={`${event.going?.mine}-${event.going?.people.length}`} />
+            </div>
+          ) : null}
         </article>
       ))}
       {upcoming.length > 0 ? (
@@ -286,6 +292,11 @@ function UpcomingCard({ canFollow, event, favourites }: { canFollow: boolean; ev
       </summary>
       <ul className="divide-y divide-line border-t border-line">
         <FollowCouples canFollow={canFollow} event={event} favourites={favourites} />
+        {canFollow ? (
+          <li className="px-3.5 py-2.5">
+            <CalendarGoing event={event} key={`${event.going?.mine}-${event.going?.people.length}`} />
+          </li>
+        ) : null}
         <li className="px-3.5 py-2.5">
           <a className="inline-flex items-center gap-1.5 text-sm font-semibold text-accent" href={event.link} rel="noreferrer" target="_blank">
             Seznam přihlášených na webu ČSTS <ExternalLink size={14} />

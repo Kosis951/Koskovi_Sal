@@ -52,12 +52,7 @@ export async function POST(request: NextRequest) {
 
   if (result.added === 0) {
     return NextResponse.json(
-      {
-        message:
-          result.missing.length === 0
-            ? "Všichni zájemci už v rozpisu svoje lekce mají."
-            : "V rozpisu není žádný volný čas. Nejdřív je vypiš tlačítkem pro volné časy.",
-      },
+      { message: interestMessage(result) },
       { status: 409 },
     );
   }

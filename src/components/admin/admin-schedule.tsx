@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useAdminAccess } from "@/components/admin/admin-layout";
 import { ScheduleRequests, ScheduleWhatsApp } from "@/components/admin/admin-schedule-messages";
 import { ScheduleInterest } from "@/components/admin/schedule-interest";
+import { SchedulePayments } from "@/components/admin/schedule-payments";
 import { ScheduleSlots } from "@/components/admin/schedule-slots";
 import { ScheduleView } from "@/components/schedule/schedule-view";
 import { buttonPrimary, buttonSecondary, chipClass, noticeTone } from "@/components/ui/styles";
@@ -450,6 +451,7 @@ export function AdminSchedule() {
         )}
       </section>
     </div>
+    {selected ? <SchedulePayments body={selected.body} key={`platby-${selected.id}`} scheduleId={selected.id} /> : null}
     <ScheduleWhatsApp days={days} published={published} title={title} />
     </div>
   );

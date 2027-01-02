@@ -1,6 +1,8 @@
+import { getSharedEvents } from "@/lib/calendar-events-db";
+import { can } from "@/lib/permissions";
 import { getDb } from "@/lib/db";
 import { randomBytes } from "node:crypto";
-import { normalizeUsername } from "@/lib/auth";
+import { getPermissions, normalizeUsername } from "@/lib/auth";
 import { type CompetitionActivityPush, readPushState, sendToTopic, sendToUsers, writePushState } from "@/lib/push";
 import { getRelayUrl, sendThroughRelay } from "@/lib/push-relay";
 import { addEntry, getChosenTrainers, getOwnCouple } from "@/lib/diary-db";
@@ -203,6 +205,9 @@ export type WeekendEvent = {
   couples: Array<{ categories: string[]; id: number; names: string }>;
   dateFrom: string;
   dateTo: string;
+  // In the club's shared calendar (calendar-events-db.ts): who goes; null:
+  // nobody added it yet. Only for the signed-in.
+  going?: { eventId: number; mine: boolean; people: string[] } | null;
   // When entries close (ISO), while they are still open.
   deadline: string | null;
   id: number;
@@ -1273,6 +1278,16 @@ export function getWeekendCompetitions(username?: string | null, date = new Date
 
   const all = [...events, ...upcoming];
   const favourites = getFavourites(username);
+
+  // People here only for a camp do not see who from the club goes where.
+  if (username && can.seeNews({ permissions: getPermissions(username) })) {
+    const shared = new Map(getSharedEvents(username, from).map((event) => [event.source, event]));
+
+    for (const event of all) {
+      const added = shared.get(`csts:${event.id}`);
+      event.going = added ? { eventId: added.id, mine: added.mine, people: added.people } : null;
+    }
+  }
   const international = getInternationalEvents((names) => watches(favourites, names));
 
   return {
@@ -2163,7 +2178,8 @@ export async function runCstsReminders() {
 
 // --- The account's calendar (iCalendar, subscribed to by a secret link) ---
 
-function calendarUrl(username: string) {
+// The account's secret for its calendars; `calendarOwner` is the other way.
+export function calendarToken(username: string) {
   const key = normalizeUsername(username);
   const row = getDb().prepare("SELECT token FROM csts_calendars WHERE username = ?").get(key) as { token: string } | undefined;
   const token = row?.token ?? randomBytes(18).toString("base64url");
@@ -2172,11 +2188,42 @@ function calendarUrl(username: string) {
     getDb().prepare("INSERT INTO csts_calendars (username, token, created_at) VALUES (?, ?, ?)").run(key, token, new Date().toISOString());
   }
 
-  const base = (process.env.PUBLIC_WEB_URL ?? "https://sal.tkkoskovi.cz").replace(/\/$/, "");
-  return `${base}/api/souteze/kalendar/${token}`;
+  return token;
 }
 
-function icsText(value: string) {
+export function calendarOwner(token: string) {
+  const row = getDb().prepare("SELECT username FROM csts_calendars WHERE token = ?").get(token) as { username: string } | undefined;
+
+  return row?.username ?? null;
+}
+
+export function calendarBase() {
+  return (process.env.PUBLIC_WEB_URL ?? "https://sal.tkkoskovi.cz").replace(/\/$/, "");
+}
+
+const calendarUrl = (username: string) => `${calendarBase()}/api/souteze/kalendar/${calendarToken(username)}`;
+
+// Where the account dances itself and where it judges, for its calendar.
+export function ownCompetitions(username: string) {
+  const data = getWeekendCompetitions(username);
+  const own = ownCompetitorIds(username);
+
+  return {
+    competitions: [...data.events, ...data.upcoming].flatMap((event) => {
+      const couples = event.couples.filter((couple) => own.has(couple.id));
+      return couples.length > 0 ? [{ couples, event }] : [];
+    }),
+    judging: data.judging,
+  };
+}
+
+export function allCompetitions() {
+  const data = getWeekendCompetitions();
+
+  return new Map([...data.events, ...data.upcoming].map((event) => [event.id, event]));
+}
+
+export function icsText(value: string) {
   return value.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n");
 }
 

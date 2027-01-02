@@ -1,6 +1,8 @@
 import { getDb } from "@/lib/db";
 import { parseSchedule, type ScheduleDay } from "@/lib/public-schedule";
+import { deletePaymentsOf } from "@/lib/schedule-payments-db";
 import { deleteSignupsOf } from "@/lib/schedule-signups-db";
+import { deleteWaitlistOf } from "@/lib/schedule-waitlist-db";
 
 // The visiting trainers' schedules (see public-schedule.ts for their text
 // format). There can be more of them at once, each with its own trainer.
@@ -201,6 +203,8 @@ export function saveScheduleBody(id: number, body: string) {
 
 export function deletePublicSchedule(id: number) {
   deleteSignupsOf(id);
+  deletePaymentsOf(id);
+  deleteWaitlistOf(id);
 
   return getDb().prepare("DELETE FROM public_schedule WHERE id = ?").run(id).changes > 0;
 }

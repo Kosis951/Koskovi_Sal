@@ -337,6 +337,30 @@ export function getTrainerCalendar(
   };
 }
 
+// The account's confirmed lessons with the club's trainers from that day on: as
+// a dancer, a partner's ones and, as a trainer, those they give.
+export function getCalendarLessons(username: string, partner: string | undefined, fromDate: string) {
+  const own = normalizeUsername(username);
+  const keys = [own, ...(partner ? [normalizeUsername(partner)] : [])];
+  const names = createNameLookup();
+  const rows = getDb()
+    .prepare("SELECT * FROM trainer_lessons WHERE status = 'confirmed' AND date >= ? ORDER BY date, start")
+    .all(fromDate) as Array<LessonRow & { trainer: string }>;
+
+  return rows.flatMap((row) => {
+    const lesson = rowToLesson(row);
+    const isGiven = normalizeUsername(row.trainer) === own;
+
+    if (!isGiven && !keys.some((key) => isRequestedBy(lesson, key))) {
+      return [];
+    }
+
+    const who = [lesson.guest ?? names.name(lesson.requester), lesson.partner].filter(Boolean).join(" a ");
+
+    return [{ date: lesson.date, end: lesson.end, id: lesson.id, isGiven, start: lesson.start, trainer: names.name(row.trainer), trainerAccount: row.trainer, who }];
+  });
+}
+
 export function addTrainerWindow(trainer: string, input: TrainerWindowInput) {
   const trainerKey = normalizeUsername(trainer);
   const db = getDb();

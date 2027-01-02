@@ -8,6 +8,7 @@ import { getPublicSchedules } from "@/lib/public-schedule-db";
 import { myLessonKeys } from "@/lib/my-lessons";
 import { getPendingLessonKeys } from "@/lib/schedule-requests-db";
 import { signOffKeys, signupNames, visibleSchedule } from "@/lib/schedule-signup";
+import { waitlistView } from "@/lib/schedule-waitlist";
 import { getSwapsFor } from "@/lib/schedule-swaps-db";
 
 export const dynamic = "force-dynamic";
@@ -39,6 +40,7 @@ export default async function RozpisPage() {
       signup: schedule.signup,
       signupLimit: schedule.signupLimit,
       title: schedule.title,
+      waitlist: waitlistView(schedule, access?.username),
     };
   });
   const published = all.filter((schedule) => schedule.published);

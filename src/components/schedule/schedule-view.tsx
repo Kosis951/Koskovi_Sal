@@ -30,10 +30,11 @@ function toDateKey(date: Date) {
 // `canRequest` allows) get a cross for asking to cancel or move them;
 // `pendingKeys` (lessonKey) are the ones already asked about. With `onSignUp`
 // the free times still ahead can be taken; `mineKeys` (placeKey) are the
-// viewer's own lessons.
+// viewer's own lessons and `heldKeys` the free times offered to somebody waiting.
 export function ScheduleView({
   canRequest,
   days,
+  heldKeys,
   mineKeys,
   onRequest,
   onSignUp,
@@ -41,6 +42,7 @@ export function ScheduleView({
 }: {
   canRequest?: (lesson: ScheduleLesson) => boolean;
   days: ScheduleDay[];
+  heldKeys?: ReadonlySet<string>;
   mineKeys?: ReadonlySet<string>;
   onRequest?: (lesson: ScheduleLesson) => void;
   onSignUp?: (lesson: ScheduleLesson) => void;
@@ -149,7 +151,11 @@ export function ScheduleView({
                     <Row
                       action={
                         !onRequest && !onSignUp ? undefined : isPast || !now ? null : free ? (
-                          onSignUp && (!isToday || toMinutes(free.start) > nowMinutes) ? (
+                          heldKeys?.has(placeKey(free)) ? (
+                            <span className="whitespace-nowrap rounded-full bg-cleanup px-2 py-0.5 text-[11px] font-semibold text-cleanup-ink">
+                              čeká na náhradníka
+                            </span>
+                          ) : onSignUp && (!isToday || toMinutes(free.start) > nowMinutes) ? (
                             <button
                               aria-label={`Zapsat se ${free.start}–${free.end}`}
                               className="inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-full bg-accent px-3 text-xs font-semibold text-white transition hover:bg-accent-hover"

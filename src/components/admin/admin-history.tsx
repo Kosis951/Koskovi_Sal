@@ -60,6 +60,8 @@ const actionLabels: Record<string, { className: string; label: string }> = {
   "info.delete": { className: "bg-busy text-busy-ink", label: "smazal oznámení" },
   "info.notify": { className: "bg-subtle text-ink-muted", label: "rozeslal oznámení" },
   "info.update": { className: "bg-training text-training-ink", label: "upravil oznámení" },
+  "schedule.paid": { className: "bg-event text-event-ink", label: "zapsal platbu lekcí" },
+  "schedule.price": { className: "bg-training text-training-ink", label: "změnil cenu lekce" },
   "schedule.signoff": { className: "bg-busy text-busy-ink", label: "se odepsal z lekce" },
   "schedule.signup": { className: "bg-event text-event-ink", label: "se zapsal na lekci" },
   "training.create": { className: "bg-event text-event-ink", label: "přidal trénink" },

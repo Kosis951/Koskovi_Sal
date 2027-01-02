@@ -10,6 +10,7 @@ import {
   type CalendarDay,
   type CalendarItem,
 } from "@/components/dashboard/calendar-events";
+import type { MineByDay } from "@/components/dashboard/month-calendar";
 
 // The column height (.time-grid-column in globals.css) follows the window.
 const snapMinutes = 30;
@@ -32,6 +33,7 @@ export const itemKindClass: Record<CalendarItem["kind"], string> = {
 export function TimeGridCalendar({
   canAdd,
   days,
+  mine,
   nowMinutes,
   onPickTime,
   onSelectDate,
@@ -41,6 +43,7 @@ export function TimeGridCalendar({
 }: {
   canAdd: boolean;
   days: CalendarDay[];
+  mine: MineByDay;
   nowMinutes: number | null;
   onPickTime: (dateKey: string, minutes: number) => void;
   onSelectDate: (dateKey: string) => void;
@@ -120,6 +123,28 @@ export function TimeGridCalendar({
           );
         })}
       </div>
+
+      {days.some((day) => mine.has(day.dateKey)) ? (
+        <div className="grid border-b border-line" style={{ gridTemplateColumns: columns }}>
+          <span className="self-center pr-2 text-right text-[11px] font-semibold text-accent">Moje</span>
+          {days.map((day) => (
+            <div className="grid min-w-0 content-start gap-0.5 border-l border-line p-1" key={day.dateKey}>
+              {(mine.get(day.dateKey) ?? []).map((item) => (
+                <button
+                  className="truncate rounded bg-accent px-1.5 py-0.5 text-left text-xs font-semibold text-white"
+                  key={item.id}
+                  onClick={() => onSelectDate(day.dateKey)}
+                  title={`${item.start ? `${item.start}–${item.end} ` : ""}${item.title}`}
+                  type="button"
+                >
+                  {item.start ? `${item.start} ` : ""}
+                  {item.title}
+                </button>
+              ))}
+            </div>
+          ))}
+        </div>
+      ) : null}
 
       <div className="grid" style={{ gridTemplateColumns: columns }}>
         <div className="time-grid-column relative">

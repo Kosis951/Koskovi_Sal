@@ -50,6 +50,10 @@ export type AnnouncementPoll = {
   // want, up to this. The options are then "1 lekce" … (index + 1 lessons), so
   // an app that does not know this shows a plain vote.
   lessons?: number;
+  // With `lessons`: the days the trainer comes, and when the viewer said they
+  // can (empty: any time).
+  days?: string[];
+  myTimes?: string[];
   // All the lessons wanted together (with `lessons`).
   totalLessons?: number;
   // The viewer's own answer (index into options), if any.
@@ -61,7 +65,7 @@ export type AnnouncementPoll = {
   // …and the name of the viewer's partner, whom the answer counts for too.
   partner?: string;
   // Who answered what: only for those who write the announcements.
-  voters?: Array<{ choice: number; name: string }>;
+  voters?: Array<{ choice: number; name: string; times?: string[] }>;
 };
 
 export const maxPollOptions = 6;
@@ -69,7 +73,41 @@ export const maxPollLessons = 10;
 export const defaultPollLessons = 4;
 
 // What the announcement's vote is: own options, or interest in lessons.
-export type PollSpec = string[] | { lessons: number };
+// `days`: the days the trainer comes (date keys), so that people can say when
+// they can.
+export type PollSpec = string[] | { days?: string[]; lessons: number };
+
+// Parts of a day somebody can come in: "2027-01-15:am" (until noon), ":pm".
+export const dayParts = [
+  { label: "dopoledne", value: "am" },
+  { label: "odpoledne", value: "pm" },
+] as const;
+export const maxPollDays = 14;
+
+const isDate = (value: unknown): value is string =>
+  typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T12:00:00Z`));
+
+// What is sent as the times one can come: only those of the poll's days, in
+// order; none or all of them mean any time.
+export function parsePollTimes(value: unknown, days: string[]) {
+  const all = days.flatMap((day) => dayParts.map((part) => `${day}:${part.value}`));
+  const times = Array.isArray(value) ? all.filter((time) => value.includes(time)) : [];
+
+  return times.length === all.length ? [] : times;
+}
+
+const timesDay = new Intl.DateTimeFormat("cs-CZ", { day: "numeric", month: "numeric", timeZone: "UTC", weekday: "short" });
+
+// "pá 15. 1. dopoledne, so 16. 1."
+export function timesText(times: string[]) {
+  return [...new Set(times.map((time) => time.slice(0, 10)))]
+    .map((day) => {
+      const parts = dayParts.filter((part) => times.includes(`${day}:${part.value}`));
+
+      return `${timesDay.format(new Date(`${day}T12:00:00Z`))}${parts.length === 1 ? ` ${parts[0].label}` : ""}`;
+    })
+    .join(", ");
+}
 
 // "1 lekce", "2 lekce", "5 lekcí"
 export function lessonsText(count: number) {
@@ -100,7 +138,17 @@ export function parsePollOptions(value: unknown): PollSpec | null | string {
       return `Počet lekcí může být 1 až ${maxPollLessons}.`;
     }
 
-    return { lessons };
+    const days = (value as { days?: unknown }).days;
+
+    if (days === undefined || days === null || (Array.isArray(days) && days.length === 0)) {
+      return { lessons };
+    }
+
+    if (!Array.isArray(days) || !days.every(isDate) || new Set(days).size > maxPollDays) {
+      return `Vyber dny, kdy trenér učí, nejvýš ${maxPollDays}.`;
+    }
+
+    return { days: [...new Set(days)].sort(), lessons };
   }
 
   if (!Array.isArray(value)) {

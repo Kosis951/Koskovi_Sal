@@ -19,6 +19,8 @@ import {
 } from "@/lib/push";
 import { getRelayUrl } from "@/lib/push-relay";
 import { closedTitle, isClosedBooking, type Booking } from "@/lib/schedule";
+import { pruneAttendance } from "@/lib/attendance-db";
+import { runWaitlists } from "@/lib/schedule-waitlist";
 import { getSignupAccounts } from "@/lib/schedule-signups-db";
 
 // When the morning summary goes out, and after which hour changes to today
@@ -84,6 +86,12 @@ export function queuePushCheck() {
 
 async function checkNow() {
   const now = getPragueNow();
+
+  await runWaitlists();
+
+  if (now.minutes === 3 * 60) {
+    pruneAttendance(now.dateKey);
+  }
 
   if (getRelayUrl()) {
     await checkLessons(now);

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireSession } from "@/lib/api-auth";
 import { logAdminAction } from "@/lib/audit-log";
 import { signOff, signUp } from "@/lib/schedule-signup";
+import { runWaitlist } from "@/lib/schedule-waitlist";
 import { isRateLimited } from "@/lib/simple-rate-limit";
 
 export const dynamic = "force-dynamic";
@@ -50,6 +51,11 @@ async function change(request: NextRequest, action: "schedule.signoff" | "schedu
 
   if ("error" in result) {
     return NextResponse.json({ message: result.error }, { status: result.status });
+  }
+
+  // The time goes to whoever waits for it.
+  if (action === "schedule.signoff") {
+    await runWaitlist(id);
   }
 
   logAdminAction(username, action, `${result.name} · ${result.title}`, place);

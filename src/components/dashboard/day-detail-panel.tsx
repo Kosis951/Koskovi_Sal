@@ -6,6 +6,8 @@ import {
   type DayAvailabilitySegment,
 } from "@/components/booking-dashboard-utils";
 import { BookingKindPicker, isMovableBooking } from "@/components/dashboard/booking-kind-picker";
+import { TrainingAttendance } from "@/components/dashboard/training-attendance";
+import type { PersonalCalendar } from "@/components/dashboard/use-personal-calendar";
 import type { BookingActions } from "@/components/dashboard/use-booking-actions";
 import { buttonSecondary, eyebrow, noticeTone } from "@/components/ui/styles";
 import type { RecurringCancellationNotice } from "@/lib/bookings-db";
@@ -44,6 +46,7 @@ export function DayDetailPanel({
   onAddBooking,
   onExpandedBookingChange,
   onRequestCleanup,
+  personal,
   segments,
   selectedDate,
 }: {
@@ -61,6 +64,8 @@ export function DayDetailPanel({
   onAddBooking: () => void;
   onExpandedBookingChange: (bookingId: string) => void;
   onRequestCleanup: (booking: Booking) => void;
+  // Who comes to the trainings.
+  personal: PersonalCalendar;
   segments: DayAvailabilitySegment[];
   selectedDate: string;
 }) {
@@ -115,6 +120,13 @@ export function DayDetailPanel({
                   </p>
                   {segment.description ? (
                     <p className="truncate text-xs text-ink-muted">{segment.description}</p>
+                  ) : null}
+                  {isBooked && isRecurringBookingId(segment.bookingId) ? (
+                    <TrainingAttendance
+                      bookingId={segment.bookingId}
+                      calendar={personal}
+                      hasEnded={hasEnded(selectedDate, segment.end, currentDateKey, currentTimeMinutes)}
+                    />
                   ) : null}
                   {segment.kind === "cleanup" && segment.cleanupBookingId ? (
                     <CleanupButton
@@ -405,15 +417,19 @@ export function hasBookingEnded(
   currentDateKey: string,
   currentTimeMinutes: number | null,
 ) {
+  return hasEnded(booking.date, booking.end, currentDateKey, currentTimeMinutes);
+}
+
+function hasEnded(date: string, end: string, currentDateKey: string, currentTimeMinutes: number | null) {
   if (!currentDateKey || currentTimeMinutes === null) {
     return false;
   }
 
-  if (booking.date !== currentDateKey) {
-    return booking.date < currentDateKey;
+  if (date !== currentDateKey) {
+    return date < currentDateKey;
   }
 
-  const [hours, minutes] = booking.end.split(":").map(Number);
+  const [hours, minutes] = end.split(":").map(Number);
 
   return hours * 60 + minutes <= currentTimeMinutes;
 }

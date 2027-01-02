@@ -34,6 +34,8 @@ import { useNow } from "@/components/dashboard/use-now";
 import { InstallAppPrompt } from "@/components/pwa/install-app-prompt";
 import { AppHeader } from "@/components/ui/app-header";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { PersonalEventForm, PersonalPanel } from "@/components/dashboard/personal-panel";
+import { usePersonalCalendar } from "@/components/dashboard/use-personal-calendar";
 import { PasswordChangeForm } from "@/components/ui/password-change-form";
 import { Sheet } from "@/components/ui/sheet";
 import { can, type Permissions } from "@/lib/permissions";
@@ -71,7 +73,7 @@ const initialRequest: BookingRequest = {
   cleanupRequired: false,
 };
 
-type SheetKind = "booking" | "login" | "password" | null;
+type SheetKind = "booking" | "event" | "login" | "password" | null;
 
 type BookingDashboardProps = {
   initialBookings: Booking[];
@@ -123,6 +125,7 @@ export function BookingDashboard({
   });
   const { syncCalendar } = calendar;
   const actions = useBookingActions(syncCalendar);
+  const personal = usePersonalCalendar(session.isAuthenticated ? session.username : null);
 
   const { isAuthenticated } = session;
   const canManageBookings = isAuthenticated && can.manageHall(session);
@@ -464,6 +467,7 @@ export function BookingDashboard({
                 {viewMode === "month" ? (
                   <MonthCalendar
                     days={viewDays}
+                    mine={personal.byDay}
                     monthKey={monthKey}
                     onSelectDate={selectDate}
                     selectedDate={selectedDate}
@@ -474,6 +478,7 @@ export function BookingDashboard({
                     <div className="md:hidden">
                       <DayStrip
                         days={stripDays}
+                        mine={personal.byDay}
                         onSelectDate={selectDate}
                         selectedDate={selectedDate}
                         todayKey={todayKey}
@@ -483,6 +488,7 @@ export function BookingDashboard({
                       <TimeGridCalendar
                         canAdd={canAddBookings}
                         days={viewDays}
+                        mine={personal.byDay}
                         nowMinutes={nowMinutes}
                         onPickTime={pickTime}
                         onSelectDate={selectDate}
@@ -494,14 +500,15 @@ export function BookingDashboard({
                   </>
                 )}
 
-                <CalendarLegend />
+                <CalendarLegend hasMine={personal.byDay.size > 0} />
               </section>
 
               {/* On computers the side panel is as tall as the calendar and
                   scrolls on its own, so it never makes the page longer. */}
               <aside className="grid content-start gap-4 xl:relative">
                 <div className="grid content-start items-start gap-4 md:grid-cols-2 xl:absolute xl:inset-0 xl:grid-cols-1 xl:overflow-y-auto xl:overscroll-contain xl:rounded-xl">
-                <div className="scroll-mt-20" ref={agendaRef}>
+                <div className="grid scroll-mt-20 gap-4" ref={agendaRef}>
+                  <PersonalPanel calendar={personal} onAdd={() => setSheet("event")} selectedDate={selectedDate} />
                   <DayDetailPanel
                     actions={actions}
                     availableTrainers={availableTrainers}
@@ -516,6 +523,7 @@ export function BookingDashboard({
                     onAddBooking={() => openBookingForm({ date: selectedDate })}
                     onExpandedBookingChange={setExpandedBookingId}
                     onRequestCleanup={requestCleanup}
+                    personal={personal}
                     segments={selectedDaySegments}
                     selectedDate={selectedDate}
                   />
@@ -562,6 +570,17 @@ export function BookingDashboard({
           onSubmit={submitBooking}
           request={request}
           submitMessage={submitMessage}
+        />
+      </Sheet>
+      <Sheet onClose={closeSheet} open={sheet === "event"} title="Přidat svoji akci">
+        <PersonalEventForm
+          calendar={personal}
+          date={selectedDate < todayKey ? todayKey : selectedDate}
+          key={selectedDate}
+          onDone={(message) => {
+            setSheet(null);
+            showToast(message);
+          }}
         />
       </Sheet>
       <Sheet onClose={closeSheet} open={sheet === "login"} title="Přihlášení">

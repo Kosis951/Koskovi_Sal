@@ -618,6 +618,11 @@ function removeAccountData(key: string, name: string) {
 
   db.prepare("DELETE FROM account_children WHERE account = ?").run(key);
   db.prepare("DELETE FROM temporary_accounts WHERE account = ?").run(key);
+  db.prepare("DELETE FROM training_attendance WHERE account = ?").run(key);
+  db.prepare("DELETE FROM schedule_waitlist WHERE account = ?").run(key);
+  db.prepare("DELETE FROM calendar_event_people WHERE account = ?").run(key);
+  db.prepare("DELETE FROM calendar_events WHERE id NOT IN (SELECT event_id FROM calendar_event_people)").run();
+  db.prepare("DELETE FROM csts_calendars WHERE username = ?").run(key);
 
   // The diaries of their couples, and the trainer's access to others'.
   for (const row of db.prepare("SELECT DISTINCT couple FROM diary_entries UNION SELECT DISTINCT couple FROM diary_trainers").all() as {

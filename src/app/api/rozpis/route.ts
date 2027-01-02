@@ -15,6 +15,7 @@ import {
 import { linkSuggestion, myLessonKeys } from "@/lib/my-lessons";
 import { signOffKeys, signupNames, tellRemoved, visibleSchedule, withSignups } from "@/lib/schedule-signup";
 import { getSignups, settleSignups } from "@/lib/schedule-signups-db";
+import { runWaitlist, waitlistView } from "@/lib/schedule-waitlist";
 import { getSwapsFor } from "@/lib/schedule-swaps-db";
 import {
   deletePublicSchedule,
@@ -43,7 +44,7 @@ export async function GET() {
   const nearest = getPublicSchedule(canEdit);
   const schedules = getPublicSchedules()
     .filter((item) => item.published || canEdit)
-    .map((item) => visibleSchedule(item, access?.username, canEdit));
+    .map((item) => ({ ...visibleSchedule(item, access?.username, canEdit), waitlist: waitlistView(item, access?.username) }));
   const schedule = schedules.find((item) => item.id === nearest.id) ?? nearest;
   const days = access ? getPublishedScheduleDays().flatMap((item) => item.days) : [];
 
@@ -207,6 +208,8 @@ export async function PUT(request: NextRequest) {
   }
 
   const sync = await syncCalendar(actor, schedule);
+
+  await runWaitlist(schedule.id);
 
   const skipped = sync.skipped.map(
     ({ conflict, date }) =>

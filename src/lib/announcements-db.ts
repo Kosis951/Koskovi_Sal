@@ -9,6 +9,7 @@ import {
   linkAsText,
   parseAnnouncementLink,
   parsePollOptions,
+  parsePollTimes,
   type Announcement,
   type AnnouncementLink,
   type PollSpec,
@@ -71,13 +72,16 @@ export type AnnouncementInput = {
 export type PollViewer = { canSeeVoters: boolean; username: string | null };
 
 // Own options, or "1 lekce" … for interest in lessons (`lessons`: the most).
-function pollOptions(row: Row): { lessons?: number; options: string[] } | null {
+function pollOptions(row: Row): { days?: string[]; lessons?: number; options: string[] } | null {
   try {
     const spec = row.poll ? (JSON.parse(row.poll) as unknown) : null;
 
     if (spec && typeof spec === "object" && !Array.isArray(spec)) {
       const lessons = Number((spec as { lessons?: unknown }).lessons);
-      return Number.isInteger(lessons) && lessons > 0 ? { lessons, options: lessonOptions(lessons) } : null;
+      const days = (spec as { days?: string[] }).days;
+      return Number.isInteger(lessons) && lessons > 0
+        ? { ...(days?.length && { days }), lessons, options: lessonOptions(lessons) }
+        : null;
     }
 
     return Array.isArray(spec) && spec.every((option) => typeof option === "string") ? { options: spec } : null;
@@ -102,7 +106,7 @@ function fromRow(row: Row, viewer?: PollViewer): Announcement {
     ...(row.link_url && { link: { label: row.link_label ?? defaultLinkLabel, url: row.link_url } }),
     pinned: row.pinned === 1,
     ...(spec && {
-      poll: { ...pollOf(row.id, spec.options, viewer, spec.lessons), ...(row.poll_closed_at && { closed: true }) },
+      poll: { ...pollOf(row.id, spec.options, viewer, spec.lessons, spec.days), ...(row.poll_closed_at && { closed: true }) },
     }),
     title: row.title,
     // The name to show is added for the viewer (getInfoOverview).
@@ -111,7 +115,10 @@ function fromRow(row: Row, viewer?: PollViewer): Announcement {
   };
 }
 
-type Vote = { choice: number; username: string };
+type Vote = { choice: number; times: string | null; username: string };
+
+const timesOf = (vote: Pick<Vote, "times">, days: string[]) =>
+  parsePollTimes(vote.times ? (JSON.parse(vote.times) as unknown) : null, days);
 
 // Interest in lessons is the couple's: of two partners' answers (each gave
 // their own before they became partners) the later one counts.
@@ -128,9 +135,9 @@ function coupleVotes(votes: Vote[], partners: Map<string, string>) {
   return [...latest.values()];
 }
 
-function pollOf(id: string, options: string[], viewer?: PollViewer, lessons?: number) {
+function pollOf(id: string, options: string[], viewer?: PollViewer, lessons?: number, days: string[] = []) {
   const stored = getDb()
-    .prepare("SELECT username, choice FROM announcement_votes WHERE announcement_id = ? ORDER BY voted_at")
+    .prepare("SELECT username, choice, times FROM announcement_votes WHERE announcement_id = ? ORDER BY voted_at")
     .all(id) as Vote[];
   const partners = lessons ? getPartnerMap() : new Map<string, string>();
   const votes = lessons ? coupleVotes(stored, partners) : stored;
@@ -145,6 +152,7 @@ function pollOf(id: string, options: string[], viewer?: PollViewer, lessons?: nu
     counts,
     ...(lessons && {
       lessons,
+      ...(days.length > 0 && { days, myTimes: mine ? timesOf(mine, days) : [] }),
       ...(partner && { partner: names?.fullName(partner) }),
       people: votes.reduce((sum, vote) => sum + (partners.has(vote.username) ? 2 : 1), 0),
       totalLessons: counts.reduce((sum, count, index) => sum + count * (index + 1), 0),
@@ -161,6 +169,7 @@ function pollOf(id: string, options: string[], viewer?: PollViewer, lessons?: nu
               .filter((username) => username !== undefined)
               .map((username) => names.fullName(username))
               .join(" a "),
+            ...(days.length > 0 && { times: timesOf(vote, days) }),
           })),
       }),
   };
@@ -168,7 +177,7 @@ function pollOf(id: string, options: string[], viewer?: PollViewer, lessons?: nu
 
 // Interest in lessons under an announcement: who (a couple together, whoever
 // answered first is first) and how many lessons.
-export type LessonInterest = { id: string; people: Array<{ lessons: number; names: string[] }>; title: string };
+export type LessonInterest = { id: string; people: Array<{ lessons: number; names: string[]; times: string[] }>; title: string };
 
 // All of them somebody answered, the newest first; also the closed ones.
 export function getLessonInterests(): LessonInterest[] {
@@ -178,20 +187,22 @@ export function getLessonInterests(): LessonInterest[] {
   const names = createNameLookup();
 
   return rows.flatMap((row) => {
-    const most = pollOptions(row)?.lessons;
+    const spec = pollOptions(row);
+    const most = spec?.lessons;
 
     if (!most) {
       return [];
     }
 
     const votes = db
-      .prepare("SELECT username, choice FROM announcement_votes WHERE announcement_id = ? ORDER BY voted_at")
+      .prepare("SELECT username, choice, times FROM announcement_votes WHERE announcement_id = ? ORDER BY voted_at")
       .all(row.id) as Vote[];
     const people = coupleVotes(votes, partners)
       .filter((vote) => vote.choice < most)
       .map((vote) => ({
         lessons: vote.choice + 1,
         names: [vote.username, partners.get(vote.username)].flatMap((username) => (username ? [names.fullName(username)] : [])),
+        times: timesOf(vote, spec.days ?? []),
       }));
 
     return people.length > 0 ? [{ id: row.id, people, title: row.title }] : [];
@@ -243,6 +254,11 @@ export async function parseAnnouncement(value: unknown, stored?: Announcement | 
 
   if (typeof poll === "string") {
     return poll;
+  }
+
+  // An app that does not know the days yet leaves them as they are.
+  if (poll && !Array.isArray(poll) && !("days" in (input.poll as object)) && stored?.poll?.days) {
+    poll.days = stored.poll.days;
   }
 
   const kind = announcementKinds.find((item) => item.value === input.kind)?.value ?? "info";
@@ -361,8 +377,9 @@ export function updateAnnouncement(id: string, input: AnnouncementInput) {
 
 // One's answer (index of the option), or null to take it back. False when
 // the announcement has no such option. Interest in lessons is shared by a
-// couple: either of them changes it or takes it back for both.
-export function voteAnnouncement(id: string, username: string, choice: number | null) {
+// couple: either of them changes it or takes it back for both. `times`: when
+// they can come; undefined (only the number changed) keeps what they said.
+export function voteAnnouncement(id: string, username: string, choice: number | null, times?: unknown) {
   const announcement = readAnnouncement(id);
 
   if (!announcement?.poll || (choice !== null && (choice < 0 || choice >= announcement.poll.options.length))) {
@@ -372,6 +389,9 @@ export function voteAnnouncement(id: string, username: string, choice: number | 
   const key = normalizeUsername(username);
   const partner = announcement.poll.lessons ? getPartnerMap().get(key) : undefined;
   const db = getDb();
+  const days = announcement.poll.days ?? [];
+  const before = readAnnouncement(id, { canSeeVoters: false, username })?.poll?.myTimes ?? [];
+  const chosen = times === undefined ? before : parsePollTimes(times, days);
 
   db.transaction(() => {
     for (const name of partner ? [key, normalizeUsername(partner)] : [key]) {
@@ -380,8 +400,8 @@ export function voteAnnouncement(id: string, username: string, choice: number | 
 
     if (choice !== null) {
       db.prepare(
-        "INSERT INTO announcement_votes (announcement_id, username, choice, voted_at) VALUES (?, ?, ?, ?)",
-      ).run(id, key, choice, new Date().toISOString());
+        "INSERT INTO announcement_votes (announcement_id, username, choice, times, voted_at) VALUES (?, ?, ?, ?, ?)",
+      ).run(id, key, choice, chosen.length > 0 ? JSON.stringify(chosen) : null, new Date().toISOString());
     }
   })();
 

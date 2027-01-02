@@ -24,6 +24,7 @@ import {
 import { getPublicScheduleById, saveScheduleBody, type PublicSchedule } from "@/lib/public-schedule-db";
 import { sendToUsers } from "@/lib/push";
 import { addSignup, deleteSignup, getSignups, isSameAccount, type Signup } from "@/lib/schedule-signups-db";
+import { deleteWaiting, getWaitlist, isHeld } from "@/lib/schedule-waitlist-db";
 
 // People sign up for the visiting trainer's free times by themselves: their
 // name takes the place of "volno" in the schedule's text, so everything else
@@ -45,7 +46,7 @@ const pragueNow = new Intl.DateTimeFormat("en-CA", {
   year: "numeric",
 });
 
-function now() {
+export function now() {
   const parts = Object.fromEntries(pragueNow.formatToParts(new Date()).map((part) => [part.type, part.value]));
 
   return { time: `${parts.hour}:${parts.minute}`, today: `${parts.year}-${parts.month}-${parts.day}` };
@@ -66,7 +67,7 @@ export function signupNames(username: string) {
 
 // placeKey of the lessons whose names the account always sees: its own and its
 // children's.
-function knownKeys(username: string, days: ScheduleDay[]) {
+export function knownKeys(username: string, days: ScheduleDay[]) {
   const children = childrenOf(username);
 
   return [
@@ -129,12 +130,24 @@ export function signOffKeys(username: string, schedules: PublicSchedule[]) {
     });
 }
 
+// Checks a name somebody wrote; a string says what is wrong with it.
+export function signupNameError(name: string) {
+  if (!name || name.length > maxSignupNameLength) {
+    return `Napiš jméno, nejvýš ${maxSignupNameLength} znaků.`;
+  }
+
+  // It has to stay a name: not a break, a seminar or another time.
+  return !/^\p{L}[\p{L}\p{M}\d .,'’&+/()-]*$/u.test(name) || rowKind(name) !== "lesson" || nameKey(name) === hiddenName
+    ? "Tohle jméno do rozpisu napsat nejde. Napiš jméno a příjmení."
+    : null;
+}
+
 const findRow = (days: ScheduleDay[], place: Place) =>
   days.find((day) => day.dateKey === place.date)?.rows.find((row) => row.start === place.start);
 
 // How many lessons there are for the one the name belongs to: a child by the
 // name, everybody else by whose lessons they are.
-function lessonsFor(username: string, name: string, days: ScheduleDay[]) {
+export function lessonsFor(username: string, name: string, days: ScheduleDay[]) {
   const children = new Set(childrenOf(username).map(nameKey));
   const rows = days.flatMap((day) => day.rows.filter((row) => row.kind === "lesson"));
 
@@ -151,20 +164,17 @@ function lessonsFor(username: string, name: string, days: ScheduleDay[]) {
   ).length;
 }
 
-const lessonsText = (count: number) => (count === 1 ? "1 lekci" : count < 5 ? `${count} lekce` : `${count} lekcí`);
+export const signupLessonsText = (count: number) => (count === 1 ? "1 lekci" : count < 5 ? `${count} lekce` : `${count} lekcí`);
 
 // Takes a free time for `name`. Everything in one step, so two people cannot
 // get the same one.
 export function signUp(username: string, scheduleId: number, place: Place, wantedName: string): Answer {
   const name = wantedName.replace(/\s+/g, " ").trim();
 
-  if (!name || name.length > maxSignupNameLength) {
-    return { error: `Napiš jméno, nejvýš ${maxSignupNameLength} znaků.`, status: 400 };
-  }
+  const nameError = signupNameError(name);
 
-  // It has to stay a name: not a break, a seminar or another time.
-  if (!/^\p{L}[\p{L}\p{M}\d .,'’&+/()-]*$/u.test(name) || rowKind(name) !== "lesson" || nameKey(name) === hiddenName) {
-    return { error: "Tohle jméno do rozpisu napsat nejde. Napiš jméno a příjmení.", status: 400 };
+  if (nameError) {
+    return { error: nameError, status: 400 };
   }
 
   return getDb().transaction((): Answer => {
@@ -190,15 +200,26 @@ export function signUp(username: string, scheduleId: number, place: Place, wante
       return { error: "Tahle lekce už začala.", status: 409 };
     }
 
+    const waiting = getWaitlist(schedule.id);
+    const held = waiting.find((item) => isHeld(item, place));
+
+    if (held && !isSameAccount(held.account, username)) {
+      return { error: "Tenhle čas teď držíme pro náhradníka. Když ho nepotvrdí, bude zase volný.", status: 409 };
+    }
+
     if (schedule.signupLimit !== null && lessonsFor(username, name, days) >= schedule.signupLimit) {
       return {
-        error: `Zapsat se jde nejvýš na ${lessonsText(schedule.signupLimit)}. Další ti může přidat organizátor.`,
+        error: `Zapsat se jde nejvýš na ${signupLessonsText(schedule.signupLimit)}. Další ti může přidat organizátor.`,
         status: 409,
       };
     }
 
     saveScheduleBody(schedule.id, setLessonText(schedule.body, today, place, name));
     addSignup({ account: username, date: place.date, name, scheduleId: schedule.id, start: place.start });
+    // The offered time taken: they do not wait any more.
+    if (held) {
+      deleteWaiting(held.id);
+    }
 
     return {
       message: `Zapsáno: ${name}, ${formatDayKey(place.date)} ${row.start}–${row.end}. Přijď ${arriveMinutes} minut předem.`,
