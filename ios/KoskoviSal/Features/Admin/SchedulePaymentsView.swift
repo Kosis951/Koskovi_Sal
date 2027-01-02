@@ -135,6 +135,16 @@ struct SchedulePaymentsView: View {
     private func load() async {
         defer { isLoading = false }
 
+        // Only for pictures of it.
+        if Demo.isOn {
+            show(SchedulePayments(id: schedule, title: "Externí trenér – Massimo", price: 1200, people: [
+                .init(key: "a", name: "Novák / Dvořáková", lessons: 2, paid: 2, times: ["so 9. 1. 10:00", "so 9. 1. 13:45"]),
+                .init(key: "b", name: "Svoboda / Černá", lessons: 2, paid: 1, times: ["so 9. 1. 10:45", "so 9. 1. 15:30"]),
+                .init(key: "c", name: "Kučera / Horáková", lessons: 2, paid: 0, times: ["so 9. 1. 12:15", "ne 10. 1. 9:30"]),
+            ]))
+            return
+        }
+
         do {
             let loaded = try await API.get("/api/rozpis/platby", as: Schedules.self)
             show(loaded.schedules.first { $0.id == schedule })

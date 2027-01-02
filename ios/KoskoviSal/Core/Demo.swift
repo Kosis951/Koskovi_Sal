@@ -115,8 +115,9 @@ enum Demo {
                 bookings.append(booking("demo-d-\(date)", date, "18:00", "21:00", "Taneční večer", eventType: "seminar"))
             case 5:
                 bookings.append(booking("demo-e-\(date)", date, "12:00", "17:00", "Externí trenér", eventType: "seminar", trainer: "Externí"))
+                bookings.append(booking("recurring-sobota-\(date)", date, "17:30", "19:00", "Společná LAT"))
             default:
-                break
+                bookings.append(booking("recurring-nedele-\(date)", date, "18:00", "19:30", "Společná STT"))
             }
         }
 
@@ -170,7 +171,7 @@ enum Demo {
         let posted = { (days: Double) in formatter.string(from: Date().addingTimeInterval(-days * 24 * 3600)) }
 
         return InfoOverview(
-            announcements: [
+            announcements: (part == "interest" ? [interest] : []) + [
                 Announcement(id: "a1", title: "Je tu rozpis externího trenéra", body: "Massimo přijede za týden. Podívej se, kdy máš lekci.", kind: "schedule", audience: "all", pinned: true, createdAt: posted(0.1)),
                 Announcement(id: "a2", title: "Vánoční provoz sálu", body: "Mezi svátky je sál otevřený každý den od 10:30.", kind: "hall", audience: "all", pinned: false, createdAt: posted(3), link: AnnouncementLink(label: "Celý provoz na webu", url: "https://tkkoskovi.cz/")),
             ],
@@ -184,6 +185,23 @@ enum Demo {
             ],
             links: true,
             trainers: trainers
+        )
+    }
+
+    private static var interest: Announcement {
+        let isStaff = session.username == "spravce"
+        return Announcement(
+            id: "a0", title: "Přijede Massimo", body: "Lekce po 45 minutách. Dej vědět, kolik jich chceš a kdy můžeš.",
+            kind: "info", audience: "all", pinned: true, createdAt: ISO8601DateFormatter().string(from: Date()),
+            poll: AnnouncementPoll(
+                options: ["1", "2", "3", "4"], counts: [1, 3, 0, 1], mine: 1,
+                voters: isStaff ? [
+                    PollVoter(choice: 1, name: "Novák / Dvořáková", times: ["\(day(9)):am", "\(day(10)):am", "\(day(10)):pm"]),
+                    PollVoter(choice: 0, name: "Jana Bílá"),
+                ] : nil,
+                lessons: 4, totalLessons: 11, people: 8, partner: isStaff ? nil : "Martin Novák",
+                days: [day(9), day(10)], myTimes: ["\(day(9)):am"]
+            )
         )
     }
 
@@ -247,7 +265,16 @@ enum Demo {
         let label = { (date: Date) -> String in
             "\(Dates.calendar.component(.day, from: date)).\(Dates.calendar.component(.month, from: date))."
         }
-        let body = """
+        // "-part waitlist" (nothing free), "waiting" (one waits) and "offer".
+        let isFull = ["waitlist", "waiting", "offer"].contains(part ?? "")
+        let waiting = ScheduleWaitlist.Mine(
+            name: "Martin Novák / Tereza Nováková",
+            position: part == "offer" ? 1 : 2,
+            offer: part == "offer"
+                ? .init(date: day(9), start: "11:30", end: "12:15", until: ISO8601DateFormatter().string(from: Date().addingTimeInterval(6000)))
+                : nil
+        )
+        let template = """
         \(label(first))
         10:00–10:45 – Novák / Dvořáková
         10:45–11:30 – Svoboda / Černá
@@ -266,6 +293,7 @@ enum Demo {
         12:00–13:00 – Oběd
         13:00–14:00 – GROUP STT
         """
+        let body = isFull ? template.replacingOccurrences(of: "volno", with: "Malý / Bílá") : template
 
         return PublicScheduleResponse(
             body: body,
@@ -273,7 +301,8 @@ enum Demo {
             publishedAt: ISO8601DateFormatter().string(from: Date()),
             title: "Externí trenér – Massimo",
             schedules: [
-                ScheduleEntry(id: 1, title: "Externí trenér – Massimo", body: body, published: true, signup: true, signupLimit: 2, hideNames: false),
+                ScheduleEntry(id: 1, title: "Externí trenér – Massimo", body: body, published: true, signup: true, signupLimit: 2, hideNames: false,
+                              waitlist: ScheduleWaitlist(count: isFull ? 3 : 0, held: [], mine: isFull && part != "waitlist" ? waiting : nil)),
             ],
             signupNames: ["Martin Novák / Tereza Nováková", "Tereza Nováková"]
         )

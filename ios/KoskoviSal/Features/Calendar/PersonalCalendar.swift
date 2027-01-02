@@ -96,6 +96,15 @@ final class PersonalCalendarModel {
     private(set) var events: [SharedCalendarEvent] = []
 
     func load(isSignedIn: Bool) async {
+        if Demo.isOn, isSignedIn, !TourModel.shared.isActive {
+            items = Demo.personalItems
+            url = URL(string: "https://sal.tkkoskovi.cz/api/kalendar/ukazka.ics")
+            canAdd = true
+            attendance = Demo.attendance
+            canAnswer = true
+            events = Demo.sharedEvents
+            return
+        }
         guard isSignedIn, !Demo.isOn, !TourModel.shared.isActive else {
             items = []
             url = nil
@@ -134,6 +143,7 @@ final class PersonalCalendarModel {
     }
 
     func loadEvents() async {
+        if Demo.isOn { return }
         events = (try? await API.get("/api/kalendar/akce", as: Events.self))?.events ?? []
     }
 
@@ -196,6 +206,11 @@ struct PersonalDayCard: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .card()
+            .onAppear {
+                // Only for pictures of these windows (Demo).
+                if Demo.opens == "my-event" { isAdding = true }
+                if Demo.opens == "phone-calendar" { showsPhone = true }
+            }
             .sheet(isPresented: $isAdding) {
                 PersonalEventView(day: max(day, Dates.todayKey()), onDone: onNotice)
             }
@@ -495,5 +510,38 @@ struct TrainingAttendanceCard: View {
         } catch {
             self.error = error.localizedDescription
         }
+    }
+}
+
+// Made-up data for the screenshots.
+extension Demo {
+    private static func item(_ id: String, _ kind: String, _ title: String, _ place: String, _ from: Int, _ to: Int, _ start: String? = nil, _ end: String? = nil, people: [String] = []) -> PersonalItem {
+        PersonalItem(
+            id: id, kind: kind, title: title, place: place,
+            dateFrom: Dates.addDays(from, to: Dates.todayKey()), dateTo: Dates.addDays(to, to: Dates.todayKey()),
+            start: start, end: end, eventId: people.isEmpty ? nil : 1, link: nil, people: people
+        )
+    }
+
+    static var personalItems: [PersonalItem] {
+        [
+            item("l1", "lesson", "Lekce: Jirka", "Sál TK Koškovi", 0, 0, "16:00", "16:45"),
+            item("e1", "event", "Workshop samby s Marií", "Praha", 0, 0, people: ["Tereza Nováková", "Petr Malý"]),
+            item("l2", "lesson", "Lekce: Jirka", "Sál TK Koškovi", 1, 1, "17:00", "17:45"),
+            item("s1", "competition", "Cena Plzně", "Plzeň", 7, 7),
+            item("c1", "camp", "Zimní soustředění", "Penzion U Lesa", 20, 22),
+        ]
+    }
+
+    static var sharedEvents: [SharedCalendarEvent] {
+        let day = Dates.addDays(14, to: Dates.todayKey())
+        return [SharedCalendarEvent(id: 2, title: "Ples v Brně", place: "Brno", dateFrom: day, dateTo: day, start: "19:00", mine: false, people: ["Jana Bílá", "Petr Malý"])]
+    }
+
+    static var attendance: [String: TrainingAttendance] {
+        let names = TrainingAttendance.Names(coming: ["Jana Bílá", "Petr Malý", "Tereza Nováková"], notComing: ["Eva Žlutá"])
+        return Dictionary(uniqueKeysWithValues: availability.bookings.filter(\.isTraining).map {
+            ($0.id, TrainingAttendance(coming: 3, notComing: 1, mine: true, names: names))
+        })
     }
 }

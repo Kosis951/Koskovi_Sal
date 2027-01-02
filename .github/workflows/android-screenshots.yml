@@ -5,7 +5,7 @@ name: Android snímky
 
 on:
   push:
-    branches: [main, android-test]
+    branches: [main, android-test, android-nahledy]
     paths:
       - "android/screenshots/**"
       - "android/app/proguard-rules.pro"

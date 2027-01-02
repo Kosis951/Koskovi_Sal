@@ -71,7 +71,11 @@ struct CalendarScreen: View {
                 async let app: Void = refreshApp()
                 _ = await (hall, app)
             }
-            .task { await load() }
+            .task {
+                await load()
+                // Only for a picture of it (Demo).
+                if Demo.opens == "training" { openBooking = model.bookings(on: selectedDay).first(where: \.isTraining) }
+            }
             .onChange(of: session.isSignedIn) {
                 Task { await load() }
             }

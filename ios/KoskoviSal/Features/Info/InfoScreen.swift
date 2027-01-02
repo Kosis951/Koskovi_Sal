@@ -188,7 +188,7 @@ struct InfoScreen: View {
                 model.markSeen()
                 // Only for pictures of these screens (Demo).
                 if Demo.opens == "announcement", let item = model.overview?.announcements.last {
-                    var draft = AnnouncementDraft(item)
+                    var draft = AnnouncementDraft(Demo.part == "interest" ? model.overview?.announcements.first ?? item : item)
                     if Demo.part == "trainer" {
                         draft.kind = "lessons"
                         draft.trainer = "jirka"

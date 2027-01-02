@@ -406,6 +406,7 @@ struct AdminScheduleView: View {
             entries = Demo.schedule.schedules ?? []
             open(entries.first)
             isAddingSlots = Demo.part == "slots"
+            showsPayments = Demo.part == "payments"
             return
         }
 
