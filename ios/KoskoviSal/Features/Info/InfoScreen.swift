@@ -1044,7 +1044,7 @@ struct AnnouncementEditView: View {
         }
         ForEach(draft.pollDays, id: \.self) { day in
             HStack {
-                Text(Dates.dayTitle(day)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                Text(Dates.dayTitle(day).capitalized(with: Dates.czech)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 Spacer()
                 Button {
                     draft.pollDays.removeAll { $0 == day }

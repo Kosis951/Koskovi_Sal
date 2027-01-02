@@ -45,6 +45,8 @@
   --k-closed: #e7edf2;
   --k-closed-stripe: #d2dde6;
   --k-now: #d64534;
+  /* The person's own in the calendar. */
+  --k-mine: #c7357f;
 
   /* Height of the sticky header; in the installed iPhone app it also covers
      the status bar. Sticky elements below it use this as their top. */
@@ -101,6 +103,7 @@ html[data-theme="dark"] {
   --k-closed: #0a1a25;
   --k-closed-stripe: #1b3448;
   --k-now: #ff7a66;
+  --k-mine: #d9529a;
 }
 
 @theme inline {
@@ -143,6 +146,7 @@ html[data-theme="dark"] {
   --color-free-line: var(--k-free-line);
   --color-closed: var(--k-closed);
   --color-now: var(--k-now);
+  --color-mine: var(--k-mine);
 }
 
 /* The club's 135° blue gradient (header, hero areas). */

@@ -99,7 +99,7 @@ export function MonthCalendar({
                 {day.date.getDate()}
               </span>
               <span className="flex flex-wrap justify-center gap-0.5 sm:hidden">
-                {own.length > 0 ? <span className="h-1.5 w-1.5 rounded-full bg-accent" /> : null}
+                {own.length > 0 ? <span className="h-1.5 w-1.5 rounded-full bg-mine" /> : null}
                 {items.slice(0, own.length > 0 ? 3 : 4).map((item) => (
                   <span
                     className={`h-1.5 w-1.5 rounded-full ${itemDotClass[item.kind]}`}
@@ -110,7 +110,7 @@ export function MonthCalendar({
               <span className="hidden flex-col gap-0.5 sm:flex">
                 {shownOwn.map((item) => (
                   <span
-                    className="truncate rounded bg-accent px-1 py-0.5 text-[11px] font-semibold leading-tight text-white xl:px-1.5 xl:text-xs"
+                    className="truncate rounded bg-mine px-1 py-0.5 text-[11px] font-semibold leading-tight text-white xl:px-1.5 xl:text-xs"
                     key={item.id}
                     title={item.title}
                   >
@@ -191,7 +191,7 @@ export function DayStrip({
               {day.date.getDate()}
             </span>
             <span className="flex h-1.5 gap-0.5">
-              {mine.has(day.dateKey) ? <span className={`h-1.5 w-1.5 rounded-full ${isSelected ? "bg-on-brand" : "bg-accent"}`} /> : null}
+              {mine.has(day.dateKey) ? <span className={`h-1.5 w-1.5 rounded-full ${isSelected ? "bg-on-brand" : "bg-mine"}`} /> : null}
               {items.slice(0, 3).map((item) => (
                 <span
                   className={`h-1.5 w-1.5 rounded-full ${
@@ -210,7 +210,7 @@ export function DayStrip({
 
 export function CalendarLegend({ hasMine }: { hasMine: boolean }) {
   const entries: Array<{ className: string; label: string }> = [
-    ...(hasMine ? [{ className: "border-accent bg-accent", label: "Moje" }] : []),
+    ...(hasMine ? [{ className: "border-mine bg-mine", label: "Moje" }] : []),
     { className: "border-training-line bg-training", label: "Trénink" },
     { className: "border-event-line bg-event", label: "Akce" },
     { className: "border-busy-line bg-busy", label: "Obsazeno" },

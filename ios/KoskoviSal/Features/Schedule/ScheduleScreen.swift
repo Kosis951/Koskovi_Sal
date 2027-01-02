@@ -277,6 +277,11 @@ struct ScheduleScreen: View {
                         trainerCards
                     }
 
+                    // A lesson offered for 2 hours comes before everything.
+                    if model.isPublished, model.isSignupOpen, hasOffer {
+                        waitlistCard
+                    }
+
                     if model.schedule != nil, !model.isPublished {
                         EmptyCard(
                             icon: "calendar.badge.clock",
@@ -299,7 +304,7 @@ struct ScheduleScreen: View {
 
                     if model.isPublished, model.isSignupOpen {
                         signUpCard.tourTarget(.scheduleSignup)
-                        waitlistCard
+                        if !hasOffer { waitlistCard }
                     }
 
                     if model.isPublished, !model.days.isEmpty {
@@ -459,6 +464,8 @@ struct ScheduleScreen: View {
         }
     }
 
+    private var hasOffer: Bool { model.selected?.waitlist?.mine?.offer != nil }
+
     // When nothing is free (or the person waits already).
     @ViewBuilder
     private var waitlistCard: some View {
@@ -522,6 +529,7 @@ struct ScheduleScreen: View {
 
     private func signUpRules(hasFree: Bool) -> String {
         var parts = [hasFree ? "Klepni na volný čas. Kdo dřív přijde, ten ho má." : "Přidej se mezi náhradníky a když se někdo odepíše, nabídneme ti jeho čas."]
+        if !hasFree, model.selected?.waitlist?.mine != nil { parts = [] }
         if let limit = model.selected?.signupLimit {
             parts.append("Každý si může zapsat nejvýš \(limit)×.")
         }

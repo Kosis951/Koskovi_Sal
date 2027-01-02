@@ -117,6 +117,8 @@ data class Palette(
     val accent: Color,
     val accentSoft: Color,
     val now: Color,
+    // The person's own in the calendar, unlike anything in the hall.
+    val mine: Color,
     val gradient: List<Color>,
     val training: KindStyle,
     val event: KindStyle,
@@ -138,7 +140,7 @@ private fun c(hex: Long) = Color(0xFF000000 or hex)
 private val Light = Palette(
     page = c(0xF3F7FA), surface = c(0xFFFFFF), subtle = c(0xEEF4F8), line = c(0xDBE6EE),
     ink = c(0x003758), inkMuted = c(0x4F6B7E), inkSoft = c(0x8198A8), brand = c(0x003758),
-    accent = c(0x008FCC), accentSoft = c(0xAFDFF9), now = c(0xD64534),
+    accent = c(0x008FCC), accentSoft = c(0xAFDFF9), now = c(0xD64534), mine = c(0xC7357F),
     gradient = listOf(c(0x003758), c(0x014D76), c(0x008FCC)),
     training = KindStyle(c(0xE2F3FD), c(0x003758), c(0x8FCDEF)),
     event = KindStyle(c(0xEEECFB), c(0x3C3489), c(0xB8B2EC)),
@@ -151,7 +153,7 @@ private val Light = Palette(
 private val Dark = Palette(
     page = c(0x071621), surface = c(0x0E2230), subtle = c(0x142B3B), line = c(0x1E3A4E),
     ink = c(0xEAF4FA), inkMuted = c(0xA8C1D1), inkSoft = c(0x7893A6), brand = c(0x2A9FD8),
-    accent = c(0x1C9AD6), accentSoft = c(0xAFDFF9), now = c(0xFF7A66),
+    accent = c(0x1C9AD6), accentSoft = c(0xAFDFF9), now = c(0xFF7A66), mine = c(0xD9529A),
     gradient = listOf(c(0x021520), c(0x06314D), c(0x0A5A85)),
     training = KindStyle(c(0x113A55), c(0xD5EEFC), c(0x2F6F98)),
     event = KindStyle(c(0x2A2650), c(0xDCD8FF), c(0x4F47A0)),

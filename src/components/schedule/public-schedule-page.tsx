@@ -211,7 +211,9 @@ export function PublicSchedulePage({
                     <p className="mt-0.5 text-sm text-ink-muted">
                       {freeCount > 0
                         ? "U volného času klikni na Zapsat se. Kdo dřív přijde, ten ho má."
-                        : "Přidej se mezi náhradníky a když se někdo odepíše, nabídneme ti jeho čas."}
+                        : tab?.waitlist.mine
+                          ? ""
+                          : "Přidej se mezi náhradníky a když se někdo odepíše, nabídneme ti jeho čas."}
                       {tab?.signupLimit ? ` Každý si může zapsat nejvýš ${tab.signupLimit}×.` : ""}
                       {cancelUntil
                         ? todayKey <= cancelUntil

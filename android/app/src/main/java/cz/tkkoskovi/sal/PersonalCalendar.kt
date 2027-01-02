@@ -36,9 +36,9 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.EmojiPeople
 import androidx.compose.material.icons.rounded.EventAvailable
 import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.IconButton
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -72,7 +72,7 @@ data class PersonalItem(
 
     val icon: ImageVector
         get() = when (kind) {
-            "lesson" -> Icons.Rounded.School
+            "lesson" -> Icons.Rounded.EmojiPeople
             "camp" -> Icons.Rounded.Groups
             "competition" -> Icons.Rounded.EmojiEvents
             else -> Icons.Rounded.Star
@@ -197,12 +197,11 @@ fun PersonalDayCard(day: String, onNotice: (String) -> Unit) {
                 )
             }
         }
-        if (items.isEmpty()) Muted("Nic tu nemáš. Lekce, na které se zapíšeš, se tu ukážou samy.", 13)
         items.forEach { item ->
             val web = item.link?.takeIf { it.startsWith("http") }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
-                    Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(P.accent),
+                    Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(P.mine),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(item.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
@@ -232,12 +231,20 @@ fun PersonalDayCard(day: String, onNotice: (String) -> Unit) {
             }
         }
         error?.let { ErrorBanner(it) }
-        Text(
-            "Mít to i v kalendáři telefonu",
-            color = P.accent,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.clickable { phone = true }.padding(vertical = 4.dp),
-        )
+        // An empty day takes two lines only: the hall's day is below.
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (items.isEmpty()) {
+                Muted("Nic tu nemáš.", 13)
+                Spacer(Modifier.weight(1f))
+            }
+            Text(
+                "Mít to i v kalendáři telefonu",
+                color = P.accent,
+                fontSize = if (items.isEmpty()) 13.sp else 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clickable { phone = true }.padding(vertical = 4.dp),
+            )
+        }
     }
 
     if (adding) {
