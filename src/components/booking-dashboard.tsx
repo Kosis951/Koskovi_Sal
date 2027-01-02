@@ -508,7 +508,6 @@ export function BookingDashboard({
               <aside className="grid content-start gap-4 xl:relative">
                 <div className="grid content-start items-start gap-4 md:grid-cols-2 xl:absolute xl:inset-0 xl:grid-cols-1 xl:overflow-y-auto xl:overscroll-contain xl:rounded-xl">
                 <div className="grid scroll-mt-20 gap-4" ref={agendaRef}>
-                  <PersonalPanel calendar={personal} onAdd={() => setSheet("event")} selectedDate={selectedDate} />
                   <DayDetailPanel
                     actions={actions}
                     availableTrainers={availableTrainers}
@@ -527,6 +526,7 @@ export function BookingDashboard({
                     segments={selectedDaySegments}
                     selectedDate={selectedDate}
                   />
+                  <PersonalPanel calendar={personal} onAdd={() => setSheet("event")} selectedDate={selectedDate} />
                 </div>
                 <ScheduleInfo
                   canReinstate={canManageBookings}
